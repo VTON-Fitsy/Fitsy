@@ -32,6 +32,7 @@ export class ThumbnailService {
     private readonly images: ImageStorage,
     private readonly maxConcurrent = 2,
     private readonly maxKnown = 50_000,
+    private readonly maxQueued = 300,
   ) {}
 
   get supported() {
@@ -47,6 +48,27 @@ export class ThumbnailService {
     const job = this.create(key, target, width).finally(() => this.inflight.delete(target))
     this.inflight.set(target, job)
     return job
+  }
+
+  /**
+   * Như `ensure` nhưng không bắt người xem chờ lâu: nếu ảnh thu nhỏ chưa xong trong `waitMs`
+   * (lúc nhiều người mở tủ đồ cùng lúc, hàng resize dài) thì trả `null` để nơi gọi gửi ảnh gốc,
+   * còn việc tạo vẫn chạy tiếp ở nền cho lần xem sau. Hàng chờ quá dài thì không xếp thêm.
+   */
+  async ensureWithin(key: string, width: ThumbnailWidth, waitMs: number): Promise<string | null> {
+    const target = thumbnailKey(key, width)
+    if (this.known.has(target)) return target
+    if (!this.inflight.has(target) && this.active >= this.maxConcurrent && this.waiting.length >= this.maxQueued) return null
+    const job = this.ensure(key, width)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), waitMs) })
+    // Lỗi của việc chạy nền đã được nơi gọi `ensure` đầu tiên xử lý; ở đây chỉ chặn unhandled rejection.
+    job.catch(() => undefined)
+    try {
+      return await Promise.race([job, timeout])
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   private async create(key: string, target: string, width: ThumbnailWidth): Promise<string> {
@@ -82,4 +104,32 @@ export class ThumbnailService {
     this.active -= 1
     this.waiting.shift()?.()
   }
+}
+
+/** Cỡ được xin nhiều nhất (lưới tủ đồ, outfit, kết quả): tạo sẵn ngay khi ảnh được lưu. */
+export const WARM_THUMBNAIL_WIDTH: ThumbnailWidth = 320
+
+/**
+ * Bọc storage để mỗi ảnh vừa lưu được tạo sẵn ảnh thu nhỏ 320px ở nền.
+ * Đo tải cho thấy tạo thumbnail lúc có người xem lần đầu tốn ~40 ms CPU mỗi ảnh; trên 0.1 CPU
+ * cả trăm ảnh "lạnh" cùng lúc làm chậm mọi API khác. Lúc tải lên thì lượng ảnh rải đều hơn nhiều.
+ */
+export function withThumbnailWarmup(storage: ImageStorage, service = new ThumbnailService(storage, 1)): ImageStorage {
+  if (!storage.saveWithKey || !storage.exists) return storage
+  const save: ImageStorage['save'] = async (buffer, mimeType) => {
+    const key = await storage.save(buffer, mimeType)
+    if (mimeType.startsWith('image/') && !isThumbnailKey(key)) {
+      service.ensure(key, WARM_THUMBNAIL_WIDTH).catch((error: unknown) => {
+        console.warn('[thumbnail] warmup failed:', error instanceof Error ? error.message : 'Unknown error')
+      })
+    }
+    return key
+  }
+  return new Proxy(storage, {
+    get(target, property, receiver) {
+      if (property === 'save') return save
+      const value = Reflect.get(target, property, receiver)
+      return typeof value === 'function' ? value.bind(target) : value
+    },
+  })
 }

@@ -1,7 +1,6 @@
 import 'dotenv/config'
 import express from 'express'
 import { createServer as createHttpServer } from 'node:http'
-import sharp from 'sharp'
 import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { createApp } from './app.js'
@@ -52,10 +51,10 @@ import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
 import { ExcelPaymentLedger } from './billing/excel-payment-ledger.js'
+import { configureSharp } from './storage/sharp-config.js'
+import { withThumbnailWarmup } from './storage/thumbnails.js'
 
-// libvips keeps decoded pixels of recent operations in a cache (50 MB by default).
-// Every upload here is a different image, so the cache only costs memory.
-sharp.cache(false)
+configureSharp()
 
 const port = Number(process.env.PORT ?? 8787)
 const isDevelopment = process.argv.includes('--dev')
@@ -134,6 +133,7 @@ if (imageStorageBackend === 'r2') {
 } else {
   throw new Error(`IMAGE_STORAGE="${imageStorageBackend}" không được hỗ trợ.`)
 }
+imageStorage = withThumbnailWarmup(imageStorage)
 
 if (authBackend === 'supabase') {
   // Supabase accounts live in PostgreSQL `profiles`; the SQLite stores only know local

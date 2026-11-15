@@ -68,6 +68,7 @@ export function createApp(
   const signedImageTtlSeconds = Math.min(3_600, Math.max(60, Number(process.env.R2_SIGNED_READ_TTL_SECONDS ?? 300) || 300))
   const ownImageKeyRequests = new Map<string, Promise<Set<string>>>()
   const thumbnails = new ThumbnailService(images)
+  const thumbnailWaitMs = Number(process.env.THUMBNAIL_WAIT_MS ?? 1500)
   const sharedRateLimits = rateLimitStore ?? new MemoryRateLimitStore()
   const plans = planService ?? new PlanService(new MemoryPlanRepository())
   const credits = creditService ?? new CreditService(new MemoryCreditRepository(), plans)
@@ -255,10 +256,15 @@ export function createApp(
         return
       }
       const width = request.query.w
+      // true khi xin ảnh thu nhỏ nhưng phải trả tạm ảnh gốc: cache ngắn để lần sau lấy được bản nhỏ.
+      let servedFallback = false
       if (isThumbnailWidth(width) && thumbnails.supported) {
         try {
-          key = await thumbnails.ensure(key, Number(width) as Parameters<ThumbnailService['ensure']>[1])
+          const thumbnail = await thumbnails.ensureWithin(key, Number(width) as Parameters<ThumbnailService['ensure']>[1], thumbnailWaitMs)
+          if (thumbnail) key = thumbnail
+          else servedFallback = true
         } catch (error) {
+          servedFallback = true
           // Không tạo được (ảnh gốc hỏng, storage lỗi): vẫn trả ảnh gốc thay vì làm vỡ ảnh.
           console.warn('[thumbnail] fallback to original:', error instanceof Error ? error.message : 'Unknown error')
         }
@@ -268,7 +274,7 @@ export function createApp(
       if (images.createReadUrl && (images.isDirectReadReady?.() ?? true) && request.query.proxy !== '1') {
         try {
           const signedUrl = await images.createReadUrl(key, signedImageTtlSeconds)
-          response.setHeader('Cache-Control', `private, max-age=${Math.max(30, signedImageTtlSeconds - 30)}`)
+          response.setHeader('Cache-Control', servedFallback ? 'private, max-age=30' : `private, max-age=${Math.max(30, signedImageTtlSeconds - 30)}`)
           response.setHeader('Vary', 'Authorization, Cookie')
           response.redirect(302, signedUrl)
           return
@@ -276,7 +282,7 @@ export function createApp(
           // Availability wins over the optimization: stream the image if URL signing fails.
         }
       }
-      response.setHeader('Cache-Control', 'private, max-age=86400, immutable')
+      response.setHeader('Cache-Control', servedFallback ? 'private, max-age=30' : 'private, max-age=86400, immutable')
       if (images.openStream) {
         const image = await images.openStream(key)
         response.type(image.mimeType)

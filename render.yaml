@@ -19,6 +19,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      # Giới hạn vùng nhớ malloc của glibc: libvips cấp phát ở nhiều luồng, mặc định mỗi luồng
+      # một arena riêng nên RSS phình lên dù heap JS nhỏ (đo tải: 580 MB → OOM trên gói 512 MB).
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: SHARP_CONCURRENCY
+        value: "1"
       - key: HOST
         value: 0.0.0.0
       - key: COOKIE_SECURE
