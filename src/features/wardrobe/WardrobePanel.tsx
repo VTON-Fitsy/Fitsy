@@ -6,6 +6,7 @@ import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, MAX_WARDROBE_GARMENTS, ty
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditGarmentModal } from './EditGarmentModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { thumbnailProps } from '../../services/image-url'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 const skipGarmentDeleteConfirmationKey = 'fitting-room:skip-garment-delete-confirmation-this-session'
@@ -47,7 +48,7 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
           <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)]">
             <img
               key={currentUrl}
-              src={currentUrl}
+              {...thumbnailProps(currentUrl)}
               alt={`${garment.name} (${viewSide === 'front' ? 'mặt trước' : 'mặt sau'})`}
               loading="lazy"
               decoding="async"

@@ -82,7 +82,7 @@ export function WeatherCard({ garments, maxItems, onApply }: { garments: Garment
     {items.length >= 2 && <>
       <View style={{ flexDirection: 'row', gap: spacing.xs }}>
         {items.map((item, index) => <Animated.View key={item.id + round} entering={FadeInDown.delay(index * 70).duration(260)} style={{ flex: 1, maxWidth: 76, aspectRatio: 1, borderRadius: radius.md, backgroundColor: colors.surface, padding: 4 }}>
-          <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token)} style={{ flex: 1 }} contentFit="contain" transition={160}/>
+          <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ flex: 1 }} contentFit="contain" transition={160}/>
         </Animated.View>)}
       </View>
       {suggestion.reason && <AppText variant="caption" style={{ color: colors.label }}>{suggestion.reason}</AppText>}

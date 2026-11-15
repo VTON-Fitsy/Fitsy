@@ -41,16 +41,20 @@ services:
         value: "4:5"
       - key: OPENROUTER_TIMEOUT_MS
         value: "120000"
-      # Calls to the image provider are network-bound, so a few can run side by side.
-      # With 1, a second user always waits a full generation and usually times out.
+      # Calls to the image provider are network-bound (the server mostly waits on
+      # OpenRouter), so several can run side by side even on a small instance; each
+      # holds only a few MB of images. Queue wait + one generation stays under the
+      # mobile app's 150 s request timeout.
       - key: AI_MAX_CONCURRENCY
-        value: "3"
+        value: "8"
       - key: AI_MAX_WAITING_REQUESTS
-        value: "12"
+        value: "24"
       - key: AI_QUEUE_TIMEOUT_MS
-        value: "60000"
+        value: "75000"
+      # Use Supabase's transaction pooler URL (port 6543) for DATABASE_URL so this
+      # many connections per instance never exhausts the database's own limit.
       - key: DATABASE_POOL_MAX
-        value: "5"
+        value: "10"
       - key: AUTH_SESSION_DAYS
         value: "30"
       - key: ADMIN_EMAILS

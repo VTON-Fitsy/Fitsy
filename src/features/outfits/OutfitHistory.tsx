@@ -8,6 +8,7 @@ import { MAX_SAVED_OUTFITS, type SavedOutfit } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditOutfitModal } from './EditOutfitModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { thumbnailProps } from '../../services/image-url'
 
 type OutfitHistoryProps = {
   outfits: SavedOutfit[]
@@ -216,7 +217,7 @@ export function OutfitHistory({
                             aria-label={`Phóng to ${displayTitle} mặt trước`}
                           >
                             <img
-                              src={frontImageUrl}
+                              {...thumbnailProps(frontImageUrl)}
                               alt="Ảnh mặt trước"
                               loading="lazy"
                               decoding="async"
@@ -273,7 +274,7 @@ export function OutfitHistory({
                           aria-label={`Phóng to ${displayTitle} mặt trước`}
                         >
                           <img
-                            src={frontImageUrl}
+                            {...thumbnailProps(frontImageUrl)}
                             alt="Ảnh mặt trước"
                             loading="lazy"
                             decoding="async"

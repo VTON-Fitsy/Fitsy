@@ -25,6 +25,11 @@ const parseError = async (response: Response) => {
 }
 
 export const tryOnApi = {
+  /** Bỏ cache danh sách outfit (sau khi khôi phục một ảnh tạo xong lúc mất kết nối). */
+  forgetOutfits() {
+    invalidateOutfits()
+  },
+
   clearCache: () => {
     invalidateOutfits()
     outfitsRequest = null

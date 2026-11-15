@@ -5,6 +5,7 @@ import sharp from 'sharp'
 import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { createApp } from './app.js'
+import { PostgresOAuthStore } from './auth/oauth-store.js'
 import { LocalImageStorage } from './storage/local-image-storage.js'
 import type { ImageStorage } from './storage/image-storage.js'
 import type { GarmentRepository } from './garments/garment-repository.js'
@@ -248,6 +249,8 @@ const app = createApp(
   },
   storageCleanup,
   livePreviewService,
+  // Sign-in state shared through PostgreSQL, so Google can return to any instance.
+  postgresPool ? new PostgresOAuthStore(postgresPool) : undefined,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined

@@ -5,6 +5,11 @@ import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { MAX_SAVED_OUTFITS, type AngleGenerationState, type CreditStatus, type SavedOutfit, type TryOnAngle, type TryOnResult } from '../../types/fitting-room'
 
 const angles: TryOnAngle[] = ['front', 'back']
+/** Lúc mất kết nối giữa chừng, máy chủ vẫn tạo xong và lưu ảnh: kiểm tra lại sau các mốc này. */
+const RECOVERY_DELAYS_MS = [8_000, 20_000, 40_000, 70_000]
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+/** `fetch` báo lỗi mạng bằng TypeError; lỗi do máy chủ trả về là Error thường. */
+const isNetworkFailure = (error: unknown) => error instanceof TypeError
 
 const createInitialState = (): Record<TryOnAngle, AngleGenerationState> => ({
   front: { status: 'idle', result: null, error: null },
@@ -66,6 +71,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       ...current,
       [angle]: { ...current[angle], status: 'loading', error: null },
     }))
+    const startedAt = Date.now()
     try {
       const preservePose = angle === 'front' ? preservePoseFront : preservePoseBack
       const generated = await tryOnApi.generateAngle(angle, ids, preservePose, privacyConsent)
@@ -81,7 +87,24 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       }))
       return result
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Không thể tạo ảnh.'
+      if (isNetworkFailure(error)) {
+        // Mạng rớt (đổi Wi-Fi/4G, máy ngủ) không có nghĩa là ảnh hỏng: máy chủ vẫn chạy tiếp và lưu kết quả.
+        for (const delay of RECOVERY_DELAYS_MS) {
+          await wait(delay)
+          const recovered = await tryOnApi.listResults()
+            .then((items) => items.find((item) => item.angle === angle && new Date(item.createdAt).getTime() >= startedAt - 5_000))
+            .catch(() => undefined)
+          if (recovered) {
+            tryOnApi.forgetOutfits()
+            void tryOnApi.getCredits().then(setCreditStatus).catch(() => undefined)
+            setStates((current) => ({ ...current, [angle]: { status: 'success', result: recovered, error: null } }))
+            return recovered
+          }
+        }
+      }
+      const message = isNetworkFailure(error)
+        ? 'Mất kết nối khi đang tạo ảnh. Nếu ảnh đã tạo xong, nó sẽ có trong mục Outfit.'
+        : error instanceof Error ? error.message : 'Không thể tạo ảnh.'
       setStates((current) => ({
         ...current,
         [angle]: { ...current[angle], status: 'error', error: message },

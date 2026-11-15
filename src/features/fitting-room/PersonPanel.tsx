@@ -19,6 +19,7 @@ import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, type GarmentCategory } fr
 import type { CreditStatus } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { thumbnailUrl } from '../../services/image-url'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 
@@ -200,7 +201,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                   if (!garment) return null
                   return (
                     <div key={garment.id} className="flex h-11 items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white/70 px-2.5 transition-all">
-                      <img src={garment.frontProcessedUrl} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5" />
+                      <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5" />
                       <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{garment.name}</span>
                       <span className="grid size-5 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                         <Check size={11} strokeWidth={3} />
@@ -214,7 +215,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 <div key={category} className="flex h-11 items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white/70 px-2.5 transition-all">
                   {garment ? (
                     <>
-                      <img src={garment.frontProcessedUrl} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5" />
+                      <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5" />
                       <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{garment.name}</span>
                       <span className="grid size-5 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                         <Check size={11} strokeWidth={3} />

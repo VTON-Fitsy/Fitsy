@@ -89,10 +89,15 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
   return response.json() as Promise<T>;
 }
 
-export function protectedImageSource(path: string | null | undefined, accessToken?: string) {
+/**
+ * Nguồn ảnh kèm token. `width` xin ảnh thu nhỏ máy chủ tạo sẵn (`/uploads/:key?w=`) cho các
+ * màn lưới, tải nhẹ hơn ảnh gốc nhiều lần; ảnh ngoài (http, file) giữ nguyên.
+ */
+export function protectedImageSource(path: string | null | undefined, accessToken?: string, width?: 160 | 320 | 640) {
   if (!path) return undefined;
+  const sized = width && path.startsWith('/uploads/') && !path.includes('?') ? `${path}?w=${width}` : path;
   return {
-    uri: path.startsWith('http') ? path : apiBaseUrl + path,
+    uri: sized.startsWith('http') ? sized : apiBaseUrl + sized,
     headers: accessToken ? { Authorization: 'Bearer ' + accessToken } : undefined,
   };
 }

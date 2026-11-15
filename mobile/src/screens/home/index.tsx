@@ -113,7 +113,7 @@ function HomeHeader() {
           onPress={() => router.navigate('/(tabs)/profile')}
           style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1.5, borderColor: brand.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
           {avatar
-            ? <Image source={protectedImageSource(avatar, session?.access_token)} style={{ width: 36, height: 36 }} contentFit="cover" transition={200} />
+            ? <Image source={protectedImageSource(avatar, session?.access_token, 160)} style={{ width: 36, height: 36 }} contentFit="cover" transition={200} />
             : <AppIcon name="person" size={28} color={brand.primary} />}
         </PressableScale>
       </View>

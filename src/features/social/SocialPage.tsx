@@ -9,6 +9,7 @@ import { PostComposer } from './PostComposer'
 import { PostCard } from './PostCard'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import './social.css'
+import { thumbnailProps } from '../../services/image-url'
 
 export type Act = (action: string, body: Record<string, unknown>) => Promise<boolean>
 
@@ -226,7 +227,7 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {profile.outfits.map(o => (
                     <button key={o.id} onClick={() => setZoom(o.frontImageUrl)} className="group relative overflow-hidden rounded-2xl border border-black/[0.07] bg-sage-50 p-0 transition hover:shadow-md">
-                      <img src={o.frontImageUrl} alt="Outfit đã chia sẻ" loading="lazy" decoding="async" className="h-44 w-full object-contain" />
+                      <img {...thumbnailProps(o.frontImageUrl)} alt="Outfit đã chia sẻ" loading="lazy" decoding="async" className="h-44 w-full object-contain" />
                       {o.official && <span className="absolute bottom-2 left-2 rounded-full bg-amber-400/90 px-2 py-0.5 text-[9px] font-bold text-white">★ Chính thức</span>}
                     </button>
                   ))}

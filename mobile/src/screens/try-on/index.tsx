@@ -33,6 +33,34 @@ type TryOnNotice = { tone: 'success' | 'info'; text: string };
 /** Thời gian ước tính một lần tạo ảnh, dùng cho thanh tiến độ (chỉ để báo hiệu, không phải tiến độ thật). */
 const EXPECTED_GENERATION_MS = 45_000;
 const GARMENT_PAGE_SIZE = 40;
+/** Lúc mất kết nối khi đang tạo ảnh, kiểm tra lại kết quả sau các mốc này. */
+const RECOVERY_DELAYS_MS = [8_000, 20_000, 40_000, 70_000];
+
+/**
+ * Tạo một góc ảnh. Mất mạng hoặc quá thời gian chờ không có nghĩa là ảnh hỏng: máy chủ vẫn tạo xong
+ * và lưu lại, nên lớp "đang tạo" được giữ và kết quả được kiểm tra lại vài lần trước khi báo lỗi.
+ */
+async function generateWithRecovery(angle: 'front' | 'back', body: { garmentIds: string[]; privacyConfirmed: boolean; preservePose: boolean }) {
+  const startedAt = Date.now();
+  try {
+    return await apiRequest<GenerationResponse>('/api/generations/angles/' + angle, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError) || !['network_error', 'request_timeout'].includes(error.code ?? '')) throw error;
+    for (const delay of RECOVERY_DELAYS_MS) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      const recovered = await apiRequest<{ items: TryOnResult[] }>('/api/generations/results')
+        .then((data) => data.items.find((item) => item.angle === angle && new Date(item.createdAt).getTime() >= startedAt - 5_000))
+        .catch(() => undefined);
+      if (recovered) {
+        const credits = await apiRequest<CreditStatus>('/api/generations/credits').catch(() => null);
+        return { ...recovered, credits: credits ?? { remaining: null, limit: 0, unlimited: false } } as GenerationResponse;
+      }
+    }
+    throw error;
+  }
+}
 
 /** Mẹo hiện luân phiên trong lúc chờ tạo ảnh. */
 const WAITING_TIPS = [
@@ -113,10 +141,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     },
   });
   const generate = useMutation({
-    mutationFn: (angle: 'front' | 'back') => apiRequest<GenerationResponse>('/api/generations/angles/' + angle, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: true }),
-    }),
+    mutationFn: (angle: 'front' | 'back') => generateWithRecovery(angle, { garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: true }),
     onSuccess: (item) => {
       if (item.angle === 'front') {
         const previous = queryClient.getQueryData<{ items: TryOnResult[] }>(['try-on-results'])?.items.find((result) => result.angle === 'front')?.imageUrl
@@ -214,7 +239,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
               <AppText variant="caption" style={{ textAlign: 'center' }}>Chọn đồ bên dưới</AppText>
             </Pressable>
           : visibleSelected.map((item, index) => <Animated.View key={item.id} entering={ZoomIn.duration(220)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(220)} style={{ aspectRatio: 1, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
-              <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token)} style={{ flex: 1, margin: spacing.sm }} contentFit="contain"/>
+              <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ flex: 1, margin: spacing.sm }} contentFit="contain"/>
               <CheckBadge/>
               {index === visibleSelected.length - 1 && hiddenCount > 0 && <View style={{ position: 'absolute', bottom: 6, right: 6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, backgroundColor: brand.primary }}><AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700' }}>+{hiddenCount}</AppText></View>}
             </Animated.View>)}
@@ -325,7 +350,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
             {visibleGarments.map((item) => {
               const active = selected.includes(item.id);
               return <PressableScale key={item.id} accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: active }} onPress={() => toggle(item.id)} scaleTo={0.94} style={{ width: 112, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.accent : 'transparent', backgroundColor: colors.surface }}>
-                <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token)} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={180}/>
+                <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={180}/>
                 <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, color: active ? brand.primary : colors.secondaryLabel, fontWeight: active ? '700' : '500' }}>{item.name}</AppText>
                 {active && <CheckBadge animated/>}
               </PressableScale>;
@@ -437,7 +462,7 @@ function FlyingGarment({ garment, index, count }: { garment: Garment; index: num
     };
   });
   return <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: 64, height: 64, borderRadius: 14, padding: 4, backgroundColor: 'rgba(255,255,255,0.92)' }, style]}>
-    <Image source={protectedImageSource(garment.frontProcessedUrl, session?.access_token)} style={{ flex: 1 }} contentFit="contain"/>
+    <Image source={protectedImageSource(garment.frontProcessedUrl, session?.access_token, 160)} style={{ flex: 1 }} contentFit="contain"/>
   </Animated.View>;
 }
 

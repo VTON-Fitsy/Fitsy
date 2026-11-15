@@ -6,6 +6,7 @@ import { LivePreviewApiError, livePreviewApi } from '../../services/live-preview
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, type GarmentCategory } from '../../types/fitting-room'
 import type { LivePreviewSpeed, LivePreviewStatus } from '../../types/live-preview'
+import { thumbnailUrl } from '../../services/image-url'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -330,7 +331,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                         {garments.map((item) => (
                           <button key={item.id} type="button" onClick={() => setGarmentId(item.id)} title={item.name}
                             className={`relative aspect-square overflow-hidden rounded-2xl border-2 bg-black/[0.03] transition ${garmentId === item.id ? 'border-sage-700' : 'border-transparent hover:border-black/15'}`}>
-                            <img src={item.frontProcessedUrl || item.frontOriginalUrl} alt={item.name} loading="lazy" className="size-full object-contain p-1" />
+                            <img src={thumbnailUrl(item.frontProcessedUrl || item.frontOriginalUrl, 320)} alt={item.name} loading="lazy" className="size-full object-contain p-1" />
                             {selectedIds.includes(item.id) && <span className="absolute left-1 top-1 rounded-full bg-sage-700 px-1.5 text-[9px] font-bold text-white">Đang chọn</span>}
                           </button>
                         ))}

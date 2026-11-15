@@ -65,7 +65,7 @@ export default function PollCreateRoute() {
                 const order = picked.indexOf(outfit.id);
                 return <Pressable key={outfit.id} accessibilityRole="checkbox" accessibilityState={{ checked: order >= 0 }} onPress={() => toggle(outfit.id)}
                   style={{ width: '31%', aspectRatio: 4 / 5, borderRadius: radius.lg, overflow: 'hidden', borderWidth: 3, borderColor: order >= 0 ? brand.accent : 'transparent', backgroundColor: colors.groupedBackground }}>
-                  <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token)} style={{ flex: 1 }} contentFit="cover"/>
+                  <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 320)} style={{ flex: 1 }} contentFit="cover"/>
                   {order >= 0 && <Animated.View entering={ZoomIn.duration(160)} style={{ position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.accent }}>
                     <AppText style={{ color: colors.onBrand, fontWeight: '800' }}>{order + 1}</AppText>
                   </Animated.View>}

@@ -35,7 +35,7 @@ export function OutfitAngles({ front, back, maxHeight, onPressImage, overlay, co
   const ratio = ratios[uri] ?? DEFAULT_RATIO;
 
   const image = <Image
-    source={protectedImageSource(uri, session?.access_token)}
+    source={protectedImageSource(uri, session?.access_token, compact ? 320 : undefined)}
     style={{ width: '100%', aspectRatio: ratio, maxHeight, borderRadius: compact ? radius.lg : radius.xl, backgroundColor: colors.groupedBackground }}
     contentFit="contain"
     transition={220}

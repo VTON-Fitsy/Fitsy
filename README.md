@@ -64,7 +64,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
 | `DATABASE_URL` | trống | URI pooler của Supabase, thêm `sslmode=require` |
-| `DATABASE_POOL_MAX` | `5` | Số kết nối tối đa mỗi tiến trình (1–20) |
+| `DATABASE_POOL_MAX` | `5` (Render đặt `10`) | Số kết nối tối đa mỗi tiến trình (1–20); dùng kèm transaction pooler |
 | `DATABASE_QUERY_TIMEOUT_MS` | `20000` | Thời hạn mỗi query; query treo báo lỗi thay vì giữ kết nối |
 | `DATABASE_CA_CERT_BASE64` | trống | Base64 của Supabase database CA để xác minh TLS |
 | `SUPABASE_URL` | trống | Project URL |
@@ -88,9 +88,9 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |
 | `OPENROUTER_IMAGE_ASPECT_RATIO` | `4:5` | Tỷ lệ ảnh toàn thân |
 | `OPENROUTER_TIMEOUT_MS` | `120000` | Timeout mỗi request OpenRouter |
-| `AI_MAX_CONCURRENCY` | `1` (Render đặt `3`) | Số request tạo ảnh chạy song song mỗi tiến trình |
-| `AI_MAX_WAITING_REQUESTS` | `8` (Render đặt `12`) | Số request được xếp hàng; vượt thì trả 503 `ai_queue_busy` |
-| `AI_QUEUE_TIMEOUT_MS` | `30000` (Render đặt `60000`) | Thời gian chờ tối đa trong hàng |
+| `AI_MAX_CONCURRENCY` | `1` (Render đặt `8`) | Số request tạo ảnh chạy song song mỗi tiến trình |
+| `AI_MAX_WAITING_REQUESTS` | `8` (Render đặt `24`) | Số request được xếp hàng; vượt thì trả 503 `ai_queue_busy` |
+| `AI_QUEUE_TIMEOUT_MS` | `30000` (Render đặt `75000`) | Thời gian chờ tối đa trong hàng |
 | `AI_DAILY_REQUEST_LIMIT` | trống (tắt) | Trần tổng request AI (tách đồ + tạo ảnh) của cả hệ thống mỗi 24 giờ |
 | `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, `GEMINI_TIMEOUT_MS` | trống, `gemini-3.1-flash-image`, `120000` | Khi dùng Gemini |
 | `MOCK_DELAY_MS` | `2000` | Độ trễ mỗi ảnh mock |
@@ -241,6 +241,15 @@ Người dùng gói trả phí bật camera và thấy món đồ được "mặ
 - **Mobile**: màn `mobile/src/app/live-preview.tsx` dùng LiveKit WebRTC, **không chạy trong Expo Go** (màn sẽ báo cần bản cài đặt) — xem `mobile/README.md`.
 - Migration: `supabase/migrations/012_live_preview_sessions.sql`.
 
+## Hiệu năng khi nhiều người dùng
+
+- **Ảnh thu nhỏ**: `/uploads/:key?w=160|320|640` trả bản WebP thu nhỏ, tạo lần đầu có người xem rồi lưu cạnh ảnh gốc (`<khoá>__w320.webp`, `server/storage/thumbnails.ts`), tối đa 2 ảnh resize cùng lúc. Quyền xem luôn kiểm trên ảnh gốc; xin thẳng khoá thumbnail trả 404; xoá ảnh gốc thì xoá kèm thumbnail. Web dùng `thumbnailProps`/`thumbnailUrl` (`src/services/image-url.ts`, có `srcSet` 320/640), mobile dùng tham số `width` của `protectedImageSource`.
+- **Nén phản hồi**: middleware `compression` (brotli/gzip) cho JSON, HTML, JS/CSS từ 1KB; bỏ qua `/uploads`.
+- **Hàng đợi AI**: Render đặt 8 ảnh song song, 24 chờ, chờ tối đa 75 giây (tổng vẫn dưới timeout 150 giây của app). Server chủ yếu chờ OpenRouter nên tăng số song song không tốn CPU.
+- **Mất mạng khi đang tạo ảnh**: web và mobile giữ trạng thái "đang tạo" rồi kiểm tra lại kết quả sau 8/20/40/70 giây, vì máy chủ vẫn tạo xong và lưu ảnh.
+- **Nhiều instance**: khi `PERSISTENCE_BACKEND=postgres`, trạng thái đăng nhập Google và mã chuyển phiên mobile lưu ở bảng `oauth_states` (migration `013`, chỉ lưu hash của khoá) nên callback về instance nào cũng được. Hàng đợi AI và cache quyền xem ảnh là riêng từng instance, không ảnh hưởng đúng/sai.
+- **Database**: `DATABASE_POOL_MAX=10` trên Render; `DATABASE_URL` nên là transaction pooler của Supabase (cổng 6543).
+
 ## Cấu trúc
 
 Cả web lẫn server đều chia **theo tính năng**: mỗi thư mục giữ router/màn hình, logic và repository của đúng một tính năng; phần dùng chung nằm riêng.
@@ -280,7 +289,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001–012, chạy theo thứ tự
+supabase/migrations/      Migration 001–013, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 

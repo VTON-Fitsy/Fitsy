@@ -3,6 +3,7 @@ import { Check, Clock, ChevronRight, Trophy, Users, Send, X, Plus } from 'lucide
 import type { SharedOutfit, SocialPoll, SocialSnapshot } from '../../../server/social/types'
 import { Avatar } from '../../shared/components/Avatar'
 import type { Act } from './SocialPage'
+import { thumbnailProps } from '../../services/image-url'
 
 const btnBase = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition'
 const btnPrimary = `${btnBase} bg-[#16171b] text-white hover:bg-black shadow-sm`
@@ -74,7 +75,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
                     >
                       <input type="checkbox" aria-label={`Outfit ${i + 1}`} checked={checked} disabled={disabled} className="sr-only" onChange={() => setSelected(checked ? selected.filter(id => id !== o.id) : [...selected, o.id])} />
                       <img
-                        src={o.frontImageUrl}
+                        {...thumbnailProps(o.frontImageUrl)}
                         alt={`Outfit ${i + 1}`}
                         loading="lazy"
                         decoding="async"
@@ -203,7 +204,7 @@ export function PollCard({ poll, me, act, onZoom }: { poll: SocialPoll; me: stri
               {/* Images */}
               <div className="social-image-pair mb-3 rounded-xl overflow-hidden">
                 <button className="flex-1 border-0 bg-transparent p-0" onClick={() => onZoom(o.frontImageUrl)}>
-                  <img src={o.frontImageUrl} alt={`Outfit ${i + 1} mặt trước`} loading="lazy" decoding="async" className="h-52 w-full object-contain bg-[#f1f0eb] rounded-xl hover:opacity-90 transition" />
+                  <img {...thumbnailProps(o.frontImageUrl)} alt={`Outfit ${i + 1} mặt trước`} loading="lazy" decoding="async" className="h-52 w-full object-contain bg-[#f1f0eb] rounded-xl hover:opacity-90 transition" />
                 </button>
                 {o.backImageUrl && (
                   <button className="flex-1 border-0 bg-transparent p-0" onClick={() => onZoom(o.backImageUrl!)}>

@@ -213,7 +213,7 @@ function PersonRow({ person, accessToken, action }: { person: SocialPerson; acce
   const brand = useBrandColors();
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm }}>
     {person.avatar
-      ? <Image source={protectedImageSource(person.avatar, accessToken)} recyclingKey={person.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.groupedBackground }} contentFit="cover" transition={200}/>
+      ? <Image source={protectedImageSource(person.avatar, accessToken, 160)} recyclingKey={person.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.groupedBackground }} contentFit="cover" transition={200}/>
       : <View accessibilityElementsHidden style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
           <AppText selectable={false} variant="headline" style={{ fontSize: 16, color: brand.primary }}>{initials(person.name)}</AppText>
         </View>}

@@ -1,3 +1,4 @@
+import compression from 'compression'
 import express, { type ErrorRequestHandler } from 'express'
 import { randomUUID } from 'node:crypto'
 import multer from 'multer'
@@ -13,10 +14,12 @@ import { ImageProviderError } from './providers/image-provider-error.js'
 import type { AuthBackend } from './auth/auth-backend.js'
 import { AuthError } from './auth/auth-service.js'
 import { createAuthRouter, createRequireAuth, SESSION_COOKIE } from './auth/auth-http.js'
+import type { OAuthStateStore } from './auth/oauth-store.js'
 import { createGoogleOAuth } from './auth/google-oauth.js'
 import { GarmentExtractorService } from './garments/garment-extractor.js'
 import { AiQueueBusyError } from './providers/ai-concurrency.js'
 import { ImmediateStorageCleanup, type StorageCleanup } from './storage/storage-cleanup.js'
+import { isThumbnailKey, isThumbnailWidth, ThumbnailService } from './storage/thumbnails.js'
 import type { SocialService } from './social/social-service.js'
 import { createSocialRouter } from './social/router.js'
 import { runtimeConfig } from './config/runtime-config.js'
@@ -58,11 +61,13 @@ export function createApp(
   readinessCheck?: () => Promise<void>,
   storageCleanup?: StorageCleanup,
   livePreviewService?: LivePreviewService,
+  oauthStateStore?: OAuthStateStore,
 ) {
   const cleanup = storageCleanup ?? new ImmediateStorageCleanup(images)
   const app = express()
   const signedImageTtlSeconds = Math.min(3_600, Math.max(60, Number(process.env.R2_SIGNED_READ_TTL_SECONDS ?? 300) || 300))
   const ownImageKeyRequests = new Map<string, Promise<Set<string>>>()
+  const thumbnails = new ThumbnailService(images)
   const sharedRateLimits = rateLimitStore ?? new MemoryRateLimitStore()
   const plans = planService ?? new PlanService(new MemoryPlanRepository())
   const credits = creditService ?? new CreditService(new MemoryCreditRepository(), plans)
@@ -71,6 +76,12 @@ export function createApp(
   app.disable('x-powered-by')
   if (runtimeConfig.trustProxyHops) app.set('trust proxy', runtimeConfig.trustProxyHops)
   app.use(setSecurityHeaders)
+  // JSON và JS/CSS nén gzip/brotli trước khi gửi (danh sách, snapshot mạng xã hội nhỏ đi 70–90%).
+  // Ảnh đã là định dạng nén nên bỏ qua.
+  app.use(compression({
+    threshold: 1024,
+    filter: (request, response) => !request.path.startsWith('/uploads/') && compression.filter(request, response),
+  }))
   app.use((request, response, next) => {
     const startedAt = performance.now()
     const incomingId = request.get('x-request-id')
@@ -174,7 +185,7 @@ export function createApp(
   // Google sends people back to this server, not to Supabase, so its consent
   // screen shows this site's domain. Absent credentials simply leave the button hidden.
   const googleOAuth = createGoogleOAuth(new URL('/api/auth/oauth/callback', runtimeConfig.appBaseUrl).toString())
-  app.use('/api/auth', createAuthRouter(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser, sharedRateLimits, deleteAccountData, googleOAuth))
+  app.use('/api/auth', createAuthRouter(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser, sharedRateLimits, deleteAccountData, googleOAuth, oauthStateStore))
   const requireAuth = createRequireAuth(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser)
 
   const getOwnImageKeys = (userId: string) => {
@@ -238,9 +249,19 @@ export function createApp(
         response.status(400).end()
         return
       }
-      if (!(await canReadImage(request.authUser.id, key))) {
+      // Ảnh thu nhỏ chỉ được xin qua `?w=` trên khoá gốc, nên quyền xem luôn kiểm trên ảnh gốc.
+      if (isThumbnailKey(key) || !(await canReadImage(request.authUser.id, key))) {
         response.status(404).end()
         return
+      }
+      const width = request.query.w
+      if (isThumbnailWidth(width) && thumbnails.supported) {
+        try {
+          key = await thumbnails.ensure(key, Number(width) as Parameters<ThumbnailService['ensure']>[1])
+        } catch (error) {
+          // Không tạo được (ảnh gốc hỏng, storage lỗi): vẫn trả ảnh gốc thay vì làm vỡ ảnh.
+          console.warn('[thumbnail] fallback to original:', error instanceof Error ? error.message : 'Unknown error')
+        }
       }
       // Normal display traffic goes straight to R2. The explicit proxy mode is reserved
       // for the rare browser-side image processing path that needs a same-origin response.

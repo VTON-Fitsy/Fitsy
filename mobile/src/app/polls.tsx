@@ -186,7 +186,7 @@ function ResultCard({ poll, now, owner = false, onClose }: { poll: SocialPoll; n
           const share = total ? counts[index]! / total : 0;
           const leading = counts[index]! === leader && leader > 0;
           return <View key={outfit.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-            <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token)} style={{ width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+            <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 160)} style={{ width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <AppText variant="caption" style={{ color: colors.label, fontWeight: leading ? '800' : '500' }}>

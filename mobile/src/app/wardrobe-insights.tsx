@@ -116,7 +116,7 @@ export default function WardrobeInsightsRoute() {
         : <View style={{ flexDirection: 'row', gap: spacing.sm }}>
             {stats.favorites.map(({ item, count }, index) => <View key={item.id} style={{ flex: 1, gap: 4, alignItems: 'center' }}>
               <View style={{ width: '100%', aspectRatio: 1, borderRadius: radius.lg, padding: spacing.xs, backgroundColor: colors.surface }}>
-                <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token)} style={{ flex: 1 }} contentFit="contain"/>
+                <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ flex: 1 }} contentFit="contain"/>
                 <View style={{ position: 'absolute', top: 6, left: 6, width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: index === 0 ? brand.sparkle : brand.primary }}>
                   <AppText style={{ color: colors.onBrand, fontSize: 12, fontWeight: '800' }}>{index + 1}</AppText>
                 </View>
@@ -135,7 +135,7 @@ export default function WardrobeInsightsRoute() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
               {stats.dormant.map((item) => <View key={item.id} style={{ width: 84, gap: 4 }}>
                 <View style={{ width: 84, height: 84, borderRadius: radius.md, padding: 4, backgroundColor: colors.surface, opacity: 0.85 }}>
-                  <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token)} style={{ flex: 1 }} contentFit="contain"/>
+                  <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ flex: 1 }} contentFit="contain"/>
                 </View>
                 <AppText variant="caption" numberOfLines={1}>{item.name}</AppText>
               </View>)}

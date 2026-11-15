@@ -2,7 +2,7 @@ import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
 import type { AuthBackend, AuthResult } from './auth-backend.js'
 import type { GoogleOAuth } from './google-oauth.js'
-import { newBrowserSecret, OAuthStore } from './oauth-store.js'
+import { newBrowserSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
 import { AuthError } from './auth-service.js'
 import type { PublicUser } from './auth-store.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
@@ -136,6 +136,8 @@ export function createAuthRouter(
   rateLimits: RateLimitStore = new MemoryRateLimitStore(),
   deleteAccountData?: (user: PublicUser, token: string | null) => Promise<void>,
   google?: GoogleOAuth | null,
+  /** Shared store when running several instances; defaults to this process's memory. */
+  oauthStateStore?: OAuthStateStore,
 ) {
   const router = Router()
   const cookieOptions = { secure: secureCookies, sessionDays }
@@ -197,7 +199,7 @@ export function createAuthRouter(
   }
   const enabled = (provider: OAuthProviderName) => flows.some(flow => flow.provider === provider)
 
-  const oauthStore = new OAuthStore()
+  const oauthStore: OAuthStateStore = oauthStateStore ?? new OAuthStore()
   const oauthCookieOptions = { httpOnly: true, sameSite: 'lax' as const, secure: secureCookies, path: OAUTH_COOKIE_PATH }
 
   router.get('/providers', (_request, response) => {
@@ -209,7 +211,7 @@ export function createAuthRouter(
    * screen names this site instead of the Supabase project host. The authorization code
    * is redeemed server-side (PKCE + the app secret) and traded for an application session.
    */
-  const beginSignIn = (flow: OAuthFlow, request: Request, response: Response) => {
+  const beginSignIn = async (flow: OAuthFlow, request: Request, response: Response) => {
     const mobile = request.query.client === 'mobile'
     const redirectTo = mobile ? allowedMobileRedirect(request.query.redirect) : safeNextPath(request.query.next)
     if (!redirectTo) {
@@ -218,7 +220,7 @@ export function createAuthRouter(
     }
     const browserSecret = mobile ? undefined : newBrowserSecret()
     const codeVerifier = flow.createVerifier()
-    const state = oauthStore.start({ codeVerifier, browserSecret, redirectTo, client: mobile ? 'mobile' : 'web' })
+    const state = await oauthStore.start({ codeVerifier, browserSecret, redirectTo, client: mobile ? 'mobile' : 'web' })
     if (browserSecret) {
       response.cookie(OAUTH_COOKIE, browserSecret, { ...oauthCookieOptions, maxAge: OAUTH_COOKIE_MAX_AGE_MS })
     }
@@ -226,7 +228,7 @@ export function createAuthRouter(
   }
 
   const completeSignIn = async (flow: OAuthFlow, request: Request, response: Response, next: NextFunction) => {
-    const pending = oauthStore.finish(typeof request.query.state === 'string' ? request.query.state : null)
+    let pending: Awaited<ReturnType<OAuthStateStore['finish']>> = null
     const fail = (reason: 'cancelled' | 'expired' | 'failed') => {
       const code = flow.provider + '_' + reason
       response.clearCookie(OAUTH_COOKIE, oauthCookieOptions)
@@ -234,6 +236,7 @@ export function createAuthRouter(
       else response.redirect(303, '/?auth_error=' + encodeURIComponent(code))
     }
     try {
+      pending = await oauthStore.finish(typeof request.query.state === 'string' ? request.query.state : null)
       const providerError = typeof request.query.error === 'string' ? request.query.error : ''
       if (providerError) {
         fail(CANCELLED_BY_USER.has(providerError) ? 'cancelled' : 'failed')
@@ -258,7 +261,7 @@ export function createAuthRouter(
       response.clearCookie(OAUTH_COOKIE, oauthCookieOptions)
       if (pending.client === 'mobile') {
         // The app collects the session once, over HTTPS, instead of reading it off the URL.
-        const handoff = oauthStore.holdSession({
+        const handoff = await oauthStore.holdSession({
           accessToken: result.token,
           refreshToken: result.refreshToken ?? '',
           expiresAt: result.expiresAt.getTime(),
@@ -274,7 +277,7 @@ export function createAuthRouter(
   }
 
   for (const flow of flows) {
-    router.get('/oauth/' + flow.provider, loginIpLimit, (request, response) => beginSignIn(flow, request, response))
+    router.get('/oauth/' + flow.provider, loginIpLimit, (request, response, next) => { beginSignIn(flow, request, response).catch(next) })
     router.get(flow.callbackPath, (request, response, next) => completeSignIn(flow, request, response, next))
   }
   // A provider that is not configured answers instead of 404ing: the button is hidden,
@@ -287,13 +290,17 @@ export function createAuthRouter(
   }
 
   /** Mobile only: trades the one-time hand-off code for the session it belongs to. */
-  router.post('/oauth/session', (request, response) => {
-    const session = oauthStore.claimSession(typeof request.body?.code === 'string' ? request.body.code : null)
-    if (!session) {
-      response.status(400).json({ message: 'Phiên đăng nhập đã hết hạn. Vui lòng thử lại.', code: 'oauth_code_expired' })
-      return
+  router.post('/oauth/session', async (request, response, next) => {
+    try {
+      const session = await oauthStore.claimSession(typeof request.body?.code === 'string' ? request.body.code : null)
+      if (!session) {
+        response.status(400).json({ message: 'Phiên đăng nhập đã hết hạn. Vui lòng thử lại.', code: 'oauth_code_expired' })
+        return
+      }
+      response.json(session)
+    } catch (error) {
+      next(error)
     }
-    response.json(session)
   })
 
   router.post('/register', registerLimit, async (request, response, next) => {

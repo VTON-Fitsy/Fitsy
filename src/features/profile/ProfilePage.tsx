@@ -21,6 +21,7 @@ import { garmentCategoryLabels } from '../../types/fitting-room'
 import { AvatarCropModal } from './AvatarCropModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { Avatar } from '../../shared/components/Avatar'
+import { thumbnailProps } from '../../services/image-url'
 
 type ProfilePageProps = {
   user: AuthUser
@@ -365,7 +366,7 @@ export function ProfilePage({
                   className="group relative aspect-[4/5] overflow-hidden rounded-[22px] border border-black/[0.08] bg-white shadow-2xs transition duration-300 hover:-translate-y-1 hover:shadow-md"
                 >
                   <img
-                    src={outfit.frontImageUrl}
+                    {...thumbnailProps(outfit.frontImageUrl)}
                     alt={`Bộ ảnh lookbook ${index + 1}`}
                     loading="lazy"
                     decoding="async"
@@ -485,7 +486,7 @@ export function ProfilePage({
                 >
                   <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)]">
                     <img
-                      src={garment.frontProcessedUrl || garment.frontOriginalUrl}
+                      {...thumbnailProps(garment.frontProcessedUrl || garment.frontOriginalUrl)}
                       alt={garment.name}
                       loading="lazy"
                       decoding="async"

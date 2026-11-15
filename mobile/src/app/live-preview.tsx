@@ -234,7 +234,7 @@ export default function LivePreviewRoute() {
                   const active = item.id === garmentId;
                   return <Pressable key={item.id} accessibilityRole="radio" accessibilityState={{ selected: active }} accessibilityLabel={item.name} onPress={() => setGarmentId(item.id)}
                     style={{ width: 96, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderWidth: 2, borderColor: active ? brand.accent : 'transparent', backgroundColor: colors.surface }}>
-                    <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token)} style={{ width: '100%', height: 96, borderRadius: radius.md }} contentFit="contain"/>
+                    <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ width: '100%', height: 96, borderRadius: radius.md }} contentFit="contain"/>
                     <AppText variant="caption" numberOfLines={1}>{item.name}</AppText>
                   </Pressable>;
                 })}
