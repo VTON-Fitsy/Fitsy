@@ -285,6 +285,8 @@ export class PostgresSocialStore implements SocialService {
     if (!profile || !user) return fail('Không tìm thấy người dùng.', 404)
     return { id, username: profile.username, avatar: profile.avatar, name: user.name, creator: user.role === 'koc' || user.role === 'admin' }
   }
+  /** Có đủ hồ sơ để dựng SocialPerson (tránh lỗi 404 khi một tài khoản vừa bị xoá). */
+  private known(state: State, context: Context, id: string) { return state.profiles.some(item => item.id === id) && context.users.some(item => item.id === id) }
   private blocked(state: State, a: string, b: string) { return state.blocks.some(([x, y]) => (x === a && y === b) || (y === a && x === b)) }
   private friend(state: State, a: string, b: string) { return !this.blocked(state, a, b) && state.friends.some(([x, y]) => (x === a && y === b) || (y === a && x === b)) }
   private friends(state: State, id: string) { return state.profiles.filter(profile => this.friend(state, id, profile.id)).map(profile => profile.id) }
@@ -367,6 +369,8 @@ export class PostgresSocialStore implements SocialService {
       creatorFeed: state.posts.filter(post => this.person(state, context, post.ownerId).creator && (post.ownerId === user || state.follows.some(([follower, creator]) => follower === user && creator === post.ownerId)) && this.visiblePost(state, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt).slice(0, FEED_LIMIT),
       creators: context.users.filter(item => item.role === 'koc' || item.role === 'admin').map(item => this.person(state, context, item.id)).filter(person => !this.blocked(state, user, person.id)).map(person => ({ person, following: state.follows.some(([follower, creator]) => follower === user && creator === person.id), followerCount: context.followerCounts.get(person.id) ?? 0 })),
       followingIds: state.follows.filter(([follower]) => follower === user).map(([, creator]) => creator),
+      followers: state.follows.filter(([follower, creator]) => creator === user && !this.blocked(state, user, follower) && this.known(state, context, follower)).map(([follower]) => this.person(state, context, follower)),
+      following: state.follows.filter(([follower, creator]) => follower === user && !this.blocked(state, user, creator) && this.known(state, context, creator)).map(([, creator]) => this.person(state, context, creator)),
     }
   }
 
@@ -413,9 +417,18 @@ export class PostgresSocialStore implements SocialService {
   async profile(user: string, target: string) {
     if (!isUuid(target)) return fail('Hồ sơ không khả dụng.', 404)
     const { state, context } = await this.load(this.pool, [user, target])
-    if (user !== target && !this.friend(state, user, target)) return fail('Hồ sơ không khả dụng.', 404)
+    if (!this.known(state, context, target)) return fail('Hồ sơ không khả dụng.', 404)
+    const person = this.person(state, context, target)
+    const friend = this.friend(state, user, target)
+    // Bạn bè xem được hồ sơ; hồ sơ KOL/KOC là công khai với mọi người (trừ khi đã chặn nhau).
+    if (user !== target && (this.blocked(state, user, target) || (!friend && !person.creator))) return fail('Hồ sơ không khả dụng.', 404)
     return {
-      person: this.person(state, context, target),
+      person,
+      friend,
+      followerCount: context.followerCounts.get(target) ?? state.follows.filter(([, creator]) => creator === target).length,
+      followingCount: state.follows.filter(([follower]) => follower === target).length,
+      following: state.follows.some(([follower, creator]) => follower === user && creator === target),
+      posts: state.posts.filter(post => post.ownerId === target && this.visiblePost(state, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt),
       outfits: this.ownerOutfits(context, target).filter(outfit => this.canViewOutfit(state, context, user, target, outfit.id)).map(outfit => ({ id: outfit.id, frontImageUrl: outfit.frontImageUrl, backImageUrl: outfit.backImageUrl, official: state.policies.some(policy => policy.outfitId === outfit.id && policy.official) })),
     }
   }
@@ -519,7 +532,7 @@ export class PostgresSocialStore implements SocialService {
   async act(user: string, action: string, body: Record<string, unknown>): Promise<SocialSnapshot> {
     if (!isUuid(user)) return fail('Không tìm thấy người dùng.', 404)
     const target = typeof body.targetId === 'string' ? body.targetId : ''
-    if (target && !isUuid(target) && ['request', 'unfriend', 'block', 'unblock', 'report', 'follow', 'unfollow'].includes(action)) {
+    if (target && !isUuid(target) && ['request', 'unfriend', 'block', 'unblock', 'report', 'follow', 'unfollow', 'remove-follower'].includes(action)) {
       return fail(action === 'follow' || action === 'unfollow' ? 'Nhà sáng tạo không hợp lệ.' : 'Người dùng không hợp lệ.', action === 'follow' || action === 'unfollow' ? 404 : 400)
     }
     if (action === 'settings' && typeof body.username === 'string') {
@@ -632,6 +645,10 @@ export class PostgresSocialStore implements SocialService {
       if (!creator.creator || this.blocked(state, user, target)) fail('Nhà sáng tạo không hợp lệ.', 404)
       if (action === 'follow' && !state.follows.some(([follower, id]) => follower === user && id === target)) state.follows.push([user, target])
       if (action === 'unfollow') state.follows = state.follows.filter(([follower, id]) => !(follower === user && id === target))
+    } else if (action === 'remove-follower') {
+      // KOL/KOC gỡ một người khỏi danh sách theo dõi mình (người đó vẫn có thể theo dõi lại).
+      if (!state.follows.some(([follower, id]) => follower === target && id === user)) fail('Người này không theo dõi bạn.', 404)
+      state.follows = state.follows.filter(([follower, id]) => !(follower === target && id === user))
     } else if (action === 'image-poll-create') {
       const imageUrls = ids(body.imageUrls, 3)
       if (imageUrls.length < 2 || imageUrls.some(url => !url.startsWith('/uploads/'))) fail('Chọn 2–3 ảnh để tạo bình chọn.')

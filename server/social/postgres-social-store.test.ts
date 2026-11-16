@@ -185,6 +185,32 @@ describe('PostgresSocialStore', () => {
     expect(await social.canReadImage(U.outsider, 'a.webp')).toBe(false)
   })
 
+  it('lists followers for creators and following for users, and lets creators remove followers', async () => {
+    await social.act(U.alice, 'follow', { targetId: U.creator })
+    await social.act(U.bob, 'follow', { targetId: U.creator })
+    expect((await social.snapshot(U.alice)).following.map(person => person.id)).toEqual([U.creator])
+    expect((await social.snapshot(U.creator)).followers.map(person => person.id).sort()).toEqual([U.alice, U.bob].sort())
+    expect((await social.snapshot(U.alice)).followers).toEqual([])
+    await social.act(U.creator, 'remove-follower', { targetId: U.bob })
+    expect((await social.snapshot(U.creator)).followers.map(person => person.id)).toEqual([U.alice])
+    expect((await social.snapshot(U.bob)).following).toEqual([])
+    await expect(social.act(U.creator, 'remove-follower', { targetId: U.bob })).rejects.toThrow()
+  })
+
+  it('opens creator profiles publicly while keeping regular profiles friends-only', async () => {
+    await social.act(U.creator, 'post-create', { imageUrls: ['/uploads/look.webp'], caption: 'Look mới', visibility: 'public', groupIds: [] })
+    await social.act(U.alice, 'follow', { targetId: U.creator })
+    const view = await social.profile(U.outsider, U.creator)
+    expect(view.person.creator).toBe(true)
+    expect(view.followerCount).toBe(1)
+    expect(view.following).toBe(false)
+    expect(view.posts.map(post => post.caption)).toEqual(['Look mới'])
+    expect((await social.profile(U.alice, U.creator)).following).toBe(true)
+    await expect(social.profile(U.outsider, U.alice)).rejects.toThrow()
+    await social.act(U.outsider, 'block', { targetId: U.creator })
+    await expect(social.profile(U.outsider, U.creator)).rejects.toThrow()
+  })
+
   it('removes orphaned social data when an account is deleted', async () => {
     await social.act(U.creator, 'post-create', { imageUrls: ['/uploads/deleted.webp'], caption: 'Tài khoản cũ', visibility: 'public', groupIds: [] })
     await social.act(U.alice, 'follow', { targetId: U.creator })

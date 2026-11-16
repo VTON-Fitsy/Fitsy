@@ -46,7 +46,7 @@ export const tryOnApi = {
     return response.json() as Promise<CreditStatus>
   },
 
-  async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false): Promise<GeneratedTryOnResult> {
+  async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, keepBackground = false): Promise<GeneratedTryOnResult> {
     const epoch = outfitsEpoch
     const response = await apiFetch(`/api/generations/angles/${angle}`, {
       method: 'POST',
@@ -55,6 +55,7 @@ export const tryOnApi = {
         garmentIds,
         privacyConfirmed,
         preservePose,
+        keepBackground,
       }),
     })
     if (!response.ok) throw new Error(await parseError(response))

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -36,6 +36,15 @@ export function HomeScreen() {
     setSegment(next);
     setVisited((current) => current.includes(next) ? current : [...current, next]);
   };
+  // Màn khác (vd. dòng "Tủ đồ" ở trang Cá nhân) mở thẳng một mục: /home?segment=wardrobe&t=<mốc thời gian>.
+  // `t` đổi mỗi lần bấm, nên bấm lại vẫn chuyển mục dù người dùng đã tự đổi sang mục khác.
+  const params = useLocalSearchParams<{ segment?: string; t?: string }>();
+  const [handledRequest, setHandledRequest] = useState<string | undefined>(undefined);
+  if (typeof params.t === 'string' && params.t !== handledRequest) {
+    setHandledRequest(params.t);
+    const requested = segments.find((item) => item.value === params.segment)?.value;
+    if (requested) open(requested);
+  }
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <HomeHeader />

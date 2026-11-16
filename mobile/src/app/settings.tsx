@@ -32,6 +32,7 @@ export default function SettingsRoute() {
 
 function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
   const auth = useAuth();
+  const [signingOut, setSigningOut] = useState(false);
   const brand = useBrandColors();
   const queryClient = useQueryClient();
   const metadata = auth.user?.user_metadata ?? {};
@@ -284,6 +285,22 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
               </PressableScale>
             </View>
           ))}
+      </SettingsCard>
+
+      <SettingsCard title="Đăng xuất">
+        <AppText variant="subhead">Bạn có thể đăng nhập lại bất cứ lúc nào.</AppText>
+        <AppButton
+          title="Đăng xuất"
+          variant="secondary"
+          loading={signingOut}
+          onPress={() => Alert.alert('Đăng xuất khỏi Fitsy?', 'Bạn có thể đăng nhập lại bất cứ lúc nào bằng email và mật khẩu.', [
+            { text: 'Huỷ', style: 'cancel' },
+            { text: 'Đăng xuất', style: 'destructive', onPress: () => {
+              setSigningOut(true);
+              void auth.signOut().finally(() => setSigningOut(false));
+            } },
+          ])}
+        />
       </SettingsCard>
 
       <SettingsCard title="Xóa tài khoản">

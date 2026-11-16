@@ -36,7 +36,8 @@ export type SavedOutfit = {
   createdAt: string;
 };
 
-export type SocialPerson = { id: string; username: string; name: string; avatar: string };
+/** `creator`: tài khoản KOL/KOC đã được xác minh (hiện dấu tích). */
+export type SocialPerson = { id: string; username: string; name: string; avatar: string; creator?: boolean };
 export type SocialSnapshot = {
   me: SocialPerson & {
     inviteCode: string;
@@ -52,6 +53,34 @@ export type SocialSnapshot = {
   notifications: SocialNotification[];
   groups?: SocialGroup[];
   policies?: OutfitPolicy[];
+  creators?: SocialCreator[];
+  /** Bài của KOL/KOC tôi theo dõi, và bài của chính tôi nếu tôi là KOL/KOC. */
+  creatorFeed?: SocialPost[];
+  followingIds?: string[];
+  /** Người đang theo dõi tôi (chỉ KOL/KOC mới có). Máy chủ cũ không gửi trường này. */
+  followers?: SocialPerson[];
+  /** KOL/KOC tôi đang theo dõi. */
+  following?: SocialPerson[];
+};
+
+export type SocialCreator = { person: SocialPerson; following: boolean; followerCount: number };
+export type SocialPost = {
+  id: string;
+  owner: SocialPerson;
+  caption: string;
+  imageUrls: string[];
+  visibility: 'private' | 'friends' | 'groups' | 'public';
+  createdAt: number;
+  creator: boolean;
+};
+export type SocialProfileView = {
+  person: SocialPerson;
+  outfits: { id: string; frontImageUrl: string; backImageUrl: string | null; official: boolean }[];
+  posts?: SocialPost[];
+  followerCount?: number;
+  followingCount?: number;
+  following?: boolean;
+  friend?: boolean;
 };
 
 export type SocialNotification = { id: string; kind?: 'request' | 'poll' | 'result'; targetId?: string; text: string; read: boolean; createdAt: number };

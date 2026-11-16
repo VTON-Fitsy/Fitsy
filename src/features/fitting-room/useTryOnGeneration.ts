@@ -25,6 +25,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const outfit = useFittingRoomStore((state) => state.outfit)
   const preservePoseFront = useFittingRoomStore((state) => state.preservePoseFront)
   const preservePoseBack = useFittingRoomStore((state) => state.preservePoseBack)
+  const keepBackground = useFittingRoomStore((state) => state.keepBackground)
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const garmentIds = useMemo(
     () =>
@@ -74,7 +75,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     const startedAt = Date.now()
     try {
       const preservePose = angle === 'front' ? preservePoseFront : preservePoseBack
-      const generated = await tryOnApi.generateAngle(angle, ids, preservePose, privacyConsent)
+      const generated = await tryOnApi.generateAngle(angle, ids, preservePose, privacyConsent, keepBackground)
       const result: TryOnResult = {
         angle: generated.angle,
         imageUrl: generated.imageUrl,
@@ -111,7 +112,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       }))
       throw error
     }
-  }, [preservePoseFront, preservePoseBack, privacyConsent])
+  }, [preservePoseFront, preservePoseBack, privacyConsent, keepBackground])
 
   const generateAll = useCallback(async () => {
     if (!garmentIds.length) return

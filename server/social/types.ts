@@ -24,6 +24,16 @@ export type SocialCreator = {
   following: boolean
   followerCount: number
 }
+/** Hồ sơ người khác: bạn bè, hoặc KOL/KOC (hồ sơ công khai). */
+export type SocialProfileView = {
+  person: SocialPerson
+  outfits: SharedOutfit[]
+  posts: SocialPost[]
+  followerCount: number
+  followingCount: number
+  following: boolean
+  friend: boolean
+}
 export type OutfitPolicy = { outfitId: string; visibility: 'private' | 'friends' | 'groups'; groupIds: string[]; official: boolean }
 export type SocialPoll = {
   id: string; owner: SocialPerson; title: string; createdAt: number; expiresAt: number; closed: boolean;
@@ -36,4 +46,8 @@ export type SocialSnapshot = {
   groups: FriendGroup[]; polls: SocialPoll[]; blocked: SocialPerson[]; notifications: SocialNotification[];
   policies: OutfitPolicy[];
   posts: SocialPost[]; creatorFeed: SocialPost[]; creators: SocialCreator[]; followingIds: string[];
+  /** Người đang theo dõi tôi (chỉ KOL/KOC mới có người theo dõi). */
+  followers: SocialPerson[];
+  /** KOL/KOC tôi đang theo dõi. */
+  following: SocialPerson[];
 }

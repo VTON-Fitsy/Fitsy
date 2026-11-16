@@ -40,7 +40,7 @@ const RECOVERY_DELAYS_MS = [8_000, 20_000, 40_000, 70_000];
  * Tạo một góc ảnh. Mất mạng hoặc quá thời gian chờ không có nghĩa là ảnh hỏng: máy chủ vẫn tạo xong
  * và lưu lại, nên lớp "đang tạo" được giữ và kết quả được kiểm tra lại vài lần trước khi báo lỗi.
  */
-async function generateWithRecovery(angle: 'front' | 'back', body: { garmentIds: string[]; privacyConfirmed: boolean; preservePose: boolean }) {
+async function generateWithRecovery(angle: 'front' | 'back', body: { garmentIds: string[]; privacyConfirmed: boolean; preservePose: boolean; keepBackground: boolean }) {
   const startedAt = Date.now();
   try {
     return await apiRequest<GenerationResponse>('/api/generations/angles/' + angle, {
@@ -80,6 +80,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   const [notice, setNotice] = useState<TryOnNotice | null>(null);
   // Phải tích lại mỗi khi đổi ảnh toàn thân, giống bản web.
   const [privacyConsent, setPrivacyConsent] = useState(false);
+  // Tắt: nền studio xám trơn. Bật: giữ nguyên bối cảnh trong ảnh gốc.
+  const [keepBackground, setKeepBackground] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   // Ảnh trước khi có kết quả mới: phủ lên rồi bị "quét" đi để lộ outfit mới.
   const [revealFrom, setRevealFrom] = useState<string | null>(null);
@@ -141,7 +143,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     },
   });
   const generate = useMutation({
-    mutationFn: (angle: 'front' | 'back') => generateWithRecovery(angle, { garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: true }),
+    mutationFn: (angle: 'front' | 'back') => generateWithRecovery(angle, { garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: true, keepBackground }),
     onSuccess: (item) => {
       if (item.angle === 'front') {
         const previous = queryClient.getQueryData<{ items: TryOnResult[] }>(['try-on-results'])?.items.find((result) => result.angle === 'front')?.imageUrl
@@ -289,6 +291,20 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="caption" style={{ fontWeight: '700', color: colors.label }}>Xác nhận sử dụng ảnh</AppText>
           <AppText variant="caption">Tôi xác nhận đây là ảnh của mình và đồng ý gửi ảnh tới dịch vụ AI để tạo kết quả thử đồ.</AppText>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: keepBackground }}
+        accessibilityLabel="Giữ background ảnh gốc"
+        onPress={() => setKeepBackground((value) => !value)}
+        style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: keepBackground ? brand.accent : 'transparent', backgroundColor: colors.surface }}>
+        <Animated.View key={keepBackground ? 'on' : 'off'} entering={keepBackground ? ZoomIn.duration(180) : FadeIn.duration(120)}>
+          <AppIcon name={keepBackground ? 'checkboxOn' : 'checkboxOff'} size={24} color={keepBackground ? brand.accent : colors.secondaryLabel}/>
+        </Animated.View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="caption" style={{ fontWeight: '700', color: colors.label }}>Giữ background ảnh gốc</AppText>
+          <AppText variant="caption">{keepBackground ? 'Giữ nguyên bối cảnh trong ảnh của bạn.' : 'Tắt: dùng nền studio xám trơn.'}</AppText>
         </View>
       </Pressable>
       {livePreview.data?.enabled && <AppButton

@@ -201,6 +201,7 @@ export class OpenRouterImageProvider implements ImageProvider {
             hasReferenceImage: Boolean(input.referenceImageUrl),
             garments: input.garments,
             preservePose: input.preservePose,
+            keepBackground: input.keepBackground,
           }),
           input_references: images.map((image) => ({
             type: 'image_url',

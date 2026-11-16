@@ -167,6 +167,8 @@ export function createGenerationRouter(
       }))
 
       const preservePose = request.body.preservePose !== false
+      // Mặc định nền studio; chỉ giữ nền ảnh gốc khi client gửi rõ keepBackground: true.
+      const keepBackground = request.body.keepBackground === true
 
       // KHI TẠO ẢNH GÓC SAU:
       // Lấy trực tiếp ảnh góc trước đã hoàn thiện làm personImageUrl!
@@ -188,6 +190,7 @@ export function createGenerationRouter(
           angle,
           referenceImageUrl: frontReference,
           preservePose,
+          keepBackground,
         })
       } catch (providerError) {
         try {

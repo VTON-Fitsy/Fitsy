@@ -53,10 +53,12 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const preservePoseFront = useFittingRoomStore((state) => state.preservePoseFront)
   const preservePoseBack = useFittingRoomStore((state) => state.preservePoseBack)
+  const keepBackground = useFittingRoomStore((state) => state.keepBackground)
   const setPersonImage = useFittingRoomStore((state) => state.setPersonImage)
   const setPrivacyConsent = useFittingRoomStore((state) => state.setPrivacyConsent)
   const setPreservePoseFront = useFittingRoomStore((state) => state.setPreservePoseFront)
   const setPreservePoseBack = useFittingRoomStore((state) => state.setPreservePoseBack)
+  const setKeepBackground = useFittingRoomStore((state) => state.setKeepBackground)
   const clearUserData = useFittingRoomStore((state) => state.clearUserData)
   const selectedCount = [
     outfit.tops,
@@ -255,6 +257,22 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 className="size-4 rounded border-black/20 text-ink focus:ring-ink"
               />
               <span>Giữ dáng sau</span>
+            </label>
+          </div>
+          <div className="border-t border-black/[0.05] px-4 py-3">
+            <label className="flex cursor-pointer select-none items-start gap-2 text-xs font-semibold text-ink">
+              <input
+                type="checkbox"
+                checked={keepBackground}
+                onChange={(event) => setKeepBackground(event.target.checked)}
+                className="mt-0.5 size-4 rounded border-black/20 text-ink focus:ring-ink"
+              />
+              <span>
+                Giữ background ảnh gốc
+                <span className="mt-0.5 block text-[10.5px] font-medium leading-4 text-ink/45">
+                  {keepBackground ? 'Giữ nguyên bối cảnh trong ảnh của bạn.' : 'Tắt: dùng nền studio xám trơn.'}
+                </span>
+              </span>
             </label>
           </div>
         </details>

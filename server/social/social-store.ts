@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { AuthError } from '../auth/auth-service.js'
 import type { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
-import type { SocialPerson, SocialProfile, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
+import type { SocialPerson, SocialProfile, SocialProfileView, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
 import { prepareSocialSearch, socialSearchScore } from './search.js'
 
 type Profile = Omit<SocialProfile, 'name'>
@@ -133,7 +133,9 @@ export class SocialStore {
         posts:s.posts.filter(post => !this.person(s,post.ownerId).creator && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
         creatorFeed:s.posts.filter(post => this.person(s,post.ownerId).creator && (post.ownerId===user || s.follows.some(([follower,creator])=>follower===user&&creator===post.ownerId)) && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
         creators:s.profiles.map(profile=>this.person(s,profile.id)).filter(person=>person.creator&&!this.blocked(s,user,person.id)).map(person=>({person,following:s.follows.some(([follower,creator])=>follower===user&&creator===person.id),followerCount:s.follows.filter(([,creator])=>creator===person.id).length})),
-        followingIds:s.follows.filter(([follower])=>follower===user).map(([,creator])=>creator) }
+        followingIds:s.follows.filter(([follower])=>follower===user).map(([,creator])=>creator),
+        followers:s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)&&s.profiles.some(p=>p.id===follower)).map(([follower])=>this.person(s,follower)),
+        following:s.follows.filter(([follower,creator])=>follower===user&&!this.blocked(s,user,creator)&&s.profiles.some(p=>p.id===creator)).map(([,creator])=>this.person(s,creator)) }
     })
   }
   search(user: string, query: string) {
@@ -163,10 +165,19 @@ export class SocialStore {
     if (policy?.visibility === 'groups' && s.groups.some(g => policy.groupIds.includes(g.id) && g.members.includes(owner) && g.members.includes(viewer))) return true
     return s.polls.some(p => p.ownerId === owner && p.outfitIds.includes(outfitId) && p.recipients.includes(viewer) && this.visiblePoll(s,p,viewer))
   }
-  profile(user: string, target: string) {
+  profile(user: string, target: string): SocialProfileView {
     const s = this.load()
-    if (user !== target && !this.friend(s,user,target)) return fail('Hồ sơ không khả dụng.',404)
-    return { person:this.person(s,target), outfits:this.outfits.listSavedOutfits(target).filter(o => this.canViewOutfit(s,user,target,o.id)).map(o => ({ id:o.id,frontImageUrl:o.frontImageUrl,backImageUrl:o.backImageUrl,official:s.policies.some(p => p.outfitId === o.id && p.official) })) }
+    if (!s.profiles.some(p => p.id === target)) return fail('Hồ sơ không khả dụng.',404)
+    const person = this.person(s,target)
+    const friend = this.friend(s,user,target)
+    // Bạn bè xem được hồ sơ; hồ sơ KOL/KOC là công khai với mọi người (trừ khi đã chặn nhau).
+    if (user !== target && (this.blocked(s,user,target) || (!friend && !person.creator))) return fail('Hồ sơ không khả dụng.',404)
+    return { person, friend,
+      followerCount:s.follows.filter(([,creator])=>creator===target).length,
+      followingCount:s.follows.filter(([follower])=>follower===target).length,
+      following:s.follows.some(([follower,creator])=>follower===user&&creator===target),
+      posts:s.posts.filter(post=>post.ownerId===target&&this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
+      outfits:this.outfits.listSavedOutfits(target).filter(o => this.canViewOutfit(s,user,target,o.id)).map(o => ({ id:o.id,frontImageUrl:o.frontImageUrl,backImageUrl:o.backImageUrl,official:s.policies.some(p => p.outfitId === o.id && p.official) })) }
   }
   trackTemporaryImage(user: string, key: string) { this.change(s => { s.temporaryImages=s.temporaryImages.filter(item=>item.key!==key);s.temporaryImages.push({ownerId:user,key,createdAt:Date.now()}) }) }
   private userImageKeys(s: State, user: string): string[] {
@@ -290,6 +301,10 @@ export class SocialStore {
         const creator=this.person(s,target);if(target===user||!creator.creator||this.blocked(s,user,target))fail('Nhà sáng tạo không hợp lệ.',404)
         if(action==='follow'&&!s.follows.some(([follower,id])=>follower===user&&id===target))s.follows.push([user,target])
         if(action==='unfollow')s.follows=s.follows.filter(([follower,id])=>!(follower===user&&id===target))
+      } else if(action==='remove-follower') {
+        // KOL/KOC gỡ một người khỏi danh sách theo dõi mình (người đó vẫn có thể theo dõi lại).
+        if(!s.follows.some(([follower,id])=>follower===target&&id===user))fail('Người này không theo dõi bạn.',404)
+        s.follows=s.follows.filter(([follower,id])=>!(follower===target&&id===user))
       } else if(action==='image-poll-create') {
         const imageUrls=ids(body.imageUrls,3);if(imageUrls.length<2||imageUrls.some(url=>!url.startsWith('/uploads/')))fail('Chọn 2–3 ảnh để tạo bình chọn.')
         const hours=Number(body.hours);if(![1,24,72].includes(hours))fail('Thời hạn không hợp lệ.')

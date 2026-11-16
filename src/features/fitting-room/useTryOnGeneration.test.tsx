@@ -20,6 +20,9 @@ describe('useTryOnGeneration', () => {
     useFittingRoomStore.setState({
       outfit: { tops: 'shirt-1', outerwear: null, bottoms: null, shoes: null, accessories: [] },
       privacyConsent: true,
+      preservePoseFront: true,
+      preservePoseBack: true,
+      keepBackground: false,
     })
     vi.mocked(tryOnApi.listResults).mockResolvedValue([])
     vi.mocked(tryOnApi.listOutfits).mockResolvedValue([])
@@ -38,13 +41,13 @@ describe('useTryOnGeneration', () => {
 
     await act(async () => result.current.generateAll())
     expect(tryOnApi.generateAngle).toHaveBeenCalledTimes(1)
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, false)
     expect(result.current.states.back.status).toBe('idle')
     expect(result.current.creditStatus?.remaining).toBe(9)
 
     await act(async () => result.current.regenerate('back'))
     expect(tryOnApi.generateAngle).toHaveBeenCalledTimes(2)
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, false)
   })
 
   it('gửi cờ preservePose độc lập cho ảnh trước và ảnh sau', async () => {
@@ -56,10 +59,19 @@ describe('useTryOnGeneration', () => {
     await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
 
     await act(async () => result.current.generateAll())
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], false, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], false, true, false)
 
     await act(async () => result.current.regenerate('back'))
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, false)
+  })
+
+  it('gửi cờ keepBackground khi người dùng chọn giữ nền ảnh gốc', async () => {
+    useFittingRoomStore.setState({ keepBackground: true })
+    const { result } = renderHook(() => useTryOnGeneration())
+    await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+
+    await act(async () => result.current.generateAll())
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, true)
   })
 
   it('chỉ tải lịch sử khi tab cần dữ liệu tạo ảnh được mở', async () => {
