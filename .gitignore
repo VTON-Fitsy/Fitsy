@@ -45,3 +45,5 @@ Desktop.ini
 .idea/
 settings.gradle.kts
 build/
+local.properties
+Claude outputs/
