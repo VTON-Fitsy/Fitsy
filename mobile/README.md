@@ -71,7 +71,7 @@ Muốn gửi cho nhiều người hơn thì dùng TestFlight: `build -p ios --pr
 - **Hôm nay mặc gì?**: thẻ thời tiết (Open-Meteo, không cần khoá, chọn thành phố) + bộ gợi ý từ tủ đồ (`components/weather-card.tsx`, `services/outfit-picker.ts`).
 - **Lắc máy** ở Phòng thử để phối ngẫu nhiên (`hooks/use-shake.ts`, expo-sensors).
 - **Thống kê tủ đồ** (`app/wardrobe-insights.tsx`): bảng màu (máy chủ tính ở `GET /api/garments/colors`), món phối nhiều nhất, món ngủ quên 30 ngày.
-- **Chọn giúp tớ** (`app/polls.tsx`, `app/poll-create.tsx`): quẹt thẻ chọn outfit cho bạn bè, đếm ngược, kết quả %, tạo bình chọn từ outfit đã lưu. Lối vào ở tab Khám phá và tab Yêu thích.
+- **Chọn giúp tôi** (`app/polls.tsx`, `app/poll-create.tsx`): quẹt thẻ chọn outfit cho bạn bè, đếm ngược, kết quả %, tạo bình chọn từ outfit đã lưu. Lối vào ở tab Khám phá và tab Yêu thích.
 - **Thẻ chia sẻ** (`app/share-card.tsx`): khung Fitsy 3 màu, chú thích, mã QR mời bạn; chụp bằng react-native-view-shot rồi mở bảng chia sẻ.
 
 Thư viện mới (đều có sẵn trong Expo Go): `expo-haptics`, `expo-sensors`, `expo-sharing`, `expo-linear-gradient`, `react-native-view-shot`. Chạy `npm install` trong `mobile/`; bản APK/IPA phải build lại.

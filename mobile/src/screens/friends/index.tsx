@@ -257,7 +257,7 @@ function StatusPill({ label }: { label: string }) {
   </View>;
 }
 
-/** Lối vào "Chọn giúp tớ": số bình chọn đang chờ mình quẹt, hoặc mời tạo bình chọn mới. */
+/** Lối vào "Chọn giúp tôi": số bình chọn đang chờ mình quẹt, hoặc mời tạo bình chọn mới. */
 function PollsTeaser({ data }: { data: SocialSnapshot }) {
   const brand = useBrandColors();
   const now = useNow(30_000);
@@ -267,7 +267,7 @@ function PollsTeaser({ data }: { data: SocialSnapshot }) {
     style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: brand.primary }}>
     <AppText style={{ fontSize: 30 }}>🗳️</AppText>
     <View style={{ flex: 1, gap: 2 }}>
-      <AppText variant="headline" style={{ color: colors.onBrand }}>Chọn giúp tớ</AppText>
+      <AppText variant="headline" style={{ color: colors.onBrand }}>Chọn giúp tôi</AppText>
       <AppText variant="caption" style={{ color: colors.onBrand, opacity: 0.8 }}>
         {waiting ? waiting + ' bình chọn đang chờ bạn quẹt' : mine ? mine + ' bình chọn của bạn đang chạy' : 'Quẹt chọn outfit cho bạn bè, hoặc nhờ họ chọn giúp'}
       </AppText>
