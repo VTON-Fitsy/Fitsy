@@ -8,8 +8,6 @@ import {
   Loader2,
   Maximize2,
   Sparkles,
-  UserCheck,
-  Users,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { AppView } from '../../navigation'
@@ -269,17 +267,7 @@ export function ProfilePage({
               </div>
             </div>
 
-            {/* Cột phải: Các nút hành động nhanh (Quick Action CTAs) */}
-            <div className="flex items-center gap-2 pt-1 sm:pt-0">
-              <button
-                type="button"
-                onClick={() => onNavigate('fitting')}
-                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-black hover:shadow-md active:scale-95"
-              >
-                <Sparkles size={13} className="text-amber-300" />
-                <span>Thử đồ ngay</span>
-              </button>
-            </div>
+
           </div>
 
           {/* Thông báo kết quả thao tác (Alert Badge) */}
@@ -299,14 +287,14 @@ export function ProfilePage({
       </section>
 
       {/* ========================================================= */}
-      {/* TAB CONTENT: BỘ SƯU TẬP HOẶC TỦ ĐỒ */}
+      {/* BỘ SƯU TẬP OUTFIT */}
       {/* ========================================================= */}
       {loading ? (
         <div className="grid min-h-72 place-items-center">
           <Loader2 className="animate-spin text-sage-700" size={28} />
           <span className="sr-only">Đang tải dữ liệu hồ sơ</span>
         </div>
-      ) : activeTab === 'outfits' ? (
+      ) : (
         <section className="mt-7">
           <div className="mb-4 flex items-center justify-between">
             <div>
@@ -391,108 +379,6 @@ export function ProfilePage({
               {renderedOutfits.length < savedOutfits.length && (
                 <button type="button" onClick={() => setOutfitLimit((current) => current + 24)} className="col-span-full mx-auto rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm">
                   Hiện thêm {Math.min(24, savedOutfits.length - renderedOutfits.length)} bộ
-                </button>
-              )}
-            </div>
-          )}
-        </section>
-      ) : (
-        <section className="mt-7">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="font-display text-lg font-bold text-ink sm:text-xl">Tủ đồ cá nhân</h2>
-              <p className="text-xs text-ink/45">Tất cả trang phục và phụ kiện sẵn sàng phối đồ</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('wardrobe')}
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-panel px-3.5 py-1.5 text-xs font-bold text-ink transition hover:border-black/20 hover:shadow-xs active:scale-95"
-            >
-              <span>Quản lý tủ đồ</span>
-              <ArrowRight size={13} />
-            </button>
-          </div>
-
-          {/* Category Filter Pills */}
-          <div className="mb-5 flex flex-wrap items-center gap-1.5 border-b border-black/[0.06] pb-3">
-            <button
-              type="button"
-              onClick={() => setSelectedCategory('all')}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                selectedCategory === 'all'
-                  ? 'bg-ink text-white shadow-xs'
-                  : 'bg-black/[0.04] text-ink/60 hover:bg-black/[0.08]'
-              }`}
-            >
-              Tất cả ({garments.length})
-            </button>
-            {(['tops', 'outerwear', 'bottoms', 'shoes', 'accessories'] as GarmentCategory[]).map((cat) => {
-              const count = garments.filter((g) => g.category === cat).length
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
-                    selectedCategory === cat
-                      ? 'bg-ink text-white shadow-xs'
-                      : 'bg-black/[0.04] text-ink/60 hover:bg-black/[0.08]'
-                  }`}
-                >
-                  {garmentCategoryLabels[cat]} ({count})
-                </button>
-              )
-            })}
-          </div>
-
-          {filteredGarments.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-[28px] border border-dashed border-black/[0.1] bg-panel/60 p-8 text-center sm:p-12">
-              <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-700 shadow-xs">
-                <Shirt size={26} strokeWidth={1.7} />
-              </span>
-              <h3 className="mt-4 font-display text-base font-bold text-ink">Chưa có món đồ nào</h3>
-              <p className="mt-1.5 max-w-sm text-xs leading-5 text-ink/45">
-                Thêm món đồ yêu thích để phối đồ trong phòng thử ảo.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('wardrobe')}
-                className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-black"
-              >
-                <span>Mở tủ đồ để thêm</span>
-                <ArrowRight size={13} />
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-4">
-              {renderedGarments.map((garment) => (
-                <article
-                  key={garment.id}
-                  className="group relative flex flex-col justify-between overflow-hidden rounded-[22px] border border-black/[0.07] bg-white shadow-2xs transition duration-300 hover:-translate-y-1 hover:shadow-md"
-                >
-                  <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)]">
-                    <img
-                      {...thumbnailProps(garment.frontProcessedUrl || garment.frontOriginalUrl)}
-                      alt={garment.name}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-contain p-3 transition-transform duration-300 group-hover:scale-105"
-                    />
-                    <span className="absolute left-2.5 top-2.5 rounded-full border border-black/[0.08] bg-white/90 px-2 py-0.5 text-[9px] font-bold text-ink/75 backdrop-blur-md">
-                      {garmentCategoryLabels[garment.category]}
-                    </span>
-                  </div>
-
-                  <div className="p-3">
-                    <p className="truncate text-xs font-bold text-ink" title={garment.name}>
-                      {garment.name}
-                    </p>
-                  </div>
-                </article>
-              ))}
-              {renderedGarments.length < filteredGarments.length && (
-                <button type="button" onClick={() => setGarmentLimit((current) => current + 40)} className="col-span-full mx-auto rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm">
-                  Hiện thêm {Math.min(40, filteredGarments.length - renderedGarments.length)} món
                 </button>
               )}
             </div>
