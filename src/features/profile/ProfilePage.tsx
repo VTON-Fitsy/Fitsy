@@ -7,17 +7,16 @@ import {
   Images,
   Loader2,
   Maximize2,
-  Shirt,
   Sparkles,
+  UserCheck,
+  Users,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AppView } from '../../navigation'
-import { garmentApi } from '../../services/garment-api'
 import { socialApi } from '../../services/social-api'
 import { tryOnApi } from '../../services/try-on-api'
 import type { AuthUser } from '../../types/auth'
-import type { Garment, GarmentCategory, SavedOutfit } from '../../types/fitting-room'
-import { garmentCategoryLabels } from '../../types/fitting-room'
+import type { SavedOutfit } from '../../types/fitting-room'
 import { AvatarCropModal } from './AvatarCropModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { Avatar } from '../../shared/components/Avatar'
@@ -29,8 +28,6 @@ type ProfilePageProps = {
   onAvatarChange: (avatarUrl: string | null) => void
   onNavigate: (view: AppView) => void
 }
-
-type ProfileTab = 'outfits' | 'wardrobe'
 
 const roleLabels: Record<AuthUser['role'], { label: string; className: string }> = {
   admin: { label: 'Quản trị viên', className: 'bg-red-500/10 text-red-700 border-red-200/80' },
@@ -58,19 +55,18 @@ export function ProfilePage({
   onNavigate,
 }: ProfilePageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [activeTab, setActiveTab] = useState<ProfileTab>('outfits')
   const [username, setUsername] = useState('')
   const [friendsCount, setFriendsCount] = useState(0)
+  const [followersCount, setFollowersCount] = useState(0)
+  const [followingCount, setFollowingCount] = useState(0)
+  const [isCreator, setIsCreator] = useState(false)
   const [savedOutfits, setSavedOutfits] = useState<SavedOutfit[]>([])
-  const [garments, setGarments] = useState<Garment[]>([])
-  const [selectedCategory, setSelectedCategory] = useState<GarmentCategory | 'all'>('all')
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null)
   const [outfitLimit, setOutfitLimit] = useState(24)
-  const [garmentLimit, setGarmentLimit] = useState(40)
 
   // Trạng thái cho modal chỉnh sửa kích thước avatar
   const [cropFile, setCropFile] = useState<File | null>(null)
@@ -79,13 +75,22 @@ export function ProfilePage({
   useEffect(() => {
     let current = true
     setLoading(true)
-    Promise.all([socialApi.snapshot(), tryOnApi.listOutfits(), garmentApi.list()])
-      .then(([social, outfits, wardrobe]) => {
+    Promise.allSettled([socialApi.snapshot(), tryOnApi.listOutfits()])
+      .then(([socialRes, outfitsRes]) => {
         if (!current) return
-        setUsername(social.me.username)
-        setFriendsCount(social.friends.length)
-        setSavedOutfits(outfits)
-        setGarments(wardrobe)
+        if (socialRes.status === 'fulfilled') {
+          setUsername(socialRes.value.me.username)
+          setFriendsCount(socialRes.value.friends.length)
+          setFollowersCount(socialRes.value.followers?.length ?? 0)
+          setFollowingCount(socialRes.value.following?.length ?? 0)
+          setIsCreator(Boolean(socialRes.value.me.creator))
+        }
+        if (outfitsRes.status === 'fulfilled') {
+          setSavedOutfits(outfitsRes.value)
+        }
+        if (outfitsRes.status === 'rejected') {
+          setMessage({ type: 'error', text: 'Không thể tải danh sách outfit.' })
+        }
       })
       .catch((cause: unknown) => {
         if (current) setMessage({ type: 'error', text: cause instanceof Error ? cause.message : 'Không thể tải hồ sơ.' })
@@ -144,38 +149,33 @@ export function ProfilePage({
     }
   }
 
-  const filteredGarments = useMemo(() => {
-    if (selectedCategory === 'all') return garments
-    return garments.filter((g) => g.category === selectedCategory)
-  }, [garments, selectedCategory])
   const renderedOutfits = savedOutfits.slice(0, outfitLimit)
-  const renderedGarments = filteredGarments.slice(0, garmentLimit)
-
-  useEffect(() => setGarmentLimit(40), [selectedCategory])
 
   const roleInfo = user.role === 'user' ? null : (roleLabels[user.role] ?? null)
+  const isSpecialRole = user.role === 'admin' || user.role === 'moderator' || user.role === 'koc' || isCreator
 
   return (
     <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       {/* ========================================================= */}
-      {/* HERO BANNER & PROFILE CARD (Phong cách Facebook & Instagram) */}
+      {/* HERO BANNER & PROFILE CARD (Phong cách Atelier Studio) */}
       {/* ========================================================= */}
       <section className="overflow-hidden rounded-[28px] border border-black/[0.07] bg-panel/95 shadow-[0_16px_42px_rgba(23,33,29,0.055)] backdrop-blur-md">
         {/* Cover Panorama / Banner */}
-        <div className="relative h-24 w-full overflow-hidden bg-gradient-to-r from-[#18231d] via-[#2b4033] to-[#1b2a21] sm:h-32">
+        <div className="relative h-28 w-full overflow-hidden bg-gradient-to-r from-[#17221c] via-[#24352a] to-[#1a261e] sm:h-36">
           {/* Subtle Studio Micro-grid */}
-          <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:20px_20px] opacity-15" />
-          <div className="pointer-events-none absolute -right-16 -top-28 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-15" />
+          <div className="pointer-events-none absolute -right-12 -top-16 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="pointer-events-none absolute -left-16 -bottom-16 size-64 rounded-full bg-amber-400/10 blur-3xl" />
         </div>
 
         {/* Profile Info Header */}
         <div className="px-5 pb-5 sm:px-8 sm:pb-7">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-            {/* Avatar & Identifiers */}
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            {/* Cột trái: Avatar & Danh tính */}
             <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-              {/* Avatar với viền Story Instagram Gradient */}
-              <div className="group relative -mt-12 size-24 shrink-0 rounded-full bg-panel p-1 shadow-lg sm:-mt-14 sm:size-28">
-                <div className="size-full overflow-hidden rounded-full border-4 border-panel bg-sand-100">
+              {/* Avatar với viền kép tinh xảo */}
+              <div className="group relative -mt-14 size-24 shrink-0 rounded-full bg-panel p-1.5 shadow-xl sm:-mt-16 sm:size-32">
+                <div className="size-full overflow-hidden rounded-full border-4 border-panel bg-sand-100 shadow-inner">
                   <Avatar
                     name={user.displayName}
                     src={previewUrl ?? avatarUrl}
@@ -198,11 +198,11 @@ export function ProfilePage({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
-                  className="absolute bottom-0 right-0 grid size-9 place-items-center rounded-full border-[3px] border-panel bg-[#16171b] text-white shadow-lg transition hover:bg-black active:scale-95 disabled:opacity-60"
+                  className="absolute bottom-1 right-1 grid size-9 place-items-center rounded-full border-[3px] border-panel bg-ink text-white shadow-md transition hover:scale-105 hover:bg-black active:scale-95 disabled:opacity-60"
                   aria-label="Đổi ảnh đại diện"
                   title="Đổi ảnh đại diện (JPG, PNG, WebP)"
                 >
-                  {uploading ? <Loader2 size={15} className="animate-spin" /> : <Camera size={15} />}
+                  {uploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
                 </button>
               </div>
 
@@ -229,44 +229,57 @@ export function ProfilePage({
                   </span>
                 </div>
 
-                {/* Hàng số liệu thống kê (Instagram Stat Counters) */}
-                <div className="mt-4 flex items-center gap-7">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('outfits')}
-                    className="group text-left transition hover:opacity-80"
-                  >
-                    <strong className="block font-display text-lg font-extrabold tracking-tight text-ink">
-                      {savedOutfits.length}
-                    </strong>
-                    <span className="text-[11px] font-medium text-ink/45 group-hover:text-ink">outfit</span>
-                  </button>
+                {/* Hàng số liệu thống kê (Chữ thuần không icon, không khung) */}
+                <div className="mt-3.5 flex items-center gap-5">
+                  {isSpecialRole ? (
+                    <>
+                      <div className="inline-flex items-baseline gap-1.5 text-ink">
+                        <strong className="font-display text-base font-extrabold text-ink sm:text-lg">
+                          {followersCount}
+                        </strong>
+                        <span className="text-xs font-medium text-ink/50">
+                          người theo dõi
+                        </span>
+                      </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('wardrobe')}
-                    className="group text-left transition hover:opacity-80"
-                  >
-                    <strong className="block font-display text-lg font-extrabold tracking-tight text-ink">
-                      {garments.length}
-                    </strong>
-                    <span className="text-[11px] font-medium text-ink/45 group-hover:text-ink">món đồ</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('friends')}
-                    className="group text-left transition hover:opacity-80"
-                  >
-                    <strong className="block font-display text-lg font-extrabold tracking-tight text-ink">
-                      {friendsCount}
-                    </strong>
-                    <span className="text-[11px] font-medium text-ink/45 group-hover:text-ink">bạn bè</span>
-                  </button>
+                      <div className="inline-flex items-baseline gap-1.5 text-ink">
+                        <strong className="font-display text-base font-extrabold text-ink sm:text-lg">
+                          {followingCount}
+                        </strong>
+                        <span className="text-xs font-medium text-ink/50">
+                          đang theo dõi
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('friends')}
+                      className="group inline-flex items-baseline gap-1.5 text-ink transition hover:opacity-80"
+                    >
+                      <strong className="font-display text-base font-extrabold text-ink sm:text-lg">
+                        {friendsCount}
+                      </strong>
+                      <span className="text-xs font-medium text-ink/50 group-hover:text-ink">
+                        bạn bè
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
 
+            {/* Cột phải: Các nút hành động nhanh (Quick Action CTAs) */}
+            <div className="flex items-center gap-2 pt-1 sm:pt-0">
+              <button
+                type="button"
+                onClick={() => onNavigate('fitting')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-black hover:shadow-md active:scale-95"
+              >
+                <Sparkles size={13} className="text-amber-300" />
+                <span>Thử đồ ngay</span>
+              </button>
+            </div>
           </div>
 
           {/* Thông báo kết quả thao tác (Alert Badge) */}
@@ -283,39 +296,6 @@ export function ProfilePage({
             </div>
           )}
         </div>
-
-        {/* Thanh chuyển Tab phong cách Instagram Feed */}
-        <div className="flex border-t border-black/[0.06] bg-white/50 backdrop-blur-xs">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'outfits'}
-            onClick={() => setActiveTab('outfits')}
-            className={`flex flex-1 items-center justify-center gap-2 border-b-2 py-3.5 text-xs font-bold transition-all sm:py-4 ${
-              activeTab === 'outfits'
-                ? 'border-ink text-ink bg-white/70'
-                : 'border-transparent text-ink/40 hover:text-ink/75 hover:bg-black/[0.02]'
-            }`}
-          >
-            <Images size={15} />
-            <span>Outfit</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'wardrobe'}
-            onClick={() => setActiveTab('wardrobe')}
-            className={`flex flex-1 items-center justify-center gap-2 border-b-2 py-3.5 text-xs font-bold transition-all sm:py-4 ${
-              activeTab === 'wardrobe'
-                ? 'border-ink text-ink bg-white/70'
-                : 'border-transparent text-ink/40 hover:text-ink/75 hover:bg-black/[0.02]'
-            }`}
-          >
-            <Shirt size={15} />
-            <span>Tủ đồ</span>
-          </button>
-        </div>
       </section>
 
       {/* ========================================================= */}
@@ -329,13 +309,16 @@ export function ProfilePage({
       ) : activeTab === 'outfits' ? (
         <section className="mt-7">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-lg font-bold text-ink sm:text-xl">Outfit của tôi</h2>
+            <div>
+              <h2 className="font-display text-lg font-bold text-ink sm:text-xl">Outfit đã lưu</h2>
+              <p className="text-xs text-ink/45">Các bộ trang phục đã phối và lưu từ phòng thử</p>
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('outfits')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-sage-800 hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-panel px-3.5 py-1.5 text-xs font-bold text-ink transition hover:border-black/20 hover:shadow-xs active:scale-95"
             >
-              <span>Quản lý</span>
+              <span>Xem chi tiết</span>
               <ArrowRight size={13} />
             </button>
           </div>
@@ -416,13 +399,16 @@ export function ProfilePage({
       ) : (
         <section className="mt-7">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="font-display text-lg font-bold text-ink sm:text-xl">Tủ đồ của tôi</h2>
+            <div>
+              <h2 className="font-display text-lg font-bold text-ink sm:text-xl">Tủ đồ cá nhân</h2>
+              <p className="text-xs text-ink/45">Tất cả trang phục và phụ kiện sẵn sàng phối đồ</p>
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('wardrobe')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-sage-800 hover:underline"
+              className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-panel px-3.5 py-1.5 text-xs font-bold text-ink transition hover:border-black/20 hover:shadow-xs active:scale-95"
             >
-              <span>Quản lý</span>
+              <span>Quản lý tủ đồ</span>
               <ArrowRight size={13} />
             </button>
           </div>
@@ -432,9 +418,9 @@ export function ProfilePage({
             <button
               type="button"
               onClick={() => setSelectedCategory('all')}
-              className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                 selectedCategory === 'all'
-                  ? 'bg-ink text-white'
+                  ? 'bg-ink text-white shadow-xs'
                   : 'bg-black/[0.04] text-ink/60 hover:bg-black/[0.08]'
               }`}
             >
@@ -447,9 +433,9 @@ export function ProfilePage({
                   key={cat}
                   type="button"
                   onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     selectedCategory === cat
-                      ? 'bg-ink text-white'
+                      ? 'bg-ink text-white shadow-xs'
                       : 'bg-black/[0.04] text-ink/60 hover:bg-black/[0.08]'
                   }`}
                 >

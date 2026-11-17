@@ -146,6 +146,11 @@ export function EditOutfitModal({
         aria-label="Chỉnh sửa bộ thử"
         className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden border border-black/10 bg-panel shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-[28px]"
       >
+        {/* Mobile drag handle indicator */}
+        <div className="flex w-full justify-center pt-2.5 pb-0.5 sm:hidden" aria-hidden="true">
+          <div className="h-1 w-10 rounded-full bg-black/20" />
+        </div>
+
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">

@@ -196,6 +196,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     const available = selected.filter((itemId) => garmentItems.some((item) => item.id === itemId));
     if (!available.includes(id) && available.length >= maxSelected) {
       // Không im lặng bỏ qua lần chạm: nói rõ vì sao chưa chọn được.
+      haptic.warning();
       setNotice({ tone: 'info', text: 'Gói hiện tại cho phối tối đa ' + maxSelected + ' món mỗi lần. Bỏ chọn một món để đổi món khác.' });
       return;
     }

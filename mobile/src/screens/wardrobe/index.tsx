@@ -549,7 +549,9 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
   const error = save.error ?? remove.error;
 
   return <BottomSheet visible={visible} title="Sửa outfit" onClose={onClose} onClosed={onClosed} dismissable={!busy}>
-    <OutfitAngles front={outfit.frontImageUrl} back={outfit.backImageUrl} maxHeight={Math.round(windowHeight * 0.45)}/>
+    <View style={{ width: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xs }}>
+      <OutfitAngles front={outfit.frontImageUrl} back={outfit.backImageUrl} maxHeight={Math.round(windowHeight * 0.45)}/>
+    </View>
     <View style={{ gap: spacing.xs }}>
       <AppText variant="caption">Tên outfit (lưu trên máy này)</AppText>
       <TextInput
