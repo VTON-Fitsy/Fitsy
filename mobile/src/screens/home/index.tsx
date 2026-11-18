@@ -146,7 +146,7 @@ function ShopComingSoon() {
       </View>
       <AppText variant="title" style={{ textAlign: 'center' }}>Shop sắp ra mắt</AppText>
       <AppText variant="subhead" style={{ textAlign: 'center', maxWidth: 320 }}>
-        Fitsy sẽ gợi ý sản phẩm hợp gu bạn từ các KOL/KOC trên Shopee, TikTok Shop và shop ngoài sàn — thử ngay trên ảnh của bạn trước khi mua.
+        Fitsy sẽ gợi ý sản phẩm hợp với bạn từ các KOL/KOC trên các Shop — thử ngay trên ảnh của bạn trước khi mua.
       </AppText>
     </ScrollView>
   );
