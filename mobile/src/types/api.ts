@@ -44,6 +44,8 @@ export type SocialSnapshot = {
     birthDate: string | null;
     invitePolicy: 'everyone' | 'known' | 'code';
     defaultVisibility: 'private' | 'friends';
+    /** Ai xem được trang cá nhân. Máy chủ chưa chạy migration 014 không gửi trường này. */
+    profileVisibility?: 'everyone' | 'friends' | 'private';
   };
   friends: SocialPerson[];
   incoming: { id: string; from: SocialPerson; createdAt: number }[];
@@ -56,9 +58,11 @@ export type SocialSnapshot = {
   creators?: SocialCreator[];
   /** Bài của KOL/KOC tôi theo dõi, và bài của chính tôi nếu tôi là KOL/KOC. */
   creatorFeed?: SocialPost[];
+  /** Bài của người dùng thường (bạn bè và chính tôi) mà tôi được xem. */
+  posts?: SocialPost[];
   followingIds?: string[];
-  /** Người đang theo dõi tôi (chỉ KOL/KOC mới có). Máy chủ cũ không gửi trường này. */
-  followers?: SocialPerson[];
+  /** Số người đang theo dõi tôi (chỉ KOL/KOC mới có). Danh sách tải phân trang ở /api/social/followers. */
+  followerCount?: number;
   /** KOL/KOC tôi đang theo dõi. */
   following?: SocialPerson[];
 };
@@ -81,6 +85,10 @@ export type SocialProfileView = {
   followingCount?: number;
   following?: boolean;
   friend?: boolean;
+  /** Bình chọn của chủ hồ sơ mà mình được phép thấy. */
+  polls?: SocialPoll[];
+  /** Chủ hồ sơ giới hạn người xem: chỉ có tên và ảnh đại diện. */
+  locked?: boolean;
 };
 
 export type SocialNotification = { id: string; kind?: 'request' | 'poll' | 'result'; targetId?: string; text: string; read: boolean; createdAt: number };

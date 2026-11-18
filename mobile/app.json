@@ -8,7 +8,10 @@
     "scheme": "fitsy",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "vn.fitsy.app"
+      "bundleIdentifier": "vn.fitsy.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -18,7 +21,18 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "vn.fitsy.app"
+      "package": "vn.fitsy.app",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.CAMERA",
+        "android.permission.INTERNET",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.WAKE_LOCK"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "web": {
       "output": "server",
@@ -40,6 +54,13 @@
         {
           "photosPermission": "Fitsy cần truy cập thư viện ảnh để bạn chọn ảnh đại diện, ảnh toàn thân và ảnh món đồ.",
           "cameraPermission": "Fitsy cần dùng camera để bạn chụp ảnh và thử đồ trực tiếp."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Fitsy cần dùng camera để quét mã QR kết bạn và thử đồ trực tiếp.",
+          "recordAudioAndroid": false
         }
       ],
       "@livekit/react-native-expo-plugin",

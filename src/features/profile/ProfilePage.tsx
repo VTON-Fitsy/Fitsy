@@ -79,7 +79,7 @@ export function ProfilePage({
         if (socialRes.status === 'fulfilled') {
           setUsername(socialRes.value.me.username)
           setFriendsCount(socialRes.value.friends.length)
-          setFollowersCount(socialRes.value.followers?.length ?? 0)
+          setFollowersCount(socialRes.value.followerCount ?? 0)
           setFollowingCount(socialRes.value.following?.length ?? 0)
           setIsCreator(Boolean(socialRes.value.me.creator))
         }
@@ -150,7 +150,8 @@ export function ProfilePage({
   const renderedOutfits = savedOutfits.slice(0, outfitLimit)
 
   const roleInfo = user.role === 'user' ? null : (roleLabels[user.role] ?? null)
-  const isSpecialRole = user.role === 'admin' || user.role === 'moderator' || user.role === 'koc' || isCreator
+  // Chỉ KOL/KOC (và admin) mới có người theo dõi; moderator là tài khoản thường về mặt mạng xã hội.
+  const isSpecialRole = user.role === 'admin' || user.role === 'koc' || isCreator
 
   return (
     <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">

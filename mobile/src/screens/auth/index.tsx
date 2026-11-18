@@ -203,7 +203,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: colors.background }}
-      behavior={process.env.EXPO_OS === 'ios' ? 'padding' : undefined}>
+      behavior="padding">
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"

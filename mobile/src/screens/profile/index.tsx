@@ -9,14 +9,15 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AvatarViewer } from '@/components/avatar-viewer';
 import { AppIcon } from '@/components/icon';
-import { GridEmpty, ImageGrid, PersonName, PillButton, ProfileAvatar, ProfileStat, UnderlineTabs } from '@/components/profile-ui';
+import { ProfileFeed } from '@/components/profile-feed';
+import { GridEmpty, ImageGrid, PersonName, ProfileAvatar, ProfileStat, UnderlineTabs } from '@/components/profile-ui';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-client';
 import { imageUploadFile } from '@/services/image-upload';
-import { colors, radius, shadows, spacing, useBrandColors } from '@/theme';
-import type { Garment, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
+import { colors, radius, spacing, useBrandColors } from '@/theme';
+import type { PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 
 const AVATAR_SIZE = 86;
 const PAGE_SIZE = 60;
@@ -24,14 +25,14 @@ const PAGE_SIZE = 60;
 type AvatarSource = 'library' | 'camera';
 type ProfileTab = 'posts' | 'outfits';
 
-const creatorTabs = [
+const profileTabs = [
   { value: 'posts', label: 'Bài đăng' },
   { value: 'outfits', label: 'Outfits' },
 ] as const satisfies readonly { value: ProfileTab; label: string }[];
 
 /**
- * Trang cá nhân là nơi trưng bày: lưới outfit (KOL/KOC có thêm tab Bài đăng).
- * Tủ đồ được quản lý ở Trang chủ, ở đây chỉ còn một dòng lối tắt.
+ * Trang cá nhân là nơi trưng bày: "Bài đăng" (bình chọn, ảnh đã đăng) và "Outfits" (chỉ outfit đã chia sẻ).
+ * Tủ đồ và toàn bộ outfit được quản lý ở Trang chủ và tab Outfit; sửa hồ sơ nằm trong Cài đặt (nút bánh răng).
  */
 export function ProfileScreen() {
   const auth = useAuth();
@@ -42,12 +43,6 @@ export function ProfileScreen() {
   const [tab, setTab] = useState<ProfileTab>('posts');
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
-  // Chỉ cần tổng số món cho dòng lối tắt "Tủ đồ".
-  const garmentCount = useQuery({
-    queryKey: ['garments', 'profile-count'],
-    queryFn: () => apiRequest<PageResponse<Garment>>('/api/garments?limit=1&offset=0'),
-    select: (page) => page.total,
-  });
   const outfits = useInfiniteQuery({
     queryKey: ['saved-outfits', 'profile'],
     initialPageParam: 0,
@@ -96,22 +91,24 @@ export function ProfileScreen() {
   const profileLink = me.inviteCode ? webBaseUrl + '/ban-be?invite=' + encodeURIComponent(me.inviteCode) : null;
   const busy = uploadAvatar.isPending || deleteAvatar.isPending;
   const avatarError = uploadAvatar.error ?? deleteAvatar.error;
-  const followers = social.data.followers ?? [];
   const following = social.data.following ?? [];
-  const outfitTotal = outfits.data?.pages[0]?.total ?? 0;
   const plan = plans.data.current;
-  const myPosts = (social.data.creatorFeed ?? []).filter((post) => post.owner.id === me.id && post.imageUrls.length > 0);
-  const showing: ProfileTab = isCreator ? tab : 'outfits';
+  // Outfit chỉ lên trang cá nhân khi đã chia sẻ (bạn bè / nhóm); outfit riêng tư vẫn ở tab Outfit.
+  const policies = social.data.policies ?? [];
+  const sharedOutfits = outfitItems.filter((item) => (policies.find((policy) => policy.outfitId === item.id)?.visibility ?? me.defaultVisibility) !== 'private');
+  const myPolls = social.data.polls.filter((poll) => poll.owner.id === me.id);
+  const myPosts = [...(social.data.creatorFeed ?? []), ...(social.data.posts ?? [])].filter((post, index, list) => post.owner.id === me.id && list.findIndex((item) => item.id === post.id) === index);
+  const postCount = myPolls.length + myPosts.filter((post) => post.imageUrls.length > 0).length;
 
-  const refreshing = social.isRefetching || outfits.isRefetching || garmentCount.isRefetching;
-  const refresh = () => { void social.refetch(); void outfits.refetch(); void garmentCount.refetch(); void plans.refetch(); };
+  const refreshing = social.isRefetching || outfits.isRefetching;
+  const refresh = () => { void social.refetch(); void outfits.refetch(); void plans.refetch(); };
   const loadMoreOnScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (showing !== 'outfits') return;
+    if (tab !== 'outfits') return;
     const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
     if (layoutMeasurement.height + contentOffset.y < contentSize.height - 600) return;
     if (outfits.hasNextPage && !outfits.isFetchingNextPage) void outfits.fetchNextPage();
   };
-  const openHome = (segment: 'try-on' | 'wardrobe') => router.push({ pathname: '/home', params: { segment, t: String(Date.now()) } });
+  const openTryOn = () => router.push({ pathname: '/home', params: { segment: 'try-on', t: String(Date.now()) } });
 
   return <ScrollView
     contentInsetAdjustmentBehavior="automatic"
@@ -134,20 +131,17 @@ export function ProfileScreen() {
           </View>
         </PressableScale>
         <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around' }}>
-          <ProfileStat value={outfitTotal} label="Outfits" onPress={isCreator ? () => setTab('outfits') : undefined}/>
+          <ProfileStat value={postCount} label="Bài đăng" onPress={() => setTab('posts')}/>
           {isCreator
-            ? <ProfileStat value={followers.length} label="Followers" onPress={() => router.push({ pathname: '/follows', params: { tab: 'followers' } })}/>
+            ? <ProfileStat value={social.data.followerCount ?? 0} label="Followers" onPress={() => router.push({ pathname: '/follows', params: { tab: 'followers' } })}/>
             : <ProfileStat value={social.data.friends.length} label="Bạn bè" onPress={() => router.push('/friends')}/>}
           <ProfileStat value={following.length} label="Following" onPress={() => router.push({ pathname: '/follows', params: { tab: 'following' } })}/>
         </View>
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <PersonName person={{ name, creator: isCreator }}/>
-          <AppText variant="subhead" numberOfLines={1}>@{me.username}</AppText>
-        </View>
-        <PillButton title="Sửa hồ sơ" variant="outline" onPress={() => router.push('/settings')}/>
+      <View style={{ gap: 2 }}>
+        <PersonName person={{ name, creator: isCreator }}/>
+        <AppText variant="subhead" numberOfLines={1}>@{me.username}</AppText>
       </View>
 
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -166,40 +160,18 @@ export function ProfileScreen() {
         </Pressable>
       </View>
 
-      {/* Lối tắt sang Tủ đồ ở Trang chủ, thay cho tab Tủ đồ trùng lặp trước đây. */}
-      <PressableScale
-        accessibilityRole="button"
-        accessibilityLabel={`Tủ đồ, ${garmentCount.data ?? 0} món. Mở tủ đồ`}
-        onPress={() => openHome('wardrobe')}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm + 4, padding: spacing.sm + 4, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: shadows.card }}>
-        <View style={{ width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
-          <AppIcon name="wardrobe" size={20} color={brand.accent}/>
-        </View>
-        <View style={{ flex: 1, gap: 1 }}>
-          <AppText variant="body" style={{ fontWeight: '700' }}>Tủ đồ</AppText>
-          <AppText variant="subhead" style={{ fontSize: 13 }}>
-            {garmentCount.data === undefined ? 'Quản lý quần áo của bạn' : garmentCount.data > 0 ? `${garmentCount.data.toLocaleString('vi-VN')} món` : 'Chưa có món nào · Thêm ngay'}
-          </AppText>
-        </View>
-        <AppIcon name="chevronRight" size={16} color={colors.secondaryLabel}/>
-      </PressableScale>
     </Animated.View>
 
-    {isCreator
-      ? <View style={{ marginTop: spacing.md, marginBottom: 2 }}>
-          <UnderlineTabs options={creatorTabs} value={tab} onChange={setTab}/>
-        </View>
-      : <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, marginTop: spacing.lg, marginBottom: spacing.sm + 4 }}>
-          <AppText variant="headline">Outfits</AppText>
-          {outfitItems.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Quản lý outfit" hitSlop={10} onPress={() => router.push('/favorites')}>
-            <AppText variant="subhead" style={{ color: brand.accent, fontWeight: '700' }}>Quản lý</AppText>
-          </Pressable>}
-        </View>}
+    <View style={{ marginTop: spacing.md, marginBottom: spacing.sm }}>
+      <UnderlineTabs options={profileTabs} value={tab} onChange={setTab}/>
+    </View>
 
-    {showing === 'posts'
-      ? myPosts.length
-        ? <ImageGrid fit="cover" aspectRatio={3 / 4} items={myPosts.map((post) => ({ key: post.id, path: post.imageUrls[0]!, title: post.caption || 'Bài đăng' }))}/>
-        : <GridEmpty title="Chưa có bài đăng" text="Bài bạn đăng công khai cho người theo dõi sẽ hiện ở đây."/>
+    {tab === 'posts'
+      ? <ProfileFeed
+          polls={myPolls}
+          posts={myPosts}
+          viewerId={me.id}
+          emptyText="Bình chọn bạn tạo sẽ hiện ở đây. Tạo bình chọn từ tab Outfit."/>
       : outfits.error
         ? <View style={{ padding: spacing.md, gap: spacing.sm }}>
             <AppText variant="subhead" style={{ textAlign: 'center' }}>{outfits.error instanceof Error ? outfits.error.message : 'Không thể tải outfit.'}</AppText>
@@ -207,13 +179,25 @@ export function ProfileScreen() {
           </View>
         : outfits.data === undefined
           ? <ActivityIndicator style={{ marginTop: spacing.xl }} color={brand.primary as string}/>
-          : outfitItems.length
-            ? <ImageGrid fit="cover" aspectRatio={3 / 4} items={outfitItems.map((item) => ({ key: item.id, path: item.frontImageUrl, title: 'Outfit' }))}/>
-            : <View style={{ paddingHorizontal: spacing.md }}>
-                <GridEmpty icon="sparkles" title="Chưa có outfit nào" text="Outfit bạn tạo bằng Thử đồ AI sẽ được trưng bày ở đây."/>
-                <AppButton title="Tạo outfit đầu tiên" icon="sparkles" onPress={() => openHome('try-on')}/>
+          : sharedOutfits.length
+            ? <View style={{ gap: spacing.sm }}>
+                <ImageGrid fit="cover" aspectRatio={3 / 4} items={sharedOutfits.map((item) => ({ key: item.id, path: item.frontImageUrl, title: 'Outfit' }))}/>
+                <Pressable accessibilityRole="button" onPress={() => router.push('/favorites')} style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.xs }}>
+                  <AppText variant="caption" style={{ textAlign: 'center' }}>Chỉ hiện outfit đã chia sẻ. <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>Quản lý quyền xem</AppText></AppText>
+                </Pressable>
+              </View>
+            : <View style={{ paddingHorizontal: spacing.md, gap: spacing.sm }}>
+                <GridEmpty
+                  icon="sparkles"
+                  title={outfitItems.length ? 'Chưa chia sẻ outfit nào' : 'Chưa có outfit nào'}
+                  text={outfitItems.length
+                    ? 'Outfit của bạn đang ở chế độ riêng tư. Mở một outfit trong tab Outfit để chia sẻ với bạn bè.'
+                    : 'Outfit bạn tạo bằng Thử đồ AI và chia sẻ sẽ được trưng bày ở đây.'}/>
+                {outfitItems.length
+                  ? <AppButton title="Mở tab Outfit" variant="secondary" onPress={() => router.push('/favorites')}/>
+                  : <AppButton title="Tạo outfit đầu tiên" icon="sparkles" onPress={openTryOn}/>}
               </View>}
-    {showing === 'outfits' && outfits.isFetchingNextPage && <ActivityIndicator style={{ marginVertical: spacing.md }} color={brand.primary as string}/>}
+    {tab === 'outfits' && outfits.isFetchingNextPage && <ActivityIndicator style={{ marginVertical: spacing.md }} color={brand.primary as string}/>}
 
     <AvatarViewer
       visible={viewerOpen}

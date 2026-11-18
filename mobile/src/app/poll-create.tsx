@@ -2,9 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
@@ -16,11 +17,17 @@ import { haptic } from '@/services/haptics';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { PageResponse, SavedOutfit, SocialSnapshot } from '@/types/api';
 
-const DURATIONS = [
-  { hours: 1, label: '1 giờ', hint: 'Gấp' },
-  { hours: 24, label: '1 ngày', hint: 'Khuyên dùng' },
-  { hours: 72, label: '3 ngày', hint: 'Thong thả' },
-] as const;
+/** Tối đa 1 ngày. Không chọn thì máy chủ dùng mặc định 1 ngày. */
+const DURATIONS = [1, 2, 3, 6, 12, 24] as const;
+const durationLabel = (hours: number) => hours === 24 ? '1 ngày' : hours + ' giờ';
+
+type Audience = 'public' | 'friends' | 'friends_except' | 'specific';
+const AUDIENCES: { value: Audience; label: string; hint: string; icon: 'sparkles' | 'people' | 'minus' | 'check' }[] = [
+  { value: 'public', label: 'Công khai', hint: 'Mọi bạn bè và người theo dõi', icon: 'sparkles' },
+  { value: 'friends', label: 'Bạn bè', hint: 'Tất cả bạn bè', icon: 'people' },
+  { value: 'friends_except', label: 'Bạn bè ngoại trừ…', hint: 'Bỏ bớt vài người', icon: 'minus' },
+  { value: 'specific', label: 'Bạn bè cụ thể', hint: 'Chỉ những người bạn chọn', icon: 'check' },
+];
 
 const QUICK_QUESTIONS = [
   'Mình nên chọn bộ nào?',
@@ -49,8 +56,11 @@ export default function PollCreateRoute() {
 
   const [picked, setPicked] = useState<string[]>([]);
   const [title, setTitle] = useState('');
-  const [hours, setHours] = useState<number>(24);
+  const [hours, setHours] = useState<number | null>(null);
+  const [audience, setAudience] = useState<Audience>('friends');
+  // friends_except: những người bị loại; specific: những người được chọn.
   const [excluded, setExcluded] = useState<string[]>([]);
+  const [chosen, setChosen] = useState<string[]>([]);
 
   const create = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
@@ -81,7 +91,14 @@ export default function PollCreateRoute() {
   if (!outfits.data || !social.data) return <ScreenLoading variant="grid" label="Đang tải dữ liệu…"/>;
 
   const friends = social.data.friends;
-  const recipients = friends.filter((friend) => !excluded.includes(friend.id));
+  const followerCount = social.data.followerCount ?? 0;
+  const recipientCount = audience === 'public'
+    ? friends.length + followerCount
+    : audience === 'friends'
+      ? friends.length
+      : audience === 'friends_except'
+        ? friends.filter((friend) => !excluded.includes(friend.id)).length
+        : chosen.length;
   const toggleOutfit = (id: string) => {
     haptic.select();
     setPicked((list) =>
@@ -95,32 +112,23 @@ export default function PollCreateRoute() {
 
   const toggleFriend = (id: string) => {
     haptic.select();
-    setExcluded((list) =>
-      list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
-    );
+    const update = (list: string[]) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
+    if (audience === 'specific') setChosen(update);
+    else setExcluded(update);
   };
 
-  const toggleAllFriends = () => {
-    haptic.select();
-    if (recipients.length === friends.length) {
-      setExcluded(friends.map((f) => f.id));
-    } else {
-      setExcluded([]);
-    }
-  };
-
-  const canSubmit = picked.length >= 2 && recipients.length > 0 && !create.isPending;
+  const canSubmit = picked.length >= 2 && recipientCount > 0 && !create.isPending;
 
   return (
     <>
       <Stack.Screen
         options={{
-          title: 'Nhờ bạn bè chọn',
+          title: 'Tạo bình chọn',
           headerBackTitle: 'Quay lại',
           headerShadowVisible: false,
         }}
       />
-      <ScrollView
+      <KeyboardScrollView
         contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         style={{ backgroundColor: colors.background }}
@@ -190,7 +198,7 @@ export default function PollCreateRoute() {
                 Bạn cần ít nhất 2 outfit đã lưu để tạo bình chọn.
               </AppText>
               <Pressable
-                onPress={() => router.navigate('/(tabs)/try-on')}
+                onPress={() => router.navigate({ pathname: '/(tabs)/home', params: { segment: 'try-on', t: String(Date.now()) } })}
                 style={{
                   marginTop: spacing.xs,
                   paddingHorizontal: 14,
@@ -284,14 +292,14 @@ export default function PollCreateRoute() {
             >
               <AppText style={{ color: colors.onBrand, fontSize: 13, fontWeight: '700' }}>2</AppText>
             </View>
-            <AppText variant="headline" style={{ fontSize: 16 }}>Hỏi gì bạn bè?</AppText>
+            <AppText variant="headline" style={{ fontSize: 16 }}>Ghi chú</AppText>
           </View>
 
           <TextInput
             value={title}
             onChangeText={setTitle}
             maxLength={120}
-            placeholder="Ví dụ: Mình nên mặc bộ nào đi tiệc tối nay?"
+            placeholder="Ví dụ: Đi tiệc tối nay, mình nên mặc bộ nào?"
             placeholderTextColor={colors.secondaryLabel}
             style={{
               minHeight: 46,
@@ -307,7 +315,7 @@ export default function PollCreateRoute() {
 
           <View style={{ gap: spacing.xs }}>
             <AppText variant="caption" style={{ color: colors.secondaryLabel, fontSize: 12 }}>
-              Gợi ý câu hỏi nhanh:
+              Gợi ý nhanh:
             </AppText>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
               {QUICK_QUESTIONS.map((idea) => {
@@ -344,79 +352,40 @@ export default function PollCreateRoute() {
           </View>
         </View>
 
-        {/* BƯỚC 3: THỜI HẠN */}
-        <View
-          style={{
-            backgroundColor: colors.surface,
-            borderRadius: radius.xl,
-            padding: spacing.md,
-            gap: spacing.md,
-            borderWidth: 1,
-            borderColor: colors.separator,
-          }}
-        >
+        {/* BƯỚC 3: THỜI HẠN (tối đa 1 ngày; bỏ trống = 1 ngày) */}
+        <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md, gap: spacing.md, borderWidth: 1, borderColor: colors.separator }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-            <View
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 12,
-                backgroundColor: brand.primary,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <AppText style={{ color: colors.onBrand, fontSize: 13, fontWeight: '700' }}>3</AppText>
-            </View>
-            <AppText variant="headline" style={{ fontSize: 16 }}>Thời hạn nhận bình chọn</AppText>
+            <StepBadge n={3}/>
+            <AppText variant="headline" style={{ fontSize: 16, flex: 1 }}>Thời hạn nhận bình chọn</AppText>
+            <AppText variant="caption">{hours ? durationLabel(hours) : 'Mặc định 1 ngày'}</AppText>
           </View>
-
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            {DURATIONS.map((item) => {
-              const selected = hours === item.hours;
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+            {DURATIONS.map((value) => {
+              const selected = hours === value;
               return (
                 <Pressable
-                  key={item.hours}
+                  key={value}
                   accessibilityRole="radio"
                   accessibilityState={{ selected }}
+                  accessibilityHint={selected ? 'Chạm lần nữa để bỏ chọn, dùng mặc định 1 ngày' : undefined}
                   onPress={() => {
                     haptic.select();
-                    setHours(item.hours);
+                    setHours(selected ? null : value);
                   }}
                   style={{
-                    flex: 1,
-                    minHeight: 52,
-                    paddingVertical: 8,
-                    paddingHorizontal: 4,
+                    minWidth: 72,
+                    minHeight: 44,
+                    paddingHorizontal: spacing.md,
                     alignItems: 'center',
                     justifyContent: 'center',
-                    borderRadius: radius.lg,
+                    borderRadius: radius.full,
                     backgroundColor: selected ? brand.primary : colors.groupedBackground,
-                    borderWidth: 1.5,
+                    borderWidth: 1,
                     borderColor: selected ? brand.primary : colors.separator,
-                    gap: 2,
                   }}
                 >
-                  <AppText
-                    numberOfLines={1}
-                    style={{
-                      fontSize: 14,
-                      fontWeight: selected ? '800' : '600',
-                      color: selected ? colors.onBrand : colors.label,
-                      textAlign: 'center',
-                    }}
-                  >
-                    {item.label}
-                  </AppText>
-                  <AppText
-                    numberOfLines={1}
-                    style={{
-                      fontSize: 11,
-                      color: selected ? 'rgba(255, 255, 255, 0.75)' : colors.secondaryLabel,
-                      textAlign: 'center',
-                    }}
-                  >
-                    {item.hint}
+                  <AppText style={{ fontSize: 14, fontWeight: selected ? '800' : '600', color: selected ? colors.onBrand : colors.label }}>
+                    {durationLabel(value)}
                   </AppText>
                 </Pressable>
               );
@@ -424,122 +393,93 @@ export default function PollCreateRoute() {
           </View>
         </View>
 
-        {/* BƯỚC 4: BẠN BÈ */}
-        <View
-          style={{
-            backgroundColor: colors.surface,
-            borderRadius: radius.xl,
-            padding: spacing.md,
-            gap: spacing.md,
-            borderWidth: 1,
-            borderColor: colors.separator,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
-              <View
-                style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: 12,
-                  backgroundColor: brand.primary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <AppText style={{ color: colors.onBrand, fontSize: 13, fontWeight: '700' }}>4</AppText>
-              </View>
-              <AppText variant="headline" style={{ fontSize: 16 }}>Gửi cho ai?</AppText>
-            </View>
-            {friends.length > 0 && (
-              <Pressable onPress={toggleAllFriends} hitSlop={8}>
-                <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>
-                  {recipients.length === friends.length ? 'Bỏ chọn hết' : 'Chọn tất cả'}
-                </AppText>
-              </Pressable>
-            )}
+        {/* BƯỚC 4: AI NHẬN BÌNH CHỌN */}
+        <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md, gap: spacing.md, borderWidth: 1, borderColor: colors.separator }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
+            <StepBadge n={4}/>
+            <AppText variant="headline" style={{ fontSize: 16, flex: 1 }}>Gửi cho ai?</AppText>
           </View>
+          <View style={{ gap: spacing.xs }}>
+            {AUDIENCES.map((option) => {
+              const selected = audience === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  onPress={() => {
+                    haptic.select();
+                    setAudience(option.value);
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: spacing.sm,
+                    minHeight: 52,
+                    paddingHorizontal: spacing.md,
+                    borderRadius: radius.lg,
+                    borderWidth: 1.5,
+                    borderColor: selected ? brand.primary : colors.separator,
+                    backgroundColor: selected ? brand.secondary : colors.surface,
+                  }}
+                >
+                  <AppIcon name={option.icon} size={18} color={selected ? brand.primary : colors.secondaryLabel} />
+                  <View style={{ flex: 1, gap: 1 }}>
+                    <AppText style={{ fontSize: 15, fontWeight: '700', color: colors.label }}>{option.label}</AppText>
+                    <AppText variant="caption">{option.hint}</AppText>
+                  </View>
+                  <AppIcon name={selected ? 'checkboxOn' : 'checkboxOff'} size={20} color={selected ? brand.primary : colors.secondaryLabel} />
+                </Pressable>
+              );
+            })}
+          </View>
+          {audience === 'public' && (
+            <AppText variant="caption">
+              Bình chọn hiện ở mục Bài đăng trên trang cá nhân của bạn với mọi bạn bè{followerCount > 0 ? ` và ${followerCount.toLocaleString('vi-VN')} người theo dõi` : ''}.
+            </AppText>
+          )}
 
-          {friends.length === 0 ? (
-            <View
-              style={{
-                alignItems: 'center',
-                justifyContent: 'center',
-                paddingVertical: spacing.lg,
-                gap: spacing.sm,
-              }}
-            >
-              <View
-                style={{
-                  width: 54,
-                  height: 54,
-                  borderRadius: 27,
-                  backgroundColor: brand.secondary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <AppIcon name="people" size={28} color={brand.primary} />
-              </View>
-              <AppText variant="headline" style={{ fontSize: 15, textAlign: 'center' }}>
-                Chưa có bạn bè trên Fitsy
-              </AppText>
-              <AppText
-                variant="subhead"
-                style={{
-                  textAlign: 'center',
-                  color: colors.secondaryLabel,
-                  fontSize: 13,
-                  paddingHorizontal: spacing.md,
-                }}
-              >
-                Tìm và kết nối bạn bè để nhờ họ vuốt chọn outfit đẹp nhất cho bạn.
-              </AppText>
-              <AppButton
-                title="Tìm bạn bè ngay"
-                variant="secondary"
-                onPress={() => router.navigate('/(tabs)/friends')}
-              />
+          {friends.length === 0 && audience !== 'public' ? (
+            <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.md, gap: spacing.sm }}>
+              <AppText variant="subhead" style={{ textAlign: 'center' }}>Bạn chưa có bạn bè trên Fitsy.</AppText>
+              <AppButton title="Tìm bạn bè ngay" variant="secondary" onPress={() => router.navigate('/(tabs)/friends')} />
             </View>
-          ) : (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-              {friends.map((friend) => {
-                const isIncluded = !excluded.includes(friend.id);
-                return (
-                  <Pressable
-                    key={friend.id}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked: isIncluded }}
-                    onPress={() => toggleFriend(friend.id)}
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 6,
-                      paddingHorizontal: 12,
-                      paddingVertical: 7,
-                      borderRadius: radius.full,
-                      backgroundColor: isIncluded ? brand.primary : colors.groupedBackground,
-                      borderWidth: 1,
-                      borderColor: isIncluded ? brand.primary : colors.separator,
-                    }}
-                  >
-                    <AppIcon
-                      name={isIncluded ? 'check' : 'person'}
-                      size={14}
-                      color={isIncluded ? colors.onBrand : colors.secondaryLabel}
-                    />
-                    <AppText
-                      variant="caption"
+          ) : (audience === 'friends_except' || audience === 'specific') && (
+            <View style={{ gap: spacing.xs }}>
+              <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>
+                {audience === 'specific' ? 'Chọn người nhận · ' + chosen.length : 'Chạm để bỏ người không nhận · ' + excluded.length}
+              </AppText>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+                {friends.map((friend) => {
+                  const marked = audience === 'specific' ? chosen.includes(friend.id) : excluded.includes(friend.id);
+                  const receives = audience === 'specific' ? marked : !marked;
+                  return (
+                    <Pressable
+                      key={friend.id}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: receives }}
+                      accessibilityLabel={friend.name + (receives ? ', nhận bình chọn' : ', không nhận')}
+                      onPress={() => toggleFriend(friend.id)}
                       style={{
-                        fontWeight: '700',
-                        color: isIncluded ? colors.onBrand : colors.label,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        minHeight: 36,
+                        paddingHorizontal: 12,
+                        borderRadius: radius.full,
+                        backgroundColor: receives ? brand.primary : colors.groupedBackground,
+                        borderWidth: 1,
+                        borderColor: receives ? brand.primary : colors.separator,
                       }}
                     >
-                      {friend.name}
-                    </AppText>
-                  </Pressable>
-                );
-              })}
+                      <AppIcon name={receives ? 'check' : 'minus'} size={14} color={receives ? colors.onBrand : colors.secondaryLabel} />
+                      <AppText variant="caption" style={{ fontWeight: '700', color: receives ? colors.onBrand : colors.label, textDecorationLine: receives ? 'none' : 'line-through' }}>
+                        {friend.name}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           )}
         </View>
@@ -555,16 +495,18 @@ export default function PollCreateRoute() {
         {/* NÚT SUBMIT */}
         <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
           <AppButton
-            title="Gửi bình chọn cho bạn bè"
+            title="Đăng bình chọn"
             icon="people"
             loading={create.isPending}
             disabled={!canSubmit}
             onPress={() =>
               create.mutate({
                 outfitIds: picked,
-                recipientIds: recipients.map((friend) => friend.id),
-                hours,
                 title: title.trim(),
+                audience,
+                ...(hours ? { hours } : {}),
+                ...(audience === 'friends_except' ? { excludedIds: excluded } : {}),
+                ...(audience === 'specific' ? { recipientIds: chosen } : {}),
               })
             }
           />
@@ -575,13 +517,20 @@ export default function PollCreateRoute() {
             >
               {picked.length < 2
                 ? 'Vui lòng chọn ít nhất 2 outfit để so sánh'
-                : recipients.length === 0
-                ? 'Vui lòng chọn ít nhất 1 người bạn nhận bình chọn'
+                : recipientCount === 0
+                ? 'Chưa có ai nhận bình chọn này'
                 : ''}
             </AppText>
           )}
         </View>
-      </ScrollView>
+      </KeyboardScrollView>
     </>
   );
+}
+
+function StepBadge({ n }: { n: number }) {
+  const brand = useBrandColors();
+  return <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: brand.primary, alignItems: 'center', justifyContent: 'center' }}>
+    <AppText style={{ color: colors.onBrand, fontSize: 13, fontWeight: '700' }}>{n}</AppText>
+  </View>;
 }

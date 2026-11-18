@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
@@ -12,7 +13,7 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { useFollowAction } from '@/hooks/use-follow-action';
 import { apiRequest } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
-import type { SocialPerson, SocialSnapshot } from '@/types/api';
+import type { PageResponse, SocialPerson, SocialSnapshot } from '@/types/api';
 
 type ListTab = 'followers' | 'following';
 
@@ -37,7 +38,21 @@ export default function FollowsRoute() {
   const data = social.data;
   const isCreator = Boolean(data?.me.creator);
   const activeTab: ListTab = isCreator ? tab : 'following';
-  const followers = useMemo(() => data?.followers ?? [], [data?.followers]);
+  // Người theo dõi có thể lên tới hàng nghìn: tải từng trang 30 người, không nằm trong snapshot.
+  const followersQuery = useInfiniteQuery({
+    queryKey: ['social-followers'],
+    initialPageParam: 0,
+    enabled: isCreator,
+    queryFn: ({ pageParam }) => apiRequest<PageResponse<SocialPerson>>(`/api/social/followers?offset=${pageParam}&limit=30`),
+    getNextPageParam: (page) => page.nextOffset,
+  });
+  const followers = useMemo(() => followersQuery.data?.pages.flatMap((page) => page.items) ?? [], [followersQuery.data?.pages]);
+  const followerTotal = data?.followerCount ?? followersQuery.data?.pages[0]?.total ?? 0;
+  // Đang tìm thì tải nốt các trang còn lại để không bỏ sót người ở cuối danh sách.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = followersQuery;
+  useEffect(() => {
+    if (term && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [term, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const following = useMemo(() => data?.following ?? [], [data?.following]);
   const followingIds = useMemo(() => new Set(following.map((person) => person.id)), [following]);
   const followingRows = useMemo(() => [
@@ -88,20 +103,26 @@ export default function FollowsRoute() {
 
   return <>
     <Stack.Screen options={{ title: '@' + data.me.username }} />
-    <ScrollView
+    <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}
-      refreshControl={<RefreshControl refreshing={social.isRefetching} onRefresh={() => void social.refetch()} />}>
+      scrollEventThrottle={200}
+      onScroll={(event) => {
+        if (activeTab !== 'followers' || !hasNextPage || isFetchingNextPage) return;
+        const { layoutMeasurement, contentOffset, contentSize } = event.nativeEvent;
+        if (layoutMeasurement.height + contentOffset.y >= contentSize.height - 400) void fetchNextPage();
+      }}
+      refreshControl={<RefreshControl refreshing={social.isRefetching || followersQuery.isRefetching} onRefresh={() => { void social.refetch(); if (isCreator) void followersQuery.refetch(); }} />}>
       {isCreator
         ? <SegmentedControl
           stretch
           value={activeTab}
           onChange={(value) => { setTab(value); setSearch(''); }}
           options={[
-            { value: 'followers', label: `${followers.length} Người theo dõi` },
+            { value: 'followers', label: `${followerTotal.toLocaleString('vi-VN')} Người theo dõi` },
             { value: 'following', label: `${following.length} Đang theo dõi` },
           ]} />
         : <AppText variant="headline">{following.length} {title}</AppText>}
@@ -144,7 +165,11 @@ export default function FollowsRoute() {
                 disabled={follow.isPending}
                 onPress={() => toggleFollow(person)} />} />)}
         </View>
-        : <GridEmpty icon="people" title={emptyText.title} text={emptyText.text} />}
+        : activeTab === 'followers' && (followersQuery.isPending || isFetchingNextPage)
+          ? <ActivityIndicator style={{ marginTop: spacing.lg }} color={brand.primary as string} />
+          : <GridEmpty icon="people" title={emptyText.title} text={emptyText.text} />}
+      {activeTab === 'followers' && rows.length > 0 && isFetchingNextPage && <ActivityIndicator style={{ marginVertical: spacing.md }} color={brand.primary as string} />}
+      {activeTab === 'followers' && followersQuery.error && <Notice tone="error" text={followersQuery.error instanceof Error ? followersQuery.error.message : 'Không thể tải người theo dõi.'} />}
 
       {activeTab === 'following' && !term && suggestions.length > 0 && <View style={{ gap: spacing.xs, marginTop: spacing.sm }}>
         <AppText variant="headline" style={{ marginBottom: spacing.xs }}>Gợi ý cho bạn</AppText>
@@ -155,7 +180,7 @@ export default function FollowsRoute() {
           onPress={() => openProfile(item.person)}
           action={<PillButton compactSize title="Theo dõi" loading={follow.pendingId === item.person.id} disabled={follow.isPending} onPress={() => follow.mutate({ action: 'follow', targetId: item.person.id })} />} />)}
       </View>}
-    </ScrollView>
+    </KeyboardScrollView>
   </>;
 }
 

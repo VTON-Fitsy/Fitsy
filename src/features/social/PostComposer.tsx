@@ -72,7 +72,7 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility = 
         </select>
       </label>
       {kind==='poll'&&<label className="text-xs font-semibold text-ink/60">Thời hạn
-        <select value={hours} onChange={event=>setHours(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm"><option value={1}>1 giờ</option><option value={24}>24 giờ</option><option value={72}>3 ngày</option></select>
+        <select value={hours} onChange={event=>setHours(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm">{[1,2,3,6,12,24].map(value=><option key={value} value={value}>{value===24?'1 ngày':`${value} giờ`}</option>)}</select>
       </label>}
     </div>
     {visibility==='groups'&&<div className="mt-3 flex flex-wrap gap-2">{data.groups.map(group=><label key={group.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-black/10 px-3 py-2 text-xs font-semibold"><input type="checkbox" checked={groupIds.includes(group.id)} onChange={()=>setGroupIds(current=>current.includes(group.id)?current.filter(id=>id!==group.id):[...current,group.id])}/>{group.name}</label>)}</div>}

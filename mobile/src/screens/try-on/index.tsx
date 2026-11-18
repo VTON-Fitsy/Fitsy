@@ -159,11 +159,11 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       void queryClient.invalidateQueries({ queryKey: ['saved-outfits'] });
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
       if (item.outfitSaved === false) {
-        // Ảnh đã tạo (và đã trừ lượt) nhưng mục Yêu thích đã đầy theo gói.
-        setNotice({ tone: 'info', text: 'Đã tạo ảnh, nhưng mục Yêu thích đã đầy nên outfit chưa được lưu. Xoá bớt outfit cũ hoặc nâng gói để lưu thêm.' });
+        // Ảnh đã tạo (và đã trừ lượt) nhưng mục Outfit đã đầy theo gói.
+        setNotice({ tone: 'info', text: 'Đã tạo ảnh, nhưng mục Outfit đã đầy nên outfit chưa được lưu. Xoá bớt outfit cũ hoặc nâng gói để lưu thêm.' });
         return;
       }
-      setNotice({ tone: 'success', text: item.angle === 'front' ? 'Đã tạo góc trước và lưu vào Yêu thích.' : 'Đã bổ sung góc sau cho outfit.' });
+      setNotice({ tone: 'success', text: item.angle === 'front' ? 'Đã tạo góc trước và lưu vào mục Outfit.' : 'Đã bổ sung góc sau cho outfit.' });
     },
   });
   // Lắc máy để phối ngẫu nhiên từ tủ đồ (chỉ khi phòng thử đang hiện).

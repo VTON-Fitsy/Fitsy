@@ -125,7 +125,7 @@ function getPlacementHint(name: string, category: string): string {
     lower.includes('vớ') ||
     lower.includes('socks')
   ) {
-    return 'feet / ankles'
+    return 'both feet / ankles, worn as a matching left-and-right pair'
   }
 
   // Coarse category fallback. This does NOT define the item's visual identity.
@@ -144,7 +144,8 @@ function getPlacementHint(name: string, category: string): string {
   if (category === 'shoes') {
     // "shoes" here only means foot placement. It must NOT force sandals,
     // slippers, boots, heels, sneakers, etc. to become generic shoes.
-    return 'feet'
+    // Product photos often show a single shoe; the person still wears a pair.
+    return 'both feet, worn as one matching left-and-right pair (even if the reference shows only one shoe)'
   }
 
   return 'infer the natural anatomical position from the reference image and item name'
@@ -182,7 +183,8 @@ HOW TO INTERPRET EACH ITEM:
 - If a broad internal category conflicts with the reference image or item name, follow the reference image + item name.
 - If the item name and image differ slightly, preserve the actual visible design from the image rather than redesigning it to fit the wording.
 - Keep every supplied item separate, recognizable, and physically plausible.
-- Do not merge, duplicate, replace, or invent items.`
+- Do not merge, duplicate, replace, or invent items.
+- Footwear and socks are always worn as one matching pair: one on the left foot and one on the right foot, mirrored versions of the same design. Never show a single shoe or a bare foot because the reference shows only one shoe.`
 }
 
 export function buildTryOnPrompt({

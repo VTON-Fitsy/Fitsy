@@ -12,7 +12,7 @@ import {
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing } from '@/theme';
+import { colors, radius } from '@/theme';
 
 type Angle = 'front' | 'back';
 /** Tỉ lệ ảnh máy chủ tạo mặc định (4:5); ảnh thật tự đo lại khi tải xong. */
@@ -43,9 +43,9 @@ export function OutfitAngles({
   const [angleIndex, setAngleIndex] = useState<0 | 1>(0);
   const [containerWidth, setContainerWidth] = useState(0);
   const [ratios, setRatios] = useState<Record<string, number>>({});
-  const lastTapRef = useRef(0);
   const scrollRef = useRef<any>(null);
-  const scrollX = useRef(new Animated.Value(0)).current;
+  // Tạo một lần cho mỗi lần mount; dùng useState thay cho ref để React Compiler không phải bỏ qua component.
+  const [scrollX] = useState(() => new Animated.Value(0));
 
   const hasBack = Boolean(back);
   const showing: Angle = angleIndex === 1 && back ? 'back' : 'front';
@@ -79,16 +79,9 @@ export function OutfitAngles({
     extrapolate: 'clamp',
   });
 
+  // Một chạm mở ảnh. Trước đây chạm đôi gọi onPressImage hai lần nên trình xem ảnh mở chồng hai lớp.
   const handlePress = (targetUri: string, targetAngle: Angle) => {
-    const now = Date.now();
-    if (now - lastTapRef.current < 280) {
-      haptic.medium();
-      onPressImage?.(targetUri, targetAngle);
-      lastTapRef.current = 0;
-    } else {
-      lastTapRef.current = now;
-      onPressImage?.(targetUri, targetAngle);
-    }
+    onPressImage?.(targetUri, targetAngle);
   };
 
   const handleMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {

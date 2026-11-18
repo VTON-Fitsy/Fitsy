@@ -4,10 +4,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
+import { Platform, Pressable, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { captureRef } from 'react-native-view-shot';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { FitsyWordmark } from '@/components/fitsy-mark';
@@ -60,7 +61,7 @@ export default function ShareCardRoute() {
 
   return <>
     <Stack.Screen options={{ title: 'Chia sẻ outfit' }}/>
-    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl }}>
+    <KeyboardScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl }}>
       <Animated.View entering={FadeIn.duration(260)}>
       <View ref={cardRef} collapsable={false} style={{ borderRadius: radius.xl, overflow: 'hidden' }}>
         <LinearGradient colors={theme.colors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: spacing.lg, gap: spacing.md }}>
@@ -101,6 +102,6 @@ export default function ShareCardRoute() {
       />
       {error && <Notice tone="error" text={error} onDismiss={() => setError(null)}/>}
       <AppButton title="Chia sẻ ảnh" icon="link" loading={sharing} disabled={!uri} onPress={() => void share()}/>
-    </ScrollView>
+    </KeyboardScrollView>
   </>;
 }

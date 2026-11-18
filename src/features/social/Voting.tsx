@@ -134,9 +134,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
           <div>
             <label className="block text-xs font-medium text-ink/50 mb-1">Thời hạn</label>
             <select value={hours} onChange={e => setHours(Number(e.target.value))} className="rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400">
-              <option value={1}>1 giờ</option>
-              <option value={24}>24 giờ</option>
-              <option value={72}>72 giờ</option>
+              {[1, 2, 3, 6, 12, 24].map(value => <option key={value} value={value}>{value === 24 ? '1 ngày' : `${value} giờ`}</option>)}
             </select>
           </div>
 

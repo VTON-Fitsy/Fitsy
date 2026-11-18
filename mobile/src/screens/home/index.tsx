@@ -131,6 +131,7 @@ function HomeHeader() {
         notifications={notifications}
         onClose={() => setNotificationsOpen(false)}
         onOpenFriends={() => { setNotificationsOpen(false); router.navigate('/(tabs)/friends'); }}
+        onOpenPolls={() => { setNotificationsOpen(false); router.push('/polls'); }}
       />
     </View>
   );

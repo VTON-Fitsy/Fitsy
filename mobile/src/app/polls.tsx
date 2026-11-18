@@ -52,7 +52,7 @@ export default function PollsRoute() {
   };
 
   return <>
-    <Stack.Screen options={{ title: 'Chọn giúp tôi' }}/>
+    <Stack.Screen options={{ title: 'Bình chọn' }}/>
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.background }}

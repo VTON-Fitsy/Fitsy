@@ -17,6 +17,7 @@ export function useFollowAction() {
     onSuccess: (snapshot, { targetId }) => {
       queryClient.setQueryData(['social'], snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-profile', targetId] });
+      void queryClient.invalidateQueries({ queryKey: ['social-followers'] });
     },
   });
   const pendingId = mutation.isPending ? mutation.variables?.targetId : undefined;

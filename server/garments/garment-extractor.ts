@@ -39,9 +39,14 @@ const DEFAULT_CATEGORY_DESCRIPTIONS: Record<GarmentCategory, string> = {
   tops: 'top clothing item: shirt, t-shirt, sweater, or blouse',
   outerwear: 'outerwear garment: jacket, blazer, coat, or cardigan',
   bottoms: 'bottom garment: pants, jeans, trousers, shorts, or skirt',
-  shoes: 'footwear: shoes, sneakers, boots, or sandals',
+  shoes: 'footwear shown as one matching left-and-right pair: shoes, sneakers, boots, or sandals',
   accessories: 'fashion accessories: necklace, watch, bag, hat, or glasses',
 }
+
+/** Món luôn đi theo đôi (giày dép, tất, hoa tai, găng tay): ảnh sản phẩm phải có đủ một đôi. */
+const PAIRED_ITEM_PATTERN = /giày|giầy|dép|guốc|sandal|sneaker|boot|bốt|shoe|loafer|slipper|heel|tất|vớ|sock|hoa tai|khuyên tai|bông tai|earring|găng|glove/i
+export const isPairedItem = (item: { category: GarmentCategory; name: string; description?: string }) =>
+  item.category === 'shoes' || PAIRED_ITEM_PATTERN.test(`${item.name} ${item.description ?? ''}`)
 
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const OPENROUTER_CHAT_API_URL = 'https://openrouter.ai/api/v1/chat/completions'
@@ -452,7 +457,9 @@ Return strictly a JSON object:
       }
     }
 
-    const fluxPrompt = `Professional high-end commercial e-commerce studio product photograph of ONLY this single item: ${item.name} (${item.description}) isolated from the reference image. Clean product display laid completely flat on pure solid white background, front view, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no body parts, no human face, no model, no other objects or accessories, strictly ONLY this one single ${item.name}.`
+    const fluxPrompt = isPairedItem(item)
+      ? `Professional high-end commercial e-commerce studio product photograph of ONE MATCHING PAIR of this item: ${item.name} (${item.description}) isolated from the reference image. Show exactly two pieces that form one pair — the left one and the right one, mirrored versions of the same design, color and material — placed side by side and slightly angled, on a pure solid white background, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no feet, no legs, no body parts, no model, no other objects, never a single piece and never more than one pair.`
+      : `Professional high-end commercial e-commerce studio product photograph of ONLY this single item: ${item.name} (${item.description}) isolated from the reference image. Clean product display laid completely flat on pure solid white background, front view, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no body parts, no human face, no model, no other objects or accessories, strictly ONLY this one single ${item.name}.`
 
     const payload = {
       model,

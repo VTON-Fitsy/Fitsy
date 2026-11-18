@@ -1,17 +1,17 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { ActivityIndicator, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'react-native';
 import { useState } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
-import { useNow } from '@/hooks/use-now';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
@@ -64,7 +64,6 @@ export function FriendsScreen() {
   if (query.data === undefined) return <ScreenLoading variant="list" label="Đang tải bạn bè…"/>;
 
   const data = query.data;
-  const unread = data.notifications.filter((item) => !item.read).length;
   const act = (actionName: SocialAction['action'], body: Record<string, unknown>) => {
     action.mutate({ action: actionName, body });
   };
@@ -72,6 +71,8 @@ export function FriendsScreen() {
     const body = { id, decision };
     return { busy: isBusy(body), disabled: action.isPending, onPress: () => act('request-response', body) };
   };
+
+  const openProfile = (person: SocialPerson) => router.push({ pathname: '/user/[id]', params: { id: person.id } });
 
   const searchAction = (person: SocialPerson) => {
     if (data.friends.some((item) => item.id === person.id)) {
@@ -90,24 +91,11 @@ export function FriendsScreen() {
   };
 
   return (
-    <ScrollView
+    <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
       contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}>
-      <View style={{ gap: spacing.sm, padding: spacing.lg, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: brand.secondary }}>
-        <AppText variant="title">Kết nối cùng gu</AppText>
-        <AppText variant="subhead">
-          {data.incoming.length
-            ? data.incoming.length + ' lời mời đang chờ'
-            : unread
-              ? unread + ' thông báo mới'
-              : data.friends.length + ' bạn bè'}
-        </AppText>
-      </View>
-
-      <PollsTeaser data={data}/>
-
       <Section title="Tìm bạn bè">
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <TextInput
@@ -131,7 +119,16 @@ export function FriendsScreen() {
               fontSize: 16,
             }}
           />
-          {search.length > 0 && <SmallAction label="Xoá" secondary onPress={() => setSearch('')}/>}
+          {search.length > 0
+            ? <SmallAction label="Xoá" secondary onPress={() => setSearch('')}/>
+            : <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel="Quét mã QR để kết bạn"
+                onPress={() => router.push('/scan')}
+                scaleTo={0.94}
+                style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: brand.primary }}>
+                <AppIcon name="qr" size={22} color={colors.onBrand}/>
+              </PressableScale>}
         </View>
         {typedSearch.length === 1 && <AppText variant="caption">Nhập ít nhất 2 ký tự để tìm.</AppText>}
         {searching && !searchQuery.data && <View style={{ padding: spacing.md, alignItems: 'center' }}><ActivityIndicator color={colors.label}/></View>}
@@ -142,7 +139,7 @@ export function FriendsScreen() {
         {showResults && <View style={{ opacity: searching && searchQuery.data ? 0.55 : 1 }}>
           {searchQuery.data?.map((person) => (
             <Animated.View key={person.id} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
-              <PersonRow person={person} accessToken={session?.access_token} action={searchAction(person)}/>
+              <PersonRow person={person} accessToken={session?.access_token} action={searchAction(person)} onPress={() => openProfile(person)}/>
             </Animated.View>
           ))}
         </View>}
@@ -154,6 +151,7 @@ export function FriendsScreen() {
             <Animated.View key={request.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
               <PersonRow
                 person={request.from}
+                onPress={() => openProfile(request.from)}
                 accessToken={session?.access_token}
                 action={<View style={{ flexDirection: 'row', gap: spacing.xs }}>
                   <SmallAction label="Nhận" {...respond(request.id, 'accept')}/>
@@ -171,6 +169,7 @@ export function FriendsScreen() {
             <Animated.View key={request.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
               <PersonRow
                 person={request.to}
+                onPress={() => openProfile(request.to)}
                 accessToken={session?.access_token}
                 action={<SmallAction label="Huỷ" secondary {...respond(request.id, 'cancel')}/>}
               />
@@ -188,11 +187,11 @@ export function FriendsScreen() {
             <AppText variant="headline">Chưa có bạn bè</AppText>
             <AppText variant="subhead" style={{ textAlign: 'center' }}>Tìm người dùng phía trên để gửi lời mời kết bạn.</AppText>
           </View>
-          : data.friends.map((person) => <Animated.View key={person.id} entering={FadeIn.duration(200)} layout={LinearTransition.duration(200)}><PersonRow person={person} accessToken={session?.access_token}/></Animated.View>)}
+          : data.friends.map((person) => <Animated.View key={person.id} entering={FadeIn.duration(200)} layout={LinearTransition.duration(200)}><PersonRow person={person} accessToken={session?.access_token} onPress={() => openProfile(person)}/></Animated.View>)}
       </Section>
 
       {action.error && <Notice tone="error" text={action.error instanceof Error ? action.error.message : 'Không thể thực hiện thao tác.'} />}
-    </ScrollView>
+    </KeyboardScrollView>
   );
 }
 
@@ -209,9 +208,10 @@ function initials(name: string) {
   return letters.toUpperCase();
 }
 
-function PersonRow({ person, accessToken, action }: { person: SocialPerson; accessToken?: string; action?: React.ReactNode }) {
+function PersonRow({ person, accessToken, action, onPress }: { person: SocialPerson; accessToken?: string; action?: React.ReactNode; onPress?: () => void }) {
   const brand = useBrandColors();
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={'Xem trang cá nhân ' + person.name} disabled={!onPress} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
     {person.avatar
       ? <Image source={protectedImageSource(person.avatar, accessToken, 160)} recyclingKey={person.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.groupedBackground }} contentFit="cover" transition={200}/>
       : <View accessibilityElementsHidden style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
@@ -221,6 +221,7 @@ function PersonRow({ person, accessToken, action }: { person: SocialPerson; acce
       <AppText variant="headline" numberOfLines={1}>{person.name}</AppText>
       <AppText variant="caption" numberOfLines={1}>@{person.username}</AppText>
     </View>
+    </Pressable>
     {action}
   </View>;
 }
@@ -255,26 +256,4 @@ function StatusPill({ label }: { label: string }) {
   return <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.successBackground }}>
     <AppText variant="caption" style={{ color: colors.success, fontWeight: '700' }}>{label}</AppText>
   </View>;
-}
-
-/** Lối vào "Chọn giúp tôi": số bình chọn đang chờ mình quẹt, hoặc mời tạo bình chọn mới. */
-function PollsTeaser({ data }: { data: SocialSnapshot }) {
-  const brand = useBrandColors();
-  const now = useNow(30_000);
-  const waiting = data.polls.filter((poll) => poll.owner.id !== data.me.id && !poll.myVote && !poll.closed && poll.expiresAt > now).length;
-  const mine = data.polls.filter((poll) => poll.owner.id === data.me.id && !poll.closed && poll.expiresAt > now).length;
-  return <PressableScale accessibilityRole="button" accessibilityLabel="Mở bình chọn" onPress={() => router.push('/polls')} scaleTo={0.98}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: brand.primary }}>
-    <AppText style={{ fontSize: 30 }}>🗳️</AppText>
-    <View style={{ flex: 1, gap: 2 }}>
-      <AppText variant="headline" style={{ color: colors.onBrand }}>Chọn giúp tôi</AppText>
-      <AppText variant="caption" style={{ color: colors.onBrand, opacity: 0.8 }}>
-        {waiting ? waiting + ' bình chọn đang chờ bạn quẹt' : mine ? mine + ' bình chọn của bạn đang chạy' : 'Quẹt chọn outfit cho bạn bè, hoặc nhờ họ chọn giúp'}
-      </AppText>
-    </View>
-    {waiting > 0 && <View style={{ minWidth: 26, height: 26, paddingHorizontal: 6, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.sparkle }}>
-      <AppText style={{ color: colors.onBrand, fontWeight: '800', fontSize: 13 }}>{waiting}</AppText>
-    </View>}
-    <AppIcon name="chevronRight" size={18} color={colors.onBrand}/>
-  </PressableScale>;
 }

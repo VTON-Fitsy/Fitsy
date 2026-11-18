@@ -27,3 +27,11 @@ describe('buildTryOnPrompt – background', () => {
     expect(prompt).toContain('Plain light-gray studio background')
   })
 })
+
+describe('buildTryOnPrompt – footwear', () => {
+  it('asks for a matching pair of shoes on both feet', () => {
+    const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name: 'Sandal quai mảnh', category: 'shoes' }] })
+    expect(prompt).toContain('both feet, worn as one matching left-and-right pair')
+    expect(prompt).toContain('Never show a single shoe')
+  })
+})
