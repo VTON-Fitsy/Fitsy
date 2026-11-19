@@ -30,6 +30,7 @@ const PlansPage = lazy(() => import('./features/plans/PlansPage').then((module) 
 const LivePreviewModal = lazy(() => import('./features/live-preview/LivePreviewModal').then((module) => ({ default: module.LivePreviewModal })))
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then((module) => ({ default: module.SettingsPage })))
 const SocialPage = lazy(() => import('./features/social/SocialPage').then((module) => ({ default: module.SocialPage })))
+const UserProfilePage = lazy(() => import('./features/social/UserProfilePage').then((module) => ({ default: module.UserProfilePage })))
 const ResultStage = lazy(() => import('./features/fitting-room/ResultStage').then((module) => ({ default: module.ResultStage })))
 const UploadGarmentModal = lazy(() => import('./features/wardrobe/UploadGarmentModal').then((module) => ({ default: module.UploadGarmentModal })))
 const WardrobePanel = lazy(() => import('./features/wardrobe/WardrobePanel').then((module) => ({ default: module.WardrobePanel })))
@@ -65,6 +66,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
   const [activeView, setActiveView] = useState<AppView>(() => resolveAppView(window.location.pathname) ?? 'feed')
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [profileUserId, setProfileUserId] = useState<string | null>(null)
   const workspaceLoadedRef = useRef(false)
   const mountedRef = useRef(true)
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
@@ -214,7 +216,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
 
       <Suspense fallback={<PageFallback />}>
       <div key={activeView} className="app-page-transition">
-        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} />}
+        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={(id) => { setProfileUserId(id); navigate('user-profile') }} />}
         {activeView === 'wardrobe' && (
           <main className="mx-auto w-full max-w-[1680px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
             <WardrobePanel
@@ -355,6 +357,15 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
             onNavigate={navigate}
             avatarUrl={avatarUrl}
             onAvatarChange={setAvatarUrl}
+          />
+        )}
+        {activeView === 'user-profile' && profileUserId && (
+          <UserProfilePage
+            id={profileUserId}
+            onBack={() => {
+              window.history.back()
+              setActiveView(resolveAppView(window.location.pathname) ?? 'feed')
+            }}
           />
         )}
         {activeView === 'settings' && (

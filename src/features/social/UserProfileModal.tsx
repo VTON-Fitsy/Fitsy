@@ -23,6 +23,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
   const [error, setError] = useState('')
   const [tab, setTab] = useState<'posts' | 'outfits'>('posts')
   const [reason, setReason] = useState('')
+  const [requestSent, setRequestSent] = useState(false)
 
   const load = useCallback(async () => {
     try { setView(await socialApi.profile(id)); setError('') } catch (cause) { setError(cause instanceof Error ? cause.message : 'Hồ sơ không khả dụng.') }
@@ -93,15 +94,27 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
                   ? <button className={outline} onClick={() => void run('unfollow', { targetId: id })}>Đang theo dõi</button>
                   : <button className={primary} onClick={() => void run('follow', { targetId: id })}>Theo dõi</button>)}
                 {friend
-                  ? <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} /> Bạn bè</span>
+                  ? <>
+                      <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} /> Bạn bè</span>
+                      <button
+                        className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                        onClick={() => {
+                          if (window.confirm(`Bạn có chắc muốn huỷ kết bạn với ${view.person.name}?`)) {
+                            void run('unfriend', { targetId: id })
+                          }
+                        }}
+                      >
+                        Huỷ kết bạn
+                      </button>
+                    </>
                   : incoming
                     ? <>
                         <button className={primary} onClick={() => void run('request-response', { id: incoming.id, decision: 'accept' })}><Check size={13} /> Chấp nhận</button>
                         <button className={outline} onClick={() => void run('request-response', { id: incoming.id, decision: 'decline' })}>Từ chối</button>
                       </>
-                    : outgoing
-                      ? <button className={outline} onClick={() => void run('request-response', { id: outgoing.id, decision: 'cancel' })}>Huỷ lời mời</button>
-                      : <button className={creator ? outline : primary} onClick={() => void run('request', { targetId: id, ...(inviteCode ? { inviteCode } : {}) })}><UserPlus size={13} /> Kết bạn</button>}
+                    : (outgoing || requestSent)
+                      ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" /> Đã gửi kết bạn</span>
+                      : <button className={creator ? outline : primary} onClick={() => { setRequestSent(true); void run('request', { targetId: id, ...(inviteCode ? { inviteCode } : {}) }) }}><UserPlus size={13} /> Kết bạn</button>}
               </div>
             )}
 
@@ -131,7 +144,18 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
                 <summary className="cursor-pointer font-semibold text-ink/60 transition hover:text-ink">Quản lý kết nối</summary>
                 <p className="mb-3 mt-2 text-xs leading-5 text-ink/40">Huỷ kết bạn/chặn sẽ thu hồi bài và ảnh chia sẻ, không gửi thông báo.</p>
                 <div className="mb-3 flex flex-wrap gap-2">
-                  {friend && <button onClick={() => void run('unfriend', { targetId: id })} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100">Huỷ kết bạn</button>}
+                  {friend && (
+                    <button
+                      onClick={() => {
+                        if (window.confirm(`Bạn có chắc muốn huỷ kết bạn với ${view.person.name}?`)) {
+                          void run('unfriend', { targetId: id })
+                        }
+                      }}
+                      className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
+                    >
+                      Huỷ kết bạn
+                    </button>
+                  )}
                   <button onClick={() => void act('block', { targetId: id }).then(ok => { if (ok) onClose() })} className="rounded-full border border-black/10 bg-black/[0.04] px-3 py-1.5 text-xs font-semibold text-ink/60 transition hover:bg-black/[0.08]">Chặn</button>
                 </div>
                 <form onSubmit={event => { event.preventDefault(); void act('report', { targetId: id, reason }).then(ok => { if (ok) onClose() }) }}>

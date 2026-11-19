@@ -12,7 +12,7 @@ import './social.css'
 
 export type Act = (action: string, body: Record<string, unknown>) => Promise<boolean>
 
-export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friends'; onCreateOutfit: () => void; composeSignal?: number }) {
+export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mode: 'feed' | 'friends'; onCreateOutfit: () => void; composeSignal?: number; onOpenUserProfile?: (id: string) => void }) {
   const [data, setData] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,7 +71,14 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
     try { setData(await socialApi.act(action, body)); return true } catch (e) { setError(e instanceof Error ? e.message : 'Thao tác thất bại.'); return false } finally { setBusy(false) }
   }
 
-  const openProfile = (id: string, inviteCode?: string) => setProfileTarget({ id, inviteCode })
+  const openProfile = (id: string, inviteCode?: string) => {
+    // Trên desktop (≥ md): chuyển hẳn sang trang hồ sơ đầy đủ
+    if (onOpenUserProfile && window.matchMedia('(min-width: 768px)').matches) {
+      onOpenUserProfile(id)
+    } else {
+      setProfileTarget({ id, inviteCode })
+    }
+  }
 
   const friendsTabs = [
     { id: 'friends', label: 'Bạn bè', badge: 0 },

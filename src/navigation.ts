@@ -1,4 +1,4 @@
-export type AppView = 'wardrobe' | 'fitting' | 'outfits' | 'profile' | 'settings' | 'plans' | 'feed' | 'friends' | 'koc' | 'admin'
+export type AppView = 'wardrobe' | 'fitting' | 'outfits' | 'profile' | 'settings' | 'plans' | 'feed' | 'friends' | 'koc' | 'admin' | 'user-profile'
 
 export const appViewPaths: Record<AppView, string> = {
   wardrobe: '/tu-do',
@@ -11,6 +11,7 @@ export const appViewPaths: Record<AppView, string> = {
   friends: '/ban-be',
   koc: '/koc',
   admin: '/admin',
+  'user-profile': '/ho-so',
 }
 
 export const resolveAppView = (pathname: string): AppView | null => {
