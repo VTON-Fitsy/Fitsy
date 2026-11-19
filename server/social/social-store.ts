@@ -92,7 +92,7 @@ export class SocialStore {
   }
   private notice(s: State, userId: string, actor: string, kind: Notice['kind'], targetId: string) { s.notices.push({ id: randomUUID(), userId, actor, kind, targetId, read: false, createdAt: Date.now() }) }
   private activeRecipients(s: State, p: Poll) { return p.recipients.filter(id => !this.blocked(s,p.ownerId,id) && (this.friend(s,p.ownerId,id) || Boolean(p.visibility === 'public' && s.follows.some(([follower,creator])=>follower===id&&creator===p.ownerId)))) }
-  private visiblePoll(s: State, p: Poll, user: string) { return (p.ownerId === user || this.activeRecipients(s,p).includes(user)) && (p.imageOptions?.length ? true : p.outfitIds.every(id => this.outfits.listSavedOutfits(p.ownerId).some(o => o.id === id))) }
+  private visiblePoll(s: State, p: Poll, user: string) { const isCreator = Boolean(this.person(s, p.ownerId).creator); return (p.ownerId === user || (isCreator && p.visibility === 'public') || this.activeRecipients(s,p).includes(user)) && (p.imageOptions?.length ? true : p.outfitIds.every(id => this.outfits.listSavedOutfits(p.ownerId).some(o => o.id === id))) }
   private endExpired(s: State) {
     for (const p of s.polls) if (!p.notified && (p.closed || p.expiresAt <= Date.now())) {
       p.notified = true
@@ -113,6 +113,7 @@ export class SocialStore {
     if (post.ownerId === viewer) return true
     if (this.blocked(s, post.ownerId, viewer)) return false
     if (post.visibility === 'public') return true
+    if (this.person(s, post.ownerId).creator) return true
     if (post.visibility === 'friends') return this.friend(s, post.ownerId, viewer)
     if (post.visibility === 'groups') return s.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer))
     return false
@@ -160,6 +161,8 @@ export class SocialStore {
   resolveInvite(user: string, code: string) { const s = this.load(); const p = s.profiles.find(p => p.inviteCode === code && !this.blocked(s,user,p.id)); return p ? this.person(s,p.id) : fail('Mã mời không còn hiệu lực.',404) }
   private canViewOutfit(s: State, viewer: string, owner: string, outfitId: string) {
     if (viewer === owner) return true
+    if (this.blocked(s, viewer, owner)) return false
+    if (Boolean(this.person(s, owner).creator)) return true
     if (s.polls.some(p => p.ownerId === owner && !p.imageOptions?.length && p.outfitIds.includes(outfitId) && this.visiblePoll(s,p,viewer))) return true
     if (!this.friend(s,viewer,owner)) return false
     const policy = s.policies.find(p => p.ownerId === owner && p.outfitId === outfitId)

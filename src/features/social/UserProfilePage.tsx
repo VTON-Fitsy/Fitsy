@@ -33,11 +33,13 @@ export function UserProfilePage({
   const [tab, setTab] = useState<'posts' | 'outfits'>('outfits')
   const [zoom, setZoom] = useState<string | null>(null)
   const [showUnfriendConfirm, setShowUnfriendConfirm] = useState(false)
+  const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false)
   const [requestSent, setRequestSent] = useState(false)
 
   useEffect(() => {
     setRequestSent(false)
     setShowUnfriendConfirm(false)
+    setShowUnfollowConfirm(false)
   }, [id])
 
   const load = useCallback(async () => {
@@ -144,7 +146,7 @@ export function UserProfilePage({
                         <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followerCount}</strong>
                         <span className="text-xs font-medium text-ink/50">người theo dõi</span>
                       </div>
-                      {!view.locked && (
+                      {(!view.locked || creator) && (
                         <>
                           <div className="inline-flex items-baseline gap-1.5">
                             <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
@@ -164,8 +166,8 @@ export function UserProfilePage({
                 {!self && (
                   <div className="flex flex-wrap items-center gap-2 pb-0.5">
                     {creator && (view.following
-                      ? <button className={outline} onClick={() => void act('unfollow', { targetId: id })}>Đang theo dõi</button>
-                      : <button className={primary} onClick={() => void act('follow', { targetId: id })}>Theo dõi</button>)}
+                      ? <button type="button" className={outline} onClick={() => setShowUnfollowConfirm(true)}>Đang theo dõi</button>
+                      : <button type="button" className={primary} onClick={() => void act('follow', { targetId: id })}>Theo dõi</button>)}
                     {friend
                       ? <>
                           <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} /> Bạn bè</span>
@@ -192,7 +194,7 @@ export function UserProfilePage({
           </section>
 
           {/* ======== CONTENT ======== */}
-          {view.locked ? (
+          {view.locked && !creator ? (
             <div className="mt-8 flex flex-col items-center gap-3 rounded-[28px] border border-dashed border-black/[0.1] bg-panel/60 px-6 py-16 text-center">
               <Lock size={30} className="text-ink/25" />
               <p className="font-bold text-ink">Trang cá nhân này đã được giới hạn</p>
@@ -273,6 +275,50 @@ export function UserProfilePage({
                 className="flex-1 rounded-full bg-red-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
               >
                 Xác nhận huỷ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal xác nhận bỏ theo dõi */}
+      {showUnfollowConfirm && view && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setShowUnfollowConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận bỏ theo dõi"
+            className="w-full max-w-sm rounded-[24px] border border-black/[0.08] bg-white p-6 shadow-2xl text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-full bg-amber-50 text-amber-700">
+              <UserMinus size={22} />
+            </div>
+            <h3 className="font-display text-lg font-bold text-ink">Bỏ theo dõi</h3>
+            <p className="mt-2 text-xs leading-5 text-ink/60">
+              Bạn có chắc chắn muốn bỏ theo dõi{' '}
+              <strong className="font-semibold text-ink">{view.person.name}</strong> không?
+            </p>
+            <div className="mt-6 flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowUnfollowConfirm(false)}
+                className="flex-1 rounded-full border border-black/10 bg-white py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5"
+              >
+                Giữ lại
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUnfollowConfirm(false)
+                  void act('unfollow', { targetId: id })
+                }}
+                className="flex-1 rounded-full bg-ink py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black active:scale-95"
+              >
+                Bỏ theo dõi
               </button>
             </div>
           </div>

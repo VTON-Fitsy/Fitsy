@@ -69,9 +69,9 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
               <Avatar name={view.person.name} src={view.person.avatar} className="size-20 text-xl sm:size-24" />
               <dl className="grid flex-1 grid-cols-3 text-center">
                 {[
-                  ['Bài đăng', view.locked ? '–' : postCount],
+                  ['Bài đăng', (view.locked && !creator) ? '–' : postCount],
                   ['Followers', view.followerCount],
-                  ['Following', view.locked ? '–' : view.followingCount],
+                  ['Following', (view.locked && !creator) ? '–' : view.followingCount],
                 ].map(([label, value]) => (
                   <div key={label} className="flex flex-col-reverse">
                     <dt className="text-[11px] text-ink/45">{label}</dt>
@@ -91,7 +91,16 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
             {!self && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {creator && (view.following
-                  ? <button className={outline} onClick={() => void run('unfollow', { targetId: id })}>Đang theo dõi</button>
+                  ? <button
+                      className={outline}
+                      onClick={() => {
+                        if (window.confirm(`Bạn có chắc muốn huỷ theo dõi ${view.person.name}?`)) {
+                          void run('unfollow', { targetId: id })
+                        }
+                      }}
+                    >
+                      Đang theo dõi
+                    </button>
                   : <button className={primary} onClick={() => void run('follow', { targetId: id })}>Theo dõi</button>)}
                 {friend
                   ? <>
@@ -118,7 +127,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
               </div>
             )}
 
-            {view.locked ? (
+            {view.locked && !creator ? (
               <div className="mt-6 flex flex-col items-center gap-2 rounded-2xl border border-black/[0.07] bg-black/[0.02] px-6 py-10 text-center">
                 <Lock size={26} className="text-ink/30" />
                 <p className="font-bold text-ink">Trang cá nhân này đã được giới hạn</p>
