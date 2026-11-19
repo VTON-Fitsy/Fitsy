@@ -26,11 +26,12 @@ export function UserProfilePage({
   id: string
   onBack: () => void
 }) {
+  const targetId = id || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('id') ?? '' : '')
   const [view, setView] = useState<SocialProfileView | null>(null)
   const [snapshot, setSnapshot] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'posts' | 'outfits'>('outfits')
+  const [tab, setTab] = useState<'posts' | 'outfits'>('posts')
   const [zoom, setZoom] = useState<string | null>(null)
   const [showUnfriendConfirm, setShowUnfriendConfirm] = useState(false)
   const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false)
@@ -40,12 +41,16 @@ export function UserProfilePage({
     setRequestSent(false)
     setShowUnfriendConfirm(false)
     setShowUnfollowConfirm(false)
-  }, [id])
+  }, [targetId])
 
   const load = useCallback(async () => {
+    if (!targetId) {
+      setError('Không tìm thấy tài khoản.')
+      return
+    }
     try {
       const [profileRes, snapshotRes] = await Promise.allSettled([
-        socialApi.profile(id),
+        socialApi.profile(targetId),
         socialApi.snapshot(),
       ])
       if (profileRes.status === 'fulfilled') setView(profileRes.value)
@@ -54,13 +59,23 @@ export function UserProfilePage({
     } catch {
       setError('Hồ sơ không khả dụng.')
     }
-  }, [id])
+  }, [targetId])
 
   useEffect(() => {
     void load()
     const timer = window.setInterval(() => { if (!document.hidden) void load() }, 30_000)
     return () => window.clearInterval(timer)
   }, [load])
+
+  useEffect(() => {
+    if (view) {
+      if (view.person.creator || (view.outfits.length === 0 && view.posts.length > 0)) {
+        setTab('posts')
+      } else if (view.outfits.length > 0 && view.posts.length === 0) {
+        setTab('outfits')
+      }
+    }
+  }, [view?.person.id, view?.person.creator])
 
   const act = async (action: string, body: Record<string, unknown>) => {
     if (busy) return false
@@ -76,10 +91,10 @@ export function UserProfilePage({
     }
   }
 
-  const self = snapshot ? id === snapshot.me.id : false
-  const incoming = snapshot?.incoming.find(r => r.from.id === id)
-  const outgoing = snapshot?.outgoing.find(r => r.to.id === id)
-  const friend = view?.friend ?? snapshot?.friends.some(p => p.id === id) ?? false
+  const self = snapshot ? targetId === snapshot.me.id : false
+  const incoming = snapshot?.incoming.find(r => r.from.id === targetId)
+  const outgoing = snapshot?.outgoing.find(r => r.to.id === targetId)
+  const friend = view?.friend ?? snapshot?.friends.some(p => p.id === targetId) ?? false
   const creator = Boolean(view?.person.creator)
   const postCount = view ? view.posts.length + view.polls.length : 0
   const isRequested = Boolean(outgoing) || requestSent
@@ -107,41 +122,38 @@ export function UserProfilePage({
           {/* ======== HERO CARD ======== */}
           <section className="overflow-hidden rounded-[28px] border border-black/[0.07] bg-panel/95 shadow-[0_16px_42px_rgba(23,33,29,0.055)] backdrop-blur-md">
             {/* Banner */}
-            <div className="relative h-28 w-full overflow-hidden bg-gradient-to-r from-[#17221c] via-[#24352a] to-[#1a261e] sm:h-36">
+            <div className="relative h-24 w-full overflow-hidden bg-gradient-to-r from-[#17221c] via-[#24352a] to-[#1a261e] sm:h-28">
               <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-15" />
               <div className="pointer-events-none absolute -right-12 -top-16 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
-              <div className="pointer-events-none absolute -left-16 -bottom-16 size-64 rounded-full bg-amber-400/10 blur-3xl" />
             </div>
 
             {/* Profile info */}
-            <div className="px-5 pb-6 sm:px-8 sm:pb-7">
-              <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-7">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 {/* Avatar + identity */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-                  <div className="-mt-10 size-20 shrink-0 rounded-full bg-panel p-1.5 shadow-xl sm:-mt-12 sm:size-24">
-                    <div className="size-full overflow-hidden rounded-full border-4 border-panel bg-sand-100 shadow-inner">
-                      <Avatar
-                        name={view.person.name}
-                        src={view.person.avatar}
-                        className="size-full text-2xl font-extrabold"
-                        imageClassName="object-cover size-full"
-                      />
-                    </div>
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+                  <div className="size-20 shrink-0 overflow-hidden rounded-full border-2 border-black/[0.08] bg-sand-100 shadow-sm sm:size-24">
+                    <Avatar
+                      name={view.person.name}
+                      src={view.person.avatar}
+                      className="size-full text-2xl font-extrabold"
+                      imageClassName="object-cover size-full"
+                    />
                   </div>
 
-                  <div className="min-w-0 flex-1 pb-0.5">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
                         {view.person.name}
                       </h1>
                       {creator && <BadgeCheck size={20} className="text-violet-500" aria-label="KOL/KOC" />}
                     </div>
-                    <p className="mt-1 text-xs font-semibold text-sage-800 dark:text-sage-300">
+                    <p className="mt-0.5 text-xs font-semibold text-sage-800 dark:text-sage-300">
                       @{view.person.username}
                     </p>
 
                     {/* Stats */}
-                    <div className="mt-3.5 flex flex-wrap items-center gap-5">
+                    <div className="mt-3 flex flex-wrap items-center gap-5">
                       <div className="inline-flex items-baseline gap-1.5">
                         <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followerCount}</strong>
                         <span className="text-xs font-medium text-ink/50">người theo dõi</span>
@@ -167,7 +179,7 @@ export function UserProfilePage({
                   <div className="flex flex-wrap items-center gap-2 pb-0.5">
                     {creator && (view.following
                       ? <button type="button" className={outline} onClick={() => setShowUnfollowConfirm(true)}>Đang theo dõi</button>
-                      : <button type="button" className={primary} onClick={() => void act('follow', { targetId: id })}>Theo dõi</button>)}
+                      : <button type="button" className={primary} onClick={() => void act('follow', { targetId: targetId })}>Theo dõi</button>)}
                     {friend
                       ? <>
                           <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} /> Bạn bè</span>
@@ -186,7 +198,7 @@ export function UserProfilePage({
                         </>
                         : isRequested
                           ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" /> Đã gửi kết bạn</span>
-                          : <button type="button" className={creator ? outline : primary} onClick={() => { setRequestSent(true); void act('request', { targetId: id }) }}><UserPlus size={13} /> Kết bạn</button>}
+                          : <button type="button" className={creator ? outline : primary} onClick={() => { setRequestSent(true); void act('request', { targetId: targetId }) }}><UserPlus size={13} /> Kết bạn</button>}
                   </div>
                 )}
               </div>
@@ -203,7 +215,7 @@ export function UserProfilePage({
           ) : (
             <section className="mt-7">
               <nav className="mb-5 flex border-b border-black/[0.08]" aria-label="Nội dung hồ sơ">
-                {([['outfits', 'Outfits'], ['posts', 'Bài đăng']] as const).map(([key, label]) => (
+                {([['posts', 'Bài đăng'], ['outfits', 'Outfits']] as const).map(([key, label]) => (
                   <button
                     key={key}
                     aria-pressed={tab === key}
@@ -270,7 +282,7 @@ export function UserProfilePage({
                 onClick={() => {
                   setShowUnfriendConfirm(false)
                   setRequestSent(false)
-                  void act('unfriend', { targetId: id })
+                  void act('unfriend', { targetId: targetId })
                 }}
                 className="flex-1 rounded-full bg-red-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
               >
@@ -314,7 +326,7 @@ export function UserProfilePage({
                 type="button"
                 onClick={() => {
                   setShowUnfollowConfirm(false)
-                  void act('unfollow', { targetId: id })
+                  void act('unfollow', { targetId: targetId })
                 }}
                 className="flex-1 rounded-full bg-ink py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black active:scale-95"
               >

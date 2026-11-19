@@ -92,7 +92,7 @@ export class SocialStore {
   }
   private notice(s: State, userId: string, actor: string, kind: Notice['kind'], targetId: string) { s.notices.push({ id: randomUUID(), userId, actor, kind, targetId, read: false, createdAt: Date.now() }) }
   private activeRecipients(s: State, p: Poll) { return p.recipients.filter(id => !this.blocked(s,p.ownerId,id) && (this.friend(s,p.ownerId,id) || Boolean(p.visibility === 'public' && s.follows.some(([follower,creator])=>follower===id&&creator===p.ownerId)))) }
-  private visiblePoll(s: State, p: Poll, user: string) { const isCreator = Boolean(this.person(s, p.ownerId).creator); return (p.ownerId === user || (isCreator && p.visibility === 'public') || this.activeRecipients(s,p).includes(user)) && (p.imageOptions?.length ? true : p.outfitIds.every(id => this.outfits.listSavedOutfits(p.ownerId).some(o => o.id === id))) }
+  private visiblePoll(s: State, p: Poll, user: string) { const isCreator = this.users().some(u => u.id === p.ownerId && (u.role === 'koc' || u.role === 'admin')); return (p.ownerId === user || (isCreator && p.visibility === 'public') || this.activeRecipients(s,p).includes(user)) && (p.imageOptions?.length ? true : p.outfitIds.every(id => this.outfits.listSavedOutfits(p.ownerId).some(o => o.id === id))) }
   private endExpired(s: State) {
     for (const p of s.polls) if (!p.notified && (p.closed || p.expiresAt <= Date.now())) {
       p.notified = true

@@ -66,7 +66,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
   const [activeView, setActiveView] = useState<AppView>(() => resolveAppView(window.location.pathname) ?? 'feed')
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
-  const [profileUserId, setProfileUserId] = useState<string | null>(null)
+  const [profileUserId, setProfileUserId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id'))
   const workspaceLoadedRef = useRef(false)
   const mountedRef = useRef(true)
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
@@ -131,6 +131,18 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
     }
   }, [])
 
+  const openUserProfile = useCallback((id: string) => {
+    setProfileUserId(id)
+    const nextPath = `${appViewPaths['user-profile']}?id=${encodeURIComponent(id)}`
+    if (window.location.pathname + window.location.search !== nextPath) {
+      window.history.pushState(null, '', nextPath)
+    }
+    setActiveView('user-profile')
+    if (window.scrollY > 120) {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }, [])
+
   const openGarmentUpload = () => {
     if (garments.length >= entitlements.wardrobeItems) {
       setError(`Gói hiện tại lưu tối đa ${entitlements.wardrobeItems} món trong tủ đồ.`)
@@ -145,7 +157,11 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
     const initialView = resolveAppView(window.location.pathname)
     if (!initialView) window.history.replaceState(null, '', appViewPaths.feed)
     const handlePopState = () => {
-      setActiveView(resolveAppView(window.location.pathname) ?? 'feed')
+      const currentView = resolveAppView(window.location.pathname) ?? 'feed'
+      setActiveView(currentView)
+      if (currentView === 'user-profile') {
+        setProfileUserId(new URLSearchParams(window.location.search).get('id'))
+      }
       if (window.scrollY > 120) {
         window.scrollTo({ top: 0, behavior: 'smooth' })
       }
@@ -216,7 +232,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
 
       <Suspense fallback={<PageFallback />}>
       <div key={activeView} className="app-page-transition">
-        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={(id) => { setProfileUserId(id); navigate('user-profile') }} />}
+        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={openUserProfile} />}
         {activeView === 'wardrobe' && (
           <main className="mx-auto w-full max-w-[1680px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
             <WardrobePanel
@@ -347,7 +363,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
           />
         )}
 
-        {activeView === 'koc' && <KocStudioPage user={user} onNavigate={navigate} />}
+        {activeView === 'koc' && <KocStudioPage user={user} onNavigate={navigate} onOpenUserProfile={openUserProfile} />}
         {activeView === 'admin' && <AdminPage user={user} onNavigate={navigate} />}
         {activeView === 'plans' && <PlansPage snapshot={plan.snapshot} loading={plan.loading} error={plan.error} onReload={() => void plan.reload()} onNavigate={navigate} />}
 
@@ -359,9 +375,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
             onAvatarChange={setAvatarUrl}
           />
         )}
-        {activeView === 'user-profile' && profileUserId && (
+        {activeView === 'user-profile' && (
           <UserProfilePage
-            id={profileUserId}
+            id={profileUserId || (new URLSearchParams(window.location.search).get('id') ?? '')}
             onBack={() => {
               window.history.back()
               setActiveView(resolveAppView(window.location.pathname) ?? 'feed')

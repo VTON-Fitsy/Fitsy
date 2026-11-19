@@ -73,7 +73,8 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
 
   const openProfile = (id: string, inviteCode?: string) => {
     // Trên desktop (≥ md): chuyển hẳn sang trang hồ sơ đầy đủ
-    if (onOpenUserProfile && window.matchMedia('(min-width: 768px)').matches) {
+    const isDesktop = typeof window !== 'undefined' && (window.innerWidth >= 768 || window.matchMedia('(min-width: 768px)').matches)
+    if (onOpenUserProfile && isDesktop) {
       onOpenUserProfile(id)
     } else {
       setProfileTarget({ id, inviteCode })

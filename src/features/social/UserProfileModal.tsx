@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { BadgeCheck, Check, Loader2, Lock, UserPlus, X } from 'lucide-react'
+import { BadgeCheck, Check, Loader2, Lock, UserMinus, UserPlus, X } from 'lucide-react'
 import type { SocialProfileView, SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import { Avatar } from '../../shared/components/Avatar'
@@ -22,11 +22,17 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
   const [view, setView] = useState<SocialProfileView | null>(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState<'posts' | 'outfits'>('posts')
-  const [reason, setReason] = useState('')
   const [requestSent, setRequestSent] = useState(false)
+  const [showUnfriendConfirm, setShowUnfriendConfirm] = useState(false)
+  const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false)
 
   const load = useCallback(async () => {
-    try { setView(await socialApi.profile(id)); setError('') } catch (cause) { setError(cause instanceof Error ? cause.message : 'Hồ sơ không khả dụng.') }
+    try {
+      setView(await socialApi.profile(id))
+      setError('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Hồ sơ không khả dụng.')
+    }
   }, [id])
 
   useEffect(() => {
@@ -36,12 +42,24 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
   }, [load])
 
   useEffect(() => {
+    if (view) {
+      if (view.person.creator || (view.outfits.length === 0 && view.posts.length > 0)) {
+        setTab('posts')
+      } else if (view.outfits.length > 0 && view.posts.length === 0) {
+        setTab('outfits')
+      }
+    }
+  }, [view?.person.id, view?.person.creator])
+
+  useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [onClose])
 
-  const run = async (action: string, body: Record<string, unknown>) => { if (await act(action, body)) await load() }
+  const run = async (action: string, body: Record<string, unknown>) => {
+    if (await act(action, body)) await load()
+  }
 
   const self = id === data.me.id
   const incoming = data.incoming.find(request => request.from.id === id)
@@ -53,7 +71,9 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
   return (
     <div className="social-overlay fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
       <section
-        role="dialog" aria-modal="true" aria-label={view ? `Trang cá nhân ${view.person.name}` : 'Trang cá nhân'}
+        role="dialog"
+        aria-modal="true"
+        aria-label={view ? `Trang cá nhân ${view.person.name}` : 'Trang cá nhân'}
         className="relative max-h-[92dvh] w-full max-w-2xl overflow-auto rounded-t-[28px] bg-white p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px] sm:p-7"
         onClick={event => event.stopPropagation()}
       >
@@ -93,11 +113,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
                 {creator && (view.following
                   ? <button
                       className={outline}
-                      onClick={() => {
-                        if (window.confirm(`Bạn có chắc muốn huỷ theo dõi ${view.person.name}?`)) {
-                          void run('unfollow', { targetId: id })
-                        }
-                      }}
+                      onClick={() => setShowUnfollowConfirm(true)}
                     >
                       Đang theo dõi
                     </button>
@@ -107,11 +123,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
                       <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} /> Bạn bè</span>
                       <button
                         className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-                        onClick={() => {
-                          if (window.confirm(`Bạn có chắc muốn huỷ kết bạn với ${view.person.name}?`)) {
-                            void run('unfriend', { targetId: id })
-                          }
-                        }}
+                        onClick={() => setShowUnfriendConfirm(true)}
                       >
                         Huỷ kết bạn
                       </button>
@@ -147,36 +159,98 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, inviteCode }:
                 </div>
               </>
             )}
-
-            {!self && (
-              <details className="mt-6 rounded-2xl border border-black/[0.07] bg-black/[0.02] p-4 text-sm">
-                <summary className="cursor-pointer font-semibold text-ink/60 transition hover:text-ink">Quản lý kết nối</summary>
-                <p className="mb-3 mt-2 text-xs leading-5 text-ink/40">Huỷ kết bạn/chặn sẽ thu hồi bài và ảnh chia sẻ, không gửi thông báo.</p>
-                <div className="mb-3 flex flex-wrap gap-2">
-                  {friend && (
-                    <button
-                      onClick={() => {
-                        if (window.confirm(`Bạn có chắc muốn huỷ kết bạn với ${view.person.name}?`)) {
-                          void run('unfriend', { targetId: id })
-                        }
-                      }}
-                      className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100"
-                    >
-                      Huỷ kết bạn
-                    </button>
-                  )}
-                  <button onClick={() => void act('block', { targetId: id }).then(ok => { if (ok) onClose() })} className="rounded-full border border-black/10 bg-black/[0.04] px-3 py-1.5 text-xs font-semibold text-ink/60 transition hover:bg-black/[0.08]">Chặn</button>
-                </div>
-                <form onSubmit={event => { event.preventDefault(); void act('report', { targetId: id, reason }).then(ok => { if (ok) onClose() }) }}>
-                  <label className="mb-1 block text-xs font-medium text-ink/50" htmlFor="profile-report">Lý do báo cáo</label>
-                  <textarea id="profile-report" required minLength={5} maxLength={1000} value={reason} onChange={event => setReason(event.target.value)} className="w-full resize-none rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-xs text-ink outline-none focus:ring-2 focus:ring-sage-400" rows={3} />
-                  <button className="mt-2 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-red-700">Gửi báo cáo riêng tư</button>
-                </form>
-              </details>
-            )}
           </>
         )}
       </section>
+
+      {/* Modal xác nhận huỷ kết bạn */}
+      {showUnfriendConfirm && view && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setShowUnfriendConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận huỷ kết bạn"
+            className="w-full max-w-sm rounded-[24px] border border-black/[0.08] bg-white p-6 shadow-2xl text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-full bg-red-50 text-red-600">
+              <UserMinus size={22} />
+            </div>
+            <h3 className="font-display text-lg font-bold text-ink">Huỷ kết bạn</h3>
+            <p className="mt-2 text-xs leading-5 text-ink/60">
+              Bạn có chắc chắn muốn huỷ kết bạn với{' '}
+              <strong className="font-semibold text-ink">{view.person.name}</strong> không?
+            </p>
+            <div className="mt-6 flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowUnfriendConfirm(false)}
+                className="flex-1 rounded-full border border-black/10 bg-white py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5"
+              >
+                Giữ lại
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUnfriendConfirm(false)
+                  setRequestSent(false)
+                  void run('unfriend', { targetId: id })
+                }}
+                className="flex-1 rounded-full bg-red-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
+              >
+                Xác nhận huỷ
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal xác nhận bỏ theo dõi */}
+      {showUnfollowConfirm && view && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+          onClick={() => setShowUnfollowConfirm(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Xác nhận bỏ theo dõi"
+            className="w-full max-w-sm rounded-[24px] border border-black/[0.08] bg-white p-6 shadow-2xl text-center"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-full bg-amber-50 text-amber-700">
+              <UserMinus size={22} />
+            </div>
+            <h3 className="font-display text-lg font-bold text-ink">Bỏ theo dõi</h3>
+            <p className="mt-2 text-xs leading-5 text-ink/60">
+              Bạn có chắc chắn muốn bỏ theo dõi{' '}
+              <strong className="font-semibold text-ink">{view.person.name}</strong> không?
+            </p>
+            <div className="mt-6 flex items-center justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowUnfollowConfirm(false)}
+                className="flex-1 rounded-full border border-black/10 bg-white py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5"
+              >
+                Giữ lại
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowUnfollowConfirm(false)
+                  void run('unfollow', { targetId: id })
+                }}
+                className="flex-1 rounded-full bg-ink py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black active:scale-95"
+              >
+                Bỏ theo dõi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
