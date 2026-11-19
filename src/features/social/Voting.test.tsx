@@ -6,21 +6,38 @@ const me={id:'a',name:'An',username:'an_test',avatar:'🌿'}
 const friend={id:'b',name:'Bình',username:'binh_test',avatar:'🌸'}
 const outfits=[{id:'one',frontImageUrl:'/one.png',backImageUrl:null,official:false},{id:'two',frontImageUrl:'/two.png',backImageUrl:null,official:false}]
 const data:SocialSnapshot={me:{...me,birthDate:null,inviteCode:'code',invitePolicy:'known',defaultVisibility:'private',profileVisibility:'friends'},friends:[friend],incoming:[],outgoing:[],groups:[],polls:[],blocked:[],notifications:[],policies:[],posts:[],creatorFeed:[],creators:[],followingIds:[],followerCount:0,following:[]}
-const poll:SocialPoll={id:'poll',owner:me,title:'Đi chơi mặc gì?',createdAt:Date.now(),expiresAt:Date.now()+3600000,closed:false,outfits,recipients:[friend],votes:[],myVote:null,winnerId:null}
+const poll:SocialPoll={id:'poll',owner:me,title:'Đi chơi mặc gì?',createdAt:Date.now(),expiresAt:Date.now()+3600000,closed:false,outfits,recipients:[friend],votes:[],myVote:null,winnerId:null,audience:'friends'}
 describe('Voting UI',()=>{
- it('requires outfit and audience; displays audience confirmation before POST',async()=>{
+ it('requires 2 outfits and an audience; shows a review before POST',async()=>{
   const act=vi.fn().mockResolvedValue(true),done=vi.fn()
   render(<PollComposer data={data} outfits={outfits} act={act} onDone={done} onCreateOutfit={()=>{}}/>)
-  expect(screen.getByRole('button',{name:'Xem lại người nhận'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'Xem lại'})).toBeDisabled()
   fireEvent.click(screen.getByRole('checkbox',{name:'Outfit 1'}))
-  expect(screen.getByText('Đã chọn')).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button',{name:'Tất cả bạn bè'}))
-  fireEvent.click(screen.getByRole('button',{name:'Xem lại người nhận'}))
+  expect(screen.getByRole('button',{name:'Xem lại'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox',{name:'Outfit 2'}))
+  fireEvent.click(screen.getByRole('radio',{name:/Bạn bè cụ thể/}))
+  expect(screen.getByRole('button',{name:'Xem lại'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:/Bình/}))
+  fireEvent.click(screen.getByRole('button',{name:'3 giờ'}))
+  fireEvent.click(screen.getByRole('button',{name:'Xem lại'}))
   expect(act).not.toHaveBeenCalled()
-  expect(screen.getByText('Chỉ những người này được xem:')).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button',{name:'Gửi bình chọn'}))
   await waitFor(()=>expect(done).toHaveBeenCalled())
-  expect(act).toHaveBeenCalledWith('poll-create',{outfitIds:['one'],recipientIds:['b'],title:'',hours:24})
+  expect(act).toHaveBeenCalledWith('poll-create',{outfitIds:['one','two'],title:'',hours:3,audience:'specific',recipientIds:['b']})
+ })
+ it('shows privacy instead of viewer count and lets the owner change it',async()=>{
+  const act=vi.fn().mockResolvedValue(true)
+  render(<PollCard poll={poll} me="a" act={act} onZoom={()=>{}} friends={[friend]}/>)
+  expect(screen.queryByText(/người được xem/)).not.toBeInTheDocument()
+  expect(screen.getByTitle('Quyền riêng tư')).toHaveTextContent('Bạn bè')
+  fireEvent.click(screen.getByRole('button',{name:'Đổi quyền riêng tư'}))
+  fireEvent.click(screen.getByRole('radio',{name:/Công khai/}))
+  fireEvent.click(screen.getByRole('button',{name:'Lưu'}))
+  await waitFor(()=>expect(act).toHaveBeenCalledWith('poll-audience',{id:'poll',audience:'public'}))
+ })
+ it('hides the privacy label from non-owners',()=>{
+  render(<PollCard poll={{...poll,audience:undefined}} me="b" act={vi.fn()} onZoom={()=>{}}/>)
+  expect(screen.queryByTitle('Quyền riêng tư')).not.toBeInTheDocument()
  })
  it('lets a voter change choices before expiration and shows voter identities',()=>{
   const act=vi.fn().mockResolvedValue(true)

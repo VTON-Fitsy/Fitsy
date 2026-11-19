@@ -4,9 +4,9 @@ import { AuthError } from '../auth/auth-service.js'
 import { withTransaction, type PostgresPool } from '../storage/postgres.js'
 import type { SavedOutfitRecord } from '../user-data/saved-outfit.js'
 import type { ModerationReport, SocialService } from './social-service.js'
-import type { OutfitPolicy, SocialPerson, SocialPoll, SocialProfile, SocialProfileView, SocialSnapshot, SocialPost, SocialVisibility } from './types.js'
+import type { OutfitPolicy, PollAudience, SocialPerson, SocialPoll, SocialProfile, SocialProfileView, SocialSnapshot, SocialPost, SocialVisibility } from './types.js'
 import { prepareSocialSearch, socialSearchScore } from './search.js'
-import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, resolvePollAudience } from './poll-audience.js'
+import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
 
 /*
  * Social graph on normalized PostgreSQL tables (migration 009).
@@ -21,7 +21,7 @@ import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfil
 type Profile = Omit<SocialProfile, 'name'>
 type RequestRow = { id: string; from: string; to: string; createdAt: number }
 type Group = { id: string; ownerId: string; name: string; members: string[] }
-type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
+type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; audience?: PollAudience; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
 type Post = { id: string; ownerId: string; caption: string; imageUrls: string[]; visibility: SocialVisibility; groupIds: string[]; createdAt: number; hidden?: boolean }
 type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result'; targetId: string; read: boolean; createdAt: number }
 type Report = { id: string; from: string; target: string; reason: string; createdAt: number }
@@ -257,8 +257,8 @@ export class PostgresSocialStore implements SocialService {
   private async loadPolls(db: Db, pollIds: string[]): Promise<Poll[]> {
     if (!pollIds.length) return []
     const [pollRows, recipientRows, voteRows, optionRows] = await Promise.all([
-      db.query<{ id: string; owner_id: string; title: string; outfit_ids: string[]; visibility: SocialVisibility | null; group_ids: string[]; created_at: Date; expires_at: Date; closed: boolean; winner_id: string | null; notified: boolean }>(
-        'SELECT id, owner_id, title, outfit_ids::text[] AS outfit_ids, visibility, group_ids::text[] AS group_ids, created_at, expires_at, closed, winner_id, notified FROM social_polls WHERE id = ANY($1::uuid[])', [pollIds]),
+      db.query<{ id: string; owner_id: string; title: string; outfit_ids: string[]; visibility: SocialVisibility | null; audience: PollAudience | null; group_ids: string[]; created_at: Date; expires_at: Date; closed: boolean; winner_id: string | null; notified: boolean }>(
+        'SELECT id, owner_id, title, outfit_ids::text[] AS outfit_ids, visibility, audience, group_ids::text[] AS group_ids, created_at, expires_at, closed, winner_id, notified FROM social_polls WHERE id = ANY($1::uuid[])', [pollIds]),
       db.query<{ poll_id: string; user_id: string }>('SELECT poll_id, user_id FROM social_poll_recipients WHERE poll_id = ANY($1::uuid[])', [pollIds]),
       db.query<{ poll_id: string; user_id: string; option_id: string }>('SELECT poll_id, user_id, option_id FROM social_poll_votes WHERE poll_id = ANY($1::uuid[]) ORDER BY voted_at', [pollIds]),
       db.query<{ id: string; poll_id: string; image_url: string }>('SELECT id, poll_id, image_url FROM social_poll_options WHERE poll_id = ANY($1::uuid[]) ORDER BY position', [pollIds]),
@@ -270,6 +270,7 @@ export class PostgresSocialStore implements SocialService {
         outfitIds: options.length ? options.map(option => option.id) : row.outfit_ids,
         ...(options.length ? { imageOptions: options } : {}),
         ...(row.visibility ? { visibility: row.visibility } : {}),
+        ...(row.audience ? { audience: row.audience } : {}),
         groupIds: row.group_ids,
         recipients: recipientRows.rows.filter(item => item.poll_id === row.id).map(item => item.user_id),
         votes: Object.fromEntries(voteRows.rows.filter(item => item.poll_id === row.id).map(item => [item.user_id, item.option_id])),
@@ -316,7 +317,7 @@ export class PostgresSocialStore implements SocialService {
     return { id: poll.id, owner: this.person(state, context, poll.ownerId), title: poll.title, createdAt: poll.createdAt, expiresAt: poll.expiresAt, closed: poll.closed || poll.expiresAt <= Date.now(),
       outfits: poll.imageOptions?.map(option => ({ id: option.id, frontImageUrl: option.imageUrl, backImageUrl: null, official: false })) ?? this.ownerOutfits(context, poll.ownerId).filter(outfit => poll.outfitIds.includes(outfit.id)).map(outfit => ({ id: outfit.id, frontImageUrl: outfit.frontImageUrl, backImageUrl: outfit.backImageUrl, official: state.policies.some(item => item.outfitId === outfit.id && item.official) })),
       recipients: recipients.filter(id => !this.blocked(state, viewer, id)).map(id => this.person(state, context, id)),
-      votes: showVotes ? Object.entries(poll.votes).filter(([id]) => recipients.includes(id) && !this.blocked(state, viewer, id)).map(([id, outfitId]) => ({ user: this.person(state, context, id), outfitId })) : [], myVote: poll.votes[viewer] ?? null, winnerId: poll.winnerId }
+      votes: showVotes ? Object.entries(poll.votes).filter(([id]) => recipients.includes(id) && !this.blocked(state, viewer, id)).map(([id, outfitId]) => ({ user: this.person(state, context, id), outfitId })) : [], myVote: poll.votes[viewer] ?? null, winnerId: poll.winnerId, ...(viewer === poll.ownerId ? { audience: pollAudienceOf(poll) } : {}) }
   }
   private visiblePost(state: State, post: Post, viewer: string) { if (post.hidden) return false; if (post.ownerId === viewer) return true; if (this.blocked(state, post.ownerId, viewer)) return false; if (post.visibility === 'public') return true; if (post.visibility === 'friends') return this.friend(state, post.ownerId, viewer); if (post.visibility === 'groups') return state.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer)); return false }
   private socialPost(state: State, context: Context, post: Post): SocialPost { const owner = this.person(state, context, post.ownerId); return { id: post.id, owner, caption: post.caption, imageUrls: post.imageUrls, visibility: post.visibility, groupIds: post.groupIds, createdAt: post.createdAt, creator: Boolean(owner.creator) } }
@@ -574,7 +575,7 @@ export class PostgresSocialStore implements SocialService {
       await withTransaction(this.pool, async client => {
         await this.lock(client, focus)
         // Addressing a public poll needs every follower of the author.
-        const followersOf = (action === 'poll-create' || action === 'image-poll-create') && (body.audience === 'public' || body.visibility === 'public') ? [user] : []
+        const followersOf = (action === 'poll-create' || action === 'poll-audience' || action === 'image-poll-create') && (body.audience === 'public' || body.visibility === 'public') ? [user] : []
         const { state, context } = await this.load(client, focus, { transactional: true, followersOf })
         const before = clone(state)
         this.apply(state, context, user, target, action, body)
@@ -703,9 +704,17 @@ export class PostgresSocialStore implements SocialService {
       if (outfitIds.length < 2 || outfitIds.some(id => !this.ownerOutfits(context, user).some(outfit => outfit.id === id))) fail('Chọn 2–3 outfit của bạn.')
       const hours = parsePollHours(body.hours)
       const followers = state.follows.filter(([follower, creator]) => creator === user && !this.blocked(state, user, follower)).map(([follower]) => follower)
-      const { recipients, visibility } = resolvePollAudience(body, { friends: this.friends(state, user), followers, ids: value => ids(value) })
-      const poll: Poll = { id: randomUUID(), ownerId: user, title: str(body.title ?? '', 120) || 'Mình nên chọn bộ nào?', outfitIds, visibility, groupIds: [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
+      const { recipients, visibility, audience } = resolvePollAudience(body, { friends: this.friends(state, user), followers, ids: value => ids(value) })
+      const poll: Poll = { id: randomUUID(), ownerId: user, title: str(body.title ?? '', 120) || 'Mình nên chọn bộ nào?', outfitIds, visibility, audience, groupIds: [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
       state.polls.push(poll); for (const id of recipients) this.notice(state, id, user, 'poll', poll.id)
+    } else if (action === 'poll-audience') {
+      const poll = state.polls.find(item => item.id === body.id && item.ownerId === user) ?? fail('Bình chọn không khả dụng.', 404)
+      if (poll.closed || poll.expiresAt <= Date.now()) fail('Bình chọn đã kết thúc.', 409)
+      const followers = state.follows.filter(([follower, creator]) => creator === user && !this.blocked(state, user, follower)).map(([follower]) => follower)
+      const { recipients, visibility, audience } = resolvePollAudience(body, { friends: this.friends(state, user), followers, ids: value => ids(value) })
+      const added = recipients.filter(id => !poll.recipients.includes(id))
+      Object.assign(poll, { recipients, visibility, audience, groupIds: [] })
+      for (const id of added) this.notice(state, id, user, 'poll', poll.id)
     } else if (['vote', 'poll-close', 'poll-delete', 'poll-winner'].includes(action)) {
       const poll = state.polls.find(item => item.id === body.id && this.visiblePoll(state, context, item, user)) ?? fail('Bình chọn không khả dụng.', 404)
       if (action === 'vote') {
@@ -791,8 +800,8 @@ export class PostgresSocialStore implements SocialService {
       const old = oldPolls.get(poll.id)
       if (!old) {
         await client.query(
-          'INSERT INTO social_polls(id, owner_id, title, outfit_ids, visibility, group_ids, created_at, expires_at, closed, winner_id, notified) VALUES($1,$2,$3,$4::uuid[],$5,$6::uuid[],$7,$8,$9,$10,$11)',
-          [poll.id, poll.ownerId, poll.title, poll.imageOptions?.length ? [] : poll.outfitIds, poll.visibility ?? null, poll.groupIds ?? [], ts(poll.createdAt), ts(poll.expiresAt), poll.closed, poll.winnerId, poll.notified])
+          'INSERT INTO social_polls(id, owner_id, title, outfit_ids, visibility, group_ids, created_at, expires_at, closed, winner_id, notified, audience) VALUES($1,$2,$3,$4::uuid[],$5,$6::uuid[],$7,$8,$9,$10,$11,$12)',
+          [poll.id, poll.ownerId, poll.title, poll.imageOptions?.length ? [] : poll.outfitIds, poll.visibility ?? null, poll.groupIds ?? [], ts(poll.createdAt), ts(poll.expiresAt), poll.closed, poll.winnerId, poll.notified, poll.audience ?? null])
         for (const [index, option] of (poll.imageOptions ?? []).entries()) {
           await client.query('INSERT INTO social_poll_options(id, poll_id, image_url, position) VALUES($1,$2,$3,$4)', [option.id, poll.id, option.imageUrl, index])
         }
@@ -800,6 +809,9 @@ export class PostgresSocialStore implements SocialService {
         if (old.closed !== poll.closed) await client.query('UPDATE social_polls SET closed=$2 WHERE id=$1', [poll.id, poll.closed])
         if (old.winnerId !== poll.winnerId) await client.query('UPDATE social_polls SET winner_id=$2 WHERE id=$1', [poll.id, poll.winnerId])
         if (old.notified !== poll.notified) await client.query('UPDATE social_polls SET notified=$2 WHERE id=$1', [poll.id, poll.notified])
+        if (old.audience !== poll.audience || old.visibility !== poll.visibility || (old.groupIds ?? []).join() !== (poll.groupIds ?? []).join()) {
+          await client.query('UPDATE social_polls SET audience=$2, visibility=$3, group_ids=$4::uuid[] WHERE id=$1', [poll.id, poll.audience ?? null, poll.visibility ?? null, poll.groupIds ?? []])
+        }
       }
       const recipients = diffKeys(old?.recipients ?? [], poll.recipients, id => id)
       if (recipients.removed.length) await client.query('DELETE FROM social_poll_recipients WHERE poll_id=$1 AND user_id = ANY($2::uuid[])', [poll.id, recipients.removed])

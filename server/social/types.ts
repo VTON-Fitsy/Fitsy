@@ -41,10 +41,14 @@ export type SocialProfileView = {
   locked: boolean
 }
 export type OutfitPolicy = { outfitId: string; visibility: 'private' | 'friends' | 'groups'; groupIds: string[]; official: boolean }
+/** Ai nhận bình chọn: công khai / bạn bè / bạn bè ngoại trừ / cụ thể. */
+export type PollAudience = 'public' | 'friends' | 'friends_except' | 'specific'
 export type SocialPoll = {
   id: string; owner: SocialPerson; title: string; createdAt: number; expiresAt: number; closed: boolean;
   outfits: SharedOutfit[]; recipients: SocialPerson[]; votes: { user: SocialPerson; outfitId: string }[];
   myVote: string | null; winnerId: string | null;
+  /** Quyền riêng tư; chỉ gửi cho người tạo bình chọn. */
+  audience?: PollAudience;
 }
 export type SocialNotification = { id: string; kind: 'request' | 'poll' | 'result'; text: string; targetId: string; read: boolean; createdAt: number }
 export type SocialSnapshot = {

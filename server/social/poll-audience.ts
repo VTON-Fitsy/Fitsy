@@ -1,5 +1,5 @@
 import { AuthError } from '../auth/auth-service.js'
-import type { SocialProfile } from './types.js'
+import type { PollAudience, SocialProfile } from './types.js'
 
 const fail = (message: string, code = 400): never => { throw new AuthError(code, message) }
 
@@ -22,14 +22,18 @@ export const parsePollHours = (value: unknown): number => {
  * - `specific`: chỉ những bạn trong `recipientIds`.
  * Client cũ chỉ gửi `recipientIds` (không có `audience`) được coi là `specific`.
  */
-export const POLL_AUDIENCES = ['public', 'friends', 'friends_except', 'specific'] as const
-export type PollAudience = (typeof POLL_AUDIENCES)[number]
+export const POLL_AUDIENCES: readonly PollAudience[] = ['public', 'friends', 'friends_except', 'specific']
+export type { PollAudience }
+
+/** Bình chọn tạo trước khi lưu `audience` được hiểu theo visibility cũ. */
+export const pollAudienceOf = (poll: { audience?: PollAudience | null; visibility?: string | null }): PollAudience =>
+  poll.audience ?? (poll.visibility === 'public' ? 'public' : 'specific')
 
 export const resolvePollAudience = (body: Record<string, unknown>, input: {
   friends: string[]
   followers: string[]
   ids: (value: unknown) => string[]
-}): { recipients: string[]; visibility: 'friends' | 'public' } => {
+}): { recipients: string[]; visibility: 'friends' | 'public'; audience: PollAudience } => {
   const raw = body.audience ?? (body.recipientIds !== undefined ? 'specific' : 'friends')
   if (typeof raw !== 'string' || !(POLL_AUDIENCES as readonly string[]).includes(raw)) return fail('Quyền xem bình chọn không hợp lệ.')
   const audience = raw as PollAudience
@@ -47,7 +51,7 @@ export const resolvePollAudience = (body: Record<string, unknown>, input: {
     if (recipients.some(id => !friendSet.has(id))) fail('Người nhận phải là bạn bè hiện tại.')
   }
   if (!recipients.length) fail(audience === 'public' ? 'Bạn chưa có bạn bè hoặc người theo dõi để nhận bình chọn.' : 'Bình chọn cần ít nhất một người nhận.')
-  return { recipients, visibility: audience === 'public' ? 'public' : 'friends' }
+  return { recipients, visibility: audience === 'public' ? 'public' : 'friends', audience }
 }
 
 export const PROFILE_VISIBILITIES = ['everyone', 'friends', 'private'] as const

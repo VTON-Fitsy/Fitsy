@@ -26,7 +26,7 @@ function PersonRow({ person, action }: { person: SocialPerson; action: React.Rea
   )
 }
 
-export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapshot; tab: string; act: Act; onProfile: (id: string) => void }) {
+export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapshot; tab: string; act: Act; onProfile: (id: string, inviteCode?: string) => void }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<SocialPerson[]>([])
   const [error, setError] = useState('')
@@ -89,10 +89,13 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
     void runSearch(query, version)
   }
 
-  const resultAction = (person: SocialPerson) => {
-    if (data.friends.some(friend => friend.id === person.id)) {
-      return <button onClick={() => onProfile(person.id)} className={btnGhost}>Xem hồ sơ</button>
-    }
+  const resultAction = (person: SocialPerson) => <span className="flex flex-wrap justify-end gap-1.5">
+    <button onClick={() => onProfile(person.id)} className={btnGhost}>Xem hồ sơ</button>
+    {relationAction(person)}
+  </span>
+
+  const relationAction = (person: SocialPerson) => {
+    if (data.friends.some(friend => friend.id === person.id)) return null
     const incoming = data.incoming.find(request => request.from.id === person.id)
     if (incoming) {
       return (
@@ -116,10 +119,19 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
       let value = code.trim()
       if (value.includes('?')) value = new URL(value).searchParams.get('invite') ?? value
       const person = await socialApi.invite(value)
-      await act('request', { targetId: person.id, inviteCode: value })
+      // Giống app: mở trang cá nhân người mời, bấm Kết bạn trên đó (kèm mã mời).
+      onProfile(person.id, value)
       setError('')
     } catch (e) { setError(String(e)) }
   }
+
+  // Mở từ link/QR mời (/ban-be?invite=...) thì tự mở trang cá nhân người mời một lần.
+  const autoInvite = useRef(Boolean(code))
+  useEffect(() => {
+    if (!autoInvite.current) return
+    autoInvite.current = false
+    void invite()
+  })
 
   const btnBase = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition'
   const btnPrimary = `${btnBase} bg-[#16171b] text-white hover:bg-black shadow-sm`
@@ -221,7 +233,7 @@ export function FriendsPanel({ data, tab, act, onProfile }: { data: SocialSnapsh
           </h2>
           <label className="block text-xs font-medium text-ink/50 mb-1">Mã mời hoặc link của bạn bè</label>
           <input value={code} onChange={e => setCode(e.target.value)} className="mb-3 w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400" />
-          <button disabled={!code} onClick={() => void invite()} className={btnPrimary}>Gửi lời mời</button>
+          <button disabled={!code} onClick={() => void invite()} className={btnPrimary}>Mở trang cá nhân</button>
         </Card>
       )}
 

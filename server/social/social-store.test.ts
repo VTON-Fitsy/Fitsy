@@ -194,6 +194,13 @@ describe('Social access and voting',()=>{
   expect(social.profile('bob','alice').polls.map(x=>x.id)).toEqual([p.id])
   expect(social.profile('carol','alice').polls).toEqual([])
   expect(()=>social.act('alice','poll-create',{outfitIds:['one','two'],audience:'friends',hours:72})).toThrow()
+  expect(p.audience).toBe('friends_except')
+  expect(social.snapshot('bob').polls.find(item=>item.id===p.id)!.audience).toBeUndefined()
+  const changed=social.act('alice','poll-audience',{id:p.id,audience:'friends'}).polls.find(item=>item.id===p.id)!
+  expect(changed.audience).toBe('friends')
+  expect(changed.recipients.map(x=>x.id).sort()).toEqual(['bob','carol'])
+  expect(social.snapshot('carol').notifications.some(n=>n.kind==='poll'&&n.targetId===p.id)).toBe(true)
+  expect(()=>social.act('bob','poll-audience',{id:p.id,audience:'friends'})).toThrow()
  })
  it('removes orphaned social data when an account is deleted',()=>{
   social.act('creator','post-create',{imageUrls:['/uploads/deleted.webp'],caption:'Tài khoản cũ',visibility:'public',groupIds:[]})

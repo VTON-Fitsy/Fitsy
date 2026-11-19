@@ -6,6 +6,7 @@ import { ActivityIndicator, Linking, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { HeaderInsetView } from '@/components/header-inset-view';
 import { AppIcon } from '@/components/icon';
 import { QrCode } from '@/components/qr-code';
 import { SegmentedControl } from '@/components/segmented-control';
@@ -71,7 +72,7 @@ export default function ScanRoute() {
 
   return <>
     <Stack.Screen options={{ title: 'Mã QR kết bạn' }}/>
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
+    <HeaderInsetView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
       <SegmentedControl
         stretch
         value={mode}
@@ -120,6 +121,6 @@ export default function ScanRoute() {
                   {error ?? 'Đưa mã QR của bạn bè vào khung để mở trang cá nhân của họ.'}
                 </AppText>
               </View>}
-    </View>
+    </HeaderInsetView>
   </>;
 }

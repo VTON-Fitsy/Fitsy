@@ -8,6 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
+import { HeaderInsetView } from '@/components/header-inset-view';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
@@ -61,7 +62,7 @@ export default function CompareRoute() {
 
   return <>
     <Stack.Screen options={{ title: 'Trước / Sau' }}/>
-    <View style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
+    <HeaderInsetView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
       {before && after
         ? <GestureDetector gesture={gesture}>
             <View
@@ -93,7 +94,7 @@ export default function CompareRoute() {
         <AppIcon name="sparkles" size={14} color={brand.accent}/>
         <AppText variant="caption">Kéo thanh giữa hoặc chạm vào ảnh để so sánh</AppText>
       </View>
-    </View>
+    </HeaderInsetView>
   </>;
 }
 

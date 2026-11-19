@@ -31,7 +31,9 @@
         "android.permission.WAKE_LOCK"
       ],
       "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.ACCESS_FINE_LOCATION",
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "web": {
@@ -61,6 +63,16 @@
         {
           "cameraPermission": "Fitsy cần dùng camera để quét mã QR kết bạn và thử đồ trực tiếp.",
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Fitsy dùng vị trí gần đúng (cấp thành phố) để xem thời tiết và gợi ý outfit. Fitsy không lưu vị trí của bạn trên máy chủ.",
+          "isIosReducedAccuracyByDefault": true,
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false
         }
       ],
       "@livekit/react-native-expo-plugin",

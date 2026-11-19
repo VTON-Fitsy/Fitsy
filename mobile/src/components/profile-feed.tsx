@@ -28,6 +28,8 @@ export function ProfileFeed({ polls, posts, viewerId, emptyText }: { polls: Soci
   </View>;
 }
 
+const AUDIENCE_LABEL = { public: 'Công khai', friends: 'Bạn bè', friends_except: 'Bạn bè ngoại trừ', specific: 'Cụ thể' } as const;
+
 function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: number; viewerId?: string }) {
   const brand = useBrandColors();
   const { session } = useAuth();
@@ -35,7 +37,7 @@ function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: numbe
   const isOwner = viewerId === poll.owner.id;
   const status = ended ? 'Đã kết thúc' : formatRemaining(poll.expiresAt, now);
   const voteLine = isOwner
-    ? `${poll.votes.length}/${poll.recipients.length} người đã chọn`
+    ? `${poll.votes.length} người đã bình chọn`
     : poll.myVote ? 'Bạn đã chọn' : ended ? 'Bạn chưa chọn' : 'Chạm để chọn giúp';
   return <PressableScale
     accessibilityRole="button"
@@ -46,7 +48,7 @@ function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: numbe
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
       <AppIcon name="people" size={15} color={brand.accent}/>
       <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>Bình chọn</AppText>
-      <AppText variant="caption">· {status}</AppText>
+      <AppText variant="caption">· {status}{poll.audience ? ` · ${AUDIENCE_LABEL[poll.audience]}` : ''}</AppText>
       <View style={{ flex: 1 }}/>
       <AppIcon name="chevronRight" size={14} color={colors.secondaryLabel}/>
     </View>

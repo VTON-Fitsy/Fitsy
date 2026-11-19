@@ -169,4 +169,6 @@ export type SocialPoll = {
   votes: { user: SocialPerson; outfitId: string }[];
   myVote: string | null;
   winnerId: string | null;
+  /** Quyền riêng tư của bình chọn (server cũ không gửi). */
+  audience?: 'public' | 'friends' | 'friends_except' | 'specific';
 };

@@ -156,6 +156,7 @@ export function SettingsPage({
       birthDate: social.me.birthDate ?? values.get('birthDate'),
       invitePolicy: social.me.invitePolicy,
       defaultVisibility: social.me.defaultVisibility,
+      profileVisibility: social.me.profileVisibility,
     })
     if (saved) setSocialMessage({ type: 'success', text: 'Đã lưu thông tin cá nhân.' })
   }
@@ -211,6 +212,7 @@ export function SettingsPage({
       birthDate: social.me.birthDate,
       invitePolicy: values.get('invitePolicy'),
       defaultVisibility: values.get('defaultVisibility'),
+      ...(social.me.creator ? {} : { profileVisibility: values.get('profileVisibility') }),
     })
     if (saved) setSocialMessage({ type: 'success', text: 'Đã lưu quyền riêng tư.' })
   }
@@ -337,7 +339,7 @@ export function SettingsPage({
                 <>
                   <div className="grid gap-5 lg:grid-cols-2">
                     <SettingsCard icon={Shield} title="Quyền riêng tư">
-                      <form key={`${social.me.id}-${social.me.invitePolicy}-${social.me.defaultVisibility}`} onSubmit={(event) => void savePrivacy(event)}>
+                      <form key={`${social.me.id}-${social.me.invitePolicy}-${social.me.defaultVisibility}-${social.me.profileVisibility}`} onSubmit={(event) => void savePrivacy(event)}>
                         <label className="block text-xs font-bold text-ink/55">Ai được gửi lời mời?
                           <select name="invitePolicy" defaultValue={social.me.invitePolicy} className={fieldClass}>
                             <option value="known">Bạn chung hoặc có mã mời</option>
@@ -345,6 +347,17 @@ export function SettingsPage({
                             <option value="everyone">Mọi người</option>
                           </select>
                         </label>
+                        {social.me.creator ? (
+                          <p className="mt-4 text-xs leading-5 text-ink/45">Trang cá nhân KOL/KOC luôn công khai.</p>
+                        ) : (
+                          <label className="mt-4 block text-xs font-bold text-ink/55">Ai được xem trang cá nhân?
+                            <select name="profileVisibility" defaultValue={social.me.profileVisibility ?? 'friends'} className={fieldClass}>
+                              <option value="everyone">Mọi người</option>
+                              <option value="friends">Bạn bè</option>
+                              <option value="private">Chỉ mình tôi</option>
+                            </select>
+                          </label>
+                        )}
                         <label className="mt-4 block text-xs font-bold text-ink/55">Quyền xem outfit mặc định
                           <select name="defaultVisibility" defaultValue={social.me.defaultVisibility} className={fieldClass}>
                             <option value="private">Chỉ mình tôi</option>

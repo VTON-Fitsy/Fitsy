@@ -57,3 +57,22 @@ export async function readWeatherCity(): Promise<string | null> {
 export async function writeWeatherCity(id: string) {
   await authStorage.setItem(WEATHER_CITY_KEY, id).catch(() => undefined);
 }
+
+const WEATHER_PLACE_KEY = 'fitsy.weather-place';
+export type SavedPlace = { name: string; latitude: number; longitude: number; savedAt: number };
+
+/** Vị trí gần nhất đã lấy cho thẻ thời tiết (làm tròn ~1 km), để mở app không phải chờ GPS. */
+export async function readWeatherPlace(): Promise<SavedPlace | null> {
+  const raw = await authStorage.getItem(WEATHER_PLACE_KEY).catch(() => null);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<SavedPlace>;
+    return typeof value.latitude === 'number' && typeof value.longitude === 'number'
+      ? { name: value.name || 'Vị trí của bạn', latitude: value.latitude, longitude: value.longitude, savedAt: value.savedAt ?? 0 }
+      : null;
+  } catch { return null; }
+}
+
+export async function writeWeatherPlace(place: SavedPlace) {
+  await authStorage.setItem(WEATHER_PLACE_KEY, JSON.stringify(place)).catch(() => undefined);
+}

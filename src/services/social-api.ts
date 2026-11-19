@@ -1,4 +1,4 @@
-import type { SocialPerson, SocialSnapshot, SharedOutfit } from '../../server/social/types'
+import type { SocialPerson, SocialProfileView, SocialSnapshot } from '../../server/social/types'
 import { apiFetch } from './api-client'
 
 const SNAPSHOT_TTL_MS = 5_000
@@ -67,5 +67,6 @@ export const socialApi = {
   },
   search: (q: string) => request<SocialPerson[]>('/search?q='+encodeURIComponent(q)),
   invite: (code: string) => request<SocialPerson>('/invite?code='+encodeURIComponent(code)),
-  profile: (id: string) => request<{person:SocialPerson;outfits:SharedOutfit[]}>('/profile/'+encodeURIComponent(id)),
+  profile: (id: string) => request<SocialProfileView>('/profile/'+encodeURIComponent(id)),
+  followers: (offset = 0, limit = 30) => request<{ items: SocialPerson[]; total: number; nextOffset: number | null }>(`/followers?offset=${offset}&limit=${limit}`),
 }

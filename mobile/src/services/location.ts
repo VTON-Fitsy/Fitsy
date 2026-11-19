@@ -1,0 +1,51 @@
+import * as Location from 'expo-location';
+
+import type { SavedPlace } from '@/services/device-store';
+
+export type LocateResult =
+  | { ok: true; place: SavedPlace }
+  | { ok: false; reason: 'denied' | 'blocked' | 'off' | 'failed' };
+
+/** Làm tròn ~1 km: đủ cho dự báo thời tiết, không lưu vị trí chính xác của người dùng. */
+const round = (value: number) => Math.round(value * 100) / 100;
+
+async function placeName(latitude: number, longitude: number): Promise<string> {
+  try {
+    const [address] = await Location.reverseGeocodeAsync({ latitude, longitude });
+    return address?.city || address?.subregion || address?.region || address?.district || 'Vị trí của bạn';
+  } catch {
+    return 'Vị trí của bạn';
+  }
+}
+
+/**
+ * Lấy vị trí cho thẻ thời tiết. `prompt: false` chỉ dùng khi đã được cấp quyền từ trước
+ * (mở app không bật hộp thoại xin quyền); `prompt: true` khi người dùng bấm "Vị trí hiện tại".
+ */
+export async function locateForWeather({ prompt }: { prompt: boolean }): Promise<LocateResult> {
+  try {
+    let permission = await Location.getForegroundPermissionsAsync();
+    if (!permission.granted) {
+      if (!prompt) return { ok: false, reason: 'denied' };
+      if (!permission.canAskAgain) return { ok: false, reason: 'blocked' };
+      permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) return { ok: false, reason: permission.canAskAgain ? 'denied' : 'blocked' };
+    }
+    if (!(await Location.hasServicesEnabledAsync())) return { ok: false, reason: 'off' };
+    // Vị trí cũ trong vòng 1 giờ là đủ cho thời tiết, lấy nhanh và đỡ pin hơn bật GPS.
+    const position = await Location.getLastKnownPositionAsync({ maxAge: 60 * 60_000 })
+      ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+    const latitude = round(position.coords.latitude);
+    const longitude = round(position.coords.longitude);
+    return { ok: true, place: { name: await placeName(latitude, longitude), latitude, longitude, savedAt: Date.now() } };
+  } catch {
+    return { ok: false, reason: 'failed' };
+  }
+}
+
+export const LOCATE_ERROR: Record<Exclude<LocateResult, { ok: true }>['reason'], string> = {
+  denied: 'Bạn chưa cho phép dùng vị trí. Đang dùng thành phố đã chọn.',
+  blocked: 'Quyền vị trí đang tắt. Bật lại trong Cài đặt của máy để dùng vị trí hiện tại.',
+  off: 'Dịch vụ định vị đang tắt. Bật định vị rồi thử lại.',
+  failed: 'Chưa lấy được vị trí. Thử lại sau nhé.',
+};

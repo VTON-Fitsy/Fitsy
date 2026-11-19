@@ -15,11 +15,17 @@ export const DEFAULT_CITY = CITIES[0];
 export type WeatherNow = {
   temperature: number;
   feelsLike: number;
-  maxTemperature: number;
+  /** Cảm giác nóng nhất / lạnh nhất trong khoảng thời gian sắp ra ngoài (12 giờ tới). */
+  feelsMax: number;
+  feelsMin: number;
+  /** Khả năng mưa cao nhất trong 12 giờ tới (không tính những giờ đã qua). */
   rainChance: number;
   raining: boolean;
   code: number;
 };
+
+/** Số giờ tính từ bây giờ dùng để quyết định mặc gì: đủ cho một ngày đi học/đi làm. */
+const OUTING_HOURS = 12;
 
 /** Mã thời tiết WMO (Open-Meteo) → mô tả ngắn và biểu tượng. */
 export function describeWeather(code: number): { text: string; emoji: string } {
@@ -38,20 +44,41 @@ export async function fetchWeather(city: City, signal?: AbortSignal): Promise<We
   const url = 'https://api.open-meteo.com/v1/forecast'
     + `?latitude=${city.latitude}&longitude=${city.longitude}`
     + '&current=temperature_2m,apparent_temperature,weather_code,precipitation'
-    + '&daily=temperature_2m_max,precipitation_probability_max&forecast_days=1&timezone=Asia%2FBangkok';
+    + '&hourly=apparent_temperature,precipitation_probability'
+    + '&forecast_days=2&timezone=Asia%2FBangkok';
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error('Không tải được thời tiết.');
-  const body = await response.json() as {
-    current?: { temperature_2m?: number; apparent_temperature?: number; weather_code?: number; precipitation?: number };
-    daily?: { temperature_2m_max?: number[]; precipitation_probability_max?: (number | null)[] };
-  };
+  return parseWeather(await response.json());
+}
+
+type ForecastBody = {
+  current?: { time?: string; temperature_2m?: number; apparent_temperature?: number; weather_code?: number; precipitation?: number };
+  hourly?: { time?: string[]; apparent_temperature?: (number | null)[]; precipitation_probability?: (number | null)[] };
+};
+
+/**
+ * Trước đây lấy nhiệt độ lúc mở app và khả năng mưa của cả ngày (kể cả giờ đã qua, ban đêm),
+ * nên 6 giờ sáng mát mẻ sẽ gợi ý áo khoác cho cả buổi trưa 35°C. Giờ xét 12 giờ tới.
+ */
+export function parseWeather(body: ForecastBody): WeatherNow {
   const current = body.current ?? {};
   const code = current.weather_code ?? 0;
+  const temperature = current.temperature_2m ?? 0;
+  const feelsLike = current.apparent_temperature ?? temperature;
+  const times = body.hourly?.time ?? [];
+  // Giờ hiện tại theo cùng múi giờ với dữ liệu ("2026-11-19T12:15" → "2026-11-19T12").
+  const hourKey = current.time?.slice(0, 13);
+  const start = Math.max(0, hourKey ? times.findIndex((time) => time.slice(0, 13) === hourKey) : 0);
+  const window = (values: (number | null)[] | undefined) =>
+    (values ?? []).slice(start, start + OUTING_HOURS).filter((value): value is number => typeof value === 'number');
+  const feels = window(body.hourly?.apparent_temperature);
+  const rain = window(body.hourly?.precipitation_probability);
   return {
-    temperature: current.temperature_2m ?? 0,
-    feelsLike: current.apparent_temperature ?? current.temperature_2m ?? 0,
-    maxTemperature: body.daily?.temperature_2m_max?.[0] ?? current.temperature_2m ?? 0,
-    rainChance: body.daily?.precipitation_probability_max?.[0] ?? 0,
+    temperature,
+    feelsLike,
+    feelsMax: feels.length ? Math.max(feelsLike, ...feels) : feelsLike,
+    feelsMin: feels.length ? Math.min(feelsLike, ...feels) : feelsLike,
+    rainChance: rain.length ? Math.max(...rain) : 0,
     raining: (current.precipitation ?? 0) > 0 || (code >= 51 && code <= 82) || code >= 95,
     code,
   };

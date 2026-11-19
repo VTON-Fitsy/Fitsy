@@ -2,14 +2,14 @@ import Database from 'better-sqlite3'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { AuthError } from '../auth/auth-service.js'
 import type { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
-import type { SocialPerson, SocialProfile, SocialProfileView, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
+import type { PollAudience, SocialPerson, SocialProfile, SocialProfileView, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
 import { prepareSocialSearch, socialSearchScore } from './search.js'
-import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, resolvePollAudience } from './poll-audience.js'
+import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
 
 type Profile = Omit<SocialProfile, 'name'>
 type RequestRow = { id: string; from: string; to: string; createdAt: number }
 type Group = { id: string; ownerId: string; name: string; members: string[] }
-type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
+type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; audience?: PollAudience; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
 type Post = { id: string; ownerId: string; caption: string; imageUrls: string[]; visibility: SocialVisibility; groupIds: string[]; createdAt: number }
 type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result'; targetId: string; read: boolean; createdAt: number }
 type State = { profiles: Profile[]; friends: [string, string][]; requests: RequestRow[]; groups: Group[]; polls: Poll[]; posts: Post[]; follows: [string, string][]; blocks: [string, string][]; reports: { id: string; from: string; target: string; reason: string; createdAt: number }[]; notices: Notice[]; policies: (OutfitPolicy & { ownerId: string })[]; temporaryImages: { key: string; ownerId: string; createdAt?: number }[] }
@@ -107,7 +107,7 @@ export class SocialStore {
       outfits: p.imageOptions?.map(option => ({ id:option.id,frontImageUrl:option.imageUrl,backImageUrl:null,official:false })) ?? this.outfits.listSavedOutfits(p.ownerId).filter(o => p.outfitIds.includes(o.id)).map(o => ({ id:o.id,frontImageUrl:o.frontImageUrl,backImageUrl:o.backImageUrl,official:s.policies.some(x => x.outfitId === o.id && x.official) })),
       recipients: recipients.filter(id => !this.blocked(s,viewer,id)).map(id => this.person(s,id)),
       votes: showVotes ? Object.entries(p.votes).filter(([id]) => recipients.includes(id) && !this.blocked(s,viewer,id)).map(([id,outfitId]) => ({ user:this.person(s,id),outfitId })) : [],
-      myVote: p.votes[viewer] ?? null, winnerId:p.winnerId }
+      myVote: p.votes[viewer] ?? null, winnerId:p.winnerId, ...(viewer === p.ownerId ? { audience: pollAudienceOf(p) } : {}) }
   }
   private visiblePost(s: State, post: Post, viewer: string) {
     if (post.ownerId === viewer) return true
@@ -329,9 +329,17 @@ export class SocialStore {
         const outfitIds=ids(body.outfitIds,3);if(outfitIds.length<2||outfitIds.some(id=>!this.outfits.listSavedOutfits(user).some(o=>o.id===id)))fail('Chọn 2–3 outfit của bạn.')
         const hours=parsePollHours(body.hours)
         const followers=s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).map(([follower])=>follower)
-        const {recipients,visibility}=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)})
-        const p:Poll={id:randomUUID(),ownerId:user,title:str(body.title??'',120)||'Mình nên chọn bộ nào?',outfitIds,visibility,groupIds:[],recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p)
+        const {recipients,visibility,audience}=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)})
+        const p:Poll={id:randomUUID(),ownerId:user,title:str(body.title??'',120)||'Mình nên chọn bộ nào?',outfitIds,visibility,audience,groupIds:[],recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p)
         for(const id of recipients)this.notice(s,id,user,'poll',p.id)
+      } else if(action==='poll-audience') {
+        const p=s.polls.find(item=>item.id===body.id&&item.ownerId===user);if(!p)return fail('Bình chọn không khả dụng.',404)
+        if(p.closed||p.expiresAt<=Date.now())fail('Bình chọn đã kết thúc.',409)
+        const followers=s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).map(([follower])=>follower)
+        const {recipients,visibility,audience}=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)})
+        const added=recipients.filter(id=>!p.recipients.includes(id))
+        Object.assign(p,{recipients,visibility,audience,groupIds:[]})
+        for(const id of added)this.notice(s,id,user,'poll',p.id)
       } else if(['vote','poll-close','poll-delete','poll-winner'].includes(action)) {
         const p=s.polls.find(p=>p.id===body.id&&this.visiblePoll(s,p,user));if(!p)fail('Bình chọn không khả dụng.',404)
         if(action==='vote') {

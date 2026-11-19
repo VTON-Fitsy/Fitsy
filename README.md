@@ -289,7 +289,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001–014, chạy theo thứ tự
+supabase/migrations/      Migration 001–015, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -365,6 +365,7 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 ## Cập nhật 2026-11-18: quyền xem trang cá nhân và bình chọn
 
 - **Chạy `supabase/migrations/014_profile_visibility.sql` trước khi deploy.** Code mới đọc cột `social_profiles.profile_visibility`; deploy trước khi chạy migration sẽ làm mọi API mạng xã hội trả lỗi 500.
+- **Chạy `supabase/migrations/015_poll_audience.sql` trước khi deploy.** Code mới đọc cột `social_polls.audience` (quyền riêng tư của bình chọn). Người tạo đổi quyền qua `POST /api/social/poll-audience` với `{ id, audience, excludedIds?, recipientIds? }`.
 - `/api/social` không còn trả danh sách `followers`; thay bằng `followerCount`. Danh sách người theo dõi tải từng trang: `GET /api/social/followers?offset=0&limit=30`.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.
 - `GET /api/social/profile/:id` trả `locked: true` (chỉ tên, ảnh đại diện) thay vì 404 khi chủ hồ sơ giới hạn người xem, và trả thêm `polls`.

@@ -244,6 +244,13 @@ describe('PostgresSocialStore', () => {
     await expect(social.act(U.alice, 'poll-create', { ...base, audience: 'friends', hours: 72 })).rejects.toThrow()
     await expect(social.act(U.alice, 'poll-create', { ...base, audience: 'specific', recipientIds: [U.outsider] })).rejects.toThrow()
     await expect(social.act(U.alice, 'poll-create', { outfitIds: [OUTFIT.one], audience: 'friends' })).rejects.toThrow()
+    expect(poll.audience).toBe('friends_except')
+    expect((await social.profile(U.bob, U.alice)).polls[0]!.audience).toBeUndefined()
+    const changed = (await social.act(U.alice, 'poll-audience', { id: poll.id, audience: 'specific', recipientIds: [U.carol] })).polls.find(item => item.id === poll.id)!
+    expect(changed.audience).toBe('specific')
+    expect(changed.recipients.map(person => person.id)).toEqual([U.carol])
+    expect((await social.profile(U.bob, U.alice)).polls.map(item => item.id)).not.toContain(poll.id)
+    await expect(social.act(U.bob, 'poll-audience', { id: poll.id, audience: 'friends' })).rejects.toThrow()
   })
 
   it('sends public outfit polls to followers of a creator, who can vote and see the outfits', async () => {

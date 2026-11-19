@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ImageIcon, Loader2, AlertCircle, Upload } from 'lucide-react'
-import type { SocialSnapshot, SocialPerson, SharedOutfit } from '../../../server/social/types'
+import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import { FriendsPanel } from './FriendsPanel'
-import { Avatar } from '../../shared/components/Avatar'
+import { UserProfileModal } from './UserProfileModal'
 import { PollCard } from './Voting'
 import { PostComposer } from './PostComposer'
 import { PostCard } from './PostCard'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import './social.css'
-import { thumbnailProps } from '../../services/image-url'
 
 export type Act = (action: string, body: Record<string, unknown>) => Promise<boolean>
 
@@ -23,9 +22,8 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
   })
   const [compose, setCompose] = useState(() => new URLSearchParams(location.search).get('compose') === '1')
   const pollId = new URLSearchParams(location.search).get('poll')
-  const [profile, setProfile] = useState<{ person: SocialPerson; outfits: SharedOutfit[] } | null>(null)
+  const [profileTarget, setProfileTarget] = useState<{ id: string; inviteCode?: string } | null>(null)
   const [zoom, setZoom] = useState<string | null>(null)
-  const [reportText, setReportText] = useState('')
 
   useEffect(() => {
     if (composeSignal > 0 && mode === 'feed') setCompose(true)
@@ -42,13 +40,13 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
   }, [refresh])
 
   useEffect(() => {
-    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') { setZoom(null); setProfile(null) } }
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setZoom(null) }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
   }, [])
 
   useEffect(() => {
-    if (!profile) return
+    if (!profileTarget) return
     const previous = document.activeElement as HTMLElement | null
     const dialogs = document.querySelectorAll<HTMLElement>('.social-overlay')
     const dialog = dialogs[dialogs.length - 1]
@@ -61,23 +59,11 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
     }
     document.addEventListener('keydown', trap)
     return () => { document.removeEventListener('keydown', trap); previous?.focus() }
-  }, [!!profile])
+  }, [!!profileTarget])
 
   useEffect(() => {
     if (data && location.hash.startsWith('#poll-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' })
   }, [data?.polls.length])
-
-  useEffect(() => { if (profile && data && !data.friends.some(p => p.id === profile.person.id)) { setProfile(null); setZoom(null) } }, [data, profile])
-
-  useEffect(() => {
-    if (!profile) return
-    let active = true
-    const timer = window.setInterval(() => {
-      if (document.hidden) return
-      void socialApi.profile(profile.person.id).then(value => { if (active) setProfile(value) }).catch(() => { if (active) { setProfile(null); setZoom(null) } })
-    }, 30_000)
-    return () => { active = false; window.clearInterval(timer) }
-  }, [profile?.person.id])
 
   const act: Act = async (action, body) => {
     if (busy) return false
@@ -85,7 +71,7 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
     try { setData(await socialApi.act(action, body)); return true } catch (e) { setError(e instanceof Error ? e.message : 'Thao tác thất bại.'); return false } finally { setBusy(false) }
   }
 
-  const openProfile = async (id: string) => { try { setProfile(await socialApi.profile(id)) } catch (e) { setError(String(e)) } }
+  const openProfile = (id: string, inviteCode?: string) => setProfileTarget({ id, inviteCode })
 
   const friendsTabs = [
     { id: 'friends', label: 'Bạn bè', badge: 0 },
@@ -157,7 +143,7 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
                     </button>
                   ))}
                 </nav>
-                <FriendsPanel data={data} tab={tab} act={act} onProfile={id => void openProfile(id)} />
+                <FriendsPanel data={data} tab={tab} act={act} onProfile={openProfile} />
               </>
             ) : (
               <>
@@ -181,7 +167,7 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
                   </div>
                 )}
 
-                {!pollId && data.posts.map(post => <PostCard key={post.id} post={post} me={data.me.id} onZoom={setZoom} onDelete={id=>void act('post-delete',{id})}/>)}
+                {!pollId && data.posts.map(post => <PostCard key={post.id} post={post} me={data.me.id} onZoom={setZoom} onDelete={id=>void act('post-delete',{id})} onProfile={id=>openProfile(id)}/>)}
 
                 {pollId && (
                   <p className="mb-4">
@@ -197,7 +183,7 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
                 )}
 
                 {data.polls.filter(p => !pollId || p.id === pollId).map(p => (
-                  <PollCard key={p.id} poll={p} me={data.me.id} act={act} onZoom={setZoom} />
+                  <PollCard key={p.id} poll={p} me={data.me.id} act={act} onZoom={setZoom} friends={data.friends} onProfile={id => openProfile(id)} />
                 ))}
               </>
             )}
@@ -205,55 +191,8 @@ export function SocialPage({ mode, composeSignal = 0 }: { mode: 'feed' | 'friend
         </fieldset>
       )}
 
-      {/* Profile overlay */}
-      {profile && (
-        <div className="social-overlay fixed inset-0 z-[90] flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setProfile(null)}>
-          <section
-            role="dialog" aria-modal="true" aria-label="Hồ sơ bạn bè"
-            className="relative max-h-[92dvh] w-full max-w-lg overflow-auto rounded-t-[28px] bg-white p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px] sm:p-6"
-            onClick={e => e.stopPropagation()}
-          >
-            <button autoFocus onClick={() => setProfile(null)} className="absolute right-4 top-4 grid size-8 place-items-center rounded-full bg-black/[0.06] text-ink/50 hover:bg-black/10 transition" aria-label="Đóng">✕</button>
-            <div className="mb-5 flex items-center gap-3">
-              <Avatar name={profile.person.name} src={profile.person.avatar} className="size-12 text-sm" />
-              <div>
-                <h2 className="font-bold text-ink text-lg">{profile.person.name}</h2>
-                <p className="text-xs text-ink/40">@{profile.person.username}</p>
-              </div>
-            </div>
-            {profile.outfits.length > 0 ? (
-              <>
-                <p className="mb-3 text-xs text-ink/45">Chỉ những outfit đã chia sẻ với bạn.</p>
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {profile.outfits.map(o => (
-                    <button key={o.id} onClick={() => setZoom(o.frontImageUrl)} className="group relative overflow-hidden rounded-2xl border border-black/[0.07] bg-sage-50 p-0 transition hover:shadow-md">
-                      <img {...thumbnailProps(o.frontImageUrl)} alt="Outfit đã chia sẻ" loading="lazy" decoding="async" className="h-44 w-full object-contain" />
-                      {o.official && <span className="absolute bottom-2 left-2 rounded-full bg-amber-400/90 px-2 py-0.5 text-[9px] font-bold text-white">★ Chính thức</span>}
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col items-center gap-2 py-8 text-center">
-                <ImageIcon size={28} className="text-ink/20" />
-                <p className="text-sm text-ink/40">Chưa có outfit được chia sẻ.</p>
-              </div>
-            )}
-            <details className="mt-5 rounded-2xl border border-black/[0.07] bg-black/[0.02] p-4 text-sm">
-              <summary className="cursor-pointer font-semibold text-ink/60 hover:text-ink transition">Quản lý kết nối</summary>
-              <p className="mt-2 mb-3 text-xs leading-5 text-ink/40">Huỷ kết bạn/chặn sẽ thu hồi bài và ảnh chia sẻ, không gửi thông báo.</p>
-              <div className="flex flex-wrap gap-2 mb-3">
-                <button onClick={() => void act('unfriend', { targetId: profile.person.id })} className="rounded-full border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 transition">Huỷ kết bạn</button>
-                <button onClick={() => void act('block', { targetId: profile.person.id })} className="rounded-full border border-black/10 bg-black/[0.04] px-3 py-1.5 text-xs font-semibold text-ink/60 hover:bg-black/[0.08] transition">Chặn</button>
-              </div>
-              <form onSubmit={e => { e.preventDefault(); const reason = new FormData(e.currentTarget).get('reason'); void act('report', { targetId: profile.person.id, reason }).then(ok => { if (ok) setProfile(null) }) }}>
-                <label className="block text-xs font-medium text-ink/50 mb-1">Lý do báo cáo</label>
-                <textarea name="reason" required minLength={5} maxLength={1000} value={reportText} onChange={e => setReportText(e.target.value)} className="w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-xs text-ink outline-none focus:ring-2 focus:ring-sage-400 resize-none" rows={3} />
-                <button className="mt-2 rounded-full bg-red-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-red-700 transition">Gửi báo cáo riêng tư</button>
-              </form>
-            </details>
-          </section>
-        </div>
+      {profileTarget && data && (
+        <UserProfileModal key={profileTarget.id} id={profileTarget.id} inviteCode={profileTarget.inviteCode} data={data} act={act} onClose={() => setProfileTarget(null)} onZoom={setZoom} />
       )}
 
       <ImageLightbox

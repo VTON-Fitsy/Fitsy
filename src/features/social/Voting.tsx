@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Check, Clock, ChevronRight, Trophy, Users, Send, X, Plus } from 'lucide-react'
-import type { SharedOutfit, SocialPoll, SocialSnapshot } from '../../../server/social/types'
+import { Check, Clock, ChevronRight, Trophy, Send, X, Plus } from 'lucide-react'
+import type { SharedOutfit, SocialPerson, SocialPoll, SocialSnapshot } from '../../../server/social/types'
+import { AudiencePicker, PollPrivacy, audienceBody, audienceCount, audienceOption, type AudienceValue } from './PollAudience'
 import { Avatar } from '../../shared/components/Avatar'
 import type { Act } from './SocialPage'
 import { thumbnailProps } from '../../services/image-url'
@@ -12,31 +13,39 @@ const btnSuccess = `${btnBase} border border-sage-300 bg-sage-50 text-sage-800 h
 
 export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { data: SocialSnapshot; outfits: SharedOutfit[]; act: Act; onDone: () => void; onCreateOutfit: () => void }) {
   const [selected, setSelected] = useState<string[]>([])
-  const [people, setPeople] = useState<string[]>([])
-  const [hours, setHours] = useState(24)
+  const [audience, setAudience] = useState<AudienceValue>({ audience: 'friends', excludedIds: [], recipientIds: [] })
+  const [hours, setHours] = useState<number | null>(null)
   const [title, setTitle] = useState('')
   const [review, setReview] = useState(false)
-  const recipients = data.friends.filter(f => people.includes(f.id))
+  const count = audienceCount(audience, data.friends)
+  const ready = selected.length >= 2 && count !== 0 && (audience.audience !== 'public' || data.friends.length > 0 || Boolean(data.me.creator))
+  const duration = hours ?? 24
+  const durationLabel = (value: number) => value === 24 ? '1 ngày' : `${value} giờ`
+  const audienceSummary = () => {
+    const names = (ids: string[]) => data.friends.filter(friend => ids.includes(friend.id)).map(friend => friend.name).join(', ')
+    if (audience.audience === 'friends_except') return `Bạn bè, trừ ${names(audience.excludedIds) || 'không ai'}`
+    if (audience.audience === 'specific') return names(audience.recipientIds)
+    return audienceOption(audience.audience).hint
+  }
 
   return (
     <div className="mb-6 rounded-[22px] border border-black/[0.07] bg-white/80 p-5 shadow-sm backdrop-blur-sm">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-bold text-ink">Hỏi những người hiểu gu của bạn</h2>
+        <h2 className="text-sm font-bold text-ink">Tạo bình chọn</h2>
         <button onClick={onDone} className="grid size-7 place-items-center rounded-full text-ink/35 hover:bg-black/[0.06] transition" aria-label="Đóng">
           <X size={15} />
         </button>
       </div>
-      <p className="mb-4 text-xs leading-relaxed text-ink/45">Chọn 1–3 outfit. Người nhận thấy tên và lựa chọn của nhau sau khi bỏ phiếu.</p>
 
       {review ? (
         <div className="space-y-3">
           <div className="rounded-2xl bg-sage-50 border border-sage-200 p-4 text-sm">
             <h3 className="font-bold text-ink mb-1">{title || 'Mình nên chọn bộ nào?'}</h3>
-            <p className="text-xs text-ink/50">{selected.length} outfit · {hours} giờ</p>
-            <p className="mt-2 text-xs"><span className="font-semibold text-ink">Chỉ những người này được xem: </span>{recipients.map(p => p.name).join(', ')}</p>
+            <p className="text-xs text-ink/50">{selected.length} outfit · {durationLabel(duration)}</p>
+            <p className="mt-2 text-xs"><span className="font-semibold text-ink">{audienceOption(audience.audience).label.replace('…', '')}: </span>{audienceSummary()}</p>
           </div>
           <div className="flex gap-2">
-            <button onClick={() => void act('poll-create', { outfitIds: selected, recipientIds: recipients.map(p => p.id), title, hours }).then(ok => { if (ok) onDone() })} className={btnPrimary}>
+            <button onClick={() => void act('poll-create', { outfitIds: selected, title, ...(hours ? { hours } : {}), ...audienceBody(audience) }).then(ok => { if (ok) onDone() })} className={btnPrimary}>
               <Send size={13} /> Gửi bình chọn
             </button>
             <button className={btnGhost} onClick={() => setReview(false)}>Sửa lại</button>
@@ -44,14 +53,9 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
         </div>
       ) : (
         <div className="space-y-5">
-          <div>
-            <label className="block text-xs font-medium text-ink/50 mb-1">Câu hỏi</label>
-            <input value={title} maxLength={120} placeholder="Mình nên chọn bộ nào?" onChange={e => setTitle(e.target.value)} className="w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/25" />
-          </div>
-
           {/* Outfit grid */}
           <div>
-            <label className="block text-xs font-medium text-ink/50 mb-2">Chọn outfit (tối đa 3)</label>
+            <label className="block text-xs font-medium text-ink/50 mb-2">1. Chọn 2–3 outfit</label>
             {outfits.length === 0 ? (
               <button onClick={onCreateOutfit} className={`${btnGhost} w-full justify-center py-6 border-dashed`}>
                 <Plus size={14} /> Tạo outfit mới trong Phòng thử
@@ -100,46 +104,30 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
             )}
           </div>
 
-          {/* Recipients */}
           <div>
-            <h3 className="text-xs font-medium text-ink/50 mb-2">Người nhận</h3>
-            <div className="flex flex-wrap gap-1.5 mb-3">
-              <button className={btnGhost} onClick={() => setPeople(data.friends.map(f => f.id))}>Tất cả bạn bè</button>
-              <button className={btnGhost} onClick={() => setPeople([])}>Bỏ chọn</button>
-              {data.groups.length > 0 && (
-                <select defaultValue="" onChange={e => { const group = data.groups.find(g => g.id === e.target.value); if (group) setPeople(group.members.filter(m => data.friends.some(f => f.id === m.id)).map(m => m.id)) }} className="rounded-full border border-black/[0.09] bg-white px-3 py-1.5 text-xs font-semibold text-ink/60 outline-none">
-                  <option value="">Chọn nhóm…</option>
-                  {data.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
-                </select>
-              )}
-            </div>
-            <div className="flex flex-col gap-0.5 max-h-40 overflow-auto">
-              {data.friends.length === 0
-                ? <p className="text-xs text-ink/40">Bạn cần <a href="/ban-be" className="font-semibold underline underline-offset-3">kết bạn</a> trước khi gửi.</p>
-                : data.friends.map(f => (
-                    <label key={f.id} className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-sm hover:bg-sage-50 transition">
-                      <input type="checkbox" checked={people.includes(f.id)} onChange={() => setPeople(people.includes(f.id) ? people.filter(id => id !== f.id) : [...people, f.id])} className="accent-sage-700" />
-                      <Avatar name={f.name} src={f.avatar} className="size-7 text-[9px]" />
-                      <span className="text-sm font-medium text-ink">{f.name}</span>
-                    </label>
-                  ))
-              }
-            </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-ink/35">
-              Ai được xem: {recipients.map(p => p.name).join(', ') || 'chưa chọn'}
-            </p>
+            <label className="block text-xs font-medium text-ink/50 mb-1">2. Ghi chú</label>
+            <input value={title} maxLength={120} placeholder="Mình nên chọn bộ nào?" onChange={e => setTitle(e.target.value)} className="w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/25" />
           </div>
 
-          {/* Duration */}
           <div>
-            <label className="block text-xs font-medium text-ink/50 mb-1">Thời hạn</label>
-            <select value={hours} onChange={e => setHours(Number(e.target.value))} className="rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400">
-              {[1, 2, 3, 6, 12, 24].map(value => <option key={value} value={value}>{value === 24 ? '1 ngày' : `${value} giờ`}</option>)}
-            </select>
+            <h3 className="block text-xs font-medium text-ink/50 mb-1.5">3. Thời hạn nhận bình chọn <span className="text-ink/35">(bỏ trống: 1 ngày)</span></h3>
+            <div className="flex flex-wrap gap-1.5">
+              {[1, 2, 3, 6, 12, 24].map(value => (
+                <button key={value} type="button" aria-pressed={hours === value} onClick={() => setHours(hours === value ? null : value)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${hours === value ? 'border-ink bg-ink text-white' : 'border-black/[0.09] bg-white text-ink/60 hover:border-black/20'}`}>
+                  {durationLabel(value)}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <button disabled={!selected.length || !recipients.length} onClick={() => setReview(true)} className={btnPrimary}>
-            <ChevronRight size={14} /> Xem lại người nhận
+          <div>
+            <h3 className="text-xs font-medium text-ink/50 mb-1.5">4. Gửi cho ai</h3>
+            <AudiencePicker value={audience} onChange={setAudience} friends={data.friends} />
+          </div>
+
+          <button disabled={!ready} onClick={() => setReview(true)} className={btnPrimary}>
+            <ChevronRight size={14} /> Xem lại
           </button>
         </div>
       )}
@@ -147,7 +135,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
   )
 }
 
-export function PollCard({ poll, me, act, onZoom }: { poll: SocialPoll; me: string; act: Act; onZoom: (url: string) => void }) {
+export function PollCard({ poll, me, act, onZoom, friends = [], onProfile }: { poll: SocialPoll; me: string; act: Act; onZoom: (url: string) => void; friends?: SocialPerson[]; onProfile?: (id: string) => void }) {
   const owner = poll.owner.id === me
   const show = owner || !!poll.myVote || poll.closed
   const total = poll.votes.length
@@ -169,9 +157,13 @@ export function PollCard({ poll, me, act, onZoom }: { poll: SocialPoll; me: stri
     <article id={`poll-${poll.id}`} className="social-poll mb-6 overflow-hidden rounded-[26px] border border-black/[0.07] bg-white/85 shadow-[0_14px_36px_rgba(40,54,47,0.06)] backdrop-blur-sm">
       {/* Header */}
       <header className="flex items-center gap-3 border-b border-black/[0.055] px-5 py-4 sm:px-6">
-        <Avatar name={poll.owner.name} src={poll.owner.avatar} className="size-11 text-xs" />
+        <button type="button" disabled={!onProfile} onClick={() => onProfile?.(poll.owner.id)} className="shrink-0 rounded-full disabled:cursor-default" aria-label={`Xem trang cá nhân ${poll.owner.name}`}>
+          <Avatar name={poll.owner.name} src={poll.owner.avatar} className="size-11 text-xs" />
+        </button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-bold text-ink">{poll.owner.name}</p>
+          {onProfile
+            ? <button type="button" onClick={() => onProfile(poll.owner.id)} className="block max-w-full truncate text-left text-sm font-bold text-ink hover:underline">{poll.owner.name}</button>
+            : <p className="truncate text-sm font-bold text-ink">{poll.owner.name}</p>}
           <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink/40">
             <Clock size={11} />
             {poll.closed ? 'Bình chọn đã đóng' : `Còn ${remainingText}`}
@@ -256,13 +248,8 @@ export function PollCard({ poll, me, act, onZoom }: { poll: SocialPoll; me: stri
           <p className="mt-3 text-center text-xs text-ink/40">Chọn một bộ để xem kết quả. Bạn có thể đổi lựa chọn trước khi hết hạn.</p>
         )}
 
-        <footer className="mt-5 flex flex-col gap-2 border-t border-black/[0.055] pt-4 sm:flex-row sm:items-start sm:justify-between">
-          <details className="text-xs">
-            <summary className="cursor-pointer list-none font-semibold text-ink/45 transition hover:text-ink">
-              <span className="flex items-center gap-1.5"><Users size={12} /> {poll.recipients.length} người được xem</span>
-            </summary>
-            <p className="mt-2 max-w-xl leading-relaxed text-ink/40">{poll.recipients.map(p => p.name).join(', ')}</p>
-          </details>
+        <footer className="mt-5 flex flex-col gap-2 border-t border-black/[0.055] pt-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+          <PollPrivacy key={`${poll.id}-${poll.audience}-${poll.recipients.length}`} poll={poll} owner={owner} friends={friends} act={act} />
 
           {owner && (
             <details className="text-xs sm:text-right">
