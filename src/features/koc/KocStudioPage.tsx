@@ -149,7 +149,7 @@ export function KocStudioPage({
                   data.creators.map((item) => (
                     <article
                       key={item.person.id}
-                      className="flex w-56 shrink-0 flex-col justify-between rounded-[24px] border border-black/[0.08] bg-white p-4.5 shadow-xs transition hover:border-black/15 hover:shadow-md"
+                      className="flex w-60 shrink-0 flex-col justify-between rounded-[26px] border border-black/[0.08] bg-white p-5 shadow-xs transition hover:border-black/15 hover:shadow-md"
                     >
                       <div
                         role="button"
@@ -182,11 +182,11 @@ export function KocStudioPage({
                         </p>
                       </div>
 
-                      <div className="mt-4 flex flex-col gap-1.5">
+                      <div className="mt-5 flex flex-col gap-2">
                         <button
                           type="button"
                           onClick={() => openProfile(item.person.id)}
-                          className="w-full rounded-full border border-black/10 bg-white py-1.5 text-xs font-bold text-ink/80 transition hover:bg-black/5 active:scale-95"
+                          className="w-full rounded-full border border-black/10 bg-white py-2 text-xs font-bold text-ink/80 transition hover:bg-black/5 active:scale-95"
                         >
                           Xem hồ sơ
                         </button>
@@ -200,7 +200,7 @@ export function KocStudioPage({
                               void act('follow', { targetId: item.person.id }, item.person.id)
                             }
                           }}
-                          className={`w-full rounded-full py-1.5 text-xs font-bold transition active:scale-95 ${
+                          className={`w-full rounded-full py-2 text-xs font-bold transition active:scale-95 ${
                             item.following
                               ? 'border border-black/10 bg-sand-100/80 text-ink/70 hover:border-red-200 hover:bg-red-50 hover:text-red-600'
                               : 'bg-[#16171b] text-white shadow-xs hover:bg-black'
