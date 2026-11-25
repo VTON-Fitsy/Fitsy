@@ -15,6 +15,7 @@ import { PostgresGarmentRepository } from './garments/postgres-garment-repositor
 import { PostgresUserDataRepository } from './user-data/postgres-user-data-repository.js'
 import { createPostgresPool, type PostgresPool } from './storage/postgres.js'
 import { R2ImageStorage } from './storage/r2-image-storage.js'
+import { SupabaseImageStorage } from './storage/supabase-image-storage.js'
 import { createImageProvider } from './providers/provider-factory.js'
 import { AuthStore } from './auth/auth-store.js'
 import { AuthService } from './auth/auth-service.js'
@@ -51,6 +52,7 @@ import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
 import { ExcelPaymentLedger } from './billing/excel-payment-ledger.js'
+import { PostgresGenerationRequestStore, SqliteGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
 import { configureSharp } from './storage/sharp-config.js'
 import { withThumbnailWarmup } from './storage/thumbnails.js'
 
@@ -64,6 +66,7 @@ const uploadDirectory = path.join(dataDirectory, 'uploads')
 const persistenceBackend = process.env.PERSISTENCE_BACKEND ?? 'sqlite'
 const imageStorageBackend = process.env.IMAGE_STORAGE ?? 'local'
 const authBackend = process.env.AUTH_BACKEND ?? 'local'
+const supabaseServerKey = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
 const appBaseUrl = runtimeConfig.appBaseUrl
 
 // Local-only backends lose data on every deploy and cannot be shared between
@@ -75,11 +78,20 @@ if (process.env.NODE_ENV === 'production' && !isDevelopment && process.env.ALLOW
     imageStorageBackend === 'local' ? 'IMAGE_STORAGE=local' : null,
   ].filter(Boolean)
   if (localBackends.length) {
-    throw new Error(`NODE_ENV=production nhưng đang cấu hình ${localBackends.join(', ')}. Dùng postgres/supabase/r2, hoặc đặt ALLOW_LOCAL_BACKENDS=true nếu cố ý.`)
+    throw new Error(`NODE_ENV=production nhưng đang cấu hình ${localBackends.join(', ')}. Dùng PostgreSQL, Supabase Auth và Supabase Storage hoặc R2, hoặc đặt ALLOW_LOCAL_BACKENDS=true nếu cố ý.`)
   }
-  if (authBackend === 'supabase' && !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) {
-    console.warn('[config] Thiếu SUPABASE_SERVICE_ROLE_KEY: người dùng sẽ không xoá được tài khoản.')
+  if (authBackend === 'supabase' && !supabaseServerKey) {
+    console.warn('[config] Thiếu SUPABASE_SECRET_KEY (hoặc legacy SUPABASE_SERVICE_ROLE_KEY): người dùng sẽ không xoá được tài khoản.')
   }
+}
+
+// Fail before initializing pools or serving traffic when deployment setup is incomplete.
+if (process.env.NODE_ENV === 'production' && process.env.ALLOW_LOCAL_BACKENDS !== 'true') {
+  const missing = [
+    persistenceBackend === 'postgres' && !process.env.DATABASE_URL?.trim() ? 'DATABASE_URL' : null,
+    imageStorageBackend === 'supabase' && !supabaseServerKey ? 'SUPABASE_SECRET_KEY' : null,
+  ].filter(Boolean)
+  if (missing.length) throw new Error('Missing production environment variables: ' + missing.join(', ') + '. Configure these privately in Render Environment.')
 }
 
 // The Google button simply disappears when it cannot work, which is hard to debug:
@@ -104,6 +116,16 @@ let sqliteDatabasePath: string | undefined
 if (persistenceBackend === 'postgres') {
   postgresPool = createPostgresPool(process.env.DATABASE_URL ?? '')
   await postgresPool.query('SELECT 1')
+  const schema = await postgresPool.query(`
+    SELECT to_regclass('public.generation_requests') IS NOT NULL
+      AND to_regclass('public.live_preview_sessions') IS NOT NULL
+      AND to_regclass('public.oauth_states') IS NOT NULL
+      AND EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'social_profiles' AND column_name = 'profile_visibility'
+      ) AS ready
+  `)
+  if (!schema.rows[0]?.ready) throw new Error('Database schema is behind this release. Run npm run db:migrate before starting.')
   repository = new PostgresGarmentRepository(postgresPool)
   userDataRepository = new PostgresUserDataRepository(postgresPool)
 } else if (persistenceBackend === 'sqlite') {
@@ -125,6 +147,16 @@ if (imageStorageBackend === 'r2') {
   })
   console.log('[r2] Signed browser redirects are enabled; image bytes bypass the web service.')
   imageStorage = r2Storage
+} else if (imageStorageBackend === 'supabase') {
+  const supabaseStorage = new SupabaseImageStorage({
+    url: process.env.SUPABASE_URL ?? '',
+    secretKey: supabaseServerKey ?? '',
+    bucket: process.env.SUPABASE_STORAGE_BUCKET,
+    prefix: process.env.SUPABASE_STORAGE_PREFIX,
+  })
+  await supabaseStorage.ensureReady()
+  imageStorage = supabaseStorage
+  console.info('[storage] Private Supabase bucket ready; authenticated signed reads enabled.')
 } else if (imageStorageBackend === 'local') {
   await mkdir(dataDirectory, { recursive: true })
   const localStorage = new LocalImageStorage(uploadDirectory)
@@ -145,7 +177,7 @@ if (authBackend === 'supabase') {
     process.env.SUPABASE_URL ?? '',
     process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.SUPABASE_ANON_KEY ?? '',
     appBaseUrl,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    supabaseServerKey,
   )
 } else if (authBackend === 'local') {
   if (persistenceBackend !== 'sqlite') {
@@ -158,6 +190,9 @@ if (authBackend === 'supabase') {
 }
 
 const imageProvider = createImageProvider(imageStorage, { port })
+const generationRequests: GenerationRequestStore = postgresPool
+  ? new PostgresGenerationRequestStore(postgresPool)
+  : new SqliteGenerationRequestStore(sqliteDatabasePath!)
 const social: SocialService = persistenceBackend === 'sqlite'
   ? new SocialStore(path.join(dataDirectory, 'fitting-room.sqlite'), userDataRepository as SqliteUserDataRepository)
   : new PostgresSocialStore(postgresPool!)
@@ -251,6 +286,7 @@ const app = createApp(
   livePreviewService,
   // Sign-in state shared through PostgreSQL, so Google can return to any instance.
   postgresPool ? new PostgresOAuthStore(postgresPool) : undefined,
+  generationRequests,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined
@@ -326,6 +362,7 @@ const shutdown = async (signal: string) => {
       Promise.resolve(creditService.close()),
       Promise.resolve(planService.close()),
       Promise.resolve(billingService.close()),
+      Promise.resolve(generationRequests.close?.()),
       Promise.resolve(livePreviewService.close()),
     ])
     await postgresPool?.end().catch(() => undefined)

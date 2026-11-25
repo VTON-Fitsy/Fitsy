@@ -1,4 +1,6 @@
-# Fitting Room
+# Fitsy AI
+
+Bản sản phẩm được phát triển tại `F:\Fitsy`. Xem [hướng dẫn tích hợp, kiểm thử, bảo vệ main và phát hành iOS/Android](docs/PRODUCT-UPGRADE.md) và [ba plugin có thể cài riêng](releases/plugins/v0.1.0/README.md).
 
 Ứng dụng thử trang phục bằng ảnh AI, không sử dụng mô hình 3D. Repository hiện dùng FLUX 3 Image Klein qua OpenRouter. Ảnh TRƯỚC và SAU được tạo bằng hai thao tác riêng để người dùng chủ động kiểm soát chi phí; ảnh TRƯỚC là tham chiếu cho ảnh SAU.
 

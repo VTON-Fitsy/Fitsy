@@ -39,6 +39,8 @@ import { MemoryPlanRepository } from './plans/memory-plan-repository.js'
 import { createPlanRouter } from './plans/router.js'
 import type { BillingService } from './billing/billing-service.js'
 import { createBillingRouter, createBillingWebhookRouter } from './billing/router.js'
+import { generationIdempotency, generationReceipt } from './http/generation-idempotency.js'
+import { MemoryGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
 import { LivePreviewService } from './live-preview/service.js'
 import { MemoryLivePreviewRepository } from './live-preview/repository.js'
 import { createLivePreviewRouter } from './live-preview/router.js'
@@ -62,6 +64,7 @@ export function createApp(
   storageCleanup?: StorageCleanup,
   livePreviewService?: LivePreviewService,
   oauthStateStore?: OAuthStateStore,
+  generationRequests: GenerationRequestStore = new MemoryGenerationRequestStore(),
 ) {
   const cleanup = storageCleanup ?? new ImmediateStorageCleanup(images)
   const app = express()
@@ -145,7 +148,7 @@ export function createApp(
   app.get('/api/health', async (_request, response) => {
     try {
       await readinessCheck?.()
-      response.json({ status: 'ok', ready: true })
+      response.json({ status: 'ok', ready: true, revision: process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? null })
     } catch {
       response.status(503).json({ status: 'degraded', ready: false })
     }
@@ -177,11 +180,13 @@ export function createApp(
       await social?.deleteUserData(user.id)
       await Promise.all(garments.map(item => repository.delete(user.id, item.id)))
       await userDataRepository.clearAllUserData(user.id)
+      await generationRequests.deleteUser(user.id)
     } catch (error) {
       console.error('[account.delete] Database cleanup needs retry:', error instanceof Error ? error.message : 'Unknown error')
     }
     // Durable in production: failed object deletions are retried in the background.
     await cleanup.enqueue(imageKeys, 'account_deleted')
+    imageProvider.clearCache?.()
   }
   // Google sends people back to this server, not to Supabase, so its consent
   // screen shows this site's domain. Absent credentials simply leave the button hidden.
@@ -215,26 +220,10 @@ export function createApp(
     return request
   }
 
-  // Positive access decisions are cached briefly: a page full of thumbnails would
-  // otherwise re-check the same keys on every render. Browsers already cache the
-  // signed redirect for longer than this, so revocation latency is unchanged.
-  const imageAccessCache = new Map<string, number>()
-  const IMAGE_ACCESS_TTL_MS = 30_000
-  const canReadImage = async (userId: string, key: string): Promise<boolean> => {
-    const cacheKey = `${userId}\u0000${key}`
-    const cachedUntil = imageAccessCache.get(cacheKey)
-    if (cachedUntil && cachedUntil > Date.now()) return true
-    // The social store checks the user's own images too, with indexed queries in
-    // PostgreSQL, so the full per-user key list is only needed without it.
-    const allowed = social
-      ? await social.canReadImage(userId, key)
-      : (await getOwnImageKeys(userId)).has(key)
-    if (allowed) {
-      if (imageAccessCache.size >= 50_000) imageAccessCache.delete(imageAccessCache.keys().next().value as string)
-      imageAccessCache.set(cacheKey, Date.now() + IMAGE_ACCESS_TTL_MS)
-    }
-    return allowed
-  }
+  // Check the current sharing policy before signing each URL.
+  const canReadImage = async (userId: string, key: string): Promise<boolean> => social
+    ? social.canReadImage(userId, key)
+    : (await getOwnImageKeys(userId)).has(key)
 
   app.get('/uploads/:key', requireAuth, async (request, response, next) => {
     try {
@@ -255,6 +244,8 @@ export function createApp(
         response.status(404).end()
         return
       }
+      response.vary('Authorization')
+      response.vary('Cookie')
       const width = request.query.w
       // true khi xin ảnh thu nhỏ nhưng phải trả tạm ảnh gốc: cache ngắn để lần sau lấy được bản nhỏ.
       let servedFallback = false
@@ -275,7 +266,6 @@ export function createApp(
         try {
           const signedUrl = await images.createReadUrl(key, signedImageTtlSeconds)
           response.setHeader('Cache-Control', servedFallback ? 'private, max-age=30' : `private, max-age=${Math.max(30, signedImageTtlSeconds - 30)}`)
-          response.setHeader('Vary', 'Authorization, Cookie')
           response.redirect(302, signedUrl)
           return
         } catch {
@@ -304,6 +294,9 @@ export function createApp(
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits))
   app.use('/api/plans', requireAuth, createPlanRouter(plans))
+  // Retry receipts bypass both AI rate limits and the daily spend ceiling.
+  app.get('/api/generations/receipt', requireAuth, generationReceipt(generationRequests))
+  app.post('/api/generations/angles/:angle', requireAuth, generationIdempotency(generationRequests, true))
   app.use('/api/live-preview', requireAuth, createLivePreviewRouter(livePreview, {
     rateLimits: sharedRateLimits,
     dailyLimit: runtimeConfig.livePreviewDailyLimit,

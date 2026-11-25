@@ -22,6 +22,7 @@ uploads/
 .env
 .env.*
 !.env.example
+!.env.production.example
 *.local
 
 # Temporary and debug files

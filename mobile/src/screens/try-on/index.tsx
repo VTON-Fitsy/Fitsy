@@ -21,47 +21,18 @@ import { router, useFocusEffect } from 'expo-router';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
+import { generateTryOn } from '@/services/generation-api';
 import { imageUploadFile } from '@/services/image-upload';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
-import type { CreditStatus, Garment, LivePreviewStatus, PageResponse, PersonImage, PlanSnapshot, TryOnResult } from '@/types/api';
+import type { Garment, LivePreviewStatus, PageResponse, PersonImage, PlanSnapshot, TryOnResult } from '@/types/api';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
-type GenerationResponse = TryOnResult & { credits: CreditStatus; outfitSaved?: boolean };
 type TryOnNotice = { tone: 'success' | 'info'; text: string };
 /** Thời gian ước tính một lần tạo ảnh, dùng cho thanh tiến độ (chỉ để báo hiệu, không phải tiến độ thật). */
 const EXPECTED_GENERATION_MS = 45_000;
 const GARMENT_PAGE_SIZE = 40;
-/** Lúc mất kết nối khi đang tạo ảnh, kiểm tra lại kết quả sau các mốc này. */
-const RECOVERY_DELAYS_MS = [8_000, 20_000, 40_000, 70_000];
-
-/**
- * Tạo một góc ảnh. Mất mạng hoặc quá thời gian chờ không có nghĩa là ảnh hỏng: máy chủ vẫn tạo xong
- * và lưu lại, nên lớp "đang tạo" được giữ và kết quả được kiểm tra lại vài lần trước khi báo lỗi.
- */
-async function generateWithRecovery(angle: 'front' | 'back', body: { garmentIds: string[]; privacyConfirmed: boolean; preservePose: boolean; keepBackground: boolean }) {
-  const startedAt = Date.now();
-  try {
-    return await apiRequest<GenerationResponse>('/api/generations/angles/' + angle, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    });
-  } catch (error) {
-    if (!(error instanceof ApiError) || !['network_error', 'request_timeout'].includes(error.code ?? '')) throw error;
-    for (const delay of RECOVERY_DELAYS_MS) {
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      const recovered = await apiRequest<{ items: TryOnResult[] }>('/api/generations/results')
-        .then((data) => data.items.find((item) => item.angle === angle && new Date(item.createdAt).getTime() >= startedAt - 5_000))
-        .catch(() => undefined);
-      if (recovered) {
-        const credits = await apiRequest<CreditStatus>('/api/generations/credits').catch(() => null);
-        return { ...recovered, credits: credits ?? { remaining: null, limit: 0, unlimited: false } } as GenerationResponse;
-      }
-    }
-    throw error;
-  }
-}
-
 /** Mẹo hiện luân phiên trong lúc chờ tạo ảnh. */
 const WAITING_TIPS = [
   'Áo sáng màu + quần tối màu luôn là công thức an toàn.',
@@ -143,7 +114,18 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     },
   });
   const generate = useMutation({
-    mutationFn: (angle: 'front' | 'back') => generateWithRecovery(angle, { garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: true, keepBackground }),
+    retry: false,
+    mutationFn: (angle: 'front' | 'back') => generateTryOn(angle,
+      { garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: true, keepBackground },
+      {
+        userId: session?.user.id ?? '',
+        personImage: person.data?.item?.imageUrl ?? '',
+        frontReference: angle === 'back' ? results.data?.items.find((item) => item.angle === 'front')?.imageUrl ?? '' : '',
+      }),
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
+      void queryClient.invalidateQueries({ queryKey: ['credits'] });
+    },
     onSuccess: (item) => {
       if (item.angle === 'front') {
         const previous = queryClient.getQueryData<{ items: TryOnResult[] }>(['try-on-results'])?.items.find((result) => result.angle === 'front')?.imageUrl
