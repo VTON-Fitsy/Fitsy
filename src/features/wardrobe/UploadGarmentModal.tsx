@@ -175,6 +175,10 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
       try {
         const aiResponse = await garmentApi.aiExtract(frontFile, defaultCategory)
         aiItems = aiResponse.items
+        const skipped = aiResponse.failed ?? []
+        if (skipped.length > 0) {
+          setError(`Chưa tạo được ảnh cho: ${skipped.map((item) => item.name).join(', ')}. Lượt của các món này đã được hoàn lại.`)
+        }
       } catch (aiErr) {
         aiFailed = true
         console.warn('AI FLUX extraction failed:', aiErr)

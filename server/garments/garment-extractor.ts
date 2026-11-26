@@ -13,6 +13,27 @@ export type ExtractedGarment = {
   isAiGenerated: boolean
 }
 
+/** Món nhận diện được nhưng không tạo được ảnh sản phẩm (không lưu, không tính lượt). */
+export type FailedExtraction = {
+  category: GarmentCategory
+  name: string
+  /** moderated: bộ lọc nội dung chặn ảnh; failed: lỗi khác (mạng, quá giờ, ảnh hỏng). */
+  reason: 'moderated' | 'failed'
+}
+
+export type ExtractionReport = {
+  items: ExtractedGarment[]
+  failed: FailedExtraction[]
+}
+
+/** Lỗi HTTP từ OpenRouter khi tạo ảnh; `retryable` cho lỗi tạm thời, `moderated` khi bị kiểm duyệt chặn. */
+export class FluxRequestError extends Error {
+  constructor(message: string, readonly status: number, readonly retryable: boolean, readonly moderated: boolean) {
+    super(message)
+    this.name = 'FluxRequestError'
+  }
+}
+
 export type GarmentExtractorOptions = {
   openrouterApiKey?: string
   fluxModel?: string
@@ -128,7 +149,23 @@ function parseBox2d(val: unknown): [number, number, number, number] | undefined 
   return [Math.round(y1), Math.round(x1), Math.round(y2), Math.round(x2)]
 }
 
+/** Lý do lỗi do nhà cung cấp trả về (rút gọn) để ghi log, không chứa dữ liệu ảnh. */
+const readErrorDetail = async (response: Response): Promise<string> => {
+  const text = await response.text().catch(() => '')
+  if (!text) return ''
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: string; metadata?: { reasons?: unknown } }; message?: string }
+    const reasons = parsed.error?.metadata?.reasons
+    const message = parsed.error?.message ?? parsed.message ?? ''
+    return `${message}${reasons ? ` ${JSON.stringify(reasons)}` : ''}`.slice(0, 300)
+  } catch {
+    return text.slice(0, 300)
+  }
+}
+
 export class GarmentExtractorService {
+  /** Thời gian chờ trước khi thử lại; test thay bằng 0 để chạy nhanh. */
+  retryDelay = () => new Promise<void>((resolve) => setTimeout(resolve, 2_500))
   private readonly fetchImpl: typeof fetch
 
   constructor(
@@ -144,9 +181,22 @@ export class GarmentExtractorService {
     defaultCategory: GarmentCategory = 'tops',
     extractOptions?: ExtractTargetsOptions,
   ): Promise<ExtractedGarment[]> {
+    return (await this.extractWithReport(imageBuffer, mimeType, defaultCategory, extractOptions)).items
+  }
+
+  /**
+   * Như extractAndGenerate, kèm danh sách món nhận ra được nhưng FLUX không tạo được ảnh.
+   * Món lỗi bị bỏ hẳn (không lưu ảnh cắt thô) để máy chủ hoàn lượt và app báo cho người dùng.
+   */
+  async extractWithReport(
+    imageBuffer: Buffer,
+    mimeType: string,
+    defaultCategory: GarmentCategory = 'tops',
+    extractOptions?: ExtractTargetsOptions,
+  ): Promise<ExtractionReport> {
     // 1. Chế độ mock: trả về dữ liệu mẫu không tốn quota
     if (this.options.isMock) {
-      return this.generateMockExtraction(imageBuffer, mimeType, defaultCategory)
+      return { items: await this.generateMockExtraction(imageBuffer, mimeType, defaultCategory), failed: [] }
     }
 
     // 2. Tự động nhận diện chính xác các món đồ có trong ảnh (Quần, Áo, Vòng cổ, Đồng hồ...)
@@ -166,10 +216,20 @@ export class GarmentExtractorService {
 
     // 3. Gọi model FLUX tuần tự từng món và qua semaphore dùng chung để bảo vệ RAM instance.
     const results: ExtractedGarment[] = []
+    const failed: FailedExtraction[] = []
 
     for (const item of targets) {
       try {
-        const generated = await aiImageSemaphore.run(() => this.generateWithFlux(item, imageBuffer, mimeType))
+        let generated: ExtractedGarment
+        try {
+          generated = await aiImageSemaphore.run(() => this.generateWithFlux(item, imageBuffer, mimeType))
+        } catch (err) {
+          // Ảnh cắt (thường lẫn cả người) bị kiểm duyệt chặn: vẽ lại flat-lay chỉ từ mô tả của
+          // model vision (màu, chất liệu, dáng). Giống món gốc kém hơn nhưng vẫn đúng món.
+          if (!(err instanceof FluxRequestError && err.moderated)) throw err
+          console.warn(`[AI Extract] Reference for "${item.name}" was moderated; regenerating from description only.`)
+          generated = await aiImageSemaphore.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true))
+        }
         results.push(generated)
       } catch (err) {
         // No provider work started when the shared queue is saturated. Surface
@@ -179,42 +239,20 @@ export class GarmentExtractorService {
         // Phân biệt rõ lỗi có tốn phí (HTTP 200 nhưng payload hỏng) vs không tốn phí (HTTP 4xx/5xx/timeout)
         const chargedLikely = reason.includes('invalid image payload') || reason.includes('empty image payload')
         console.warn(
-          `[AI Extract] FLUX item generation failed for "${item.name}"; using safe fallback.` +
+          `[AI Extract] FLUX item generation failed for "${item.name}"; skipped.` +
           ` Reason: ${reason}` +
           (chargedLikely ? ' [WARNING: API may have charged for this request]' : ' [No charge expected]'),
         )
-        try {
-          // Fallback: Lưu ảnh crop riêng biệt của món đồ này thay vì lưu cả tấm ảnh lớn hỗn hợp
-          const fallbackBuf = item.box_2d
-            ? await cropGarmentBox(imageBuffer, item.box_2d)
-            : imageBuffer
-          const fallbackKey = await this.images.save(fallbackBuf, 'image/png')
-          results.push({
-            id: randomUUID(),
-            category: item.category,
-            name: item.name,
-            description: item.description,
-            studioImageUrl: this.images.publicUrl(fallbackKey),
-            isAiGenerated: false,
-          })
-        } catch {}
+        // Không lưu ảnh cắt thô làm "món đồ": người dùng tưởng AI vẽ ra như vậy và mất lượt oan.
+        failed.push({
+          category: item.category,
+          name: item.name,
+          reason: err instanceof FluxRequestError && err.moderated ? 'moderated' : 'failed',
+        })
       }
     }
 
-    // Nếu tất cả lệnh gọi FLUX đều lỗi, fallback lưu buffer ảnh gốc cho món đồ chính
-    if (results.length === 0) {
-      const fallbackKey = await this.images.save(imageBuffer, mimeType)
-      results.push({
-        id: randomUUID(),
-        category: defaultCategory,
-        name: DEFAULT_CATEGORY_NAMES[defaultCategory] || 'Món đồ',
-        description: DEFAULT_CATEGORY_DESCRIPTIONS[defaultCategory] || 'clothing item',
-        studioImageUrl: this.images.publicUrl(fallbackKey),
-        isAiGenerated: false,
-      })
-    }
-
-    return results
+    return { items: results, failed }
   }
 
   private async detectGarmentsWithVision(
@@ -432,6 +470,8 @@ Return strictly a JSON object:
     item: GarmentTarget,
     imageBuffer: Buffer,
     mimeType: string,
+    /** Vẽ chỉ từ mô tả, không gửi ảnh tham chiếu (dùng khi ảnh cắt bị bộ lọc nội dung chặn). */
+    textOnly = false,
   ): Promise<ExtractedGarment> {
     const apiKey = this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
     const model = this.options.fluxModel || process.env.OPENROUTER_IMAGE_MODEL
@@ -457,46 +497,63 @@ Return strictly a JSON object:
       }
     }
 
-    const fluxPrompt = isPairedItem(item)
+    const basePrompt = isPairedItem(item)
       ? `Professional high-end commercial e-commerce studio product photograph of ONE MATCHING PAIR of this item: ${item.name} (${item.description}) isolated from the reference image. Show exactly two pieces that form one pair — the left one and the right one, mirrored versions of the same design, color and material — placed side by side and slightly angled, on a pure solid white background, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no feet, no legs, no body parts, no model, no other objects, never a single piece and never more than one pair.`
       : `Professional high-end commercial e-commerce studio product photograph of ONLY this single item: ${item.name} (${item.description}) isolated from the reference image. Clean product display laid completely flat on pure solid white background, front view, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no body parts, no human face, no model, no other objects or accessories, strictly ONLY this one single ${item.name}.`
 
+    // Không có ảnh tham chiếu thì bỏ cụm "isolated from the reference image" để model không đi tìm ảnh.
+    const fluxPrompt = textOnly ? basePrompt.replace(' isolated from the reference image', '') : basePrompt
     const payload = {
       model,
       prompt: fluxPrompt,
-      input_references: [
-        {
-          type: 'image_url',
-          image_url: {
-            url: `data:${referenceMimeType};base64,${referenceBuffer.toString('base64')}`,
+      ...(textOnly ? {} : {
+        input_references: [
+          {
+            type: 'image_url',
+            image_url: {
+              url: `data:${referenceMimeType};base64,${referenceBuffer.toString('base64')}`,
+            },
           },
-        },
-      ],
+        ],
+      }),
       resolution: '768',
       aspect_ratio: '1:1',
       n: 1,
     }
 
+    // Lỗi tạm thời (429, 5xx, quá giờ, rớt mạng) thử lại một lần; lỗi 4xx khác (vd. 403 bị
+    // kiểm duyệt chặn) thử lại cũng vô ích nên dừng ngay.
     let res: Response | null = null
-    let attempts = 0
-    while (attempts < 2) {
-      attempts++
-      res = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(120_000),
-      })
-
-      if (res.status === 429 && attempts < 2) {
-        console.warn('[AI Extract] OpenRouter rate limited; retrying once')
-        await new Promise((r) => setTimeout(r, 2500))
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        res = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(120_000),
+        })
+      } catch (error) {
+        if (attempt < 2) {
+          console.warn(`[AI Extract] FLUX request failed (${error instanceof Error ? error.name : 'error'}); retrying once`)
+          await this.retryDelay()
+          continue
+        }
+        throw error
+      }
+      if (res.ok) break
+      const retryable = res.status === 429 || res.status === 408 || res.status >= 500
+      const detail = await readErrorDetail(res)
+      if (retryable && attempt < 2) {
+        console.warn(`[AI Extract] OpenRouter FLUX HTTP ${res.status}; retrying once. ${detail}`)
+        await this.retryDelay()
         continue
       }
-      break
+      // OpenRouter trả 403 khi bộ lọc kiểm duyệt gắn cờ ảnh/prompt đầu vào.
+      const moderated = res.status === 403 || /moderat|flagged|safety|content policy/i.test(detail)
+      throw new FluxRequestError(`OpenRouter FLUX returned HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status, retryable, moderated)
     }
 
     if (!res || !res.ok) {

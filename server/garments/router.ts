@@ -145,7 +145,8 @@ export function createGarmentRouter(
         visionModel: process.env.OPENROUTER_VISION_MODEL,
       })
 
-      const items = await activeExtractor.extractAndGenerate(
+      // Món FLUX không tạo được bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
+      const { items, failed } = await activeExtractor.extractWithReport(
         optimizedInput,
         'image/webp',
         defaultCategory,
@@ -158,7 +159,7 @@ export function createGarmentRouter(
         outstandingCredits = Math.min(reservation.amount, items.length)
       }
 
-      console.info(`[AI Extract] Completed items=${items.length}`)
+      console.info(`[AI Extract] Completed items=${items.length} failed=${failed.length}`)
       const persist = request.body.persist === 'true' || request.body.persist === true
       if (persist) {
         const garments: GarmentResponse[] = []
@@ -184,7 +185,7 @@ export function createGarmentRouter(
           garments.push(toResponse(created, images))
         }
         outstandingCredits = 0
-        response.json({ items, garments })
+        response.json({ items, garments, failed })
         return
       }
       for (const item of items) if (item.studioImageUrl.startsWith('/uploads/')) {
@@ -192,7 +193,7 @@ export function createGarmentRouter(
       }
 
       outstandingCredits = 0
-      response.json({ items })
+      response.json({ items, failed })
     } catch (error) {
       if (credits && reservation && outstandingCredits > 0) {
         try {

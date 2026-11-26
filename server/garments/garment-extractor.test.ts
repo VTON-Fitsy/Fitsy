@@ -69,7 +69,7 @@ describe('GarmentExtractorService', () => {
     expect(result[0]!.category).toBe('tops')
   })
 
-  it('nếu FLUX trả về lỗi thì tự động fallback về ảnh gốc mà không làm crash hệ thống', async () => {
+  it('FLUX lỗi thì bỏ món đó (không lưu ảnh cắt thô) và báo trong danh sách failed', async () => {
     const storage = createMockStorage()
     const fetchImpl = vi.fn(async () => {
       return new Response('Service Unavailable', { status: 503 })
@@ -77,14 +77,94 @@ describe('GarmentExtractorService', () => {
 
     const extractor = new GarmentExtractorService(storage, {
       openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
       fetchImpl,
     })
+    extractor.retryDelay = async () => undefined
 
-    const result = await extractor.extractAndGenerate(samplePng, 'image/png', 'bottoms')
+    const report = await extractor.extractWithReport(samplePng, 'image/png', 'bottoms', { extractOutfit: false })
 
-    expect(result).toHaveLength(1)
-    expect(result[0]!.category).toBe('bottoms')
-    expect(result[0]!.isAiGenerated).toBe(false)
+    expect(report.items).toHaveLength(0)
+    expect(report.failed).toEqual([{ category: 'bottoms', name: 'Quần', reason: 'failed' }])
+    expect(storage.save).not.toHaveBeenCalled()
+    // 503 là lỗi tạm thời: thử lại đúng một lần.
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+  })
+
+  it('thử lại một lần khi FLUX lỗi tạm thời rồi lưu ảnh khi thành công', async () => {
+    const storage = createMockStorage()
+    let calls = 0
+    const fetchImpl = vi.fn(async () => {
+      calls += 1
+      if (calls === 1) return new Response('Bad gateway', { status: 502 })
+      return new Response(JSON.stringify({ data: [{ b64_json: validPng.toString('base64') }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      fetchImpl,
+    })
+    extractor.retryDelay = async () => undefined
+
+    const report = await extractor.extractWithReport(samplePng, 'image/png', 'tops', { extractOutfit: false })
+
+    expect(report.items).toHaveLength(1)
+    expect(report.items[0]!.isAiGenerated).toBe(true)
+    expect(report.failed).toHaveLength(0)
+  })
+
+  it('ảnh tham chiếu bị kiểm duyệt chặn (403) thì vẽ lại flat-lay chỉ từ mô tả', async () => {
+    const storage = createMockStorage()
+    const bodies: Array<{ prompt: string; input_references?: unknown }> = []
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { prompt: string; input_references?: unknown }
+      bodies.push(body)
+      if (body.input_references) {
+        return new Response(JSON.stringify({ error: { message: 'Input was flagged', metadata: { reasons: ['sexual'] } } }), { status: 403 })
+      }
+      return new Response(JSON.stringify({ data: [{ b64_json: validPng.toString('base64') }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      fetchImpl,
+    })
+    extractor.retryDelay = async () => undefined
+
+    const report = await extractor.extractWithReport(samplePng, 'image/png', 'accessories', { extractOutfit: false })
+
+    expect(report.items).toHaveLength(1)
+    expect(report.failed).toHaveLength(0)
+    // Lần 1 có ảnh tham chiếu (bị chặn, không thử lại); lần 2 chỉ có mô tả.
+    expect(bodies).toHaveLength(2)
+    expect(bodies[1]!.input_references).toBeUndefined()
+    expect(bodies[1]!.prompt).not.toContain('reference image')
+  })
+
+  it('vẽ từ mô tả cũng bị chặn thì báo moderated', async () => {
+    const storage = createMockStorage()
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'flagged' } }), { status: 403 })) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      fetchImpl,
+    })
+    extractor.retryDelay = async () => undefined
+
+    const report = await extractor.extractWithReport(samplePng, 'image/png', 'tops', { extractOutfit: false })
+
+    expect(report.items).toHaveLength(0)
+    expect(report.failed).toEqual([{ category: 'tops', name: 'Áo trong', reason: 'moderated' }])
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
   })
 
   it('khi bật extractOutfit, chỉ bóc tách đúng 2 món đồ khác biệt và không sinh món trùng lặp', async () => {
@@ -93,7 +173,7 @@ describe('GarmentExtractorService', () => {
     const fetchImpl = vi.fn(async () => {
       return new Response(
         JSON.stringify({
-          data: [{ b64_json: samplePng.toString('base64') }],
+          data: [{ b64_json: validPng.toString('base64') }],
         }),
         { status: 200, headers: { 'content-type': 'application/json' } },
       )

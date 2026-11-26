@@ -44,6 +44,8 @@ export type AiExtractedGarment = {
 
 export type AiExtractResponse = {
   items: AiExtractedGarment[]
+  /** Món nhận ra nhưng không tạo được ảnh (không lưu, không tính lượt). Máy chủ cũ không gửi trường này. */
+  failed?: Array<{ category: GarmentCategory; name: string; reason: 'moderated' | 'failed' }>
 }
 
 export const garmentApi = {

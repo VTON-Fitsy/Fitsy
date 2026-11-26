@@ -1,5 +1,6 @@
 import type { ImageProvider } from './image-provider.js'
 import type { ImageStorage } from '../storage/image-storage.js'
+import { BflImageProvider } from './bfl-image-provider.js'
 import { GeminiImageProvider } from './gemini-image-provider.js'
 import { MockImageProvider } from './mock-image-provider.js'
 import { OpenRouterImageProvider } from './openrouter-image-provider.js'
@@ -44,5 +45,18 @@ export function createImageProvider(
       outputStorage: images,
     })
   }
-  throw new Error(`IMAGE_PROVIDER="${provider}" không được hỗ trợ. Dùng "mock", "gemini" hoặc "openrouter".`)
+  if (provider === 'bfl') {
+    const safetyTolerance = Number(process.env.BFL_SAFETY_TOLERANCE ?? 2)
+    return new BflImageProvider({
+      apiKey: process.env.BFL_API_KEY ?? '',
+      model: process.env.BFL_IMAGE_MODEL?.trim() || 'flux-3-image-klein',
+      resolution: process.env.BFL_IMAGE_RESOLUTION?.trim() || '768sq',
+      aspectRatio: process.env.BFL_IMAGE_ASPECT_RATIO?.trim() || '4:5',
+      safetyTolerance: Number.isInteger(safetyTolerance) && safetyTolerance >= 0 && safetyTolerance <= 7 ? safetyTolerance : 2,
+      baseUrl,
+      timeoutMs: Number(process.env.BFL_TIMEOUT_MS ?? 120_000),
+      outputStorage: images,
+    })
+  }
+  throw new Error(`IMAGE_PROVIDER="${provider}" không được hỗ trợ. Dùng "mock", "gemini", "openrouter" hoặc "bfl".`)
 }
