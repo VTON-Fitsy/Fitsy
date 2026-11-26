@@ -1,5 +1,6 @@
 import { CheckCircle2, ImagePlus, Loader2, Shirt, Sparkles, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { garmentApi } from '../../services/garment-api'
 import { thumbnailProps } from '../../services/image-url'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
@@ -14,7 +15,7 @@ type OutfitExtractModalProps = {
 
 type ExtractResult = {
   garments: Garment[]
-  failed: Array<{ name: string }>
+  failed: Array<{ name: string; reason: 'moderated' | 'failed' | 'not_detected' }>
 }
 
 const MAX_EXTRACT_ITEMS = 5
@@ -86,7 +87,8 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
     setError(null)
   }
 
-  return (
+  // Portal ra body: render trong khung Tủ đồ thì header (sticky z-40) nằm đè lên lớp phủ.
+  return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-end justify-center bg-black/60 p-0 backdrop-blur-md sm:items-center sm:p-6"
       role="presentation"
@@ -170,7 +172,11 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
                   ))}
                 </ul>
               )}
-              {result.failed.length > 0 && (
+              {result.failed.some((item) => item.reason === 'not_detected') ? (
+                <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+                  AI chưa nhận ra món đồ nào trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn, thấy hết bộ đồ, hoặc dùng nút “Thêm” theo loại.
+                </p>
+              ) : result.failed.length > 0 && (
                 <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
                   Chưa tách được: {result.failed.map((item) => item.name).join(', ')}. Lượt của các món này đã được hoàn lại. Thử chụp riêng món đó rồi dùng nút “Thêm” theo loại.
                 </p>
@@ -213,6 +219,7 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
           )}
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body,
   )
 }

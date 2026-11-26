@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3'
 import type { GarmentCategory, GarmentRecord, UpdateGarmentInput } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
+import { parseStoredAttributes } from './garment-attributes.js'
 import type { ListOptions } from '../http/pagination.js'
 
 type GarmentRow = {
@@ -13,6 +14,7 @@ type GarmentRow = {
   back_original_key: string | null
   back_processed_key: string | null
   created_at: string
+  attributes: string | null
 }
 
 const fromRow = (row: GarmentRow): GarmentRecord => ({
@@ -25,6 +27,7 @@ const fromRow = (row: GarmentRow): GarmentRecord => ({
   backOriginalKey: row.back_original_key,
   backProcessedKey: row.back_processed_key,
   createdAt: row.created_at,
+  attributes: parseStoredAttributes(row.attributes, row.category),
 })
 
 export class SqliteGarmentRepository implements GarmentRepository {
@@ -37,7 +40,7 @@ export class SqliteGarmentRepository implements GarmentRepository {
       CREATE TABLE IF NOT EXISTS garments (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        category TEXT NOT NULL CHECK (category IN ('tops', 'outerwear', 'bottoms', 'shoes', 'accessories')),
+        category TEXT NOT NULL CHECK (category IN ('tops', 'outerwear', 'bottoms', 'onepiece', 'shoes', 'accessories')),
         front_original_key TEXT NOT NULL,
         front_processed_key TEXT NOT NULL,
         back_original_key TEXT,
@@ -55,34 +58,42 @@ export class SqliteGarmentRepository implements GarmentRepository {
     const tableDefinition = this.database
       .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'garments'")
       .get() as { sql: string } | undefined
-    if (tableDefinition && !tableDefinition.sql.includes("'outerwear'")) {
+    // Bảng cũ thiếu loại 'outerwear' hoặc 'onepiece' trong CHECK: dựng lại bảng (SQLite không sửa CHECK được).
+    if (tableDefinition && (!tableDefinition.sql.includes("'outerwear'") || !tableDefinition.sql.includes("'onepiece'"))) {
+      const hasAttributes = (this.database.pragma('table_info(garments)') as Array<{ name: string }>)
+        .some((column) => column.name === 'attributes')
       this.database.exec(`
         BEGIN;
         CREATE TABLE garments_next (
           id TEXT PRIMARY KEY,
           name TEXT NOT NULL,
-          category TEXT NOT NULL CHECK (category IN ('tops', 'outerwear', 'bottoms', 'shoes', 'accessories')),
+          category TEXT NOT NULL CHECK (category IN ('tops', 'outerwear', 'bottoms', 'onepiece', 'shoes', 'accessories')),
           front_original_key TEXT NOT NULL,
           front_processed_key TEXT NOT NULL,
           back_original_key TEXT,
           back_processed_key TEXT,
           created_at TEXT NOT NULL,
-          user_id TEXT NOT NULL DEFAULT 'legacy'
+          user_id TEXT NOT NULL DEFAULT 'legacy',
+          attributes TEXT
         );
 
         INSERT INTO garments_next (
           id, name, category, front_original_key, front_processed_key,
-          back_original_key, back_processed_key, created_at, user_id
+          back_original_key, back_processed_key, created_at, user_id, attributes
         )
         SELECT
           id, name, category, front_original_key, front_processed_key,
-          back_original_key, back_processed_key, created_at, user_id
+          back_original_key, back_processed_key, created_at, user_id, ${hasAttributes ? 'attributes' : 'NULL'}
         FROM garments;
 
         DROP TABLE garments;
         ALTER TABLE garments_next RENAME TO garments;
         COMMIT;
       `)
+    }
+    const finalColumns = this.database.pragma('table_info(garments)') as Array<{ name: string }>
+    if (!finalColumns.some((column) => column.name === 'attributes')) {
+      this.database.exec('ALTER TABLE garments ADD COLUMN attributes TEXT')
     }
     this.database.exec(`
       CREATE INDEX IF NOT EXISTS idx_garments_created_at
@@ -118,13 +129,13 @@ export class SqliteGarmentRepository implements GarmentRepository {
       .prepare(`
         INSERT INTO garments (
           id, user_id, name, category, front_original_key, front_processed_key,
-          back_original_key, back_processed_key, created_at
+          back_original_key, back_processed_key, created_at, attributes
         ) VALUES (
           @id, @userId, @name, @category, @frontOriginalKey, @frontProcessedKey,
-          @backOriginalKey, @backProcessedKey, @createdAt
+          @backOriginalKey, @backProcessedKey, @createdAt, @attributes
         )
       `)
-      .run(garment)
+      .run({ ...garment, attributes: garment.attributes ? JSON.stringify(garment.attributes) : null })
     return garment
   }
 
@@ -147,17 +158,25 @@ export class SqliteGarmentRepository implements GarmentRepository {
       ...existing,
       name: input.name !== undefined ? input.name : existing.name,
       category: input.category !== undefined ? input.category : existing.category,
+      attributes: input.attributes !== undefined ? input.attributes : existing.attributes ?? null,
     }
 
     this.database
       .prepare(`
         UPDATE garments
-        SET name = @name, category = @category
+        SET name = @name, category = @category, attributes = @attributes
         WHERE user_id = @userId AND id = @id
       `)
-      .run(updated)
+      .run({ ...updated, attributes: updated.attributes ? JSON.stringify(updated.attributes) : null })
 
     return updated
+  }
+
+  listMissingAttributes(userId: string, limit: number): GarmentRecord[] {
+    const rows = this.database
+      .prepare('SELECT * FROM garments WHERE user_id = ? AND attributes IS NULL ORDER BY created_at DESC LIMIT ?')
+      .all(userId, limit) as GarmentRow[]
+    return rows.map(fromRow)
   }
 
   delete(userId: string, id: string): boolean {

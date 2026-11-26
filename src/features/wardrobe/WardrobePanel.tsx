@@ -184,6 +184,10 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
   )
 }
 
+// Bổ sung thuộc tính AI cho đồ cũ: mỗi phiên trình duyệt chỉ chạy một lần, tối đa vài lô.
+let attributeBackfillStarted = false
+const MAX_BACKFILL_ROUNDS = 5
+
 type WardrobePanelProps = {
   onAddGarment: () => void
   onGoToFitting?: () => void
@@ -211,6 +215,24 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const removeGarment = useFittingRoomStore((state) => state.removeGarment)
   const setWardrobeError = useFittingRoomStore((state) => state.setWardrobeError)
   const tabListRef = useRef<HTMLDivElement>(null)
+  const updateGarment = useFittingRoomStore((state) => state.updateGarment)
+  const needsAttributes = !isLoading && garments.some((garment) => !garment.attributes)
+
+  useEffect(() => {
+    if (!needsAttributes || attributeBackfillStarted) return
+    attributeBackfillStarted = true
+    void (async () => {
+      try {
+        for (let round = 0; round < MAX_BACKFILL_ROUNDS; round++) {
+          const { items, remaining } = await garmentApi.backfillAttributes()
+          items.forEach(updateGarment)
+          if (remaining === 0 || items.length === 0) break
+        }
+      } catch {
+        // Không bổ sung được (hết hạn mức, mất mạng…): gợi ý vẫn chạy bằng cách suy ra từ tên.
+      }
+    })()
+  }, [needsAttributes, updateGarment])
   const tabRefs = useRef<Partial<Record<GarmentCategory, HTMLButtonElement | null>>>({})
 
   const normalizedQuery = query.trim().toLocaleLowerCase('vi')
@@ -220,7 +242,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   ))
   const renderedGarments = visibleGarments.slice(0, visibleLimit)
   const isWardrobeFull = garments.length >= maxGarments
-  const selectedCount = [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.shoes]
+  const selectedCount = [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes]
     .filter(Boolean).length + outfit.accessories.length
   const isGarmentSelected = (garment: Garment) =>
     garment.category === 'accessories'

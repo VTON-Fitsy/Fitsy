@@ -43,6 +43,7 @@ import {
   type SavedLook,
   type WornDay,
 } from '@/services/looks-api';
+import { affinityQueryKey, fetchAffinity, sendOutfitFeedback } from '@/services/feedback-api';
 import {
   getDefaultOccasion,
   recommendOutfits,
@@ -144,6 +145,15 @@ export function WeatherCard({
     queryFn: ({ signal }) => fetchWornLog(signal),
     staleTime: 5 * 60_000,
   });
+  // Gu học từ hành vi: không tải lại khi quay lại app để thứ tự gợi ý không nhảy giữa chừng.
+  const affinityQuery = useQuery({
+    queryKey: affinityQueryKey,
+    queryFn: ({ signal }) => fetchAffinity(signal),
+    staleTime: 10 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: 1,
+  });
+  const affinity = affinityQuery.data ?? null;
   const savedLooks = savedLooksQuery.data ?? NO_SAVED_LOOKS;
   const wornLog = wornLogQuery.data ?? NO_WORN_DAYS;
   const [lookNotice, setLookNotice] = useState<string | null>(null);
@@ -371,8 +381,8 @@ export function WeatherCard({
   // Món đã mặc trong 3 ngày trước (không tính hôm nay) để bộ máy bớt gợi ý lặp lại.
   const recentWornIds = useMemo(() => recentlyWornIds(wornLog), [wornLog]);
   const recommendationResult = useMemo(
-    () => recommendOutfits(garments, occasion, weather.data ?? null, recentWornIds),
-    [garments, occasion, weather.data, recentWornIds]
+    () => recommendOutfits(garments, occasion, weather.data ?? null, recentWornIds, { affinity }),
+    [garments, occasion, weather.data, recentWornIds, affinity]
   );
   const { outfits, gapInsights, isFallback } = recommendationResult;
 
@@ -387,6 +397,7 @@ export function WeatherCard({
       const swapped = swapOverride.outfit;
       const swappedGarments = [
         swapped.slots.tops,
+        swapped.slots.onepiece,
         swapped.slots.bottoms,
         swapped.slots.outerwear,
         swapped.slots.shoes,
@@ -461,10 +472,13 @@ export function WeatherCard({
     }
   };
 
-  const handleSwapGarment = (slotCategory: 'tops' | 'bottoms' | 'outerwear' | 'shoes') => {
+  const handleSwapGarment = (slotCategory: 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes') => {
     if (!activeOutfit || activeOutfit.isFallback || !baseOutfit) return;
-    const swapped = swapSlotGarment(activeOutfit, slotCategory, garments, occasion, weather.data ?? null);
+    const removed = activeOutfit.slots[slotCategory];
+    const swapped = swapSlotGarment(activeOutfit, slotCategory, garments, occasion, weather.data ?? null, affinity);
     if (swapped) {
+      // Món bị đổi đi là tín hiệu "không hợp" với phần còn lại của bộ.
+      if (removed) sendOutfitFeedback('swapped', outfitIds(activeOutfit), removed.id);
       setSwapOverride({ baseId: baseOutfit.id, outfit: swapped });
     }
   };
@@ -473,6 +487,7 @@ export function WeatherCard({
     if (!activeOutfit) return;
     const rawIds = [
       activeOutfit.slots.tops?.id,
+      activeOutfit.slots.onepiece?.id,
       activeOutfit.slots.bottoms?.id,
       activeOutfit.slots.outerwear?.id,
       activeOutfit.slots.shoes?.id,
@@ -483,11 +498,13 @@ export function WeatherCard({
     const uniqueIds = Array.from(new Set(rawIds));
 
     haptic.success();
+    if (!activeOutfit.isFallback) sendOutfitFeedback('applied', uniqueIds);
     onApply(uniqueIds.slice(0, maxItems));
   };
 
   const outfitIds = (outfit: RecommendedOutfit) => Array.from(new Set([
     outfit.slots.tops?.id,
+    outfit.slots.onepiece?.id,
     outfit.slots.bottoms?.id,
     outfit.slots.outerwear?.id,
     outfit.slots.shoes?.id,
@@ -533,6 +550,7 @@ export function WeatherCard({
   const handleNextOutfit = () => {
     if (outfits.length <= 1) return;
     haptic.light();
+    if (activeOutfit && !activeOutfit.isFallback && activeIds.length > 0) sendOutfitFeedback('skipped', activeIds);
     setSwapOverride(null);
     setSelectedBaseId(outfits[(selectedIndex + 1) % outfits.length].id);
   };

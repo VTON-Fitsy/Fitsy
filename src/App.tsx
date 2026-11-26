@@ -98,6 +98,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     outfit.tops,
     outfit.outerwear,
     outfit.bottoms,
+    outfit.onepiece,
     outfit.shoes,
     ...outfit.accessories,
   ].filter(Boolean).length

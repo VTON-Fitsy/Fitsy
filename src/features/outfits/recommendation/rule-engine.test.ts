@@ -139,7 +139,7 @@ describe('Rule-Based Outfit Recommendation Engine', () => {
         expect(rec.slots.outerwear.id).not.toBe('outer-2')
       }
       // Không được chọn áo len dày trong trời 35°C
-      expect(rec.slots.tops.id).not.toBe('top-3')
+      expect(rec.slots.tops!.id).not.toBe('top-3')
     }
   })
 
@@ -165,8 +165,8 @@ describe('Rule-Based Outfit Recommendation Engine', () => {
     const topPick = recommendations[0]!
     // Sơ mi hoặc quần tây nên được ưu tiên
     const hasWorkItem =
-      topPick.slots.tops.id === 'top-2' ||
-      topPick.slots.bottoms.id === 'bottom-1' ||
+      topPick.slots.tops!.id === 'top-2' ||
+      topPick.slots.bottoms!.id === 'bottom-1' ||
       topPick.slots.outerwear?.id === 'outer-1'
     expect(hasWorkItem).toBe(true)
     expect(topPick.tags).toContain('Đi làm 💼')
@@ -192,7 +192,7 @@ describe('Rule-Based Outfit Recommendation Engine', () => {
       occasion: 'casual',
     })
     const initial = recommendations[0]!
-    const originalTopId = initial.slots.tops.id
+    const originalTopId = initial.slots.tops!.id
 
     const swapped = swapGarmentInOutfit(
       initial,
@@ -205,8 +205,8 @@ describe('Rule-Based Outfit Recommendation Engine', () => {
     )
 
     expect(swapped).not.toBeNull()
-    expect(swapped?.slots.tops.id).not.toBe(originalTopId)
-    expect(swapped?.slots.bottoms.id).toBe(initial.slots.bottoms.id)
+    expect(swapped?.slots.tops!.id).not.toBe(originalTopId)
+    expect(swapped?.slots.bottoms!.id).toBe(initial.slots.bottoms!.id)
   })
 
   it('strictly enforces beach/swimming event context (no sweaters, no heavy outerwear, favors shorts)', () => {
@@ -224,7 +224,7 @@ describe('Rule-Based Outfit Recommendation Engine', () => {
     expect(recommendations.length).toBeGreaterThan(0)
     for (const rec of recommendations) {
       // Must not have sweater
-      expect(rec.slots.tops.id).not.toBe('top-3')
+      expect(rec.slots.tops!.id).not.toBe('top-3')
       // Must not have outerwear
       expect(rec.slots.outerwear).toBeFalsy()
       // Đi biển không mang sneaker hay giày tây trong mockGarments
@@ -233,7 +233,7 @@ describe('Rule-Based Outfit Recommendation Engine', () => {
       expect(rec.explanation).toContain('Đi biển Nha Trang')
     }
     // Top recommendation should favor shorts
-    expect(recommendations[0]?.slots.bottoms.id).toBe('bottom-3')
+    expect(recommendations[0]?.slots.bottoms!.id).toBe('bottom-3')
   })
 
   it('recommends sandals for beach when available in wardrobe', () => {
@@ -340,7 +340,7 @@ describe('Accessory matching', () => {
 
     expect(work.length).toBeGreaterThan(0)
     for (const rec of work) {
-      const isDressy = (rec.slots.tops.id === 'top-2' || rec.slots.outerwear?.id === 'outer-1') && rec.slots.bottoms.id === 'bottom-1'
+      const isDressy = (rec.slots.tops!.id === 'top-2' || rec.slots.outerwear?.id === 'outer-1') && rec.slots.bottoms!.id === 'bottom-1'
       expect(rec.slots.accessories).toEqual(isDressy ? [tie] : [])
     }
     expect(work.some((rec) => rec.slots.accessories?.length === 1)).toBe(true)
@@ -403,10 +403,105 @@ describe('Accessory matching', () => {
 
     const swapped = swapGarmentInOutfit(customized, 'tops', closet, criteria)
     expect(swapped).not.toBeNull()
-    expect(swapped?.slots.tops.id).not.toBe(initial.slots.tops.id)
+    expect(swapped?.slots.tops!.id).not.toBe(initial.slots.tops!.id)
     expect(swapped?.slots.accessories).toEqual([mask])
 
     const withoutAccessories = { ...initial, slots: { ...initial.slots, accessories: undefined } }
     expect(swapGarmentInOutfit(withoutAccessories, 'bottoms', closet, criteria)?.slots.accessories).toEqual([])
+  })
+})
+
+describe('Bộ máy dùng thuộc tính AI: phong cách, đồ một mảnh, bộ gốc', () => {
+  const attrs = (partial: Partial<NonNullable<Garment['attributes']>>): NonNullable<Garment['attributes']> => ({
+    styles: ['casual'], formality: 2, warmth: 2, colors: [], pattern: 'solid', seasons: [],
+    coverage: ['torso'], layer: 'base', setId: null, source: 'vision', ...partial,
+  })
+  const item = (id: string, name: string, category: Garment['category'], attributes?: Garment['attributes']): Garment => ({
+    id, name, category, frontOriginalUrl: '', frontProcessedUrl: '', backOriginalUrl: null, backProcessedUrl: null, createdAt: '', attributes,
+  })
+  const SET = 'kimono-set'
+  const wardrobe: Garment[] = [
+    item('jersey', 'Áo bóng đá đỏ', 'tops', attrs({ styles: ['sport'], colors: ['red'], formality: 1 })),
+    item('cloak', 'Áo choàng tím đen', 'outerwear', attrs({ styles: ['cosplay', 'traditional'], coverage: ['torso', 'arms'], layer: 'outer', formality: 3 })),
+    item('kimono', 'Kimono họa tiết hoa', 'onepiece', attrs({ styles: ['traditional'], coverage: ['torso', 'arms', 'legs'], formality: 4, setId: SET })),
+    item('hakama', 'Hakama đen', 'bottoms', attrs({ styles: ['traditional'], coverage: ['legs'], layer: null, formality: 4, setId: SET })),
+    item('obi', 'Đai obi đen', 'accessories', attrs({ styles: ['traditional'], coverage: ['waist'], layer: null, setId: SET })),
+    item('geta', 'Guốc Geta trắng', 'shoes', attrs({ styles: ['traditional'], coverage: ['feet'], layer: null, setId: SET })),
+    item('tee', 'Áo thun trắng', 'tops'),
+    item('jeans', 'Quần jean xanh', 'bottoms'),
+    item('sneaker', 'Giày sneaker trắng', 'shoes'),
+    item('shirt', 'Áo sơ mi trắng', 'tops'),
+    item('trousers', 'Quần tây đen', 'bottoms'),
+  ]
+  const TRADITIONAL = ['kimono', 'hakama', 'geta', 'cloak', 'obi']
+  const coreIds = (rec: ReturnType<typeof generateOutfitRecommendations>[number]) =>
+    [rec.slots.outerwear, rec.slots.onepiece, rec.slots.tops, rec.slots.bottoms, rec.slots.shoes].filter(Boolean).map((g) => g!.id)
+
+  it('không bao giờ trộn đồ truyền thống với đồ hiện đại, áo đấu không đi với hakama', () => {
+    for (const occasion of ['casual', 'work', 'party', 'sport'] as const) {
+      for (const temperatureC of [15, 24, 33]) {
+        for (const rec of generateOutfitRecommendations(wardrobe, { weather: { temperatureC, condition: 'sunny' }, occasion }, 6)) {
+          const ids = coreIds(rec)
+          expect(ids.some((id) => TRADITIONAL.includes(id)) && ids.some((id) => !TRADITIONAL.includes(id))).toBe(false)
+          expect(rec.slots.onepiece && rec.slots.tops).toBeFalsy()
+          expect(rec.score).toBeGreaterThanOrEqual(0)
+          expect(rec.score).toBeLessThanOrEqual(100)
+        }
+      }
+    }
+  })
+
+  it('gợi ý lại nguyên bộ gốc kèm phụ kiện và giày cùng bộ', () => {
+    const recs = generateOutfitRecommendations(wardrobe, { weather: { temperatureC: 24, condition: 'sunny' }, occasion: 'casual' }, 6)
+    const set = recs.find((rec) => rec.isOriginalSet)
+    expect(set?.slots.onepiece?.id).toBe('kimono')
+    expect(set?.slots.bottoms?.id).toBe('hakama')
+    expect(set?.slots.shoes?.id).toBe('geta')
+    expect(set?.slots.accessories?.map((a) => a.id)).toEqual(['obi'])
+    expect(set?.confidence).toBe('high')
+    expect(set?.explanation).toContain('nguyên bộ')
+    // Món chưa có thuộc tính AI (đoán từ tên) bị đánh dấu độ tin cậy thấp.
+    expect(recs.filter((rec) => rec.slots.tops?.id === 'tee').every((rec) => rec.confidence === 'low')).toBe(true)
+  })
+
+  it('đi làm không có áo đấu và xếp đồ công sở trước kimono; đi tập không có kimono', () => {
+    const work = generateOutfitRecommendations(wardrobe, { weather: { temperatureC: 24, condition: 'sunny' }, occasion: 'work' }, 6)
+    expect(work.some((rec) => rec.slots.tops?.id === 'jersey')).toBe(false)
+    expect(work[0]?.slots.tops?.id).toBe('shirt')
+    const sport = generateOutfitRecommendations(wardrobe, { weather: { temperatureC: 24, condition: 'sunny' }, occasion: 'sport' }, 6)
+    expect(sport.some((rec) => rec.slots.onepiece)).toBe(false)
+    expect(sport[0]?.slots.tops?.id).toBe('jersey')
+  })
+
+  it('đổi món không bao giờ chọn món lệch phong cách', () => {
+    const criteria = { weather: { temperatureC: 24, condition: 'sunny' as const }, occasion: 'casual' as const }
+    const recs = generateOutfitRecommendations(wardrobe, criteria, 6)
+    const set = recs.find((rec) => rec.isOriginalSet)!
+    expect(swapGarmentInOutfit(set, 'shoes', wardrobe, criteria)?.slots.shoes?.id).not.toBe('sneaker')
+    const modern = recs.find((rec) => rec.slots.tops?.id === 'tee')!
+    expect(swapGarmentInOutfit(modern, 'bottoms', wardrobe, criteria)?.slots.bottoms?.id).not.toBe('hakama')
+  })
+})
+
+describe('Gu học từ hành vi (affinity)', () => {
+  const g = (id: string, name: string, category: Garment['category']): Garment => ({
+    id, name, category, frontOriginalUrl: '', frontProcessedUrl: '', backOriginalUrl: null, backProcessedUrl: null, createdAt: '',
+  })
+  const wardrobe = [g('tee', 'Áo thun trắng', 'tops'), g('polo', 'Áo polo trắng', 'tops'), g('jeans', 'Quần jean xanh', 'bottoms'), g('chinos', 'Quần kaki be', 'bottoms')]
+  const criteria = { weather: { temperatureC: 26, condition: 'sunny' as const }, occasion: 'casual' as const }
+  const scoreOf = (recs: ReturnType<typeof generateOutfitRecommendations>, top: string, bottom: string) =>
+    recs.find((rec) => rec.slots.tops?.id === top && rec.slots.bottoms?.id === bottom)?.score ?? -1
+
+  it('cặp món hay mặc/lưu chung lên đầu và có nhãn đúng gu', () => {
+    const recs = generateOutfitRecommendations(wardrobe, { ...criteria, affinity: { items: { polo: 1.4, chinos: 1.4 }, pairs: { 'chinos|polo': 6 } } }, 4)
+    expect(recs[0]?.slots.tops?.id).toBe('polo')
+    expect(recs[0]?.slots.bottoms?.id).toBe('chinos')
+    expect(recs[0]?.tags).toContain('Đúng gu bạn ❤️')
+  })
+
+  it('cặp có món hay bị đổi đi bị trừ điểm', () => {
+    const base = generateOutfitRecommendations(wardrobe, criteria, 4)
+    const disliked = generateOutfitRecommendations(wardrobe, { ...criteria, affinity: { items: {}, pairs: { 'jeans|tee': -6 } } }, 4)
+    expect(scoreOf(disliked, 'tee', 'jeans')).toBeLessThan(scoreOf(base, 'tee', 'jeans'))
   })
 })

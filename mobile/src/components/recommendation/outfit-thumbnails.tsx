@@ -6,7 +6,7 @@ import { PressableScale } from '@/components/pressable-scale';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import type { RecommendedOutfit } from '@/services/recommendation';
+import { outfitScoreLabel, type RecommendedOutfit } from '@/services/recommendation';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { Garment } from '@/types/api';
 
@@ -38,6 +38,7 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
           const isSelected = index === selectedIndex;
           const garments: Garment[] = [
             outfit.slots.tops,
+            outfit.slots.onepiece,
             outfit.slots.bottoms,
             outfit.slots.outerwear,
             outfit.slots.shoes,
@@ -118,9 +119,9 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                   }}>
                   {outfit.title}
                 </AppText>
-                {outfit.score > 0 && (
-                  <AppText variant="caption" style={{ color: colors.secondaryLabel, fontSize: 10 }}>
-                    {outfit.score}% phù hợp
+                {outfitScoreLabel(outfit) && (
+                  <AppText variant="caption" numberOfLines={1} style={{ color: colors.secondaryLabel, fontSize: 10 }}>
+                    {outfit.isOriginalSet ? 'Bộ gốc · ' : ''}{outfitScoreLabel(outfit)}
                   </AppText>
                 )}
               </View>

@@ -1,4 +1,4 @@
-import type { GarmentCategory } from '../../../types/fitting-room'
+import type { GarmentAttributes, GarmentCategory } from '../../../types/fitting-room'
 
 export type ExtractedGarmentCard = {
   id: string
@@ -8,6 +8,7 @@ export type ExtractedGarmentCard = {
   blob: Blob
   previewUrl: string
   selected: boolean
+  attributes?: GarmentAttributes
 }
 
 export type GarmentZoomImage = {

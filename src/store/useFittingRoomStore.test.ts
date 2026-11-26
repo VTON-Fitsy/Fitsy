@@ -18,7 +18,7 @@ describe('useFittingRoomStore', () => {
     useFittingRoomStore.setState({
       activeCategory: 'tops',
       garments: [],
-      outfit: { tops: null, outerwear: null, bottoms: null, shoes: null, accessories: [] },
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
       isLoadingGarments: false,
       wardrobeError: null,
       personImage: null,
@@ -70,6 +70,7 @@ describe('useFittingRoomStore', () => {
         tops: 'shirt-1',
         outerwear: 'jacket-1',
         bottoms: 'pants-1',
+        onepiece: null,
         shoes: 'shoes-1',
         accessories: ['a-1', 'a-2', 'a-3', 'a-4'],
       },
@@ -117,7 +118,7 @@ describe('useFittingRoomStore', () => {
         { id: 'acc-1', name: 'Mũ', category: 'accessories', frontOriginalUrl: '', frontProcessedUrl: '', backOriginalUrl: null, backProcessedUrl: null, createdAt: '' },
         { id: 'acc-2', name: 'Túi', category: 'accessories', frontOriginalUrl: '', frontProcessedUrl: '', backOriginalUrl: null, backProcessedUrl: null, createdAt: '' },
       ],
-      outfit: { tops: null, outerwear: null, bottoms: null, shoes: null, accessories: [] },
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
     })
 
     useFittingRoomStore.getState().loadOutfitGarments(['top-1', 'bot-1', 'acc-1', 'acc-2'])

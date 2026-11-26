@@ -91,6 +91,8 @@ export function weatherScore(garment: Pick<Garment, 'name' | 'category'>, { band
   const heat = BAND_INDEX[band];
   switch (garment.category) {
     case 'tops':
+    case 'onepiece':
+      // Đồ một mảnh chấm như áo (độ dày/độ thoáng); bộ máy gợi ý mới dùng thuộc tính AI riêng.
       // Trời se lạnh đã có áo khoác bên ngoài nên áo trong không cần dày; chỉ rét mới ưu tiên áo len/nỉ.
       return (t.light ? heat : 0) + (t.warm ? { hot: -3, warm: -2, mild: -1, cool: 0, cold: 2 }[band] : 0);
     case 'bottoms':

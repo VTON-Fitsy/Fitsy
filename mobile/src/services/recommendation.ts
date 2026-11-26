@@ -2,6 +2,7 @@ import { analyzeClosetGaps, type ClosetGapInsight } from '@recommendation/closet
 import { generateOutfitRecommendations, getTemperatureBand, swapGarmentInOutfit } from '@recommendation/rule-engine';
 import type {
   Occasion,
+  OutfitAffinity,
   OutfitRecommendation,
   RecommendationCriteria,
   RecommendationWeatherInput,
@@ -14,6 +15,8 @@ import type { Garment } from '@/types/api';
 export type FallbackOutfitSlots = {
   tops: Garment | null;
   bottoms: Garment | null;
+  /** Bộ dự phòng không ghép đồ một mảnh; giữ trường để dùng chung kiểu với bộ của bộ máy. */
+  onepiece?: Garment | null;
   outerwear: Garment | null;
   shoes: Garment | null;
   accessories?: Garment[];
@@ -36,6 +39,18 @@ export interface FallbackOutfit {
     varietyScore: number;
   };
   isFallback: true;
+  /** Bộ dự phòng không có hai trường này; khai báo để dùng chung kiểu với bộ của bộ máy. */
+  confidence?: undefined;
+  isOriginalSet?: undefined;
+}
+
+/**
+ * Nhãn điểm cho thẻ gợi ý: món đoán từ tên (chưa có thuộc tính AI) thì hiện "Gợi ý thử" thay vì
+ * một con số trông chắc chắn; bộ dự phòng không có nhãn.
+ */
+export function outfitScoreLabel(outfit: RecommendedOutfit): string | null {
+  if (outfit.isFallback || outfit.score <= 0) return null;
+  return outfit.confidence === 'low' ? 'Gợi ý thử' : outfit.score + '% phù hợp';
 }
 
 export type RecommendedOutfit =
@@ -165,13 +180,15 @@ export function recommendOutfits(
   occasion: Occasion = getDefaultOccasion(),
   weather: WeatherNow | null = null,
   recentWornIds?: string[],
-  options?: { random?: () => number }
+  options?: { random?: () => number; affinity?: OutfitAffinity | null }
 ): RecommendResult {
   const weatherInput = weather ? toWeatherInput(weather) : DEFAULT_WEATHER_INPUT;
   const criteria: RecommendationCriteria = {
     weather: weatherInput,
     occasion,
     recentWornIds,
+    // Gu học từ hành vi (áp dụng, lưu, mặc, đổi món, bỏ qua) để xếp hạng bộ hợp người dùng hơn.
+    affinity: options?.affinity ?? null,
   };
 
   const recommendations = generateOutfitRecommendations(garments, criteria, 5);
@@ -180,7 +197,8 @@ export function recommendOutfits(
     const accessories = weatherAccessories(garments, weather);
     const enriched: RecommendedOutfit[] = recommendations.map((rec) => ({
       ...rec,
-      slots: { ...rec.slots, accessories },
+      // Bộ gốc giữ phụ kiện cùng bộ (vd. đai obi của kimono); bộ khác chọn phụ kiện theo thời tiết.
+      slots: { ...rec.slots, accessories: rec.isOriginalSet && rec.slots.accessories?.length ? rec.slots.accessories : accessories },
       explanation: appendWeatherNuance(rec.explanation, weather),
       isFallback: false,
     }));
@@ -297,10 +315,11 @@ export function recommendOutfits(
  */
 export function swapSlotGarment(
   currentOutfit: RecommendedOutfit,
-  slotCategory: 'tops' | 'bottoms' | 'outerwear' | 'shoes',
+  slotCategory: 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes',
   allGarments: Garment[],
   occasion: Occasion,
-  weather: WeatherNow | null
+  weather: WeatherNow | null,
+  affinity?: OutfitAffinity | null
 ): RecommendedOutfit | null {
   if (currentOutfit.isFallback) return null;
 
@@ -308,6 +327,7 @@ export function swapSlotGarment(
   const criteria: RecommendationCriteria = {
     weather: weatherInput,
     occasion,
+    affinity: affinity ?? null,
   };
 
   // Bộ máy giữ nguyên phụ kiện của bộ đang xem (đã lọc theo thời tiết) khi đổi món.

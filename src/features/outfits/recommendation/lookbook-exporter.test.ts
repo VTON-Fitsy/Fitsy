@@ -169,7 +169,7 @@ describe('Lookbook Exporter', () => {
       slots: {
         ...mockOutfit.slots,
         tops: {
-          ...mockOutfit.slots.tops,
+          ...mockOutfit.slots.tops!,
           frontOriginalUrl: '/mock/error-image.jpg',
           frontProcessedUrl: '/mock/error-image.png',
         },

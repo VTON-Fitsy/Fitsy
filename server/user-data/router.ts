@@ -6,6 +6,13 @@ import type { UserDataRepository } from './user-data-repository.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { MAX_LOOK_ITEMS, MAX_SAVED_LOOKS, MIN_LOOK_ITEMS, utcDate, WORN_LOG_DAYS } from './saved-look.js'
+import {
+  CLIENT_FEEDBACK_KINDS,
+  computeAffinity,
+  feedbackKeepSince,
+  MAX_FEEDBACK_EVENTS,
+  type FeedbackKind,
+} from './outfit-feedback.js'
 
 const upload = createImageUpload(1)
 
@@ -71,6 +78,16 @@ export function createUserDataRouter(
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
 ) {
   const router = Router()
+
+  // Ghi tín hiệu hành vi kèm theo một thao tác khác (lưu bộ, ghi đã mặc): lỗi ở đây không được làm
+  // hỏng thao tác chính, chỉ ghi log (vd. chưa chạy migration 018).
+  const recordFeedback = async (userId: string, kind: FeedbackKind, garmentIds: string[], removedId: string | null = null) => {
+    try {
+      await repository.addFeedbackEvent(userId, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+    } catch (error) {
+      console.warn(`[feedback] Could not record ${kind}: ${error instanceof Error ? error.message : 'unknown'}`)
+    }
+  }
 
   router.get('/person-image', async (request, response, next) => {
     try {
@@ -155,6 +172,8 @@ export function createUserDataRouter(
         return
       }
       const items = await repository.addSavedLook(request.authUser.id, garmentIds, MAX_SAVED_LOOKS, savedAt)
+      // Bộ cũ chuyển từ máy lên (có savedAt) không phải hành động mới, không tính là tín hiệu.
+      if (savedAt === undefined) await recordFeedback(request.authUser.id, 'saved', garmentIds)
       response.status(201).json({ items })
     } catch (error) {
       next(error)
@@ -198,7 +217,48 @@ export function createUserDataRouter(
       }
       const keepSince = utcDate(-WORN_LOG_DAYS)
       await repository.setWornDay(userId, date, garmentIds, keepSince)
+      await recordFeedback(userId, 'worn', garmentIds)
       response.json({ items: await repository.listWornLog(userId, keepSince) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * Tín hiệu từ thẻ gợi ý: applied (bấm Thử ngay/áp dụng), skipped (bấm Bộ khác),
+   * swapped (đổi một món; removedId là món bị đổi đi, garmentIds là bộ trước khi đổi).
+   */
+  router.post('/outfit-feedback', async (request, response, next) => {
+    try {
+      const body = (request.body ?? {}) as { kind?: unknown; garmentIds?: unknown; removedId?: unknown }
+      const kind = typeof body.kind === 'string' && (CLIENT_FEEDBACK_KINDS as readonly string[]).includes(body.kind)
+        ? body.kind as FeedbackKind
+        : null
+      const garmentIds = parseGarmentIds(body.garmentIds, 1)
+      if (!kind || !garmentIds) {
+        response.status(400).json({ message: 'Tín hiệu gợi ý không hợp lệ.' })
+        return
+      }
+      let removedId: string | null = null
+      if (kind === 'swapped') {
+        if (typeof body.removedId !== 'string' || !garmentIds.includes(body.removedId)) {
+          response.status(400).json({ message: 'Thiếu món bị đổi.' })
+          return
+        }
+        removedId = body.removedId
+      }
+      await repository.addFeedbackEvent(request.authUser.id, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+      response.status(204).end()
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Điểm gu của người dùng (từng món và từng cặp món), bộ máy gợi ý cộng vào khi xếp hạng. */
+  router.get('/outfit-feedback/affinity', async (request, response, next) => {
+    try {
+      const events = await repository.listFeedbackSince(request.authUser.id, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+      response.json(computeAffinity(events))
     } catch (error) {
       next(error)
     }

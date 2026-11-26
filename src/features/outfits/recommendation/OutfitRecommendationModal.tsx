@@ -23,6 +23,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { thumbnailProps } from '../../../services/image-url'
 import { readStoredValue, storageKeys } from '../../../services/local-storage-keys'
+import { fetchOutfitAffinity, sendOutfitFeedback } from '../../../services/outfit-feedback-api'
 import type { Garment } from '../../../types/fitting-room'
 import { analyzeClosetGaps } from './closet-gap-analyzer'
 import { downloadLookbookImage } from './lookbook-exporter'
@@ -30,7 +31,7 @@ import { generateOutfitRecommendations, swapGarmentInOutfit } from './rule-engin
 import { SAMPLE_WARDROBE } from './sample-wardrobe'
 import { EVENT_PRESETS, inferOccasionFromEventText, type EventInferenceResult } from './schedule-assistant'
 import { generateSmartShoppingList, type ShoppingItem } from './shopping-assistant'
-import type { Occasion, OutfitRecommendation, RecommendationCriteria, UserStylePreference, WeatherCondition } from './types'
+import type { Occasion, OutfitAffinity, OutfitRecommendation, RecommendationCriteria, UserStylePreference, WeatherCondition } from './types'
 import { fetchCurrentWeather } from './weather-service'
 
 type OutfitRecommendationModalProps = {
@@ -57,6 +58,19 @@ const WEATHER_PRESETS = [
   { temp: 26, cond: 'sunny' as WeatherCondition, label: 'Dễ chịu 26°C', icon: '🌤️' },
   { temp: 33, cond: 'sunny' as WeatherCondition, label: 'Nắng nóng 33°C', icon: '☀️' },
 ]
+
+/**
+ * Nhãn điểm: bộ có món chưa được AI phân tích (đoán từ tên) hiện "Gợi ý thử" thay vì con số
+ * trông chắc chắn như "93% hài hòa".
+ */
+const scoreLabel = (rec: OutfitRecommendation, suffix: string) =>
+  rec.confidence === 'low' ? 'Gợi ý thử' : `${rec.score}${suffix}`
+
+/** Id các món của một bộ gợi ý (để gửi tín hiệu hành vi). */
+const outfitGarmentIds = (rec: OutfitRecommendation) =>
+  [rec.slots.onepiece, rec.slots.tops, rec.slots.outerwear, rec.slots.bottoms, rec.slots.shoes, ...(rec.slots.accessories ?? [])]
+    .filter((garment): garment is Garment => Boolean(garment))
+    .map((garment) => garment.id)
 
 export function OutfitRecommendationModal({
   open,
@@ -160,12 +174,26 @@ export function OutfitRecommendationModal({
     setCondition('cloudy')
   }
 
+  // Gu học từ hành vi (áp dụng, lưu, mặc, đổi món): tải một lần khi mở hộp gợi ý.
+  const [affinity, setAffinity] = useState<OutfitAffinity | null>(null)
+  useEffect(() => {
+    if (!open) return
+    let cancelled = false
+    void fetchOutfitAffinity().then((value) => {
+      if (!cancelled) setAffinity(value)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [open])
+
   // Tiêu chí gợi ý outfit
   const criteria: RecommendationCriteria = useMemo(
     () => ({
       weather: { temperatureC, condition },
       occasion,
       preferences: userPreferences,
+      affinity: useSampleWardrobe ? null : affinity,
       eventContext: activeEvent
         ? {
             eventName: activeEvent.eventName,
@@ -175,13 +203,15 @@ export function OutfitRecommendationModal({
           }
         : null,
     }),
-    [temperatureC, condition, occasion, userPreferences, activeEvent]
+    [temperatureC, condition, occasion, userPreferences, activeEvent, affinity, useSampleWardrobe]
   )
 
   const effectiveGarments = useSampleWardrobe ? SAMPLE_WARDROBE : garments
   const topsCount = effectiveGarments.filter((g) => g && g.category === 'tops').length
   const bottomsCount = effectiveGarments.filter((g) => g && g.category === 'bottoms').length
-  const hasEnoughGarments = topsCount > 0 && bottomsCount > 0
+  const onepieceCount = effectiveGarments.filter((g) => g && g.category === 'onepiece').length
+  // Đồ một mảnh tự là một bộ, không cần cặp áo + quần.
+  const hasEnoughGarments = (topsCount > 0 && bottomsCount > 0) || onepieceCount > 0
 
   const closetGaps = useMemo(() => {
     return analyzeClosetGaps(garments, criteria.weather)
@@ -246,10 +276,12 @@ export function OutfitRecommendationModal({
   // Đổi món tại chỗ (Swap slot)
   const handleSwapSlot = (
     rec: OutfitRecommendation,
-    slotCategory: 'tops' | 'bottoms' | 'outerwear' | 'shoes'
+    slotCategory: 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes'
   ) => {
     const updated = swapGarmentInOutfit(rec, slotCategory, effectiveGarments, criteria)
     if (!updated) return
+    const removed = rec.slots[slotCategory]
+    if (removed && !useSampleWardrobe) sendOutfitFeedback('swapped', outfitGarmentIds(rec), removed.id)
     setOutfitList((prev) => prev.map((item) => (item.id === rec.id ? updated : item)))
   }
 
@@ -269,6 +301,7 @@ export function OutfitRecommendationModal({
   // Áp dụng outfit vào phòng thử đồ
   const handleApply = (rec: OutfitRecommendation) => {
     const ids: string[] = []
+    if (rec.slots.onepiece) ids.push(rec.slots.onepiece.id)
     if (rec.slots.tops) ids.push(rec.slots.tops.id)
     if (rec.slots.outerwear) ids.push(rec.slots.outerwear.id)
     if (rec.slots.bottoms) ids.push(rec.slots.bottoms.id)
@@ -276,6 +309,7 @@ export function OutfitRecommendationModal({
     if (rec.slots.accessories) {
       rec.slots.accessories.forEach((a) => ids.push(a.id))
     }
+    if (!useSampleWardrobe) sendOutfitFeedback('applied', ids)
     onApplyOutfit(ids)
     onClose()
   }
@@ -537,7 +571,7 @@ export function OutfitRecommendationModal({
                           ))}
                         </div>
                         <span className="rounded-full bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 text-xs font-bold text-emerald-800 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-700/50">
-                          {outfitList[0].score}% hài hòa
+                          {scoreLabel(outfitList[0], '% hài hòa')}
                         </span>
                       </div>
 
@@ -548,6 +582,36 @@ export function OutfitRecommendationModal({
 
                       {/* Garment Images Grid */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+                        {/* Đồ một mảnh: thay cả áo lẫn quần */}
+                        {outfitList[0].slots.onepiece && (
+                          <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
+                            <div className="flex items-center justify-between w-full mb-1">
+                              <span className="text-[9px] font-semibold text-ink/40 uppercase">Đồ một mảnh</span>
+                              <button
+                                type="button"
+                                onClick={() => handleSwapSlot(outfitList[0], 'onepiece')}
+                                className="text-ink/35 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
+                                title="Đổi đồ một mảnh khác"
+                                aria-label="Đổi áo khác"
+                              >
+                                <RefreshCw size={11} />
+                              </button>
+                            </div>
+                            <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white dark:bg-stone-850">
+                              <img
+                                {...thumbnailProps(
+                                  outfitList[0].slots.onepiece.frontProcessedUrl || outfitList[0].slots.onepiece.frontOriginalUrl
+                                )}
+                                alt={outfitList[0].slots.onepiece.name}
+                                className="h-full w-full object-contain p-1"
+                              />
+                            </div>
+                            <span className="mt-1 truncate w-full text-[10px] font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.onepiece.name}>
+                              {outfitList[0].slots.onepiece.name}
+                            </span>
+                          </div>
+                        )}
+
                         {/* Tops */}
                         {outfitList[0].slots.tops && (
                           <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
@@ -740,12 +804,12 @@ export function OutfitRecommendationModal({
                                       {rec.title}
                                     </h4>
                                     <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                                      {rec.score}%
+                                      {scoreLabel(rec, '%')}
                                     </span>
                                   </div>
 
                                   <div className="flex gap-1.5 mb-2">
-                                    {[rec.slots.tops, rec.slots.outerwear, rec.slots.bottoms, rec.slots.shoes]
+                                    {[rec.slots.onepiece, rec.slots.tops, rec.slots.outerwear, rec.slots.bottoms, rec.slots.shoes]
                                       .filter(Boolean)
                                       .map((slot, sIdx) => (
                                         <div key={sIdx} className="size-12 rounded-lg border border-black/[0.06] bg-stone-50 overflow-hidden shrink-0">

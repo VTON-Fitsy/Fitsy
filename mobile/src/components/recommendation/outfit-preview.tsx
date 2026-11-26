@@ -8,11 +8,11 @@ import { PressableScale } from '@/components/pressable-scale';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import type { RecommendedOutfit } from '@/services/recommendation';
+import { outfitScoreLabel, type RecommendedOutfit } from '@/services/recommendation';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { Garment } from '@/types/api';
 
-type SlotCategory = 'tops' | 'bottoms' | 'outerwear' | 'shoes';
+type SlotCategory = 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes';
 type TileCategory = SlotCategory | 'accessories';
 
 type OutfitPreviewProps = {
@@ -25,6 +25,7 @@ type OutfitPreviewProps = {
 
 const CATEGORY_NAMES: Record<TileCategory, string> = {
   tops: 'áo',
+  onepiece: 'đồ một mảnh',
   bottoms: 'quần/váy',
   outerwear: 'áo khoác',
   shoes: 'giày',
@@ -57,6 +58,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
   const [showDetail, setShowDetail] = useState(false);
   // Chỉ hiển thị đúng các ô thật sự có món; phụ kiện không đổi tại chỗ được.
   const entries: { category: TileCategory; garment: Garment }[] = [];
+  if (outfit.slots.onepiece) entries.push({ category: 'onepiece', garment: outfit.slots.onepiece });
   if (outfit.slots.tops) entries.push({ category: 'tops', garment: outfit.slots.tops });
   if (outfit.slots.bottoms) entries.push({ category: 'bottoms', garment: outfit.slots.bottoms });
   if (outfit.slots.outerwear) entries.push({ category: 'outerwear', garment: outfit.slots.outerwear });
@@ -72,6 +74,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
   const visible = entries.slice(0, MAX_TILES);
   const hiddenCount = entries.length - visible.length;
   const swapAllowed = canSwap && !outfit.isFallback;
+  const scoreLabel = outfitScoreLabel(outfit);
 
   const handleSwap = (category: SlotCategory) => {
     haptic.light();
@@ -134,7 +137,15 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
         </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
           {/* Điểm chỉ hiện khi do bộ máy tính ra; bộ dự phòng có điểm 0 nên không hiện. */}
-          {!outfit.isFallback && outfit.score > 0 && (
+          {/* Bộ gốc: các món tách từ cùng một ảnh outfit, mặc lại nguyên bộ. */}
+          {outfit.isOriginalSet && (
+            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, backgroundColor: brand.primary }}>
+              <AppText variant="caption" numberOfLines={1} style={{ fontWeight: '700', color: colors.onBrand, fontSize: 12 }}>
+                Bộ gốc
+              </AppText>
+            </View>
+          )}
+          {scoreLabel && (
             <View
               style={{
                 paddingHorizontal: 8,
@@ -145,7 +156,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
                 borderColor: colors.separator,
               }}>
               <AppText variant="caption" numberOfLines={1} style={{ fontWeight: '700', color: brand.accent, fontSize: 12, fontVariant: ['tabular-nums'] }}>
-                {outfit.score}% phù hợp
+                {scoreLabel}
               </AppText>
             </View>
           )}

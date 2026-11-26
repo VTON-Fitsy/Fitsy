@@ -289,7 +289,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001–016, chạy theo thứ tự
+supabase/migrations/      Migration 001–018, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -367,6 +367,8 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 - **Chạy `supabase/migrations/014_profile_visibility.sql` trước khi deploy.** Code mới đọc cột `social_profiles.profile_visibility`; deploy trước khi chạy migration sẽ làm mọi API mạng xã hội trả lỗi 500.
 - **Chạy `supabase/migrations/015_poll_audience.sql` trước khi deploy.** Code mới đọc cột `social_polls.audience` (quyền riêng tư của bình chọn). Người tạo đổi quyền qua `POST /api/social/poll-audience` với `{ id, audience, excludedIds?, recipientIds? }`.
 - **Chạy `supabase/migrations/016_saved_looks_worn_log.sql` trước khi deploy.** Migration thêm bảng `saved_looks` và `outfit_worn_log` cho `/api/saved-looks` và `/api/worn-log` (bộ đã lưu và lịch sử "Mặc hôm nay" của app theo tài khoản). Chưa chạy thì kiểm tra schema lúc khởi động báo thiếu migration, `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/017_garment_attributes.sql` trước khi deploy.** Migration thêm cột `garments.attributes` (thuộc tính AI: phong cách, độ trang trọng, độ ấm, màu, vùng cơ thể, lớp áo, mã bộ gốc) và loại đồ `onepiece` (đồ một mảnh). Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/018_outfit_feedback.sql` trước khi deploy.** Migration thêm bảng `outfit_feedback` (tín hiệu hành vi: áp dụng, lưu, mặc, đổi món, bỏ qua) cho `/api/outfit-feedback` để gợi ý học theo gu từng người. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - `/api/social` không còn trả danh sách `followers`; thay bằng `followerCount`. Danh sách người theo dõi tải từng trang: `GET /api/social/followers?offset=0&limit=30`.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.
 - `GET /api/social/profile/:id` trả `locked: true` (chỉ tên, ảnh đại diện) thay vì 404 khi chủ hồ sơ giới hạn người xem, và trả thêm `polls`.

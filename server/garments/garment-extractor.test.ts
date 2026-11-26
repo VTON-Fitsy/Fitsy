@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import type { ImageStorage } from '../storage/image-storage.js'
-import { GarmentExtractorService, cropGarmentBox } from './garment-extractor.js'
+import { GarmentExtractorService, cropGarmentBox, normalizeGarmentCategory } from './garment-extractor.js'
 
 const samplePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -61,7 +61,8 @@ describe('GarmentExtractorService', () => {
       fetchImpl,
     })
 
-    const result = await extractor.extractAndGenerate(samplePng, 'image/png', 'tops')
+    // Chế độ 1 món: không có model vision vẫn tách đúng loại đã chọn (tách cả bộ thì báo not_detected).
+    const result = await extractor.extractAndGenerate(samplePng, 'image/png', 'tops', { single: true })
 
     expect(result.length).toBeGreaterThanOrEqual(1)
     expect(result[0]!.studioImageUrl).toContain('/uploads/extracted_1.png')
@@ -210,6 +211,54 @@ describe('GarmentExtractorService', () => {
 
     expect(report.items).toHaveLength(1)
     expect(report.items[0]!.category).toBe('tops')
+  })
+
+  it('key OpenRouter hết hạn mức (403 Key limit exceeded) thì dừng cả lượt, không coi là bị kiểm duyệt', async () => {
+    const storage = createMockStorage()
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      error: { message: 'Key limit exceeded (total limit). $0.60 of $0.60 used; does not reset.' },
+    }), { status: 403 })) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      fetchImpl,
+    })
+
+    await expect(extractor.extractWithReport(samplePng, 'image/png', 'tops', { single: true }))
+      .rejects.toMatchObject({ code: 'provider_unavailable', statusCode: 503 })
+    // Không gọi lại lần "vẽ từ mô tả" vì đây không phải lỗi kiểm duyệt.
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('tách cả bộ mà không nhận ra món nào thì báo not_detected, không bịa món', async () => {
+    const storage = createMockStorage()
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify({ items: [] }) } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      visionModel: 'test-vision',
+      fetchImpl,
+    })
+
+    const report = await extractor.extractWithReport(validPng, 'image/png', 'tops')
+
+    expect(report.items).toHaveLength(0)
+    expect(report.failed).toEqual([{ category: 'tops', name: 'Món đồ trong ảnh', reason: 'not_detected' }])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('quy nhãn lạ của model vision (kimono, hakama, obi, dress) về đúng loại của app', () => {
+    expect(normalizeGarmentCategory('kimono')).toBe('onepiece')
+    expect(normalizeGarmentCategory('Dress')).toBe('onepiece')
+    expect(normalizeGarmentCategory('hakama')).toBe('bottoms')
+    expect(normalizeGarmentCategory('obi')).toBe('accessories')
+    expect(normalizeGarmentCategory('geta')).toBe('shoes')
+    expect(normalizeGarmentCategory('haori')).toBe('outerwear')
+    expect(normalizeGarmentCategory('spaceship')).toBeNull()
   })
 
   it('vẽ từ mô tả cũng bị chặn thì báo moderated', async () => {

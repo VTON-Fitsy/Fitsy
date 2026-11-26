@@ -9,6 +9,8 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{ table: string; column: string; mi
   { table: 'social_polls', column: 'audience', migration: '015_poll_audience.sql' },
   { table: 'saved_looks', column: 'garment_ids', migration: '016_saved_looks_worn_log.sql' },
   { table: 'outfit_worn_log', column: 'garment_ids', migration: '016_saved_looks_worn_log.sql' },
+  { table: 'garments', column: 'attributes', migration: '017_garment_attributes.sql' },
+  { table: 'outfit_feedback', column: 'removed_id', migration: '018_outfit_feedback.sql' },
 ]
 
 /** Trả danh sách migration còn thiếu (rỗng nghĩa là schema đủ). */

@@ -27,7 +27,7 @@ import { ApiError, apiRequest, protectedImageSource } from '@/services/api-clien
 import { imageUploadFile } from '@/services/image-upload';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
-import type { CreditStatus, Garment, LivePreviewStatus, PageResponse, PersonImage, PlanSnapshot, TryOnResult } from '@/types/api';
+import type { CreditStatus, Garment, LivePreviewStatus, PageResponse, PersonImage, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
@@ -115,6 +115,12 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   });
   const results = useQuery({ queryKey: ['try-on-results'], queryFn: () => apiRequest<{ items: TryOnResult[] }>('/api/generations/results') });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
+  // Số outfit đã lưu: mục Outfit đầy thì không cho tạo góc trước (giống web), tránh mất lượt cho ảnh
+  // không lưu được. Tạo ảnh xong sẽ tự tải lại vì cùng tiền tố khoá 'saved-outfits'.
+  const savedOutfitCount = useQuery({
+    queryKey: ['saved-outfits', 'count'],
+    queryFn: () => apiRequest<PageResponse<SavedOutfit>>('/api/generations/outfits?limit=1&offset=0').then((page) => page.total),
+  });
   // Lỗi ở đây không chặn phòng thử: chỉ ẩn nút thử trực tiếp.
   const livePreview = useQuery({ queryKey: ['live-preview-status'], queryFn: () => apiRequest<LivePreviewStatus>('/api/live-preview/status') });
   const garmentItems = useMemo(() => garments.data?.pages.flatMap((page) => page.items) ?? [], [garments.data?.pages]);
@@ -125,7 +131,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     && (!searchTerm || normalize(item.name + ' ' + categoryNames[item.category]).includes(searchTerm))),
   [garmentItems, searchTerm, categoryFilter]);
   // Chỉ hiện các loại đang có trong tủ, theo thứ tự mặc từ trên xuống.
-  const presentCategories = useMemo(() => (['tops', 'outerwear', 'bottoms', 'shoes', 'accessories'] as const)
+  const presentCategories = useMemo(() => (['tops', 'outerwear', 'onepiece', 'bottoms', 'shoes', 'accessories'] as const)
     .filter((category) => garmentItems.some((item) => item.category === category)), [garmentItems]);
   // Đang tìm thì tải nốt các trang còn lại để không bỏ sót món ở cuối tủ.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = garments;
@@ -192,6 +198,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     // Id của một bộ, đã khử trùng và cắt theo giới hạn của gói.
     const idsOf = (outfit: RecommendedOutfit) => Array.from(new Set([
       outfit.slots.tops?.id,
+      outfit.slots.onepiece?.id,
       outfit.slots.bottoms?.id,
       outfit.slots.outerwear?.id,
       outfit.slots.shoes?.id,
@@ -260,21 +267,45 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
         ? 'Chưa thể gỡ ảnh'
         : 'Chưa thể tạo ảnh';
   const toggle = (id: string) => {
-    const available = selected.filter((itemId) => garmentItems.some((item) => item.id === itemId));
-    if (!available.includes(id) && available.length >= maxSelected) {
+    let available = selected.filter((itemId) => garmentItems.some((item) => item.id === itemId));
+    if (available.includes(id)) {
+      setNotice(null);
+      haptic.select();
+      setSelected(available.filter((item) => item !== id));
+      return;
+    }
+    // Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia.
+    const category = garmentItems.find((item) => item.id === id)?.category;
+    const conflicts: Garment['category'][] = category === 'onepiece' ? ['tops', 'bottoms'] : category === 'tops' || category === 'bottoms' ? ['onepiece'] : [];
+    const replaced = available.filter((itemId) => conflicts.includes(garmentItems.find((item) => item.id === itemId)?.category as Garment['category']));
+    available = available.filter((itemId) => !replaced.includes(itemId));
+    if (available.length >= maxSelected) {
       // Không im lặng bỏ qua lần chạm: nói rõ vì sao chưa chọn được.
       haptic.warning();
       setNotice({ tone: 'info', text: 'Tối đa ' + maxSelected + ' món mỗi lần phối.' });
       return;
     }
-    setNotice(null);
     haptic.select();
-    setSelected(available.includes(id) ? available.filter((item) => item !== id) : [...available, id]);
+    setNotice(replaced.length > 0
+      ? { tone: 'info', text: category === 'onepiece' ? 'Đồ một mảnh thay cho áo trong và quần đã chọn.' : 'Đã bỏ đồ một mảnh để mặc áo và quần riêng.' }
+      : null);
+    setSelected([...available, id]);
   };
   // Bắt đầu thao tác mới thì bỏ lỗi cũ của thao tác khác, tránh lỗi "treo" mãi trên màn.
   const startUpload = () => { setNotice(null); deletePerson.reset(); generate.reset(); upload.mutate(); };
   const startDelete = () => { setNotice(null); upload.reset(); generate.reset(); deletePerson.mutate(); };
-  const startGenerate = (angle: 'front' | 'back') => { setNotice(null); upload.reset(); deletePerson.reset(); generate.mutate(angle); };
+  const outfitLimit = plans.data?.current.entitlements.savedOutfits;
+  const outfitsFull = !plans.data?.current.unlimited && outfitLimit !== undefined
+    && savedOutfitCount.data !== undefined && savedOutfitCount.data >= outfitLimit;
+  const startGenerate = (angle: 'front' | 'back') => {
+    // Góc sau chỉ bổ sung cho outfit đã có nên không bị chặn; góc trước tạo outfit mới.
+    if (angle === 'front' && outfitsFull) {
+      haptic.warning();
+      setNotice({ tone: 'info', text: `Mục Outfit đã đầy (${outfitLimit} bộ theo gói). Xoá bớt outfit cũ hoặc nâng gói để tạo thêm.` });
+      return;
+    }
+    setNotice(null); upload.reset(); deletePerson.reset(); generate.mutate(angle);
+  };
 
   const personItem = person.data!.item;
   const selectedItems = selectedGarmentIds
@@ -284,8 +315,10 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   const hiddenCount = selectedItems.length - visibleSelected.length;
   const preview = latestFront?.imageUrl ?? personItem?.imageUrl ?? null;
   const generatingFront = generate.isPending && generate.variables === 'front';
-  const canGenerate = !generate.isPending && Boolean(personItem) && selectedGarmentIds.length > 0 && privacyConsent;
-  const generateHint = !personItem
+  const canGenerate = !generate.isPending && Boolean(personItem) && selectedGarmentIds.length > 0 && privacyConsent && !outfitsFull;
+  const generateHint = outfitsFull
+    ? `Mục Outfit đã đầy (${outfitLimit} bộ). Xoá bớt hoặc nâng gói để tạo thêm.`
+    : !personItem
     ? 'Thêm ảnh toàn thân để bắt đầu.'
     : selectedGarmentIds.length === 0
       ? 'Chọn món đồ bên dưới để phối.'
@@ -487,6 +520,14 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
           : <><AppIcon name="sparkles" size={22} color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>Tạo outfit ngay</AppText></>}
       </PressableScale>
       {generateHint && <AppText variant="caption" style={{ textAlign: 'center' }}>{generateHint}</AppText>}
+      {outfitsFull && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.lg }}>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.navigate('/(tabs)/favorites')}>
+          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>Mở mục Outfit</AppText>
+        </Pressable>
+        <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/plans')}>
+          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>Xem các gói</AppText>
+        </Pressable>
+      </View>}
   </View>
   </View>;
 }

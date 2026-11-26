@@ -11,7 +11,7 @@ import { normalizeBlob, type Category } from '../../lib/garment-normalizer'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
 import { removeImageBackground, validateGarmentImage } from '../../services/background-removal'
 import { garmentApi, type AiExtractedGarment } from '../../services/garment-api'
-import type { Garment, GarmentCategory } from '../../types/fitting-room'
+import type { Garment, GarmentAttributes, GarmentCategory } from '../../types/fitting-room'
 import { garmentCategoryLabels } from '../../types/fitting-room'
 import { ExtractedGarmentGrid } from './upload-garment/ExtractedGarmentGrid'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
@@ -31,6 +31,8 @@ const normalizerCategoryMap: Record<GarmentCategory, Category> = {
   tops: 'top',
   outerwear: 'outerwear',
   bottoms: 'bottom',
+  // Đồ một mảnh dáng dài: căn khung như áo khoác.
+  onepiece: 'outerwear',
   shoes: 'shoes',
   accessories: 'accessory',
 }
@@ -39,6 +41,7 @@ const categoryExamples: Record<GarmentCategory, string> = {
   tops: 'Ví dụ: Áo cộc trắng',
   outerwear: 'Ví dụ: Áo khoác denim',
   bottoms: 'Ví dụ: Quần jeans xanh',
+  onepiece: 'Ví dụ: Váy liền hoa nhí',
   shoes: 'Ví dụ: Sneaker trắng',
   accessories: 'Ví dụ: Túi da nâu',
 }
@@ -54,6 +57,8 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
   const [progress, setProgress] = useState(0)
   const [stepMessage, setStepMessage] = useState<string>('')
   const [isFluxRegenerated, setIsFluxRegenerated] = useState(false)
+  // Thuộc tính AI của món vừa tách (gửi kèm khi lưu để bộ máy gợi ý dùng).
+  const [aiAttributes, setAiAttributes] = useState<GarmentAttributes | null>(null)
   const [extractedItems, setExtractedItems] = useState<ExtractedGarmentCard[]>([])
   const [zoomImage, setZoomImage] = useState<GarmentZoomImage | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -86,6 +91,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
     setProgress(0)
     setStepMessage('')
     setIsFluxRegenerated(false)
+    setAiAttributes(null)
     replaceExtractedItems([])
     setZoomImage(null)
     setError(null)
@@ -140,6 +146,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
       setFrontFile(file)
       setFrontProcessed(null)
       setIsFluxRegenerated(false)
+      setAiAttributes(null)
       replaceExtractedItems([])
     } else {
       setBackFile(file)
@@ -208,6 +215,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
               category: item.category,
               name: item.name,
               description: item.description,
+              attributes: item.attributes,
               blob: cleanedBlob,
               previewUrl: URL.createObjectURL(cleanedBlob),
               selected: true,
@@ -228,6 +236,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
         // Chỉ có 1 món đồ: chỉ hiện đồ chính ở trên, xóa danh sách bên dưới
         replaceExtractedItems([])
         const single = aiItems[0]
+        setAiAttributes(single.attributes ?? null)
         try {
           const resp = await fetch(single.studioImageUrl + (single.studioImageUrl.includes('?') ? '&proxy=1' : '?proxy=1'))
           const rawBlob = await resp.blob()
@@ -321,6 +330,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
         frontProcessed,
         backOriginal: backFile,
         backProcessed,
+        attributes: aiAttributes,
       })
       onSaved(garment)
       reset()
@@ -354,6 +364,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
           frontProcessed: item.blob,
           backOriginal: null,
           backProcessed: null,
+          attributes: item.attributes ?? null,
         })
         onSaved(garment)
       }

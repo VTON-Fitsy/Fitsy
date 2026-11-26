@@ -61,6 +61,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
     outfit.tops,
     outfit.outerwear,
     outfit.bottoms,
+    outfit.onepiece,
     outfit.shoes,
     ...outfit.accessories,
   ].filter((id): id is string => Boolean(id))

@@ -23,11 +23,13 @@ export function analyzeClosetGaps(
   const bottoms = safeGarments.filter((g) => g.category === 'bottoms')
   const outers = safeGarments.filter((g) => g.category === 'outerwear')
   const shoes = safeGarments.filter((g) => g.category === 'shoes')
+  // Đồ một mảnh (váy liền, jumpsuit, kimono…) tự là một bộ: tủ chỉ có loại này không "thiếu áo/quần".
+  const onepieces = safeGarments.filter((g) => g.category === 'onepiece')
 
   const insights: ClosetGapInsight[] = []
 
   // 1. Khoảng trống cơ bản: Thiếu áo hoặc thiếu quần
-  if (tops.length === 0 && bottoms.length > 0) {
+  if (tops.length === 0 && bottoms.length > 0 && onepieces.length === 0) {
     insights.push({
       type: 'missing_essential',
       title: 'Thiếu trang phục phần trên (Áo)',
@@ -35,7 +37,7 @@ export function analyzeClosetGaps(
       suggestedItem: 'Áo thun trắng basic hoặc sơ mi',
       benefitText: `Thêm 1 chiếc áo sẽ mở khóa ngay ít nhất ${bottoms.length} bộ outfit mới!`,
     })
-  } else if (bottoms.length === 0 && tops.length > 0) {
+  } else if (bottoms.length === 0 && tops.length > 0 && onepieces.length === 0) {
     insights.push({
       type: 'missing_essential',
       title: 'Thiếu trang phục phần dưới (Quần/Váy)',
@@ -43,7 +45,7 @@ export function analyzeClosetGaps(
       suggestedItem: 'Quần jean xanh hoặc quần tây đen/be',
       benefitText: `Thêm 1 chiếc quần sẽ mở khóa ngay ít nhất ${tops.length} bộ outfit mới!`,
     })
-  } else if (tops.length === 0 && bottoms.length === 0) {
+  } else if (tops.length === 0 && bottoms.length === 0 && onepieces.length === 0) {
     insights.push({
       type: 'missing_essential',
       title: 'Khởi đầu với các món cơ bản',

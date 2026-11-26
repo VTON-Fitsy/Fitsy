@@ -18,7 +18,7 @@ describe('useTryOnGeneration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useFittingRoomStore.setState({
-      outfit: { tops: 'shirt-1', outerwear: null, bottoms: null, shoes: null, accessories: [] },
+      outfit: { tops: 'shirt-1', outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
       privacyConsent: true,
       preservePoseFront: true,
       preservePoseBack: true,

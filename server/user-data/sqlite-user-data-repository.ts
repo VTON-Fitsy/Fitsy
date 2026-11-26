@@ -3,6 +3,7 @@ import Database from 'better-sqlite3'
 import type { PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
+import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { DeletedUserData, UserDataRepository } from './user-data-repository.js'
@@ -74,6 +75,16 @@ export class SqliteUserDataRepository implements UserDataRepository {
         updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, worn_on)
       );
+
+      CREATE TABLE IF NOT EXISTS outfit_feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        garment_ids_json TEXT NOT NULL,
+        removed_id TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_outfit_feedback_user_created ON outfit_feedback(user_id, created_at DESC);
     `)
     const personColumns = this.database.pragma('table_info(person_image)') as Array<{ name: string }>
     if (!personColumns.some((column) => column.name === 'user_id')) {
@@ -391,6 +402,33 @@ export class SqliteUserDataRepository implements UserDataRepository {
     write()
   }
 
+  addFeedbackEvent(userId: string, event: Omit<FeedbackEventRecord, 'createdAt'>, keepSince: string, maxEvents: number): void {
+    const insert = this.database.transaction(() => {
+      this.database.prepare('INSERT INTO outfit_feedback (user_id, kind, garment_ids_json, removed_id, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(userId, event.kind, JSON.stringify([...new Set(event.garmentIds)]), event.removedId, new Date().toISOString())
+      this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ? AND created_at < ?').run(userId, keepSince)
+      this.database.prepare(`
+        DELETE FROM outfit_feedback WHERE user_id = ? AND id NOT IN (
+          SELECT id FROM outfit_feedback WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+        )
+      `).run(userId, userId, maxEvents)
+    })
+    insert()
+  }
+
+  listFeedbackSince(userId: string, since: string, limit: number): FeedbackEventRecord[] {
+    const rows = this.database.prepare(`
+      SELECT kind, garment_ids_json, removed_id, created_at FROM outfit_feedback
+      WHERE user_id = ? AND created_at >= ? ORDER BY created_at DESC, id DESC LIMIT ?
+    `).all(userId, since, limit) as Array<{ kind: FeedbackKind; garment_ids_json: string; removed_id: string | null; created_at: string }>
+    return rows.map((row) => ({
+      kind: row.kind,
+      garmentIds: JSON.parse(row.garment_ids_json) as string[],
+      removedId: row.removed_id,
+      createdAt: row.created_at,
+    }))
+  }
+
   clearWornDay(userId: string, date: string): boolean {
     return this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ? AND worn_on = ?').run(userId, date).changes > 0
   }
@@ -409,6 +447,7 @@ export class SqliteUserDataRepository implements UserDataRepository {
       this.database.prepare('DELETE FROM saved_outfits WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM saved_looks WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
       return {
         personImageKey,
         resultImageKeys: [...new Set([

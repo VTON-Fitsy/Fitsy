@@ -9,6 +9,8 @@ export interface GarmentRepository {
   create(garment: GarmentRecord): MaybePromise<GarmentRecord>
   createIfBelowLimit(garment: GarmentRecord, maxItems: number): MaybePromise<GarmentRecord | null>
   update(userId: string, id: string, input: UpdateGarmentInput): MaybePromise<GarmentRecord | null>
+  /** Các món chưa có thuộc tính AI (đồ thêm trước khi có tính năng), mới nhất trước. */
+  listMissingAttributes(userId: string, limit: number): MaybePromise<GarmentRecord[]>
   delete(userId: string, id: string): MaybePromise<boolean>
   close(): MaybePromise<void>
 }

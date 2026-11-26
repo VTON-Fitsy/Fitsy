@@ -10,6 +10,19 @@ type EditGarmentModalProps = {
   onSaved?: (updated: Garment) => void
 }
 
+const STYLE_NAMES: Record<NonNullable<Garment['attributes']>['styles'][number], string> = {
+  casual: 'Thường ngày',
+  street: 'Đường phố',
+  sport: 'Thể thao',
+  office: 'Công sở',
+  formal: 'Trang trọng',
+  party: 'Dự tiệc',
+  traditional: 'Truyền thống',
+  cosplay: 'Hóa trang',
+  loungewear: 'Mặc nhà',
+}
+const WARMTH_NAMES = ['', 'Rất mát', 'Mát', 'Vừa', 'Ấm', 'Rất ấm']
+
 export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModalProps) {
   const [name, setName] = useState('')
   const [category, setCategory] = useState<GarmentCategory>('tops')
@@ -183,6 +196,23 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                 ))}
               </select>
             </div>
+
+            {/* Thuộc tính AI đọc từ ảnh: chỉ để xem, bộ máy gợi ý dùng để phối đúng phong cách. */}
+            {garment.attributes && garment.attributes.source !== 'inferred' && (
+              <div>
+                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-ink/50">AI nhận ra</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {[...garment.attributes.styles.map((style) => STYLE_NAMES[style]), WARMTH_NAMES[garment.attributes.warmth]]
+                    .filter(Boolean)
+                    .map((label) => (
+                      <span key={label} className="rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-semibold text-ink/75">{label}</span>
+                    ))}
+                  {garment.attributes.setId && (
+                    <span className="rounded-full bg-[#111114] px-2.5 py-1 text-[11px] font-semibold text-white" title="Món tách từ cùng một ảnh outfit; gợi ý ưu tiên mặc lại nguyên bộ">Thuộc bộ gốc</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {error && (
               <div className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-5 text-red-700" role="alert">

@@ -136,6 +136,7 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
   ctx.stroke()
 
   const slotsToDraw: { item: NonNullable<typeof outfit.slots.tops>; label: string }[] = []
+  if (outfit.slots.onepiece) slotsToDraw.push({ item: outfit.slots.onepiece, label: 'Đồ một mảnh' })
   if (outfit.slots.tops) slotsToDraw.push({ item: outfit.slots.tops, label: 'Áo' })
   if (outfit.slots.outerwear) slotsToDraw.push({ item: outfit.slots.outerwear, label: 'Áo khoác' })
   if (outfit.slots.bottoms) slotsToDraw.push({ item: outfit.slots.bottoms, label: 'Quần / Váy' })

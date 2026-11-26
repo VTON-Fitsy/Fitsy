@@ -29,7 +29,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const garmentIds = useMemo(
     () =>
-      [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.shoes, ...outfit.accessories].filter(
+      [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes, ...outfit.accessories].filter(
         (id): id is string => Boolean(id),
       ),
     [outfit],

@@ -83,9 +83,9 @@ describe('Schedule & Event Assistant', () => {
     expect(recommendations.length).toBeGreaterThan(0)
     const topPick = recommendations[0]!
     // Tuyệt đối không chọn áo len cổ lọ
-    expect(topPick.slots.tops.id).not.toBe('top-sweater')
+    expect(topPick.slots.tops!.id).not.toBe('top-sweater')
     // Ưu tiên quần shorts
-    expect(topPick.slots.bottoms.id).toBe('bot-shorts')
+    expect(topPick.slots.bottoms!.id).toBe('bot-shorts')
     // Không có áo khoác đại hàn
     expect(topPick.slots.outerwear).toBeFalsy()
     // Câu giải thích chứa tên sự kiện

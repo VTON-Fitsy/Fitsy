@@ -1,6 +1,7 @@
 import type { PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import type { SavedLookRecord, WornDayRecord } from './saved-look.js'
+import type { FeedbackEventRecord } from './outfit-feedback.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
 import type { ListOptions } from '../http/pagination.js'
@@ -39,6 +40,9 @@ export interface UserDataRepository {
   /** Ghi đè bộ đã mặc của một ngày; đồng thời bỏ các ngày trước `keepSince`. */
   setWornDay(userId: string, date: string, garmentIds: string[], keepSince: string): MaybePromise<void>
   clearWornDay(userId: string, date: string): MaybePromise<boolean>
+  /** Ghi một tín hiệu hành vi; bỏ sự kiện cũ hơn keepSince và giữ tối đa maxEvents mới nhất. */
+  addFeedbackEvent(userId: string, event: Omit<FeedbackEventRecord, 'createdAt'>, keepSince: string, maxEvents: number): MaybePromise<void>
+  listFeedbackSince(userId: string, since: string, limit: number): MaybePromise<FeedbackEventRecord[]>
   clearAllUserData(userId: string): MaybePromise<DeletedUserData>
   close(): MaybePromise<void>
 }

@@ -54,17 +54,32 @@ export type EventCriteriaContext = {
   avoidHeavyLayers?: boolean
 }
 
+/**
+ * Gu học từ hành vi (máy chủ tính từ các lần áp dụng, lưu bộ, mặc, đổi món, bỏ qua).
+ * items: điểm từng món; pairs: điểm cặp món, khoá "idA|idB" (sắp xếp tăng dần).
+ */
+export type OutfitAffinity = {
+  items: Record<string, number>
+  pairs: Record<string, number>
+}
+
 export type RecommendationCriteria = {
   weather: RecommendationWeatherInput
   occasion: Occasion
   recentWornIds?: string[]
   preferences?: UserStylePreference | null
   eventContext?: EventCriteriaContext | null
+  affinity?: OutfitAffinity | null
 }
 
+/**
+ * Bộ đồ theo vùng cơ thể: áo trong + quần/váy, hoặc một món đồ một mảnh (che cả hai vùng).
+ * Đồ một mảnh chỉ đi kèm quần/váy khi cùng bộ gốc (vd. kimono + hakama).
+ */
 export type RecommendedOutfitSlots = {
-  tops: Garment
-  bottoms: Garment
+  tops?: Garment | null
+  bottoms?: Garment | null
+  onepiece?: Garment | null
   outerwear?: Garment | null
   shoes?: Garment | null
   accessories?: Garment[]
@@ -86,4 +101,8 @@ export type OutfitRecommendation = {
     layeringScore: number
     varietyScore: number
   }
+  /** high: mọi món chính có thuộc tính AI đọc từ ảnh; low: có món đoán từ tên (hiện "Gợi ý thử"). */
+  confidence?: 'high' | 'low'
+  /** Mọi món chính tách từ cùng một ảnh outfit. */
+  isOriginalSet?: boolean
 }

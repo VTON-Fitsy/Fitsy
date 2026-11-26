@@ -1,4 +1,5 @@
 import type { PersonImageRecord } from './person-image.js'
+import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
 import type { TryOnResultRecord } from './try-on-result.js'
@@ -243,6 +244,32 @@ export class PostgresUserDataRepository implements UserDataRepository {
     `, [userId, date, [...new Set(garmentIds)], keepSince])
   }
 
+  async addFeedbackEvent(userId: string, event: Omit<FeedbackEventRecord, 'createdAt'>, keepSince: string, maxEvents: number): Promise<void> {
+    await this.pool.query(`
+      WITH inserted AS (
+        INSERT INTO outfit_feedback (user_id, kind, garment_ids, removed_id) VALUES ($1, $2, $3, $4)
+      ), expired AS (
+        DELETE FROM outfit_feedback WHERE user_id=$1 AND created_at < $5::timestamptz
+      )
+      DELETE FROM outfit_feedback WHERE user_id=$1 AND id IN (
+        SELECT id FROM outfit_feedback WHERE user_id=$1 ORDER BY created_at DESC, id DESC OFFSET $6
+      )
+    `, [userId, event.kind, [...new Set(event.garmentIds)], event.removedId, keepSince, Math.max(0, maxEvents - 1)])
+  }
+
+  async listFeedbackSince(userId: string, since: string, limit: number): Promise<FeedbackEventRecord[]> {
+    const result = await this.pool.query<{ kind: FeedbackKind; garment_ids: string[]; removed_id: string | null; created_at: Date | string }>(`
+      SELECT kind, garment_ids, removed_id, created_at FROM outfit_feedback
+      WHERE user_id=$1 AND created_at >= $2::timestamptz ORDER BY created_at DESC, id DESC LIMIT $3
+    `, [userId, since, limit])
+    return result.rows.map((row) => ({
+      kind: row.kind,
+      garmentIds: row.garment_ids,
+      removedId: row.removed_id,
+      createdAt: new Date(row.created_at).toISOString(),
+    }))
+  }
+
   async clearWornDay(userId: string, date: string): Promise<boolean> {
     const result = await this.pool.query('DELETE FROM outfit_worn_log WHERE user_id=$1 AND worn_on=$2::date', [userId, date])
     return (result.rowCount ?? 0) > 0
@@ -262,6 +289,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
       await client.query('DELETE FROM saved_outfits WHERE user_id=$1', [userId])
       await client.query('DELETE FROM saved_looks WHERE user_id=$1', [userId])
       await client.query('DELETE FROM outfit_worn_log WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
       await client.query('COMMIT')
       return {
         personImageKey: person.rows[0]?.image_key ?? null,

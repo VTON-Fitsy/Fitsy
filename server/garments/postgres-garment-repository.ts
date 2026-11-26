@@ -1,5 +1,6 @@
 import type { GarmentCategory, GarmentRecord, UpdateGarmentInput } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
+import { parseStoredAttributes } from './garment-attributes.js'
 import type { PostgresPool } from '../storage/postgres.js'
 import type { ListOptions } from '../http/pagination.js'
 
@@ -13,6 +14,7 @@ type GarmentRow = {
   back_original_key: string | null
   back_processed_key: string | null
   created_at: Date | string
+  attributes: unknown
 }
 
 const fromRow = (row: GarmentRow): GarmentRecord => ({
@@ -25,6 +27,7 @@ const fromRow = (row: GarmentRow): GarmentRecord => ({
   backOriginalKey: row.back_original_key,
   backProcessedKey: row.back_processed_key,
   createdAt: new Date(row.created_at).toISOString(),
+  attributes: parseStoredAttributes(row.attributes, row.category),
 })
 
 export class PostgresGarmentRepository implements GarmentRepository {
@@ -36,7 +39,7 @@ export class PostgresGarmentRepository implements GarmentRepository {
       ? ` LIMIT $${values.push(options.limit)} OFFSET $${values.push(options.offset ?? 0)}`
       : ''
     const result = await this.pool.query<GarmentRow>(
-      `SELECT id,user_id,name,category,front_original_key,front_processed_key,back_original_key,back_processed_key,created_at
+      `SELECT id,user_id,name,category,front_original_key,front_processed_key,back_original_key,back_processed_key,created_at,attributes
        FROM garments WHERE user_id = $1 ORDER BY created_at DESC${pagination}`,
       values,
     )
@@ -60,12 +63,13 @@ export class PostgresGarmentRepository implements GarmentRepository {
     await this.pool.query(`
       INSERT INTO garments (
         id, user_id, name, category, front_original_key, front_processed_key,
-        back_original_key, back_processed_key, created_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+        back_original_key, back_processed_key, created_at, attributes
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
     `, [
       garment.id, garment.userId, garment.name, garment.category,
       garment.frontOriginalKey, garment.frontProcessedKey,
       garment.backOriginalKey, garment.backProcessedKey, garment.createdAt,
+      garment.attributes ? JSON.stringify(garment.attributes) : null,
     ])
     return garment
   }
@@ -84,11 +88,12 @@ export class PostgresGarmentRepository implements GarmentRepository {
         return null
       }
       await client.query(
-        'INSERT INTO garments(id,user_id,name,category,front_original_key,front_processed_key,back_original_key,back_processed_key,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        'INSERT INTO garments(id,user_id,name,category,front_original_key,front_processed_key,back_original_key,back_processed_key,created_at,attributes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
         [
           garment.id, garment.userId, garment.name, garment.category,
           garment.frontOriginalKey, garment.frontProcessedKey,
           garment.backOriginalKey, garment.backProcessedKey, garment.createdAt,
+          garment.attributes ? JSON.stringify(garment.attributes) : null,
         ],
       )
       await client.query('COMMIT')
@@ -104,11 +109,19 @@ export class PostgresGarmentRepository implements GarmentRepository {
   async update(userId: string, id: string, input: UpdateGarmentInput): Promise<GarmentRecord | null> {
     const result = await this.pool.query<GarmentRow>(`
       UPDATE garments
-      SET name = COALESCE($3, name), category = COALESCE($4, category)
+      SET name = COALESCE($3, name), category = COALESCE($4, category), attributes = COALESCE($5::jsonb, attributes)
       WHERE user_id = $1 AND id = $2
       RETURNING *
-    `, [userId, id, input.name ?? null, input.category ?? null])
+    `, [userId, id, input.name ?? null, input.category ?? null, input.attributes ? JSON.stringify(input.attributes) : null])
     return result.rows[0] ? fromRow(result.rows[0]) : null
+  }
+
+  async listMissingAttributes(userId: string, limit: number): Promise<GarmentRecord[]> {
+    const result = await this.pool.query<GarmentRow>(
+      'SELECT * FROM garments WHERE user_id = $1 AND attributes IS NULL ORDER BY created_at DESC LIMIT $2',
+      [userId, limit],
+    )
+    return result.rows.map(fromRow)
   }
 
   async delete(userId: string, id: string): Promise<boolean> {
