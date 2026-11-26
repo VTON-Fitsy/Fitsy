@@ -26,6 +26,8 @@ import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
+type ExtractKind = 'outfit' | 'single';
+type SingleExtract = { category: GarmentCategory };
 type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' };
 
 export type CatalogMode = 'garments' | 'outfits';
@@ -80,6 +82,8 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [outfitFilter, setOutfitFilter] = useState<OutfitFilter>('all');
   const [message, setMessage] = useState<string | null>(null);
+  // Đang tách cả bộ (outfit) hay chỉ thêm 1 món theo loại.
+  const [extractKind, setExtractKind] = useState<ExtractKind>('outfit');
   // Các món của lần tách gần nhất, hiện ngay trong mục "Tách đồ từ outfit" để sửa tên/loại nhanh.
   const [recentExtracted, setRecentExtracted] = useState<Garment[]>([]);
   // Giữ mục đang sửa trong lúc tấm trượt chạy hiệu ứng đóng, nội dung không biến mất giữa chừng.
@@ -152,12 +156,14 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
 
   const extract = useMutation({
     mutationKey: EXTRACT_KEY,
-    mutationFn: async ({ asset, baseTotal }: { asset: ImagePicker.ImagePickerAsset; baseTotal: number }) => {
+    mutationFn: async ({ asset, baseTotal, single }: { asset: ImagePicker.ImagePickerAsset; baseTotal: number; single: SingleExtract | null }) => {
       await markPendingExtract(baseTotal);
       void queryClient.invalidateQueries({ queryKey: ['pending-extract'] });
       const form = new FormData();
       form.append('file', imageUploadFile(asset, 'garment.jpg'));
-      form.append('category', 'tops');
+      form.append('category', single?.category ?? 'tops');
+      // Thêm 1 món: chỉ tách đúng món thuộc loại đã chọn, kể cả khi ảnh lộ các món khác.
+      if (single) form.append('mode', 'single');
       form.append('persist', 'true');
       const result = await apiRequest<{ items: AiExtractedGarment[]; garments: Garment[]; failed?: FailedExtraction[] }>('/api/garments/ai-extract', {
         method: 'POST',
@@ -189,13 +195,14 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     },
   });
 
-  const pickImage = async (source: 'camera' | 'library') => {
+  const pickImage = async (source: 'camera' | 'library', kind: ExtractKind) => {
     setMessage(null);
     extract.reset();
+    setExtractKind(kind);
     if (source === 'camera') {
       const permission = await ImagePicker.requestCameraPermissionsAsync();
       if (!permission.granted) {
-        Alert.alert('Cần quyền dùng camera', 'Hãy cho phép Fitsy dùng camera để chụp outfit.');
+        Alert.alert('Cần quyền dùng camera', 'Hãy cho phép Fitsy dùng camera để chụp ảnh.');
         return;
       }
       const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
@@ -204,12 +211,18 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Cần quyền truy cập ảnh', 'Hãy cho phép Fitsy truy cập thư viện ảnh để chọn ảnh outfit.');
+      Alert.alert('Cần quyền truy cập ảnh', 'Hãy cho phép Fitsy truy cập thư viện ảnh để chọn ảnh.');
       return;
     }
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
     if (!picked.canceled) extractSheet.show(picked.assets[0]);
   };
+  // Thêm 1 món: hỏi nguồn ảnh bằng hộp thoại hệ thống, loại đồ chọn ở bước xác nhận.
+  const addSingleItem = () => Alert.alert('Thêm 1 món đồ', 'Chụp hoặc chọn ảnh món đồ. Ảnh có lộ món khác cũng chỉ tách đúng loại bạn chọn.', [
+    { text: 'Chụp ảnh', onPress: () => void pickImage('camera', 'single') },
+    { text: 'Chọn ảnh', onPress: () => void pickImage('library', 'single') },
+    { text: 'Huỷ', style: 'cancel' },
+  ]);
 
   const entries = useMemo<CatalogEntry[]>(() => {
     if (mode === 'garments') {
@@ -298,8 +311,9 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
               .map((item) => garmentItems.find((garment) => garment.id === item.id))
               .filter((item): item is Garment => Boolean(item))}
             accessToken={session?.access_token}
-            onCapture={() => void pickImage('camera')}
-            onPick={() => void pickImage('library')}
+            onCapture={() => void pickImage('camera', 'outfit')}
+            onPick={() => void pickImage('library', 'outfit')}
+            onAddSingle={addSingleItem}
             onOpenGarment={(garment) => garmentSheet.show(garment)}
           />}
           {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
@@ -380,16 +394,18 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
       />
 
       <ExtractConfirmSheet
+        key={extractKind}
+        kind={extractKind}
         asset={extractSheet.item}
         visible={extractSheet.visible}
         credits={credits.data}
         maxItems={Math.min(MAX_EXTRACT_ITEMS, remainingSlots)}
         onClose={extractSheet.hide}
         onClosed={extractSheet.clear}
-        onConfirm={(asset) => {
+        onConfirm={(asset, singleCategory) => {
           extractSheet.hide();
           setMessage(null);
-          extract.mutate({ asset, baseTotal: garmentTotal });
+          extract.mutate({ asset, baseTotal: garmentTotal, single: singleCategory ? { category: singleCategory } : null });
         }}
       />
       {garmentSheet.item && <GarmentEditor
@@ -432,28 +448,40 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   </PressableScale>;
 }
 
-function ExtractConfirmSheet({ asset, visible, credits, maxItems, onClose, onClosed, onConfirm }: {
+function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose, onClosed, onConfirm }: {
+  kind: ExtractKind;
   asset: ImagePicker.ImagePickerAsset | null;
   visible: boolean;
   credits: CreditStatus | undefined;
   maxItems: number;
   onClose: () => void;
   onClosed: () => void;
-  onConfirm: (asset: ImagePicker.ImagePickerAsset) => void;
+  onConfirm: (asset: ImagePicker.ImagePickerAsset, singleCategory: GarmentCategory | null) => void;
 }) {
+  const single = kind === 'single';
+  // Loại đồ của món cần thêm (chỉ ở chế độ thêm 1 món).
+  const [singleCategory, setSingleCategory] = useState<GarmentCategory>('tops');
   const noCredits = Boolean(credits && !credits.unlimited && (credits.remaining ?? 0) <= 0);
-  const limit = credits && !credits.unlimited ? Math.min(maxItems, credits.remaining ?? 0) : maxItems;
-  return <BottomSheet visible={visible} title="Tách món đồ từ ảnh này?" onClose={onClose} onClosed={onClosed}>
+  const limit = Math.min(single ? 1 : maxItems, credits && !credits.unlimited ? credits.remaining ?? 0 : Number.MAX_SAFE_INTEGER);
+  return <BottomSheet visible={visible} title={single ? 'Thêm món đồ từ ảnh này?' : 'Tách món đồ từ ảnh này?'} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
+    {single && <View style={{ gap: spacing.xs }}>
+      <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>Món này là</AppText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={singleCategory === value} onPress={() => setSingleCategory(value)}/>)}
+      </View>
+    </View>}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="body">AI tự tách tối đa {Math.max(limit, 0)} món từ ảnh.</AppText>
-      <AppText variant="subhead">Mỗi món dùng một lượt tạo ảnh.</AppText>
+      <AppText variant="body">{single
+        ? 'AI chỉ tách 1 món loại ' + categoryNames[singleCategory].toLowerCase() + ', bỏ qua các món khác trong ảnh.'
+        : 'AI tự tách tối đa ' + Math.max(limit, 0) + ' món từ ảnh.'}</AppText>
+      <AppText variant="subhead">{single ? 'Dùng một lượt tạo ảnh.' : 'Mỗi món dùng một lượt tạo ảnh.'}</AppText>
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>
         {credits === undefined ? 'Đang kiểm tra lượt còn lại…' : credits.unlimited ? 'Gói của bạn không giới hạn lượt.' : 'Bạn còn ' + (credits.remaining ?? 0) + ' lượt.'}
       </AppText>
     </View>
     {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>Đã hết lượt tạo, hãy nâng gói.</AppText>}
-    <AppButton title="Tách đồ bằng AI" icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => { if (asset) onConfirm(asset); }}/>
+    <AppButton title={single ? 'Thêm món này' : 'Tách đồ bằng AI'} icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => { if (asset) onConfirm(asset, single ? singleCategory : null); }}/>
     <AppButton title="Huỷ" variant="secondary" onPress={onClose}/>
   </BottomSheet>;
 }

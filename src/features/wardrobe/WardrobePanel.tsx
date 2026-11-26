@@ -8,6 +8,7 @@ import { EditGarmentModal } from './EditGarmentModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailProps } from '../../services/image-url'
 import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
+import { OutfitExtractModal } from './OutfitExtractModal'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 const skipGarmentDeleteConfirmationKey = 'fitting-room:skip-garment-delete-confirmation-this-session'
@@ -199,6 +200,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null)
   const [visibleLimit, setVisibleLimit] = useState(mode === 'page' ? 40 : 20)
   const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
+  const [isOutfitExtractOpen, setIsOutfitExtractOpen] = useState(false)
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
@@ -325,6 +327,16 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               <ArrowRight size={13} />
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setIsOutfitExtractOpen(true)}
+            disabled={isWardrobeFull}
+            className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
+            title="Tải ảnh bộ đang mặc, AI tách từng món vào tủ"
+          >
+            <ImagePlus size={13} />
+            <span>Tách từ outfit</span>
+          </button>
           <button
             type="button"
             onClick={onAddGarment}
@@ -475,6 +487,13 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             onGoToFitting?.()
           }}
           onAddGarment={onAddGarment}
+        />
+      )}
+
+      {isOutfitExtractOpen && (
+        <OutfitExtractModal
+          remainingSlots={Math.max(0, maxGarments - garments.length)}
+          onClose={() => setIsOutfitExtractOpen(false)}
         />
       )}
     </aside>

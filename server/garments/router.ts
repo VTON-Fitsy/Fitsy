@@ -110,7 +110,9 @@ export function createGarmentRouter(
         .webp({ quality: 88, effort: 3 })
         .toBuffer()
 
-      let maxGeneratedItems = Math.min(remainingSlots, MAX_DETECTED_TARGETS)
+      // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
+      const single = request.body.mode === 'single'
+      let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : MAX_DETECTED_TARGETS)
       if (credits) {
         const status = await credits.status(request.authUser)
         if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)
@@ -129,14 +131,16 @@ export function createGarmentRouter(
 
       const hasManualOptions =
         request.body.extractOutfit !== undefined || request.body.extractAccessories !== undefined
-      const extractOptions = hasManualOptions
+      const extractOptions = single
+        ? { single: true }
+        : hasManualOptions
         ? {
             extractOutfit: request.body.extractOutfit === 'true' || request.body.extractOutfit === true,
             extractAccessories: request.body.extractAccessories === 'true' || request.body.extractAccessories === true,
           }
         : undefined
 
-      console.info(`[AI Extract] Started category=${defaultCategory} autoDetect=${!hasManualOptions}`)
+      console.info(`[AI Extract] Started category=${defaultCategory} mode=${single ? 'single' : hasManualOptions ? 'manual' : 'auto'}`)
 
       const activeExtractor = extractor ?? new GarmentExtractorService(images, {
         isMock: process.env.IMAGE_PROVIDER === 'mock',

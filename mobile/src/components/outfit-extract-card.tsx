@@ -19,6 +19,8 @@ type OutfitExtractCardProps = {
   accessToken: string | undefined;
   onCapture: () => void;
   onPick: () => void;
+  /** Thêm đúng 1 món theo loại (ảnh có lộ món khác cũng bỏ qua). */
+  onAddSingle: () => void;
   onOpenGarment: (garment: Garment) => void;
 };
 
@@ -26,7 +28,7 @@ type OutfitExtractCardProps = {
  * Mục riêng trong Tủ đồ: chụp hoặc chọn ảnh một bộ đang mặc, AI nhận ra từng món
  * (áo, quần, giày, phụ kiện…) rồi tạo ảnh sản phẩm và thêm thẳng vào tủ.
  */
-export function OutfitExtractCard({ extracting, full, maxItems, recent, accessToken, onCapture, onPick, onOpenGarment }: OutfitExtractCardProps) {
+export function OutfitExtractCard({ extracting, full, maxItems, recent, accessToken, onCapture, onPick, onAddSingle, onOpenGarment }: OutfitExtractCardProps) {
   const brand = useBrandColors();
   return <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -55,6 +57,19 @@ export function OutfitExtractCard({ extracting, full, maxItems, recent, accessTo
     {!extracting && (full
       ? <AppText variant="caption" style={{ color: colors.destructive }}>Tủ đồ đã đầy theo gói hiện tại.</AppText>
       : <AppText variant="caption">Mẹo: ảnh rõ người, đủ sáng, thấy hết bộ đồ sẽ tách chính xác hơn. Mỗi món dùng một lượt tạo ảnh.</AppText>)}
+
+    {!extracting && !full && <PressableScale
+      accessibilityRole="button"
+      accessibilityLabel="Thêm 1 món đồ"
+      onPress={onAddSingle}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.separator }}>
+      <AppIcon name="plus" size={18} color={brand.primary}/>
+      <View style={{ flex: 1 }}>
+        <AppText variant="body" style={{ fontWeight: '700', color: colors.label }}>Chỉ thêm 1 món</AppText>
+        <AppText variant="caption">Chọn loại đồ, AI bỏ qua các món khác trong ảnh</AppText>
+      </View>
+      <AppIcon name="chevronRight" size={18} color={colors.secondaryLabel}/>
+    </PressableScale>}
 
     {recent.length > 0 && <Animated.View entering={FadeIn.duration(220)} style={{ gap: spacing.xs }}>
       <AppText variant="caption" style={{ fontWeight: '700', letterSpacing: 0.6, color: colors.secondaryLabel }}>VỪA TÁCH ĐƯỢC</AppText>

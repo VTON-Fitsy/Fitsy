@@ -43,6 +43,8 @@ export type GarmentExtractorOptions = {
 }
 
 export type ExtractTargetsOptions = {
+  /** Chỉ tách 1 món đúng loại `defaultCategory` (luồng "Thêm món đồ"), không tách cả bộ. */
+  single?: boolean
   extractOutfit?: boolean
   extractAccessories?: boolean
   maxItems?: number
@@ -202,7 +204,12 @@ export class GarmentExtractorService {
     // 2. Tự động nhận diện chính xác các món đồ có trong ảnh (Quần, Áo, Vòng cổ, Đồng hồ...)
     // Nếu có chỉ định tùy chọn thủ công (legacy/tests), sử dụng getTargetGarments
     let targets: GarmentTarget[]
-    if (extractOptions && (extractOptions.extractOutfit !== undefined || extractOptions.extractAccessories !== undefined)) {
+    if (extractOptions?.single) {
+      // Thêm đúng 1 món theo loại người dùng chọn: ảnh có lộ món khác (quần, giày…) cũng bỏ qua.
+      // Vẫn nhận diện cả ảnh để lấy tên, mô tả và khung đúng của món thuộc loại đó.
+      const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory)
+      targets = [detected.find((target) => target.category === defaultCategory) ?? this.createFallbackTarget(defaultCategory)]
+    } else if (extractOptions && (extractOptions.extractOutfit !== undefined || extractOptions.extractAccessories !== undefined)) {
       targets = this.getTargetGarments(defaultCategory, extractOptions)
     } else {
       targets = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory)

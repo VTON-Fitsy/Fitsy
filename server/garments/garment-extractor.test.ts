@@ -149,6 +149,69 @@ describe('GarmentExtractorService', () => {
     expect(bodies[1]!.prompt).not.toContain('reference image')
   })
 
+  it('chế độ single chỉ tách đúng 1 món thuộc loại đã chọn dù ảnh lộ nhiều món', async () => {
+    const storage = createMockStorage()
+    const imagePrompts: string[] = []
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input).includes('/chat/completions')) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ items: [
+            { category: 'tops', name: 'Áo sơ mi trắng', description: 'white shirt', box_2d: [100, 100, 500, 900] },
+            { category: 'bottoms', name: 'Quần jean xanh', description: 'blue jeans', box_2d: [500, 100, 950, 900] },
+            { category: 'shoes', name: 'Giày trắng', description: 'white sneakers', box_2d: [900, 100, 1000, 900] },
+          ] }) } }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      imagePrompts.push((JSON.parse(String(init?.body)) as { prompt: string }).prompt)
+      return new Response(JSON.stringify({ data: [{ b64_json: validPng.toString('base64') }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      visionModel: 'test-vision',
+      fetchImpl,
+    })
+
+    const report = await extractor.extractWithReport(validPng, 'image/png', 'bottoms', { single: true, maxItems: 1 })
+
+    expect(report.items).toHaveLength(1)
+    expect(report.items[0]!.category).toBe('bottoms')
+    expect(report.items[0]!.name).toBe('Quần jean xanh')
+    expect(imagePrompts).toHaveLength(1)
+    expect(imagePrompts[0]).toContain('blue jeans')
+  })
+
+  it('chế độ single không thấy món đúng loại thì tách 1 món mặc định của loại đó', async () => {
+    const storage = createMockStorage()
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).includes('/chat/completions')) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: JSON.stringify({ items: [{ category: 'shoes', name: 'Giày', description: 'shoes' }] }) } }],
+        }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ data: [{ b64_json: validPng.toString('base64') }] }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    }) as unknown as typeof fetch
+
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      visionModel: 'test-vision',
+      fetchImpl,
+    })
+
+    const report = await extractor.extractWithReport(validPng, 'image/png', 'tops', { single: true })
+
+    expect(report.items).toHaveLength(1)
+    expect(report.items[0]!.category).toBe('tops')
+  })
+
   it('vẽ từ mô tả cũng bị chặn thì báo moderated', async () => {
     const storage = createMockStorage()
     const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ error: { message: 'flagged' } }), { status: 403 })) as unknown as typeof fetch

@@ -173,7 +173,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
       let aiItems: AiExtractedGarment[] = []
       let aiFailed = false
       try {
-        const aiResponse = await garmentApi.aiExtract(frontFile, defaultCategory)
+        const aiResponse = await garmentApi.aiExtract(frontFile, defaultCategory, { single: true })
         aiItems = aiResponse.items
         const skipped = aiResponse.failed ?? []
         if (skipped.length > 0) {

@@ -46,6 +46,8 @@ export type AiExtractResponse = {
   items: AiExtractedGarment[]
   /** Món nhận ra nhưng không tạo được ảnh (không lưu, không tính lượt). Máy chủ cũ không gửi trường này. */
   failed?: Array<{ category: GarmentCategory; name: string; reason: 'moderated' | 'failed' }>
+  /** Chỉ có khi gửi persist: các món đã được máy chủ lưu thẳng vào tủ. */
+  garments?: Garment[]
 }
 
 export const garmentApi = {
@@ -75,11 +77,15 @@ export const garmentApi = {
   async aiExtract(
     file: File,
     defaultCategory: GarmentCategory,
-    options?: { extractOutfit?: boolean; extractAccessories?: boolean },
+    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
     form.set('file', file)
     form.set('category', defaultCategory)
+    // Chỉ tách 1 món đúng loại đã chọn, kể cả khi ảnh lộ các món khác.
+    if (options?.single) form.set('mode', 'single')
+    // Lưu thẳng các món tạo được vào tủ (luồng "Tách đồ từ outfit").
+    if (options?.persist) form.set('persist', 'true')
     if (options?.extractOutfit) {
       form.set('extractOutfit', 'true')
     }
