@@ -345,3 +345,277 @@ img { display: block; }
     transform: translate3d(calc(var(--to-idx, 0) * 100%), 0, 0) scaleX(1);
   }
 }
+
+/* ====================================================================
+   Landing Motion Keyframes (Fitsy Dynamic Landing)
+   ==================================================================== */
+@keyframes shimmer-sweep {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.animate-shimmer-sweep {
+  animation: shimmer-sweep 5s ease-in-out infinite;
+}
+
+@keyframes float-slow-1 {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes float-slow-2 {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(8px);
+  }
+}
+
+.animate-float-slow-1 {
+  animation: float-slow-1 4.5s ease-in-out infinite;
+}
+
+.animate-float-slow-2 {
+  animation: float-slow-2 5.5s ease-in-out infinite;
+}
+
+@keyframes marquee-continuous {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee-continuous {
+  animation: marquee-continuous 32s linear infinite;
+}
+
+@keyframes cta-glow-breathe {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.32;
+  }
+}
+
+.animate-cta-glow {
+  animation: cta-glow-breathe 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shimmer-sweep,
+  .animate-float-slow-1,
+  .animate-float-slow-2,
+  .animate-marquee-continuous,
+  .animate-cta-glow {
+    animation: none !important;
+  }
+}
+
+/* ====================================================================
+   Outfit Composer Animations
+   ==================================================================== */
+@keyframes outfit-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  70% {
+    opacity: 1;
+    transform: translateX(-3px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes outfit-slide-out {
+  0% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.96);
+  }
+}
+
+@keyframes outfit-shuffle {
+  0% {
+    transform: scale(1);
+  }
+  30% {
+    transform: scale(0.93) rotate(-2deg);
+  }
+  65% {
+    transform: scale(1.04) rotate(1.5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-outfit-in {
+  animation: outfit-slide-in 220ms cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+.animate-outfit-out {
+  animation: outfit-slide-out 200ms ease-in forwards;
+}
+
+.animate-outfit-shuffle {
+  animation: outfit-shuffle 320ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-outfit-in,
+  .animate-outfit-out,
+  .animate-outfit-shuffle {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+/* ====================================================================
+   Additional Keyframes for Fitsy Redesign (Hero & Try-on Demo)
+   ==================================================================== */
+@keyframes aurora-drift-1 {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(35px, -25px) scale(1.15);
+  }
+}
+
+@keyframes aurora-drift-2 {
+  0%, 100% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(-30px, 20px) scale(1.1);
+  }
+}
+
+.animate-aurora-1 {
+  animation: aurora-drift-1 12s ease-in-out infinite;
+}
+
+.animate-aurora-2 {
+  animation: aurora-drift-2 15s ease-in-out infinite;
+}
+
+@keyframes ken-burns {
+  0% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(1.06);
+  }
+}
+
+.animate-ken-burns {
+  animation: ken-burns 4s ease-out forwards;
+}
+
+@keyframes stage-sweep {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(200%);
+    opacity: 0;
+  }
+}
+
+.animate-stage-sweep {
+  animation: stage-sweep 650ms ease-out forwards;
+}
+
+@keyframes hero-item-bounce {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.02);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-hero-item-bounce {
+  animation: hero-item-bounce 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes sparkle-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2) rotate(90deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.8) rotate(180deg);
+  }
+}
+
+.animate-sparkle-pop {
+  animation: sparkle-pop 500ms ease-out forwards;
+}
+
+@keyframes float-gentle {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-float-gentle {
+  animation: float-gentle 4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-aurora-1,
+  .animate-aurora-2,
+  .animate-ken-burns,
+  .animate-stage-sweep,
+  .animate-hero-item-bounce,
+  .animate-sparkle-pop,
+  .animate-float-gentle {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}
+
+
+

@@ -16,6 +16,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { SocialPerson, SocialSnapshot } from '@/types/api';
+import { useChromeScroll } from '@/providers/chrome-provider';
 
 type SocialAction = {
   action: 'request' | 'request-response';
@@ -24,6 +25,8 @@ type SocialAction = {
 
 export function FriendsScreen() {
   const brand = useBrandColors();
+  // Cuộn xuống thu thanh tab, cuộn lên thì hiện lại.
+  const onChromeScroll = useChromeScroll();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [search, setSearch] = useState('');
@@ -93,6 +96,8 @@ export function FriendsScreen() {
   return (
     <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
+      scrollEventThrottle={16}
+      onScroll={onChromeScroll}
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
       contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}>

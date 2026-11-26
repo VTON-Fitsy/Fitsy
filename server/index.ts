@@ -1,4 +1,8 @@
 import 'dotenv/config'
+// Nạp ngay sau dotenv: observability.ts có top-level await nên phần thân file này (tạo HTTP server)
+// chỉ chạy sau khi Sentry.init xong, nhờ đó Sentry theo dõi được mọi request qua node:http.
+// Không bật tracing nên không cần `node --import` để instrument Express.
+import { flushErrorReports, reportError } from './observability.js'
 import express from 'express'
 import { createServer as createHttpServer } from 'node:http'
 import path from 'node:path'
@@ -14,6 +18,7 @@ import { SqliteUserDataRepository } from './user-data/sqlite-user-data-repositor
 import { PostgresGarmentRepository } from './garments/postgres-garment-repository.js'
 import { PostgresUserDataRepository } from './user-data/postgres-user-data-repository.js'
 import { createPostgresPool, type PostgresPool } from './storage/postgres.js'
+import { findMissingMigrations } from './storage/schema-check.js'
 import { R2ImageStorage } from './storage/r2-image-storage.js'
 import { createImageProvider } from './providers/provider-factory.js'
 import { AuthStore } from './auth/auth-store.js'
@@ -94,6 +99,7 @@ if (!googleConfigured) {
 }
 
 let postgresPool: PostgresPool | undefined
+let schemaVerified = false
 let repository: GarmentRepository
 let userDataRepository: UserDataRepository
 let authStore: AuthStore | undefined
@@ -245,7 +251,18 @@ const app = createApp(
   planService,
   billingService,
   async () => {
-    if (postgresPool) await postgresPool.query('SELECT 1')
+    if (!postgresPool) return
+    await postgresPool.query('SELECT 1')
+    // Thiếu migration thì /api/health trả 503: Render không chuyển sang bản deploy mới
+    // và giữ bản cũ đang chạy, thay vì để người dùng gặp lỗi 500 hàng loạt.
+    if (!schemaVerified) {
+      const missing = await findMissingMigrations(postgresPool)
+      if (missing.length) {
+        console.error(`[schema] Thiếu migration: ${missing.join(', ')}. Chạy chúng trên Supabase rồi deploy lại.`)
+        throw new Error('Database schema is outdated')
+      }
+      schemaVerified = true
+    }
   },
   storageCleanup,
   livePreviewService,
@@ -337,7 +354,9 @@ const shutdown = async (signal: string) => {
   forceExit.unref()
   try { await closeVite?.() } catch { /* dev server already closed */ }
   server.close(() => {
-    void releaseResources().finally(() => process.exit(signal === 'uncaughtException' ? 1 : 0))
+    void releaseResources()
+      .then(() => flushErrorReports())
+      .finally(() => process.exit(signal === 'uncaughtException' ? 1 : 0))
   })
   // Keep-alive sockets with no request in flight would otherwise hold close() open.
   server.closeIdleConnections()
@@ -348,9 +367,13 @@ process.on('SIGTERM', () => { void shutdown('SIGTERM') })
 // A rejected promise nobody awaited must not take down every in-flight request.
 process.on('unhandledRejection', (reason) => {
   console.error('[process] Unhandled rejection:', reason instanceof Error ? reason.stack ?? reason.message : reason)
+  reportError(reason, { source: 'unhandledRejection' })
 })
 // After an uncaught exception the process state is unknown: log it and restart cleanly.
 process.on('uncaughtException', (error) => {
   console.error('[process] Uncaught exception:', error.stack ?? error.message)
+  reportError(error, { source: 'uncaughtException' })
+  // Gửi ngay: nếu còn request treo, hết thời gian chờ thì process bị buộc thoát trước bước flush cuối.
+  void flushErrorReports()
   void shutdown('uncaughtException')
 })

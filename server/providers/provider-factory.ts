@@ -13,9 +13,10 @@ export function createImageProvider(
   { port }: ProviderFactoryOptions,
 ): ImageProvider {
   const provider = process.env.IMAGE_PROVIDER ?? 'mock'
-  const baseUrl = process.env.APP_BASE_URL
-    ?? process.env.RENDER_EXTERNAL_URL
-    ?? `http://127.0.0.1:${port}`
+  // `||`: APP_BASE_URL rỗng cũng rơi về RENDER_EXTERNAL_URL (giống runtime-config).
+  const baseUrl = process.env.APP_BASE_URL?.trim()
+    || process.env.RENDER_EXTERNAL_URL?.trim()
+    || `http://127.0.0.1:${port}`
   if (provider === 'mock') {
     return new MockImageProvider(Number(process.env.MOCK_DELAY_MS ?? 2000))
   }

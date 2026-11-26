@@ -66,10 +66,11 @@ export function PillButton({ title, onPress, variant = 'solid', loading = false,
     accessibilityLabel={title}
     accessibilityState={{ disabled: disabled || loading, busy: loading }}
     disabled={disabled || loading}
+    hitSlop={compactSize ? 6 : undefined}
     onPress={onPress}
     style={{
       minWidth: compactSize ? 92 : 104,
-      minHeight: compactSize ? 34 : 40,
+      minHeight: compactSize ? 36 : 44,
       paddingHorizontal: compactSize ? spacing.md : spacing.lg,
       alignItems: 'center',
       justifyContent: 'center',
@@ -96,7 +97,7 @@ export function UnderlineTabs<T extends string>({ options, value, onChange }: { 
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
         onPress={() => onChange(option.value)}
-        style={{ flex: 1, alignItems: 'center', paddingVertical: spacing.sm + 4, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: active ? brand.primary : 'transparent' }}>
+        style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.sm, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: active ? brand.primary : 'transparent' }}>
         <AppText variant="body" style={{ fontWeight: active ? '700' : '500', color: active ? colors.label : colors.secondaryLabel }}>{option.label}</AppText>
       </Pressable>;
     })}

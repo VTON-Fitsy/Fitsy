@@ -7,7 +7,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, 'dist-server/**'],
     // Mỗi file test PostgreSQL dựng một PGlite riêng (vài trăm MB). Chạy quá nhiều file
     // cùng lúc làm máy hết RAM (nhất là Windows), nên giới hạn số worker.
-    maxWorkers: 3,
+    maxWorkers: 2,
     projects: [
       {
         extends: true,
@@ -24,6 +24,7 @@ export default defineConfig({
           name: 'server',
           environment: 'node',
           include: ['server/**/*.test.ts'],
+          fileParallelism: false,
         },
       },
     ],

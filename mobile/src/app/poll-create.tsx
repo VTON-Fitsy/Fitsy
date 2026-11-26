@@ -198,7 +198,7 @@ export default function PollCreateRoute() {
                 Bạn cần ít nhất 2 outfit đã lưu để tạo bình chọn.
               </AppText>
               <Pressable
-                onPress={() => router.navigate({ pathname: '/(tabs)/home', params: { segment: 'try-on', t: String(Date.now()) } })}
+                onPress={() => router.navigate('/(tabs)/home')}
                 style={{
                   marginTop: spacing.xs,
                   paddingHorizontal: 14,

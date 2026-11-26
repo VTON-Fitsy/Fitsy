@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Commit mới trên cùng nhánh/PR huỷ lần chạy cũ, tiết kiệm phút chạy.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web-server:
+    name: Web + server (typecheck, test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 22 LTS: README yêu cầu Node 22 trở lên; vitest 5, better-sqlite3 13 và Sentry 11 đều hỗ trợ.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      - name: Typecheck (web, config, server)
+        run: npx tsc -b
+
+      # Cả hai project trong vitest.config.ts: web (jsdom) và server (node, PGlite).
+      - name: Test
+        run: npx vitest run
+
+  mobile:
+    name: Mobile (typecheck, lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      # Checkout cả repo: mobile/tsconfig.json trỏ @recommendation/* sang ../src/features/outfits/recommendation.
+      # Các tệp đó chỉ import kiểu và mã tương đối trong src/, không import package nào, nên không cần
+      # npm ci ở thư mục gốc.
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - run: npm ci
+
+      # expo-env.d.ts bị gitignore (Expo tự tạo khi chạy dev server); tạo lại đúng nội dung đó.
+      # Kiểu route của typedRoutes (.expo/types) không có trên CI, khi đó expo-router dùng kiểu Href rộng.
+      - name: Generate Expo type references
+        run: printf '/// <reference types="expo/types" />\n' > expo-env.d.ts
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npx eslint src

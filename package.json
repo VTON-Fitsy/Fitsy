@@ -19,6 +19,8 @@
     "@decartai/sdk": "^0.2.14",
     "@google/genai": "^2.31.0",
     "@imgly/background-removal": "^1.7.0",
+    "@sentry/node": "^11.17.0",
+    "@sentry/react": "^11.17.0",
     "@supabase/supabase-js": "^2.118.0",
     "better-sqlite3": "^13.0.3",
     "compression": "^1.8.2",

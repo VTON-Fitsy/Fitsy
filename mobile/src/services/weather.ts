@@ -1,3 +1,5 @@
+import type { AppIconName } from '@/components/icon';
+
 export type City = { id: string; name: string; latitude: number; longitude: number };
 
 export const CITIES: City[] = [
@@ -27,17 +29,19 @@ export type WeatherNow = {
 /** Số giờ tính từ bây giờ dùng để quyết định mặc gì: đủ cho một ngày đi học/đi làm. */
 const OUTING_HOURS = 12;
 
-/** Mã thời tiết WMO (Open-Meteo) → mô tả ngắn và biểu tượng. */
-export function describeWeather(code: number): { text: string; emoji: string } {
-  if (code === 0) return { text: 'Trời quang', emoji: '☀️' };
-  if (code <= 2) return { text: 'Có mây', emoji: '🌤️' };
-  if (code === 3) return { text: 'Nhiều mây', emoji: '☁️' };
-  if (code === 45 || code === 48) return { text: 'Sương mù', emoji: '🌫️' };
-  if (code >= 51 && code <= 57) return { text: 'Mưa phùn', emoji: '🌦️' };
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { text: 'Có mưa', emoji: '🌧️' };
-  if (code >= 95) return { text: 'Giông', emoji: '⛈️' };
-  return { text: 'Thay đổi', emoji: '🌥️' };
+/** Mã thời tiết WMO (Open-Meteo) → mô tả ngắn và icon hệ thống (SF Symbols / Material Symbols). */
+export function describeWeather(code: number): { text: string; icon: AppIconName } {
+  if (code === 0) return { text: 'Trời quang', icon: 'sun' };
+  if (code <= 2) return { text: 'Có mây', icon: 'cloudSun' };
+  if (code === 3) return { text: 'Nhiều mây', icon: 'cloud' };
+  if (code === 45 || code === 48) return { text: 'Sương mù', icon: 'fog' };
+  if (code >= 51 && code <= 57) return { text: 'Mưa phùn', icon: 'drizzle' };
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { text: 'Có mưa', icon: 'rain' };
+  if (code >= 95) return { text: 'Giông', icon: 'storm' };
+  return { text: 'Thay đổi', icon: 'cloudSun' };
 }
+
+const WEATHER_TIMEOUT_MS = 12_000;
 
 /** Open-Meteo: miễn phí, không cần khoá, gọi thẳng từ app (không qua máy chủ Fitsy). */
 export async function fetchWeather(city: City, signal?: AbortSignal): Promise<WeatherNow> {
@@ -46,9 +50,21 @@ export async function fetchWeather(city: City, signal?: AbortSignal): Promise<We
     + '&current=temperature_2m,apparent_temperature,weather_code,precipitation'
     + '&hourly=apparent_temperature,precipitation_probability'
     + '&forecast_days=2&timezone=Asia%2FBangkok';
-  const response = await fetch(url, { signal });
-  if (!response.ok) throw new Error('Không tải được thời tiết.');
-  return parseWeather(await response.json());
+  // Mạng treo (wifi cần đăng nhập, sóng yếu) thì fetch có thể không bao giờ xong: tự huỷ sau 12 giây
+  // để thẻ báo lỗi và vẫn gợi ý theo thời tiết mặc định, thay vì hiện skeleton mãi.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), WEATHER_TIMEOUT_MS);
+  const forwardAbort = () => controller.abort();
+  if (signal?.aborted) controller.abort();
+  signal?.addEventListener('abort', forwardAbort);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error('Không tải được thời tiết.');
+    return parseWeather(await response.json());
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', forwardAbort);
+  }
 }
 
 type ForecastBody = {

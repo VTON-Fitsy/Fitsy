@@ -1,4 +1,4 @@
-import { Camera, LoaderCircle, Shirt } from 'lucide-react'
+import { Camera, LoaderCircle, Shirt, Sparkles } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
 import { BrandMark } from './shared/components/BrandMark'
@@ -20,6 +20,7 @@ import { MAX_SELECTED_GARMENTS } from './types/fitting-room'
 import { FREE_ENTITLEMENTS } from './types/plans'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
+const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((module) => ({ default: module.KocStudioPage })))
 const OnboardingFlow = lazy(() => import('./features/onboarding/OnboardingFlow').then((module) => ({ default: module.OnboardingFlow })))
@@ -34,11 +35,17 @@ const UserProfilePage = lazy(() => import('./features/social/UserProfilePage').t
 const ResultStage = lazy(() => import('./features/fitting-room/ResultStage').then((module) => ({ default: module.ResultStage })))
 const UploadGarmentModal = lazy(() => import('./features/wardrobe/UploadGarmentModal').then((module) => ({ default: module.UploadGarmentModal })))
 const WardrobePanel = lazy(() => import('./features/wardrobe/WardrobePanel').then((module) => ({ default: module.WardrobePanel })))
+const OutfitRecommendationModal = lazy(() =>
+  import('./features/outfits/recommendation/OutfitRecommendationModal').then((module) => ({
+    default: module.OutfitRecommendationModal,
+  }))
+)
 
 type FittingRoomAppProps = {
   user: AuthUser
   onLoggedOut: () => void
   onUserUpdate: (user: AuthUser) => void
+  onGoToLanding?: () => void
 }
 
 const runViewTransition = (update: () => void) => {
@@ -56,7 +63,7 @@ function PageFallback() {
   )
 }
 
-function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps) {
+function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: FittingRoomAppProps) {
   const personPanelRef = useRef<PersonPanelHandle>(null)
   const [isUploadOpen, setIsUploadOpen] = useState(false)
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false)
@@ -82,6 +89,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
   const resetWorkspace = useFittingRoomStore((state) => state.resetWorkspace)
   const plan = usePlanStatus()
   const [isLivePreviewOpen, setIsLivePreviewOpen] = useState(false)
+  const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
   // Hidden until the server confirms the feature is configured (DECART_API_KEY).
   const [livePreviewEnabled, setLivePreviewEnabled] = useState(false)
   const entitlements = plan.snapshot?.current.entitlements ?? FREE_ENTITLEMENTS
@@ -155,7 +163,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
 
   useEffect(() => {
     const initialView = resolveAppView(window.location.pathname)
-    if (!initialView) window.history.replaceState(null, '', appViewPaths.feed)
+    if (!initialView && window.location.pathname !== '/') window.history.replaceState(null, '', appViewPaths.feed)
     const handlePopState = () => {
       const currentView = resolveAppView(window.location.pathname) ?? 'feed'
       setActiveView(currentView)
@@ -228,6 +236,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
         isLoggingOut={isLoggingOut}
         onLogout={() => void logout()}
         avatarUrl={avatarUrl}
+        onGoToLanding={onGoToLanding}
       />
 
       <Suspense fallback={<PageFallback />}>
@@ -262,6 +271,15 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
                   <span>Thử trực tiếp</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setIsRecommendationOpen(true)}
+                className="group flex items-center gap-2 self-start rounded-full border border-amber-300/80 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 shadow-xs transition-all hover:bg-amber-100 hover:border-amber-400 hover:shadow-md sm:self-auto"
+                title="Gợi ý outfit tự động theo thời tiết & hoàn cảnh"
+              >
+                <Sparkles size={15} className="text-amber-600 transition-transform group-hover:scale-110" />
+                <span>Gợi ý phối đồ</span>
+              </button>
               <button
                 type="button"
                 onClick={() => navigate('wardrobe')}
@@ -409,6 +427,20 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
           />
         </Suspense>
       )}
+      {isRecommendationOpen && (
+        <Suspense fallback={null}>
+          <OutfitRecommendationModal
+            open={isRecommendationOpen}
+            garments={garments}
+            userId={user.id}
+            onClose={() => setIsRecommendationOpen(false)}
+            onApplyOutfit={(garmentIds) => {
+              useFittingRoomStore.getState().loadOutfitGarments(garmentIds)
+            }}
+            onAddGarment={openGarmentUpload}
+          />
+        </Suspense>
+      )}
       <MobileNavigation activeView={activeView} onNavigate={navigate} onQuickAction={() => setIsQuickActionOpen(true)} />
       <QuickActionSheet
         open={isQuickActionOpen}
@@ -417,6 +449,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
         onOutfit={() => navigate('fitting')}
         onPoll={openPollComposer}
         onKoc={() => navigate('koc')}
+        onGoToLanding={onGoToLanding}
       />
       {showOnboarding && (
         <Suspense fallback={null}>
@@ -435,9 +468,42 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate }: FittingRoomAppProps
   )
 }
 
+type GuestRoute = {
+  view: 'landing' | 'auth'
+  mode?: 'login' | 'register'
+}
+
+const resolveGuestRoute = (): GuestRoute => {
+  const path = window.location.pathname
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+  const searchParams = new URLSearchParams(window.location.search)
+
+  const isRecovery =
+    path === '/reset-password' ||
+    hashParams.get('type') === 'recovery' ||
+    hashParams.has('access_token') ||
+    searchParams.get('type') === 'recovery'
+
+  if (isRecovery) {
+    return { view: 'auth' }
+  }
+
+  if (path === '/register') {
+    return { view: 'auth', mode: 'register' }
+  }
+
+  if (path === '/login' || searchParams.has('auth_error')) {
+    return { view: 'auth', mode: 'login' }
+  }
+
+  return { view: 'landing' }
+}
+
 function App() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined)
   const [startupError, setStartupError] = useState<string | null>(null)
+  const [guestRoute, setGuestRoute] = useState<GuestRoute>(resolveGuestRoute)
+  const [isLandingView, setIsLandingView] = useState(() => window.location.pathname === '/')
 
   useEffect(() => {
     authApi.me()
@@ -448,15 +514,109 @@ function App() {
       })
   }, [])
 
+  useEffect(() => {
+    const handlePopState = () => {
+      setGuestRoute(resolveGuestRoute())
+      setIsLandingView(window.location.pathname === '/')
+    }
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [])
+
+  const handleOpenAuth = (mode?: 'login' | 'register') => {
+    const nextMode = mode ?? 'register'
+    const targetPath = nextMode === 'register' ? '/register' : '/login'
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath)
+    }
+    setIsLandingView(false)
+    setGuestRoute({ view: 'auth', mode: nextMode })
+  }
+
+  const handleBackToLanding = () => {
+    if (window.location.pathname !== '/') {
+      window.history.pushState(null, '', '/')
+    }
+    setGuestRoute({ view: 'landing' })
+    setIsLandingView(true)
+  }
+
+  const handleGoToApp = (view: AppView = 'fitting') => {
+    const targetPath = appViewPaths[view] || appViewPaths.feed
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath)
+    }
+    setIsLandingView(false)
+  }
+
   if (user === undefined) {
     return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/40"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">Đang mở phòng thử…</p></div></div>
   }
 
-  if (!user) {
-    return <><Suspense fallback={<PageFallback />}><AuthPage onAuthenticated={(authenticatedUser, portal) => { setStartupError(null); setUser(authenticatedUser); if(portal==='creator'){window.history.replaceState(null,'','/koc')} }} /></Suspense>{startupError && <div className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[120] rounded-xl bg-red-600 px-4 py-2 text-center text-xs text-white shadow-lg sm:left-1/2 sm:right-auto sm:-translate-x-1/2">{startupError}</div>}</>
+  // If user navigated to landing page (either as guest or logged-in)
+  if (isLandingView && guestRoute.view === 'landing') {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <LandingPage
+          currentUser={user}
+          onOpenAuth={handleOpenAuth}
+          onGoToApp={handleGoToApp}
+        />
+      </Suspense>
+    )
   }
 
-  return <FittingRoomApp user={user} onLoggedOut={() => setUser(null)} onUserUpdate={(updated) => setUser(updated)} />
+  if (!user) {
+    return (
+      <>
+        <Suspense fallback={<PageFallback />}>
+          {guestRoute.view === 'landing' ? (
+            <LandingPage onOpenAuth={handleOpenAuth} currentUser={null} onGoToApp={handleGoToApp} />
+          ) : (
+            <AuthPage
+              initialMode={guestRoute.mode}
+              onBackToLanding={handleBackToLanding}
+              onAuthenticated={(authenticatedUser, portal) => {
+                setStartupError(null)
+                setUser(authenticatedUser)
+                if (portal === 'creator') {
+                  window.history.replaceState(null, '', '/koc')
+                } else if (
+                  window.location.pathname === '/login' ||
+                  window.location.pathname === '/register' ||
+                  window.location.pathname === '/reset-password'
+                ) {
+                  window.history.replaceState(null, '', appViewPaths.feed)
+                }
+                setIsLandingView(false)
+              }}
+            />
+          )}
+        </Suspense>
+        {startupError && (
+          <div className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[120] rounded-xl bg-red-600 px-4 py-2 text-center text-xs text-white shadow-lg sm:left-1/2 sm:right-auto sm:-translate-x-1/2">
+            {startupError}
+          </div>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <FittingRoomApp
+      user={user}
+      onLoggedOut={() => {
+        setUser(null)
+        if (window.location.pathname !== '/' && resolveGuestRoute().view === 'landing') {
+          window.history.replaceState(null, '', '/')
+        }
+        setGuestRoute(resolveGuestRoute())
+        setIsLandingView(true)
+      }}
+      onUserUpdate={(updated) => setUser(updated)}
+      onGoToLanding={handleBackToLanding}
+    />
+  )
 }
 
 export default App

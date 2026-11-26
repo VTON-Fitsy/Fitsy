@@ -3,7 +3,7 @@ import type { AppView } from '../../navigation'
 
 export function MobileNavigation({ activeView, onNavigate, onQuickAction }: { activeView: AppView; onNavigate: (view: AppView) => void; onQuickAction: () => void }) {
   const items: Array<{ view: AppView; label: string; icon: typeof Home }> = [
-    { view: 'feed', label: 'Trang chủ', icon: Home },
+    { view: 'feed', label: 'Bảng tin', icon: Home },
     { view: 'wardrobe', label: 'Tủ đồ', icon: Shirt },
     { view: 'fitting', label: 'Phòng thử', icon: Sparkles },
     { view: 'friends', label: 'Bạn bè', icon: Users },
@@ -23,13 +23,14 @@ function NavItem({ label, icon: Icon, active, onClick }: { label: string; icon: 
   return <button onClick={onClick} className={`flex min-h-12 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-semibold leading-tight transition active:scale-95 ${active ? 'text-sage-700' : 'text-ink/40'}`} aria-current={active ? 'page' : undefined}><Icon size={20} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span></button>
 }
 
-export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onPoll, onKoc }: { open: boolean; onClose: () => void; onUpload: () => void; onOutfit: () => void; onPoll: () => void; onKoc: () => void }) {
+export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onPoll, onKoc, onGoToLanding }: { open: boolean; onClose: () => void; onUpload: () => void; onOutfit: () => void; onPoll: () => void; onKoc: () => void; onGoToLanding?: () => void }) {
   if (!open) return null
   const actions = [
     { title: 'Thêm món đồ', description: 'Chụp hoặc chọn ảnh trang phục', icon: Camera, action: onUpload },
     { title: 'Tạo outfit', description: 'Phối đồ trong phòng thử', icon: Sparkles, action: onOutfit },
     { title: 'Tải outfit', description: 'Đăng ảnh hoặc tạo bình chọn', icon: MessageSquare, action: onPoll },
     { title: 'KOL/KOC', description: 'Xem người sáng tạo bạn theo dõi', icon: BadgeDollarSign, action: onKoc },
+    ...(onGoToLanding ? [{ title: 'Về trang chủ', description: 'Quay lại trang giới thiệu & tính năng', icon: Home, action: onGoToLanding }] : []),
   ]
   return (
     <div className="fixed inset-0 z-[90] flex items-end bg-black/35 p-0 backdrop-blur-sm sm:p-3 lg:items-center lg:justify-center" onClick={onClose}>

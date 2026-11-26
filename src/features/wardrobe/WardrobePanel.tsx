@@ -1,4 +1,4 @@
-import { ArrowRight, Check, ImagePlus, LoaderCircle, Maximize2, Pencil, Plus, Search, Shirt, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ImagePlus, LoaderCircle, Maximize2, Pencil, Plus, Search, Shirt, Sparkles, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditGarmentModal } from './EditGarmentModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailProps } from '../../services/image-url'
+import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 const skipGarmentDeleteConfirmationKey = 'fitting-room:skip-garment-delete-confirmation-this-session'
@@ -32,8 +33,8 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
       className={
         'group relative flex flex-col justify-between overflow-hidden rounded-2xl border transition-all duration-200 ' +
         (isSelected
-          ? 'border-ink bg-white shadow-[0_12px_28px_rgba(23,33,29,0.12)] ring-2 ring-ink/20'
-          : 'border-black/[0.07] bg-white hover:-translate-y-0.5 hover:border-black/20 hover:shadow-[0_10px_24px_rgba(0,0,0,0.06)]')
+          ? 'border-[#111114] bg-white ring-1 ring-[#111114] dark:border-white dark:ring-white dark:bg-panel'
+          : 'border-black/[0.08] bg-white hover:border-black/25 dark:border-white/10 dark:bg-panel')
       }
     >
       {/* Clickable Image & Title Area to select garment */}
@@ -43,9 +44,9 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
           onClick={onSelect}
           aria-pressed={isSelected}
           aria-label={`Chọn ${garment.name}`}
-          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sage-500"
+          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111114]"
         >
-          <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)]">
+          <div className="relative aspect-[4/5] overflow-hidden bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)] dark:bg-none dark:bg-black/20">
             <img
               key={currentUrl}
               {...thumbnailProps(currentUrl)}
@@ -84,10 +85,10 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
 
             {isSelected && (
               <span
-                className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-ink px-2.5 py-1 text-[10px] font-bold text-white shadow-md backdrop-blur-md"
+                className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-ink dark:bg-white px-2.5 py-1 text-[10px] font-bold text-white dark:text-black shadow-md backdrop-blur-md"
                 aria-label="Đang chọn"
               >
-                <Check size={12} strokeWidth={3} />
+                <Check size={12} strokeWidth={3} className="text-white dark:text-black" />
                 <span>Đang chọn</span>
               </span>
             )}
@@ -159,7 +160,7 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
                 e.stopPropagation()
                 onEdit(garment)
               }}
-              className="grid size-7 place-items-center rounded-lg text-ink/40 transition hover:bg-black/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
+              className="grid min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 sm:size-7 place-items-center rounded-lg text-ink/40 transition hover:bg-black/5 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
               aria-label={'Chỉnh sửa ' + garment.name}
               title={'Chỉnh sửa ' + garment.name}
             >
@@ -170,7 +171,7 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
           <button
             type="button"
             onClick={() => onDelete(garment.id, garment.name)}
-            className="grid size-7 place-items-center rounded-lg text-ink/30 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+            className="grid min-h-[44px] min-w-[44px] sm:min-h-7 sm:min-w-7 sm:size-7 place-items-center rounded-lg text-ink/30 transition hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
             aria-label={'Xoá ' + garment.name}
             title={'Xoá ' + garment.name}
           >
@@ -197,6 +198,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const [zoomImage, setZoomImage] = useState<{ url: string; title: string } | null>(null)
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null)
   const [visibleLimit, setVisibleLimit] = useState(mode === 'page' ? 40 : 20)
+  const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
@@ -227,7 +229,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
     const isSelected = isGarmentSelected(garment)
     const replacesCurrent = garment.category !== 'accessories' && Boolean(outfit[garment.category])
     if (!isSelected && !replacesCurrent && selectedCount >= MAX_SELECTED_GARMENTS) {
-      setSelectionNotice(`Bạn chỉ có thể chọn tối đa ${MAX_SELECTED_GARMENTS} món cho một bộ đồ.`)
+      setSelectionNotice(`Tối đa ${MAX_SELECTED_GARMENTS} món cho một bộ đồ.`)
       return
     }
     setSelectionNotice(null)
@@ -295,33 +297,42 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   }
 
   return (
-    <aside className={'flex min-h-0 flex-col overflow-hidden rounded-[24px] border border-black/[0.065] bg-white/80 shadow-[0_16px_40px_rgba(23,33,29,0.06)] backdrop-blur-md sm:rounded-[32px] ' + (mode === 'page' ? 'min-h-[520px] sm:min-h-[620px]' : 'lg:h-full')}>
+    <aside className={'flex min-h-0 flex-col overflow-hidden rounded-[24px] border border-black/[0.08] bg-white sm:rounded-[32px] ' + (mode === 'page' ? 'min-h-[520px] sm:min-h-[620px]' : 'lg:h-full')}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3.5 pt-5 sm:px-6">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           <h2 className="font-display text-2xl font-bold tracking-tight text-ink">Tủ đồ</h2>
-          <span className="rounded-full border border-black/[0.06] bg-black/[0.03] px-2.5 py-0.5 text-xs font-bold text-ink/60">
+          <span className="rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-semibold text-ink/60">
             {garments.length} món
           </span>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsRecommendationOpen(true)}
+            className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
+            title="Gợi ý outfit tự động"
+          >
+            <Sparkles size={13} className="text-amber-500" />
+            <span>Gợi ý phối đồ</span>
+          </button>
           {onGoToFitting && (
             <button
               type="button"
               onClick={onGoToFitting}
-              className="inline-flex items-center gap-1.5 rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink shadow-xs transition hover:border-black/20 hover:bg-black/[0.03]"
+              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
             >
-              <span>Sang phòng thử</span>
-              <ArrowRight size={14} />
+              <span>Phòng thử</span>
+              <ArrowRight size={13} />
             </button>
           )}
           <button
             type="button"
             onClick={onAddGarment}
             disabled={isWardrobeFull}
-            className="group relative flex h-10 items-center gap-1.5 overflow-hidden rounded-full bg-ink px-4 text-xs font-bold text-white shadow-[0_8px_20px_rgba(23,33,29,0.18)] transition-all hover:-translate-y-0.5 hover:bg-sage-800 hover:shadow-[0_12px_24px_rgba(23,33,29,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:translate-y-0"
+            className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full bg-[#111114] px-4 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
             aria-label={`Thêm ${garmentCategoryLabels[activeCategory].toLowerCase()}`}
           >
-            <Plus size={16} className="transition-transform duration-200 group-hover:rotate-90" />
+            <Plus size={15} />
             <span>{isWardrobeFull ? 'Tủ đồ đã đầy' : `Thêm ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</span>
           </button>
         </div>
@@ -335,8 +346,8 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Tìm theo tên món đồ…"
-              className="w-full rounded-2xl border border-black/[0.07] bg-white/80 py-2.5 pl-10 pr-4 text-sm text-ink outline-none transition focus:border-sage-300 focus:ring-2 focus:ring-sage-300/40"
+              placeholder="Tìm món đồ…"
+              className="w-full rounded-2xl border border-black/[0.08] bg-white py-2 pl-10 pr-4 text-xs sm:text-sm text-ink outline-none transition focus:border-black/30"
             />
           </label>
         </div>
@@ -382,21 +393,21 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               <LoaderCircle className="animate-spin" size={24} aria-label="Đang tải tủ đồ" />
             </div>
           ) : visibleGarments.length === 0 ? (
-            <div className="grid h-full min-h-[260px] place-items-center rounded-3xl border border-dashed border-black/10 bg-black/[0.015] p-6 text-center">
+            <div className="grid h-full min-h-[240px] place-items-center rounded-2xl border border-dashed border-black/10 bg-black/[0.015] p-6 text-center">
               <div>
-                <span className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl border border-black/[0.05] bg-white text-sage-800 shadow-[0_4px_12px_rgba(0,0,0,0.05)]">
-                  <ImagePlus size={20} />
+                <span className="mx-auto mb-2 grid size-10 place-items-center rounded-xl border border-black/[0.08] bg-white text-ink/60">
+                  <ImagePlus size={18} />
                 </span>
-                <p className="text-sm font-bold text-ink">{normalizedQuery ? 'Không tìm thấy món phù hợp' : `Chưa có ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</p>
-                <p className="mt-1 text-xs leading-5 text-ink/45">{normalizedQuery ? 'Thử tên khác hoặc chuyển danh mục.' : 'Tải ảnh trang phục lên'}</p>
+                <p className="text-xs font-bold text-ink">{normalizedQuery ? 'Không tìm thấy món phù hợp' : `Chưa có ${garmentCategoryLabels[activeCategory].toLowerCase()}`}</p>
+                <p className="mt-0.5 text-xs text-ink/45">{normalizedQuery ? 'Thử từ khoá khác.' : 'Tải ảnh trang phục lên.'}</p>
                 {!normalizedQuery && (
                 <button
                   type="button"
                   onClick={onAddGarment}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-sage-800"
+                  className="mt-3 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 focus-visible:outline-none"
                 >
-                  <Plus size={14} />
-                  <span>Thêm {garmentCategoryLabels[activeCategory].toLowerCase()} đầu tiên</span>
+                  <Plus size={13} />
+                  <span>Thêm món đầu tiên</span>
                 </button>
                 )}
               </div>
@@ -418,7 +429,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <button
                   type="button"
                   onClick={() => setVisibleLimit((current) => current + (mode === 'page' ? 40 : 20))}
-                  className="col-span-full mx-auto mt-2 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm transition hover:border-black/20 hover:bg-black/[0.03]"
+                  className="col-span-full mx-auto mt-2 min-h-[44px] sm:min-h-0 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm transition hover:border-black/20 hover:bg-black/[0.03]"
                 >
                   Hiện thêm {Math.min(mode === 'page' ? 40 : 20, visibleGarments.length - renderedGarments.length)} món
                 </button>
@@ -451,6 +462,19 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         <EditGarmentModal
           garment={editingGarment}
           onClose={() => setEditingGarment(null)}
+        />
+      )}
+
+      {isRecommendationOpen && (
+        <OutfitRecommendationModal
+          open={isRecommendationOpen}
+          garments={garments}
+          onClose={() => setIsRecommendationOpen(false)}
+          onApplyOutfit={(garmentIds) => {
+            useFittingRoomStore.getState().loadOutfitGarments(garmentIds)
+            onGoToFitting?.()
+          }}
+          onAddGarment={onAddGarment}
         />
       )}
     </aside>

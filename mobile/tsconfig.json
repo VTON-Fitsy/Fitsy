@@ -8,6 +8,9 @@
       ],
       "@/assets/*": [
         "./assets/*"
+      ],
+      "@recommendation/*": [
+        "../src/features/outfits/recommendation/*"
       ]
     }
   },

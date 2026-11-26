@@ -20,6 +20,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readOutfitTitles, readPendingExtract, removeOutfitTitle, writeOutfitTitle } from '@/services/device-store';
 import { imageUploadFile } from '@/services/image-upload';
+import { useChromeScroll } from '@/providers/chrome-provider';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 
@@ -67,6 +68,8 @@ const EXTRACT_TIMEOUT_MS = 300_000;
 /** `fixedMode` khoá màn ở một chế độ và ẩn công tắc Món đồ/Outfit (segment Tủ đồ, tab Outfit). */
 export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) {
   const brand = useBrandColors();
+  // Cuộn xuống thu header và thanh tab, cuộn lên thì hiện lại.
+  const onChromeScroll = useChromeScroll();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
@@ -228,6 +231,8 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         numColumns={columns}
         keyExtractor={(entry) => entry.key}
         contentInsetAdjustmentBehavior="automatic"
+        scrollEventThrottle={16}
+        onScroll={onChromeScroll}
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, flexGrow: 1 }}
         columnWrapperStyle={{ gap: spacing.md }}
@@ -253,7 +258,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 onPress={() => { setMode(option.value); setMessage(null); }}
-                style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
+                style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
                 <AppText variant="body" style={{ color: selected ? colors.onBrand : colors.label, fontWeight: selected ? '700' : '500' }}>{option.label}</AppText>
               </Pressable>;
             })}
@@ -265,16 +270,16 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
           </View>
 
           {mode === 'garments' && (extracting
-            ? <Animated.View entering={FadeIn.duration(220)} accessibilityRole="progressbar" accessibilityLabel="Đang tách đồ" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: brand.secondary }}>
-                <ActivityIndicator color={brand.accent}/>
+            ? <Animated.View entering={FadeIn.duration(220)} accessibilityRole="progressbar" accessibilityLabel="Đang tách đồ" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }}>
+                <ActivityIndicator color={brand.primary as string}/>
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="headline">Đang tách đồ bằng AI…</AppText>
-                  <AppText variant="caption">Thường mất 30–90 giây. Bạn cứ chuyển sang mục khác, kể cả tắt app; món đồ sẽ tự xuất hiện khi xong.</AppText>
+                  <AppText variant="caption">Món đồ sẽ tự thêm khi hoàn tất.</AppText>
                 </View>
               </Animated.View>
             : <AppButton title="Thêm món đồ từ ảnh" icon="sparkles" disabled={remainingSlots === 0} onPress={() => void pickImage()}/>)}
-          {mode === 'garments' && !extracting && remainingSlots === 0 && <AppText variant="caption">Tủ đồ đã đầy theo gói hiện tại. Xoá bớt món hoặc nâng gói để thêm.</AppText>}
-          {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Tủ đồ của bạn nói gì?" text="Màu chủ đạo, món phối nhiều nhất, món đang ngủ quên" onPress={() => router.push('/wardrobe-insights')}/>}
+          {mode === 'garments' && !extracting && remainingSlots === 0 && <AppText variant="caption">Tủ đồ đã đầy theo gói hiện tại.</AppText>}
+          {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
           {mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
@@ -290,20 +295,20 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
           {mode === 'garments' && extractError && <Notice
             tone="error"
             text={extractError instanceof ApiError && extractError.status === 0
-              ? 'Mất kết nối khi đang tách đồ. Nếu máy chủ đã nhận ảnh, món đồ sẽ tự xuất hiện trong vài phút; nếu không, lượt đã trừ sẽ được hoàn lại.'
+              ? 'Mất kết nối khi đang tách đồ.'
               : extractError instanceof Error ? extractError.message : 'Không thể tách đồ từ ảnh này.'}
           />}
           {message && <Notice key={message} tone="success" text={message} onDismiss={() => setMessage(null)} autoHideMs={4500}/>}
         </View>}
         ListEmptyComponent={<Animated.View entering={FadeIn.duration(220)} style={{ flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
-            <AppIcon name={mode === 'garments' ? 'hanger' : 'sparkles'} size={30} color={brand.accent}/>
+          <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}>
+            <AppIcon name={mode === 'garments' ? 'hanger' : 'sparkles'} size={30} color={brand.primary}/>
           </View>
-          <AppText variant="headline">{mode === 'garments' ? 'Không có món đồ phù hợp' : 'Không có outfit phù hợp'}</AppText>
+          <AppText variant="headline">{mode === 'garments' ? 'Chưa có món đồ nào' : 'Chưa có outfit nào'}</AppText>
           <AppText variant="subhead" style={{ textAlign: 'center' }}>
             {mode === 'garments'
-              ? garmentTotal === 0 ? 'Thêm ảnh sản phẩm hoặc ảnh phối đồ để bắt đầu.' : 'Hãy chọn bộ lọc khác.'
-              : outfitTotal === 0 ? 'Outfit tạo trong Thử đồ AI sẽ xuất hiện tại đây.' : 'Hãy chọn bộ lọc khác.'}
+              ? garmentTotal === 0 ? 'Thêm ảnh món đồ để bắt đầu.' : 'Thử chọn bộ lọc khác.'
+              : outfitTotal === 0 ? 'Tạo outfit trong mục Thử đồ AI.' : 'Thử chọn bộ lọc khác.'}
           </AppText>
         </Animated.View>}
         ListFooterComponent={(mode === 'garments' ? garments.isFetchingNextPage : outfits.isFetchingNextPage)
@@ -326,7 +331,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="headline" numberOfLines={1}>{entry.item.name}</AppText>
-                  <AppText variant="caption" style={{ color: brand.accent }}>{categoryNames[entry.item.category]}</AppText>
+                  <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{categoryNames[entry.item.category]}</AppText>
                 </View>
                 <AppIcon name="edit" size={18} color={colors.secondaryLabel}/>
               </View>
@@ -398,9 +403,9 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
     accessibilityState={{ selected: active }}
     onPress={onPress}
     scaleTo={0.94}
-    style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.secondary : colors.surface }}>
+    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.primary : colors.surface }}>
     {/* Độ đậm giữ nguyên khi đổi trạng thái để chip không đổi bề rộng (Android). */}
-    <AppText selectable={false} variant="caption" style={{ color: active ? brand.primary : colors.label, fontWeight: '700' }}>{label}</AppText>
+    <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{label}</AppText>
   </PressableScale>;
 }
 
@@ -418,20 +423,19 @@ function ExtractConfirmSheet({ asset, visible, credits, maxItems, onClose, onClo
   return <BottomSheet visible={visible} title="Tách món đồ từ ảnh này?" onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="body">AI sẽ nhận diện từng món trong ảnh (tối đa {Math.max(limit, 0)} món) và tạo ảnh sản phẩm riêng cho mỗi món.</AppText>
-      <AppText variant="subhead">Mỗi món tách được dùng 1 lượt tạo ảnh. Lượt không dùng tới sẽ được hoàn lại.</AppText>
+      <AppText variant="body">AI tự tách tối đa {Math.max(limit, 0)} món từ ảnh.</AppText>
+      <AppText variant="subhead">Mỗi món dùng một lượt tạo ảnh.</AppText>
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>
         {credits === undefined ? 'Đang kiểm tra lượt còn lại…' : credits.unlimited ? 'Gói của bạn không giới hạn lượt.' : 'Bạn còn ' + (credits.remaining ?? 0) + ' lượt.'}
       </AppText>
     </View>
-    {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>Bạn đã hết lượt tạo ảnh. Hãy nâng gói ở mục Cá nhân để tiếp tục.</AppText>}
+    {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>Đã hết lượt tạo, hãy nâng gói.</AppText>}
     <AppButton title="Tách đồ bằng AI" icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => { if (asset) onConfirm(asset); }}/>
     <AppButton title="Huỷ" variant="secondary" onPress={onClose}/>
   </BottomSheet>;
 }
 
 function GarmentEditor({ garment, visible, onClose, onClosed, onDone }: { garment: Garment; visible: boolean; onClose: () => void; onClosed: () => void; onDone: (message: string) => void }) {
-  const brand = useBrandColors();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [name, setName] = useState(garment.name);
@@ -489,7 +493,7 @@ function GarmentEditor({ garment, visible, onClose, onClosed, onDone }: { garmen
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert('Xoá món đồ?', 'Món đồ sẽ bị xoá khỏi tủ. Các outfit đã tạo trước đó vẫn được giữ.', [
+      onPress={() => Alert.alert('Xoá món đồ?', 'Món đồ sẽ bị xoá khỏi tủ.', [
         { text: 'Huỷ', style: 'cancel' },
         { text: 'Xoá', style: 'destructive', onPress: () => remove.mutate() },
       ])}
@@ -497,7 +501,6 @@ function GarmentEditor({ garment, visible, onClose, onClosed, onDone }: { garmen
       {remove.isPending ? <ActivityIndicator color={colors.destructive}/> : <AppIcon name="trash" size={18} color={colors.destructive}/>}
       <AppText variant="headline" style={{ color: colors.destructive }}>Xoá món đồ</AppText>
     </Pressable>
-    <AppText variant="caption" style={{ textAlign: 'center', color: brand.primary }}>Thay đổi áp dụng cho cả web và app.</AppText>
   </BottomSheet>;
 }
 
@@ -582,13 +585,13 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
           </View>}
           {needsGroup && <AppText variant="caption" style={{ color: colors.destructive }}>Chọn ít nhất một nhóm.</AppText>}
         </View>
-      : <AppText variant="caption">Chưa tải được quyền xem outfit. Bạn vẫn có thể đổi tên hoặc xoá.</AppText>}
+      : <AppText variant="caption">Chưa tải được quyền xem outfit này.</AppText>}
     {error && <Notice tone="error" text={error instanceof Error ? error.message : 'Không thể cập nhật outfit.'}/>}
     <AppButton title="Lưu thay đổi" loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => save.mutate()}/>
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert('Xoá outfit?', 'Outfit sẽ bị xoá khỏi danh sách. Ảnh toàn thân đã tải lên không bị ảnh hưởng.', [
+      onPress={() => Alert.alert('Xoá outfit?', 'Outfit sẽ bị xoá khỏi danh sách.', [
         { text: 'Huỷ', style: 'cancel' },
         { text: 'Xoá', style: 'destructive', onPress: () => remove.mutate() },
       ])}
@@ -602,9 +605,9 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
 function InsightTeaser({ icon, title, text, onPress }: { icon: 'sparkles' | 'people'; title: string; text?: string; onPress: () => void }) {
   const brand = useBrandColors();
   return <PressableScale accessibilityRole="button" accessibilityLabel={title} onPress={onPress} scaleTo={0.98}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: brand.secondary }}>
+    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>
     <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
-      <AppIcon name={icon} size={20} color={brand.accent}/>
+      <AppIcon name={icon} size={20} color={brand.primary}/>
     </View>
     <View style={{ flex: 1, gap: 2 }}>
       <AppText variant="headline" style={{ fontSize: 15 }}>{title}</AppText>

@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto'
 import Database from 'better-sqlite3'
 import type { PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
+import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { DeletedUserData, UserDataRepository } from './user-data-repository.js'
@@ -55,6 +57,22 @@ export class SqliteUserDataRepository implements UserDataRepository {
         back_image_key TEXT,
         garment_ids_json TEXT NOT NULL,
         created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS saved_looks (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        garment_ids_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_saved_looks_user_created ON saved_looks(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS outfit_worn_log (
+        user_id TEXT NOT NULL,
+        worn_on TEXT NOT NULL,
+        garment_ids_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, worn_on)
       );
     `)
     const personColumns = this.database.pragma('table_info(person_image)') as Array<{ name: string }>
@@ -308,6 +326,75 @@ export class SqliteUserDataRepository implements UserDataRepository {
     `).get(userId, key, key))
   }
 
+  listSavedLooks(userId: string): SavedLookRecord[] {
+    const rows = this.database.prepare(`
+      SELECT id, garment_ids_json, created_at FROM saved_looks
+      WHERE user_id = ? ORDER BY created_at DESC, id DESC
+    `).all(userId) as Array<{ id: string; garment_ids_json: string; created_at: string }>
+    return rows.map((row) => ({
+      id: row.id,
+      garmentIds: JSON.parse(row.garment_ids_json) as string[],
+      createdAt: row.created_at,
+    }))
+  }
+
+  addSavedLook(userId: string, garmentIds: string[], maxItems: number, savedAt?: string): SavedLookRecord[] {
+    const add = this.database.transaction(() => {
+      const ids = [...new Set(garmentIds)]
+      const looks = this.listSavedLooks(userId)
+      const key = lookKey(ids)
+      const existing = looks.find((look) => lookKey(look.garmentIds) === key)
+      const createdAt = lookTimestamp({ newest: looks[0]?.createdAt, existing: existing?.createdAt, savedAt })
+      if (existing) {
+        this.database.prepare('UPDATE saved_looks SET garment_ids_json = ?, created_at = ? WHERE user_id = ? AND id = ?')
+          .run(JSON.stringify(ids), createdAt, userId, existing.id)
+      } else {
+        this.database.prepare('INSERT INTO saved_looks (id, user_id, garment_ids_json, created_at) VALUES (?, ?, ?, ?)')
+          .run(randomUUID(), userId, JSON.stringify(ids), createdAt)
+      }
+      this.database.prepare(`
+        DELETE FROM saved_looks WHERE user_id = ? AND id NOT IN (
+          SELECT id FROM saved_looks WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+        )
+      `).run(userId, userId, maxItems)
+      return this.listSavedLooks(userId)
+    })
+    return add()
+  }
+
+  deleteSavedLook(userId: string, id: string): boolean {
+    return this.database.prepare('DELETE FROM saved_looks WHERE user_id = ? AND id = ?').run(userId, id).changes > 0
+  }
+
+  listWornLog(userId: string, sinceDate: string): WornDayRecord[] {
+    const rows = this.database.prepare(`
+      SELECT worn_on, garment_ids_json, updated_at FROM outfit_worn_log
+      WHERE user_id = ? AND worn_on >= ? ORDER BY worn_on DESC
+    `).all(userId, sinceDate) as Array<{ worn_on: string; garment_ids_json: string; updated_at: string }>
+    return rows.map((row) => ({
+      date: row.worn_on,
+      garmentIds: JSON.parse(row.garment_ids_json) as string[],
+      updatedAt: row.updated_at,
+    }))
+  }
+
+  setWornDay(userId: string, date: string, garmentIds: string[], keepSince: string): void {
+    const write = this.database.transaction(() => {
+      this.database.prepare(`
+        INSERT INTO outfit_worn_log (user_id, worn_on, garment_ids_json, updated_at) VALUES (?, ?, ?, ?)
+        ON CONFLICT(user_id, worn_on) DO UPDATE SET
+          garment_ids_json = excluded.garment_ids_json,
+          updated_at = excluded.updated_at
+      `).run(userId, date, JSON.stringify([...new Set(garmentIds)]), new Date().toISOString())
+      this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ? AND worn_on < ?').run(userId, keepSince)
+    })
+    write()
+  }
+
+  clearWornDay(userId: string, date: string): boolean {
+    return this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ? AND worn_on = ?').run(userId, date).changes > 0
+  }
+
   clearAllUserData(userId: string): DeletedUserData {
     const clear = this.database.transaction(() => {
       const personImageKey = this.getPersonImage(userId)?.imageKey ?? null
@@ -320,6 +407,8 @@ export class SqliteUserDataRepository implements UserDataRepository {
       this.database.prepare('DELETE FROM person_image WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM try_on_images WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM saved_outfits WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM saved_looks WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ?').run(userId)
       return {
         personImageKey,
         resultImageKeys: [...new Set([

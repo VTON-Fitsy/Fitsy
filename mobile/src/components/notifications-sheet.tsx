@@ -37,16 +37,17 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
   const brand = useBrandColors();
   const queryClient = useQueryClient();
   const unread = notifications.filter((item) => !item.read).length;
+  // Không truyền id: đánh dấu đã đọc hết. Có id: chỉ thông báo vừa bấm (máy chủ hỗ trợ cả hai).
   const markRead = useMutation({
-    mutationFn: () => apiRequest<SocialSnapshot>('/api/social/notification-read', {
+    mutationFn: (id?: string) => apiRequest<SocialSnapshot>('/api/social/notification-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify(id ? { id } : {}),
     }),
-    onMutate: async () => {
+    onMutate: async (id?: string) => {
       await queryClient.cancelQueries({ queryKey: ['social'] });
       const previous = queryClient.getQueryData<SocialSnapshot>(['social']);
-      if (previous) queryClient.setQueryData<SocialSnapshot>(['social'], { ...previous, notifications: previous.notifications.map((item) => ({ ...item, read: true })) });
+      if (previous) queryClient.setQueryData<SocialSnapshot>(['social'], { ...previous, notifications: previous.notifications.map((item) => (!id || item.id === id ? { ...item, read: true } : item)) });
       return { previous };
     },
     onError: (_error, _variables, context) => {
@@ -69,7 +70,11 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={(item.read ? '' : 'Chưa đọc. ') + item.text}
-              onPress={() => { if (item.kind === 'request') onOpenFriends(); else onOpenPolls(); }}
+              onPress={() => {
+                // Bấm vào một thông báo là đã đọc nó, không cần bấm "Đánh dấu đã đọc hết".
+                if (!item.read) markRead.mutate(item.id);
+                if (item.kind === 'request') onOpenFriends(); else onOpenPolls();
+              }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.separator, backgroundColor: pressed ? colors.groupedBackground : 'transparent' })}>
               <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: item.read ? colors.groupedBackground : brand.secondary }}>
                 <AppIcon name={item.kind === 'request' ? 'people' : 'sparkles'} size={20} color={item.read ? colors.secondaryLabel : brand.accent}/>
@@ -84,6 +89,6 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
           </Animated.View>)}
         </View>}
     {markRead.error && <Notice tone="error" text="Không thể đánh dấu đã đọc. Vui lòng thử lại."/>}
-    {unread > 0 && <AppButton title="Đánh dấu đã đọc hết" icon="check" variant="secondary" loading={markRead.isPending} onPress={() => markRead.mutate()}/>}
+    {unread > 0 && <AppButton title="Đánh dấu đã đọc hết" icon="check" variant="secondary" loading={markRead.isPending} onPress={() => markRead.mutate(undefined)}/>}
   </BottomSheet>;
 }

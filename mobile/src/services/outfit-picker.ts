@@ -63,17 +63,26 @@ export function garmentTraits(garment: Pick<Garment, 'name' | 'category'>): Garm
       traits.warm = has(name, ['boot', 'boots', 'bot', 'chelsea']);
       traits.delicate = has(name, ['da lon', 'suede', 'canvas', 'vai', 'nhung']);
       break;
-    case 'accessories':
-      traits.sun = has(name, ['mu', 'non', 'cap', 'kinh', 'kinh ram', 'sunglasses', 'bucket']);
-      traits.coldAccessory = has(name, ['khan', 'gang tay', 'mu len', 'beanie', 'scarf']);
-      traits.umbrella = has(name, ['o', 'du', 'umbrella']);
+    case 'accessories': {
+      // Cùng quy tắc với attribute-inferrer của bộ máy dùng chung:
+      // - Ô/dù phải là danh từ chính ("O gap gon", "Cay du"): "vai du" (nylon), "ke o" (hoạ tiết), "du lich" không phải ô.
+      // - "xanh non" là màu, không phải nón; "bucket" của túi ("Tui bucket") không phải mũ; chỉ "kinh" (kính cận) không che nắng.
+      // - Đồ chống nắng (găng tay, khăn chống nắng/UV) dùng khi nắng, không phải đồ giữ ấm.
+      const head = name.trim().split(' ').find((word) => !['cay', 'chiec', 'cai'].includes(word));
+      const text = name.split(' xanh non ').join(' ');
+      const bag = has(text, ['tui', 'balo', 'ba lo', 'bag', 'backpack', 'tote', 'clutch']);
+      const sunProtection = has(text, ['chong nang', 'che nang', 'chong uv']);
+      traits.sun = sunProtection || has(text, ['mu', 'non', 'hat', 'cap', 'kinh ram', 'kinh mat', 'sunglasses']) || (!bag && has(text, ['bucket']));
+      traits.coldAccessory = !sunProtection && has(text, ['khan', 'gang tay', 'mu len', 'beanie', 'scarf']) && !has(text, ['lua', 'silk', 'bandana']);
+      traits.umbrella = head === 'o' || head === 'du' || has(text, ['umbrella']);
       if (traits.coldAccessory) traits.sun = false;
       break;
+    }
   }
   return traits;
 }
 
-type Conditions = { band: TemperatureBand; rainy: boolean };
+export type Conditions = { band: TemperatureBand; rainy: boolean };
 const BAND_INDEX: Record<TemperatureBand, number> = { hot: 2, warm: 1, mild: 0, cool: -1, cold: -2 };
 
 /** Điểm phù hợp thời tiết: dương là hợp, âm là nên tránh, 0 là không rõ/trung tính. */
@@ -133,16 +142,25 @@ export function pickOutfit(garments: Garment[], options: { random: () => number;
   if (accessory && (score(accessory) > 0 || (score(accessory) === 0 && random() < 0.35))) add(accessory);
   // Tủ đồ lệch loại (ví dụ toàn áo): vẫn trả ít nhất 2 món để có gì mà thử.
   if (chosen.length < 2) {
-    for (const item of [...garments].sort((a, b) => score(b) - score(a) || random() - 0.5)) {
+    // Ưu tiên món thuộc loại (category) chưa có trong chosen để không trùng loại
+    const diffCategoryItems = garments.filter((item) => !chosen.some((c) => c.category === item.category));
+    for (const item of [...diffCategoryItems].sort((a, b) => score(b) - score(a) || random() - 0.5)) {
       add(item);
       if (chosen.length >= 2) break;
+    }
+    // Nếu vẫn chưa đủ (tủ đồ chỉ có 1 loại duy nhất), thêm món cùng loại
+    if (chosen.length < 2) {
+      for (const item of [...garments].sort((a, b) => score(b) - score(a) || random() - 0.5)) {
+        add(item);
+        if (chosen.length >= 2) break;
+      }
     }
   }
 
   return { ids: chosen.map((item) => item.id), reason: weather && conditions ? explain(weather, conditions, chosen, outer && chosen.includes(outer) ? outer : undefined, wantOuterwear) : null };
 }
 
-function explain(weather: WeatherNow, { band, rainy }: Conditions, chosen: Garment[], outer: Garment | undefined, wantOuterwear: boolean): string {
+export function explain(weather: WeatherNow, { band, rainy }: Conditions, chosen: Garment[], outer: Garment | undefined, wantOuterwear: boolean): string {
   const max = Math.round(weather.feelsMax);
   const min = Math.round(weather.feelsMin);
   const matched = (pred: (t: GarmentTraits) => boolean) => chosen.filter((item) => item.category !== 'outerwear' && pred(garmentTraits(item))).map((item) => item.name);
