@@ -49,7 +49,10 @@ const errorReportingOrigin = (): string | undefined => {
   }
 }
 
-export const setSecurityHeaders = (_request: Request, response: Response, next: NextFunction) => {
+// Ảnh người mẫu ở mục trưng bày của trang giới thiệu (TryOnMuseumShowcase) lấy từ Unsplash.
+const LANDING_IMAGE_ORIGIN = 'https://images.unsplash.com'
+
+export const setSecurityHeaders =(_request: Request, response: Response, next: NextFunction) => {
   response.setHeader('X-Content-Type-Options', 'nosniff')
   response.setHeader('X-Frame-Options', 'DENY')
   response.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
@@ -69,7 +72,7 @@ export const setSecurityHeaders = (_request: Request, response: Response, next: 
     const sentryOrigin = errorReportingOrigin()
     response.setHeader(
       'Content-Security-Policy',
-      `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:${imageOrigins ? ` ${imageOrigins}` : ''}; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://staticimgly.com https://api.open-meteo.com${sentryOrigin ? ` ${sentryOrigin}` : ''}${livePreview ? ` ${livePreviewOrigins()}` : ''}; worker-src 'self' blob:; form-action 'self'`,
+      `default-src 'self'; base-uri 'self'; frame-ancestors 'none'; object-src 'none'; img-src 'self' data: blob:${imageOrigins ? ` ${imageOrigins}` : ''} ${LANDING_IMAGE_ORIGIN}; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src 'self' https://staticimgly.com https://api.open-meteo.com${sentryOrigin ? ` ${sentryOrigin}` : ''}${livePreview ? ` ${livePreviewOrigins()}` : ''}; worker-src 'self' blob:; form-action 'self'`,
     )
   }
   next()
