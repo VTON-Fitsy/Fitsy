@@ -20,6 +20,14 @@ uploads
 *.sqlite
 *.sqlite-*
 database.sqlite
+# Khóa, chứng chỉ và tài khoản dịch vụ
+**/*.pem
+**/*.key
+**/*.p8
+**/*.p12
+**/*.jks
+**/*.keystore
+**/*service-account*.json
 
 # Git, công cụ, tài liệu, file tạm
 .git
@@ -45,4 +53,7 @@ Dockerfile
 server/__tests__
 src/test
 vitest.config.ts
-supabase
+
+# Supabase: chỉ giữ thư mục migrations (image chép vào để chạy db:migrate)
+supabase/*
+!supabase/migrations
