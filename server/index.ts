@@ -54,6 +54,7 @@ import { SqliteLivePreviewRepository } from './live-preview/sqlite-repository.js
 import { DecartHttpTokenIssuer } from './live-preview/decart-client.js'
 import { PostgresShopProductRepository } from './shop/postgres-product-repository.js'
 import { SqliteShopProductRepository } from './shop/sqlite-product-repository.js'
+import { PostgresGenerationRequestStore, SqliteGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
 import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
@@ -240,6 +241,10 @@ const livePreviewService = new LivePreviewService(
 const shopProductRepository = persistenceBackend === 'postgres'
   ? new PostgresShopProductRepository(postgresPool!)
   : new SqliteShopProductRepository(sqliteDatabasePath!)
+// Biên nhận theo mã yêu cầu: gửi lại cùng mã thì trả kết quả cũ, không tạo ảnh (và trừ tiền) lần nữa.
+const generationRequests: GenerationRequestStore = postgresPool
+  ? new PostgresGenerationRequestStore(postgresPool)
+  : new SqliteGenerationRequestStore(sqliteDatabasePath!)
 const app = createApp(
   repository,
   userDataRepository,
@@ -274,6 +279,7 @@ const app = createApp(
   // Sign-in state shared through PostgreSQL, so Google can return to any instance.
   postgresPool ? new PostgresOAuthStore(postgresPool) : undefined,
   shopProductRepository,
+  generationRequests,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined
@@ -351,6 +357,7 @@ const shutdown = async (signal: string) => {
       Promise.resolve(billingService.close()),
       Promise.resolve(livePreviewService.close()),
       Promise.resolve(shopProductRepository.close()),
+      Promise.resolve(generationRequests.close?.()),
     ])
     await postgresPool?.end().catch(() => undefined)
   }

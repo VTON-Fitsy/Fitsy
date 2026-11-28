@@ -45,6 +45,8 @@ import { MemoryLivePreviewRepository } from './live-preview/repository.js'
 import { createLivePreviewRouter } from './live-preview/router.js'
 import { MemoryShopProductRepository, type ShopProductRepository } from './shop/product-repository.js'
 import { createShopRedirectHandler, createShopRouter } from './shop/router.js'
+import { generationIdempotency, generationReceipt } from './http/generation-idempotency.js'
+import { MemoryGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
 
 export function createApp(
   repository: GarmentRepository,
@@ -66,6 +68,7 @@ export function createApp(
   livePreviewService?: LivePreviewService,
   oauthStateStore?: OAuthStateStore,
   shopProductRepository?: ShopProductRepository,
+  generationRequests: GenerationRequestStore = new MemoryGenerationRequestStore(),
 ) {
   const shopProducts = shopProductRepository ?? new MemoryShopProductRepository()
   const cleanup = storageCleanup ?? new ImmediateStorageCleanup(images)
@@ -182,6 +185,7 @@ export function createApp(
       await social?.deleteUserData(user.id)
       await Promise.all(garments.map(item => repository.delete(user.id, item.id)))
       await userDataRepository.clearAllUserData(user.id)
+      await generationRequests.deleteUser(user.id)
     } catch (error) {
       console.error('[account.delete] Database cleanup needs retry:', error instanceof Error ? error.message : 'Unknown error')
     }
@@ -317,6 +321,10 @@ export function createApp(
     dailyLimit: runtimeConfig.livePreviewDailyLimit,
     appOrigin: new URL(runtimeConfig.appBaseUrl).origin,
   }))
+  // Retry receipts bypass both AI rate limits and the daily spend ceiling: replaying a
+  // stored result never spends another paid call.
+  app.get('/api/generations/receipt', requireAuth, generationReceipt(generationRequests))
+  app.post('/api/generations/angles/:angle', requireAuth, generationIdempotency(generationRequests, true))
   // Global circuit breaker for paid AI calls, shared across instances through the
   // rate-limit store. Disabled unless AI_DAILY_REQUEST_LIMIT is set.
   if (runtimeConfig.aiDailyRequestLimit) {

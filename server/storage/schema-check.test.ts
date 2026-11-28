@@ -18,6 +18,6 @@ describe('findMissingMigrations', () => {
 
   it('names a migration once when one of its tables is missing', async () => {
     await database.db.exec('drop table outfit_worn_log')
-    expect(await findMissingMigrations(database.pool)).toEqual(['015_poll_audience.sql', '016_saved_looks_worn_log.sql'])
+    expect(await findMissingMigrations(database.pool)).toEqual(['015_poll_audience.sql', '020_saved_looks_worn_log.sql'])
   })
 })
