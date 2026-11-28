@@ -33,7 +33,7 @@ describe('HowItWorksSteps Component', () => {
   })
 })
 
-describe('LandingPage Sections (Cơ chế hoạt động, Tính năng, Demo)', () => {
+describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
   beforeEach(() => {
     window.scrollTo = vi.fn()
     if (!window.matchMedia) {
@@ -50,83 +50,81 @@ describe('LandingPage Sections (Cơ chế hoạt động, Tính năng, Demo)', (
     }
   })
 
-  it('renders Section Cơ Chế Hoạt Động open by default with all steps visible immediately', () => {
+  it('renders the process & features section with its heading and all 7 cards', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    // Heading exists
-    expect(screen.getByRole('heading', { name: 'Cơ Chế Hoạt Động', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Từ tủ đồ sẵn có đến bản phối hoàn hảo.', level: 2 })).toBeInTheDocument()
 
-    // All steps are visible without needing any click
-    expect(screen.getByText('Số hoá tủ đồ')).toBeInTheDocument()
-    expect(screen.getByText('Đồng bộ thời tiết & sự kiện')).toBeInTheDocument()
-    expect(screen.getByText('Gợi ý phối đồ hài hoà')).toBeInTheDocument()
-    expect(screen.getByText('Thử đồ ảo & Lookbook')).toBeInTheDocument()
+    for (const title of [
+      'Số hoá tủ đồ',
+      'Phối đồ thời tiết',
+      'Bảng màu Stylist',
+      'Thử đồ ảo AI',
+      'Tủ đồ con nhộng',
+      'Bình chọn kín đáo',
+      'Bộ sưu tập riêng',
+    ]) {
+      expect(screen.getByRole('heading', { name: title, level: 3 })).toBeInTheDocument()
+    }
   })
 
-  it('renders Section Tính Năng Cốt Lõi open by default with short descriptions (<= 8 words)', () => {
+  it('moves the feature carousel with ArrowRight and ArrowLeft', async () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    expect(screen.getByRole('heading', { name: 'Tính Năng Cốt Lõi', level: 2 })).toBeInTheDocument()
+    const deck = screen.getByRole('region', { name: 'Thẻ quy trình và tính năng' })
 
-    // Feature cards are visible
-    const desc1 = screen.getByText('Phối đồ hợp thời tiết ngoài trời.')
-    const desc2 = screen.getByText('Tối ưu trang phục sẵn có mỗi ngày.')
-    const desc3 = screen.getByText('Hỏi ý kiến bạn bè nhanh chóng.')
-    const desc4 = screen.getByText('Lưu trữ các bản phối tâm đắc.')
+    // Mở đầu ở thẻ 04 (Thử đồ ảo AI)
+    expect(screen.getByText(/^Bước 04 — /)).toBeInTheDocument()
 
-    expect(desc1).toBeInTheDocument()
-    expect(desc2).toBeInTheDocument()
-    expect(desc3).toBeInTheDocument()
-    expect(desc4).toBeInTheDocument()
+    fireEvent.keyDown(deck, { key: 'ArrowRight' })
+    expect(await screen.findByText(/^Tối ưu tủ đồ — /)).toBeInTheDocument()
 
-    // Ensure description word count is at most 8 words
-    expect(desc1.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(8)
-    expect(desc2.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(8)
-    expect(desc3.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(8)
-    expect(desc4.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(8)
+    fireEvent.keyDown(deck, { key: 'ArrowLeft' })
+    expect(await screen.findByText(/^Bước 04 — /)).toBeInTheDocument()
   })
 
-  it('switches looks in TryOnMuseumShowcase using keyboard arrow keys ArrowRight and ArrowLeft', () => {
+  it('switches looks on the runway using keyboard arrow keys ArrowRight and ArrowLeft', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    // Initially look 01
-    expect(screen.getByText(/Mẫu thử 01 \/ 05/i)).toBeInTheDocument()
+    const stage = () => screen.getByRole('group', { name: /^Sàn diễn: / })
 
-    // Press ArrowRight -> switches to Look 02
-    fireEvent.keyDown(window, { key: 'ArrowRight' })
-    expect(screen.getByText(/Mẫu thử 02 \/ 05/i)).toBeInTheDocument()
+    expect(stage()).toHaveAccessibleName(/look 1 trên \d+/)
 
-    // Press ArrowRight again -> switches to Look 03
-    fireEvent.keyDown(window, { key: 'ArrowRight' })
-    expect(screen.getByText(/Mẫu thử 03 \/ 05/i)).toBeInTheDocument()
+    fireEvent.keyDown(stage(), { key: 'ArrowRight' })
+    expect(stage()).toHaveAccessibleName(/look 2 trên \d+/)
 
-    // Press ArrowLeft -> returns to Look 02
-    fireEvent.keyDown(window, { key: 'ArrowLeft' })
-    expect(screen.getByText(/Mẫu thử 02 \/ 05/i)).toBeInTheDocument()
+    fireEvent.keyDown(stage(), { key: 'ArrowRight' })
+    expect(stage()).toHaveAccessibleName(/look 3 trên \d+/)
+
+    fireEvent.keyDown(stage(), { key: 'ArrowLeft' })
+    expect(stage()).toHaveAccessibleName(/look 2 trên \d+/)
   })
 
-  it('switches looks in TryOnMuseumShowcase using next and prev buttons', () => {
+  it('switches looks on the runway using next and prev buttons', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    const nextBtn = screen.getByRole('button', { name: /Trang phục tiếp theo/i })
-    const prevBtn = screen.getByRole('button', { name: /Trang phục trước/i })
+    const stage = () => screen.getByRole('group', { name: /^Sàn diễn: / })
 
-    expect(screen.getByText(/Mẫu thử 01 \/ 05/i)).toBeInTheDocument()
+    expect(stage()).toHaveAccessibleName(/look 1 trên \d+/)
 
-    fireEvent.click(nextBtn)
-    expect(screen.getByText(/Mẫu thử 02 \/ 05/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bộ sau' }))
+    expect(stage()).toHaveAccessibleName(/look 2 trên \d+/)
 
-    fireEvent.click(prevBtn)
-    expect(screen.getByText(/Mẫu thử 01 \/ 05/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bộ trước' }))
+    expect(stage()).toHaveAccessibleName(/look 1 trên \d+/)
   })
 
-  it('scrolls to section when navigation menu button is clicked', () => {
+  it('jumps to the features section when the navigation menu button is clicked', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    const navBtns = screen.getAllByRole('button', { name: /Cơ Chế Hoạt Động/i })
+    const featuresDot = screen.getByRole('button', { name: /Đi tới mục 3: Tính năng/ })
+    expect(featuresDot).not.toHaveAttribute('aria-current')
+
+    const navBtns = screen.getAllByRole('button', { name: 'Tính Năng' })
     expect(navBtns.length).toBeGreaterThanOrEqual(1)
     fireEvent.click(navBtns[0])
-    // window.scrollTo was called
-    expect(window.scrollTo).toHaveBeenCalled()
+
+    // jsdom không có bố cục nên window.scrollTo không được gọi; trạng thái phân trang là dấu hiệu quan sát được.
+    expect(featuresDot).toHaveAttribute('aria-current', 'step')
   })
 })
