@@ -16,6 +16,7 @@
       }
     },
     "preview": {
+      "environment": "preview",
       "distribution": "internal",
       "autoIncrement": true,
       "channel": "preview",
@@ -27,11 +28,20 @@
       }
     },
     "production": {
+      "environment": "production",
       "autoIncrement": true,
-      "channel": "production"
+      "channel": "production",
+      "android": { "buildType": "app-bundle" }
+    },
+    "simulator": {
+      "extends": "preview",
+      "ios": { "simulator": true }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "android": { "track": "internal", "releaseStatus": "draft" },
+      "ios": {}
+    }
   }
 }

@@ -1,0 +1,6 @@
+#!/bin/sh
+if test "$(git symbolic-ref -q HEAD)" = refs/heads/main; then
+  echo "Fitsy: commit on a feature branch. Use git switch -c feature/name." >&2
+  exit 1
+fi
+exit 0

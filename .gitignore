@@ -23,6 +23,7 @@ uploads/
 .env
 .env.*
 !.env.example
+!.env.production.example
 !.env.local.example
 !.env.docker.example
 !.env.staging.example

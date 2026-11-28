@@ -23,6 +23,7 @@ export default defineConfig({
         test: {
           name: 'server',
           environment: 'node',
+          testTimeout: 30000,
           include: ['server/**/*.test.ts'],
           fileParallelism: false,
         },

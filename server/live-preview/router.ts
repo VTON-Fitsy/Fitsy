@@ -23,6 +23,10 @@ export type LivePreviewRouterOptions = {
 
 export const createLivePreviewRouter = (service: LivePreviewService, options: LivePreviewRouterOptions = {}) => {
   const router = Router()
+  router.use((_request, response, next) => {
+    response.setHeader('Cache-Control', 'no-store')
+    next()
+  })
   const store = options.rateLimits ?? new MemoryRateLimitStore()
   const startLimit = createFixedWindowRateLimit({
     max: 20,

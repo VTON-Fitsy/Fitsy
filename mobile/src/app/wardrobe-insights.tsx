@@ -6,6 +6,7 @@ import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withDel
 
 import { AppText } from '@/components/app-text';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { summarizeWardrobe } from '@/plugins/wardrobe-insights/index';
 import { useNow } from '@/hooks/use-now';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
@@ -13,7 +14,6 @@ import { categoryNames } from '@/screens/wardrobe';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { Garment, GarmentCategory, GarmentColorItem, PageResponse, SavedOutfit } from '@/types/api';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE = 100;
 const MAX_PAGES = 10;
 
@@ -32,44 +32,18 @@ async function fetchAll<T>(path: string): Promise<T[]> {
 export default function WardrobeInsightsRoute() {
   const brand = useBrandColors();
   const { session } = useAuth();
-  const garments = useQuery({ queryKey: ['insights', 'garments'], queryFn: () => fetchAll<Garment>('/api/garments') });
-  const outfits = useQuery({ queryKey: ['insights', 'outfits'], queryFn: () => fetchAll<SavedOutfit>('/api/generations/outfits') });
+  const garments = useQuery({ enabled: Boolean(session?.user.id), queryKey: ['insights', session?.user.id, 'garments'], queryFn: () => fetchAll<Garment>('/api/garments') });
+  const outfits = useQuery({ enabled: Boolean(session?.user.id), queryKey: ['insights', session?.user.id, 'outfits'], queryFn: () => fetchAll<SavedOutfit>('/api/generations/outfits') });
   const now = useNow(60_000);
-  const palette = useQuery({ queryKey: ['insights', 'colors'], queryFn: () => apiRequest<{ items: GarmentColorItem[] }>('/api/garments/colors'), staleTime: 10 * 60_000 });
+  const palette = useQuery({ enabled: Boolean(session?.user.id), queryKey: ['insights', session?.user.id, 'colors'], queryFn: () => apiRequest<{ items: GarmentColorItem[] }>('/api/garments/colors'), staleTime: 10 * 60_000 });
 
-  const stats = useMemo(() => {
-    const items = garments.data ?? [];
-    const looks = outfits.data ?? [];
-    const byCategory = (Object.keys(categoryNames) as GarmentCategory[])
-      .map((category) => ({ category, count: items.filter((item) => item.category === category).length }));
-    const usage = new Map<string, number>();
-    const recent = new Set<string>();
-    const monthAgo = now - 30 * DAY_MS;
-    for (const look of looks) {
-      for (const id of look.garmentIds) {
-        usage.set(id, (usage.get(id) ?? 0) + 1);
-        if (new Date(look.createdAt).getTime() >= monthAgo) recent.add(id);
-      }
-    }
-    const favorites = items
-      .map((item) => ({ item, count: usage.get(item.id) ?? 0 }))
-      .filter((entry) => entry.count > 0)
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 3);
-    // "Ngủ quên": có trong tủ hơn 1 tuần mà 30 ngày qua chưa vào outfit nào.
-    const dormant = items
-      .filter((item) => !recent.has(item.id) && now - new Date(item.createdAt).getTime() > 7 * DAY_MS)
-      .slice(0, 8);
-    const groups = new Map<string, { name: string; hex: string; count: number }>();
-    for (const entry of palette.data?.items ?? []) {
-      if (!entry.name || !entry.hex || !items.some((item) => item.id === entry.id)) continue;
-      const group = groups.get(entry.name) ?? { name: entry.name, hex: entry.hex, count: 0 };
-      group.count += 1;
-      groups.set(entry.name, group);
-    }
-    const colorGroups = [...groups.values()].sort((a, b) => b.count - a.count);
-    return { total: items.length, outfitTotal: looks.length, byCategory, favorites, dormant, colorGroups };
-  }, [garments.data, outfits.data, palette.data, now]);
+  const stats = useMemo(() => summarizeWardrobe({
+    garments: garments.data ?? [],
+    outfits: outfits.data ?? [],
+    colors: palette.data?.items ?? [],
+    categories: Object.keys(categoryNames) as GarmentCategory[],
+    now,
+  }), [garments.data, outfits.data, palette.data, now]);
 
   const error = garments.error ?? outfits.error;
   if (error) return <ScreenError message={error instanceof Error ? error.message : 'Không thể tải thống kê.'} onRetry={() => { void garments.refetch(); void outfits.refetch(); }}/>;
