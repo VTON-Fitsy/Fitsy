@@ -1,0 +1,48 @@
+# Chỉ gửi cho Docker những gì cần để build server + web. Thiếu file này thì ngữ cảnh build
+# kéo theo cả mobile/node_modules, dữ liệu local và bí mật.
+
+# Thư viện và kết quả build: cài/build lại bên trong image
+node_modules
+**/node_modules
+dist
+dist-server
+*.tsbuildinfo
+
+# App mobile build riêng bằng EAS
+mobile
+
+# Bí mật và dữ liệu local
+.env
+.env.*
+!.env.example
+data
+uploads
+*.sqlite
+*.sqlite-*
+database.sqlite
+
+# Git, công cụ, tài liệu, file tạm
+.git
+.github
+.idea
+.vscode
+.claude
+docs
+tmp
+temp
+coverage
+Claude outputs
+local.properties
+*.log
+README.md
+render.yaml
+Dockerfile
+.dockerignore
+
+# Test không cần trong image (tsconfig.server.json cũng loại khi build)
+**/*.test.ts
+**/*.test.tsx
+server/__tests__
+src/test
+vitest.config.ts
+supabase
