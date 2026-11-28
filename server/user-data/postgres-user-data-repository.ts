@@ -1,5 +1,7 @@
 import type { PersonImageRecord } from './person-image.js'
+import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
+import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { PostgresPool } from '../storage/postgres.js'
@@ -7,6 +9,12 @@ import type { ListOptions } from '../http/pagination.js'
 import type { DeletedUserData, UserDataRepository } from './user-data-repository.js'
 
 const iso = (value: Date | string): string => new Date(value).toISOString()
+
+type SavedLookRow = { id: string; garment_ids: string[]; created_at: Date | string }
+const SAVED_LOOKS_SELECT = 'SELECT id, garment_ids, created_at FROM saved_looks WHERE user_id = $1 ORDER BY created_at DESC, id DESC'
+const toSavedLook = (row: SavedLookRow): SavedLookRecord => ({
+  id: row.id, garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
+})
 
 export class PostgresUserDataRepository implements UserDataRepository {
   constructor(private readonly pool: PostgresPool) {}
@@ -178,6 +186,95 @@ export class PostgresUserDataRepository implements UserDataRepository {
     return result.rowCount === 1
   }
 
+  async listSavedLooks(userId: string): Promise<SavedLookRecord[]> {
+    const result = await this.pool.query<SavedLookRow>(SAVED_LOOKS_SELECT, [userId])
+    return result.rows.map(toSavedLook)
+  }
+
+  async addSavedLook(userId: string, garmentIds: string[], maxItems: number, savedAt?: string): Promise<SavedLookRecord[]> {
+    const ids = [...new Set(garmentIds)]
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      // Hai lần lưu cùng lúc không được tạo bản trùng hay vượt giới hạn.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,16))', [userId])
+      const looks = (await client.query<SavedLookRow>(SAVED_LOOKS_SELECT, [userId])).rows.map(toSavedLook)
+      const key = lookKey(ids)
+      const existing = looks.find((look) => lookKey(look.garmentIds) === key)
+      const createdAt = lookTimestamp({ newest: looks[0]?.createdAt, existing: existing?.createdAt, savedAt })
+      if (existing) {
+        await client.query('UPDATE saved_looks SET garment_ids=$3, created_at=$4 WHERE user_id=$1 AND id=$2', [userId, existing.id, ids, createdAt])
+      } else {
+        await client.query('INSERT INTO saved_looks (user_id, garment_ids, created_at) VALUES ($1,$2,$3)', [userId, ids, createdAt])
+      }
+      await client.query(`DELETE FROM saved_looks WHERE user_id=$1 AND id NOT IN (
+        SELECT id FROM saved_looks WHERE user_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2
+      )`, [userId, maxItems])
+      const result = await client.query<SavedLookRow>(SAVED_LOOKS_SELECT, [userId])
+      await client.query('COMMIT')
+      return result.rows.map(toSavedLook)
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  async deleteSavedLook(userId: string, id: string): Promise<boolean> {
+    const result = await this.pool.query('DELETE FROM saved_looks WHERE user_id=$1 AND id=$2', [userId, id])
+    return (result.rowCount ?? 0) > 0
+  }
+
+  async listWornLog(userId: string, sinceDate: string): Promise<WornDayRecord[]> {
+    // Đọc ngày dạng chữ: driver đổi kiểu date sang Date theo múi giờ máy chủ, dễ lệch một ngày.
+    const result = await this.pool.query<{ worn_on: string; garment_ids: string[]; updated_at: Date | string }>(
+      `SELECT worn_on::text AS worn_on, garment_ids, updated_at FROM outfit_worn_log
+        WHERE user_id=$1 AND worn_on >= $2::date ORDER BY worn_on DESC`,
+      [userId, sinceDate],
+    )
+    return result.rows.map((row) => ({ date: row.worn_on, garmentIds: row.garment_ids ?? [], updatedAt: iso(row.updated_at) }))
+  }
+
+  async setWornDay(userId: string, date: string, garmentIds: string[], keepSince: string): Promise<void> {
+    await this.pool.query(`
+      WITH pruned AS (DELETE FROM outfit_worn_log WHERE user_id=$1 AND worn_on < $4::date)
+      INSERT INTO outfit_worn_log (user_id, worn_on, garment_ids, updated_at) VALUES ($1, $2::date, $3, now())
+      ON CONFLICT (user_id, worn_on) DO UPDATE SET garment_ids=EXCLUDED.garment_ids, updated_at=EXCLUDED.updated_at
+    `, [userId, date, [...new Set(garmentIds)], keepSince])
+  }
+
+  async addFeedbackEvent(userId: string, event: Omit<FeedbackEventRecord, 'createdAt'>, keepSince: string, maxEvents: number): Promise<void> {
+    await this.pool.query(`
+      WITH inserted AS (
+        INSERT INTO outfit_feedback (user_id, kind, garment_ids, removed_id) VALUES ($1, $2, $3, $4)
+      ), expired AS (
+        DELETE FROM outfit_feedback WHERE user_id=$1 AND created_at < $5::timestamptz
+      )
+      DELETE FROM outfit_feedback WHERE user_id=$1 AND id IN (
+        SELECT id FROM outfit_feedback WHERE user_id=$1 ORDER BY created_at DESC, id DESC OFFSET $6
+      )
+    `, [userId, event.kind, [...new Set(event.garmentIds)], event.removedId, keepSince, Math.max(0, maxEvents - 1)])
+  }
+
+  async listFeedbackSince(userId: string, since: string, limit: number): Promise<FeedbackEventRecord[]> {
+    const result = await this.pool.query<{ kind: FeedbackKind; garment_ids: string[]; removed_id: string | null; created_at: Date | string }>(`
+      SELECT kind, garment_ids, removed_id, created_at FROM outfit_feedback
+      WHERE user_id=$1 AND created_at >= $2::timestamptz ORDER BY created_at DESC, id DESC LIMIT $3
+    `, [userId, since, limit])
+    return result.rows.map((row) => ({
+      kind: row.kind,
+      garmentIds: row.garment_ids,
+      removedId: row.removed_id,
+      createdAt: new Date(row.created_at).toISOString(),
+    }))
+  }
+
+  async clearWornDay(userId: string, date: string): Promise<boolean> {
+    const result = await this.pool.query('DELETE FROM outfit_worn_log WHERE user_id=$1 AND worn_on=$2::date', [userId, date])
+    return (result.rowCount ?? 0) > 0
+  }
+
   async clearAllUserData(userId: string): Promise<DeletedUserData> {
     const client = await this.pool.connect()
     try {
@@ -190,6 +287,9 @@ export class PostgresUserDataRepository implements UserDataRepository {
       await client.query('DELETE FROM person_images WHERE user_id=$1', [userId])
       await client.query('DELETE FROM try_on_images WHERE user_id=$1', [userId])
       await client.query('DELETE FROM saved_outfits WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM saved_looks WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM outfit_worn_log WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
       await client.query('COMMIT')
       return {
         personImageKey: person.rows[0]?.image_key ?? null,

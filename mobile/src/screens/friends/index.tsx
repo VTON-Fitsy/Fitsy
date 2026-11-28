@@ -10,12 +10,14 @@ import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
+import { haptic } from '@/services/haptics';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { SocialPerson, SocialSnapshot } from '@/types/api';
+import { useChromeScroll } from '@/providers/chrome-provider';
 
 type SocialAction = {
   action: 'request' | 'request-response';
@@ -24,6 +26,8 @@ type SocialAction = {
 
 export function FriendsScreen() {
   const brand = useBrandColors();
+  // Cuộn xuống thu thanh tab, cuộn lên thì hiện lại.
+  const onChromeScroll = useChromeScroll();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [search, setSearch] = useState('');
@@ -93,6 +97,8 @@ export function FriendsScreen() {
   return (
     <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
+      scrollEventThrottle={16}
+      onScroll={onChromeScroll}
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
       contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}>
@@ -124,7 +130,7 @@ export function FriendsScreen() {
             : <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel="Quét mã QR để kết bạn"
-                onPress={() => router.push('/scan')}
+                onPress={() => { haptic.select(); router.push('/scan'); }}
                 scaleTo={0.94}
                 style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: brand.primary }}>
                 <AppIcon name="qr" size={22} color={colors.onBrand}/>
@@ -232,7 +238,7 @@ function SmallAction({ label, onPress, secondary = false, busy = false, disabled
     accessibilityLabel={label}
     accessibilityState={{ busy, disabled: busy || disabled }}
     disabled={busy || disabled}
-    onPress={onPress}
+    onPress={() => { haptic.light(); onPress(); }}
     scaleTo={0.94}
     style={{
       minHeight: 38,

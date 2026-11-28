@@ -24,6 +24,7 @@ import type { SocialService } from './social/social-service.js'
 import { createSocialRouter } from './social/router.js'
 import { runtimeConfig } from './config/runtime-config.js'
 import { requireMutationHeader, setSecurityHeaders } from './http/security.js'
+import { reportError } from './observability.js'
 import type { AdminService } from './admin/admin-service.js'
 import { createAdminRouter } from './admin/router.js'
 import {
@@ -44,6 +45,8 @@ import { MemoryGenerationRequestStore, type GenerationRequestStore } from './ser
 import { LivePreviewService } from './live-preview/service.js'
 import { MemoryLivePreviewRepository } from './live-preview/repository.js'
 import { createLivePreviewRouter } from './live-preview/router.js'
+import { MemoryShopProductRepository, type ShopProductRepository } from './shop/product-repository.js'
+import { createShopRedirectHandler, createShopRouter } from './shop/router.js'
 
 export function createApp(
   repository: GarmentRepository,
@@ -64,8 +67,10 @@ export function createApp(
   storageCleanup?: StorageCleanup,
   livePreviewService?: LivePreviewService,
   oauthStateStore?: OAuthStateStore,
+  shopProductRepository?: ShopProductRepository,
   generationRequests: GenerationRequestStore = new MemoryGenerationRequestStore(),
 ) {
+  const shopProducts = shopProductRepository ?? new MemoryShopProductRepository()
   const cleanup = storageCleanup ?? new ImmediateStorageCleanup(images)
   const app = express()
   const signedImageTtlSeconds = Math.min(3_600, Math.max(60, Number(process.env.R2_SIGNED_READ_TTL_SECONDS ?? 300) || 300))
@@ -290,6 +295,9 @@ export function createApp(
       next(error)
     }
   })
+  // Link mua công khai (chia sẻ ra ngoài được), nằm ngoài /api nên đăng ký trước SPA fallback.
+  app.get('/go/:id', ...createShopRedirectHandler(shopProducts))
+  app.use('/api/shop', requireAuth, createShopRouter(shopProducts))
   if (social) app.use('/api/social', requireAuth, createSocialRouter(social, images, cleanup))
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits))
@@ -354,7 +362,7 @@ export function createApp(
       response.status(error.statusCode).json({ message: error.publicMessage })
       return
     }
-    const detail = (error ?? {}) as { type?: string; status?: number; code?: string }
+    const detail = (error ?? {}) as { type?: string; status?: number; statusCode?: number; expose?: boolean; code?: string }
     // body-parser: malformed JSON or a body over the limit is the client's mistake.
     if (detail.type === 'entity.parse.failed' || detail.type === 'entity.too.large') {
       const tooLarge = detail.type === 'entity.too.large'
@@ -366,12 +374,28 @@ export function createApp(
       response.status(400).json({ message: 'Mã định danh không hợp lệ.' })
       return
     }
+    // Lỗi 4xx khác của chính Express cũng là lỗi phía client: http-errors (expose=true) từ body-parser
+    // như request.aborted, charset/encoding không hỗ trợ, parameters.too.many, và URIError status 400
+    // của router khi không giải mã được tham số route (GET /uploads/%E0, chạy trước cả requireAuth).
+    // Trả đúng mã, không log, không gửi Sentry. Lỗi SDK bên ngoài có status 4xx nhưng không có expose
+    // (vd. Supabase) vẫn là lỗi máy chủ nên đi tiếp xuống nhánh 500.
+    const clientStatus = detail.status ?? detail.statusCode
+    if (typeof clientStatus === 'number' && clientStatus >= 400 && clientStatus < 500
+      && (detail.expose === true || error instanceof URIError)) {
+      const message = clientStatus === 413 ? 'Dữ liệu gửi lên quá lớn.'
+        : clientStatus === 415 ? 'Định dạng dữ liệu gửi lên không được hỗ trợ.'
+          : 'Yêu cầu không hợp lệ.'
+      response.status(clientStatus).json({ message })
+      return
+    }
     console.error(JSON.stringify({
       type: 'request_error',
       requestId: response.locals.requestId,
       message: error instanceof Error ? error.message : 'Unknown error',
       stack: error instanceof Error ? error.stack?.split('\n').slice(0, 6).join(' | ') : undefined,
     }))
+    // Chỉ lỗi không lường trước (500) mới gửi Sentry; lỗi 4xx/đã biết ở trên thì không.
+    reportError(error, { requestId: response.locals.requestId, source: 'http' })
     response.status(500).json({ message: 'Máy chủ gặp lỗi. Vui lòng thử lại.', requestId: response.locals.requestId })
   }
   app.use(errorHandler)

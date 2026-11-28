@@ -28,26 +28,23 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1161.0",
     "@aws-sdk/s3-request-presigner": "3.1161.0",
-    "@decartai/sdk": "^0.2.14",
     "@google/genai": "^2.31.0",
-    "@imgly/background-removal": "^1.7.0",
+    "@sentry/node": "^11.17.0",
     "@supabase/supabase-js": "^2.118.0",
     "better-sqlite3": "^13.0.3",
     "compression": "^1.8.2",
     "dotenv": "^17.2.3",
     "exceljs": "^4.4.0",
     "express": "^5.3.0",
-    "lucide-react": "^0.468.0",
     "multer": "^2.0.2",
     "pg": "^8.23.1",
-    "qrcode": "^1.5.4",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "sharp": "^0.35.5",
-    "zustand": "^5.0.3"
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
+    "@decartai/sdk": "^0.2.14",
     "@electric-sql/pglite": "^0.5.15",
+    "@imgly/background-removal": "^1.7.0",
+    "@sentry/react": "^11.17.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@types/better-sqlite3": "^9.6.0",
@@ -62,14 +59,23 @@
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
     "jsdom": "^25.0.1",
+    "lucide-react": "^0.468.0",
     "postcss": "^8.5.1",
+    "qrcode": "^1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "supabase": "^3.4.0",
     "tailwindcss": "^3.4.17",
     "tsx": "^4.23.15",
     "typescript": "~5.6.2",
     "vite": "^6.0.5",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "zustand": "^5.0.3"
   },
   "overrides": {
     "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

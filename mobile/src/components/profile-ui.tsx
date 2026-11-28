@@ -6,6 +6,7 @@ import { AppText } from '@/components/app-text';
 import { FitsyMark } from '@/components/fitsy-mark';
 import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { useCountUp } from '@/hooks/use-count-up';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
@@ -42,8 +43,9 @@ const compact = (value: number) => value >= 10_000
   : value.toLocaleString('vi-VN');
 
 export function ProfileStat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
+  const shown = useCountUp(value);
   const content = <View style={{ alignItems: 'flex-start', gap: 1 }}>
-    <AppText variant="headline" style={{ fontSize: 18 }}>{compact(value)}</AppText>
+    <AppText variant="headline" style={{ fontSize: 18 }}>{compact(shown)}</AppText>
     <AppText variant="subhead" style={{ fontSize: 13 }}>{label}</AppText>
   </View>;
   if (!onPress) return <View accessible accessibilityLabel={`${value} ${label}`}>{content}</View>;
@@ -66,10 +68,11 @@ export function PillButton({ title, onPress, variant = 'solid', loading = false,
     accessibilityLabel={title}
     accessibilityState={{ disabled: disabled || loading, busy: loading }}
     disabled={disabled || loading}
+    hitSlop={compactSize ? 6 : undefined}
     onPress={onPress}
     style={{
       minWidth: compactSize ? 92 : 104,
-      minHeight: compactSize ? 34 : 40,
+      minHeight: compactSize ? 36 : 44,
       paddingHorizontal: compactSize ? spacing.md : spacing.lg,
       alignItems: 'center',
       justifyContent: 'center',
@@ -96,7 +99,7 @@ export function UnderlineTabs<T extends string>({ options, value, onChange }: { 
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
         onPress={() => onChange(option.value)}
-        style={{ flex: 1, alignItems: 'center', paddingVertical: spacing.sm + 4, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: active ? brand.primary : 'transparent' }}>
+        style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.sm, marginBottom: -1, borderBottomWidth: 2, borderBottomColor: active ? brand.primary : 'transparent' }}>
         <AppText variant="body" style={{ fontWeight: active ? '700' : '500', color: active ? colors.label : colors.secondaryLabel }}>{option.label}</AppText>
       </Pressable>;
     })}

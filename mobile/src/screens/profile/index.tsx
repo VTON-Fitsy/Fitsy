@@ -16,6 +16,7 @@ import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-client';
 import { imageUploadFile } from '@/services/image-upload';
+import { useChromeScroll } from '@/providers/chrome-provider';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 
@@ -35,6 +36,8 @@ const profileTabs = [
  * Tủ đồ và toàn bộ outfit được quản lý ở Trang chủ và tab Outfit; sửa hồ sơ nằm trong Cài đặt (nút bánh răng).
  */
 export function ProfileScreen() {
+  // Cuộn xuống thu thanh tab, cuộn lên thì hiện lại.
+  const onChromeScroll = useChromeScroll();
   const auth = useAuth();
   const brand = useBrandColors();
   const router = useRouter();
@@ -108,14 +111,14 @@ export function ProfileScreen() {
     if (layoutMeasurement.height + contentOffset.y < contentSize.height - 600) return;
     if (outfits.hasNextPage && !outfits.isFetchingNextPage) void outfits.fetchNextPage();
   };
-  const openTryOn = () => router.push({ pathname: '/home', params: { segment: 'try-on', t: String(Date.now()) } });
+  const openTryOn = () => router.navigate('/(tabs)/home');
 
   return <ScrollView
     contentInsetAdjustmentBehavior="automatic"
     style={{ backgroundColor: colors.background }}
     contentContainerStyle={{ paddingBottom: spacing.xxl }}
-    scrollEventThrottle={200}
-    onScroll={loadMoreOnScroll}
+    scrollEventThrottle={16}
+    onScroll={(event) => { onChromeScroll(event); loadMoreOnScroll(event); }}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh}/>}>
     <Animated.View entering={FadeIn.duration(220)} style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.md }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
@@ -133,9 +136,9 @@ export function ProfileScreen() {
         <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around' }}>
           <ProfileStat value={postCount} label="Bài đăng" onPress={() => setTab('posts')}/>
           {isCreator
-            ? <ProfileStat value={social.data.followerCount ?? 0} label="Followers" onPress={() => router.push({ pathname: '/follows', params: { tab: 'followers' } })}/>
+            ? <ProfileStat value={social.data.followerCount ?? 0} label="Người theo dõi" onPress={() => router.push({ pathname: '/follows', params: { tab: 'followers' } })}/>
             : <ProfileStat value={social.data.friends.length} label="Bạn bè" onPress={() => router.push('/friends')}/>}
-          <ProfileStat value={following.length} label="Following" onPress={() => router.push({ pathname: '/follows', params: { tab: 'following' } })}/>
+          <ProfileStat value={following.length} label="Đang theo dõi" onPress={() => router.push({ pathname: '/follows', params: { tab: 'following' } })}/>
         </View>
       </View>
 
@@ -153,7 +156,7 @@ export function ProfileScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Gói ${plan.planName}. Xem các gói đăng ký`}
           onPress={() => router.push('/plans')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm + 2, paddingVertical: 5, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: spacing.sm + 4, paddingVertical: 5, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
           <AppIcon name="sparkles" size={12} color={colors.label}/>
           <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>Gói {plan.planName}</AppText>
           <AppIcon name="chevronRight" size={11} color={colors.secondaryLabel}/>
@@ -171,7 +174,7 @@ export function ProfileScreen() {
           polls={myPolls}
           posts={myPosts}
           viewerId={me.id}
-          emptyText="Bình chọn bạn tạo sẽ hiện ở đây. Tạo bình chọn từ tab Outfit."/>
+          emptyText="Chưa có bài đăng nào."/>
       : outfits.error
         ? <View style={{ padding: spacing.md, gap: spacing.sm }}>
             <AppText variant="subhead" style={{ textAlign: 'center' }}>{outfits.error instanceof Error ? outfits.error.message : 'Không thể tải outfit.'}</AppText>
@@ -182,8 +185,8 @@ export function ProfileScreen() {
           : sharedOutfits.length
             ? <View style={{ gap: spacing.sm }}>
                 <ImageGrid fit="cover" aspectRatio={3 / 4} items={sharedOutfits.map((item) => ({ key: item.id, path: item.frontImageUrl, title: 'Outfit' }))}/>
-                <Pressable accessibilityRole="button" onPress={() => router.push('/favorites')} style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.xs }}>
-                  <AppText variant="caption" style={{ textAlign: 'center' }}>Chỉ hiện outfit đã chia sẻ. <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>Quản lý quyền xem</AppText></AppText>
+                <Pressable accessibilityRole="button" onPress={() => router.push('/favorites')} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.xs }}>
+                  <AppText variant="caption" style={{ textAlign: 'center' }}>Chỉ hiện outfit đã chia sẻ. <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>Quản lý quyền xem</AppText></AppText>
                 </Pressable>
               </View>
             : <View style={{ paddingHorizontal: spacing.md, gap: spacing.sm }}>
@@ -191,8 +194,8 @@ export function ProfileScreen() {
                   icon="sparkles"
                   title={outfitItems.length ? 'Chưa chia sẻ outfit nào' : 'Chưa có outfit nào'}
                   text={outfitItems.length
-                    ? 'Outfit của bạn đang ở chế độ riêng tư. Mở một outfit trong tab Outfit để chia sẻ với bạn bè.'
-                    : 'Outfit bạn tạo bằng Thử đồ AI và chia sẻ sẽ được trưng bày ở đây.'}/>
+                    ? 'Outfit đang ở chế độ riêng tư.'
+                    : 'Chưa có outfit được chia sẻ.'}/>
                 {outfitItems.length
                   ? <AppButton title="Mở tab Outfit" variant="secondary" onPress={() => router.push('/favorites')}/>
                   : <AppButton title="Tạo outfit đầu tiên" icon="sparkles" onPress={openTryOn}/>}
@@ -210,7 +213,7 @@ export function ProfileScreen() {
       onClose={() => { setViewerOpen(false); uploadAvatar.reset(); deleteAvatar.reset(); }}
       onPickLibrary={() => { deleteAvatar.reset(); uploadAvatar.mutate('library'); }}
       onTakePhoto={() => { deleteAvatar.reset(); uploadAvatar.mutate('camera'); }}
-      onDelete={() => Alert.alert('Xóa ảnh đại diện?', 'Trang cá nhân sẽ dùng ảnh mặc định của Fitsy.', [
+      onDelete={() => Alert.alert('Xóa ảnh đại diện?', 'Trang cá nhân dùng ảnh mặc định.', [
         { text: 'Huỷ', style: 'cancel' },
         { text: 'Xóa', style: 'destructive', onPress: () => { uploadAvatar.reset(); deleteAvatar.mutate(); } },
       ])}

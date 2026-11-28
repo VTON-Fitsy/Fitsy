@@ -1,6 +1,10 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 
-type Props = { children: ReactNode }
+type Props = {
+  children: ReactNode
+  /** Gửi lỗi render ra ngoài (Sentry), nếu đã cấu hình. */
+  onError?: (error: Error, componentStack?: string) => void
+}
 type State = { failed: boolean }
 
 /**
@@ -16,6 +20,7 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('[app] Render failed:', error.message, info.componentStack)
+    this.props.onError?.(error, info.componentStack ?? undefined)
   }
 
   render() {

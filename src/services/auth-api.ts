@@ -28,7 +28,7 @@ export const authApi = {
   },
 
   /** Full-page redirect to the provider; the server sets the session cookies on the way back. */
-  startSocialSignIn(provider: SocialProvider, nextPath = '/') {
+  startSocialSignIn(provider: SocialProvider, nextPath = '/bang-tin') {
     window.location.assign('/api/auth/oauth/' + provider + '?next=' + encodeURIComponent(nextPath))
   },
 

@@ -291,7 +291,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001–015, chạy theo thứ tự
+supabase/migrations/      Migration 001–018, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -368,6 +368,31 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 
 - **Chạy `supabase/migrations/014_profile_visibility.sql` trước khi deploy.** Code mới đọc cột `social_profiles.profile_visibility`; deploy trước khi chạy migration sẽ làm mọi API mạng xã hội trả lỗi 500.
 - **Chạy `supabase/migrations/015_poll_audience.sql` trước khi deploy.** Code mới đọc cột `social_polls.audience` (quyền riêng tư của bình chọn). Người tạo đổi quyền qua `POST /api/social/poll-audience` với `{ id, audience, excludedIds?, recipientIds? }`.
+- **Chạy `supabase/migrations/016_generation_requests.sql` trước khi deploy.** Migration thêm bảng `generation_requests` (biên nhận theo `Idempotency-Key`): app gửi lại cùng mã khi mất mạng thì server trả kết quả đã lưu thay vì tạo ảnh và trừ lượt lần nữa. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/020_saved_looks_worn_log.sql` trước khi deploy** (trước đây đánh số 016; nội dung không đổi, dùng `if not exists` nên chạy lại an toàn). Migration thêm bảng `saved_looks` và `outfit_worn_log` cho `/api/saved-looks` và `/api/worn-log` (bộ đã lưu và lịch sử "Mặc hôm nay" của app theo tài khoản). Chưa chạy thì kiểm tra schema lúc khởi động báo thiếu migration, `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/021_garment_attributes.sql` trước khi deploy** (trước đây đánh số 017; nội dung không đổi). Migration thêm cột `garments.attributes` (thuộc tính AI: phong cách, độ trang trọng, độ ấm, màu, vùng cơ thể, lớp áo, mã bộ gốc) và loại đồ `onepiece` (đồ một mảnh). Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/018_outfit_feedback.sql` trước khi deploy.** Migration thêm bảng `outfit_feedback` (tín hiệu hành vi: áp dụng, lưu, mặc, đổi món, bỏ qua) cho `/api/outfit-feedback` để gợi ý học theo gu từng người. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - `/api/social` không còn trả danh sách `followers`; thay bằng `followerCount`. Danh sách người theo dõi tải từng trang: `GET /api/social/followers?offset=0&limit=30`.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.
 - `GET /api/social/profile/:id` trả `locked: true` (chỉ tên, ảnh đại diện) thay vì 404 khi chủ hồ sơ giới hạn người xem, và trả thêm `polls`.
+
+## Chạy bằng Docker
+
+`Dockerfile` build hai tầng: tầng build cài toàn bộ thư viện và tạo `dist/` + `dist-server/`; tầng chạy chỉ cài thư viện server (`dependencies`). Thư viện chỉ dùng cho giao diện web nằm ở `devDependencies` vì Vite đã gói chúng vào `dist/`, nên **không thêm thư viện web vào `dependencies`** (server không import chúng; image sẽ phình thêm vài trăm MB).
+
+```bash
+docker build -t fitsy .                       # thêm --build-arg VITE_SENTRY_DSN=... nếu dùng Sentry web
+docker run --env-file .env -p 8787:8787 fitsy
+```
+
+Image chạy bằng user `node`, có `HEALTHCHECK` gọi `/api/health`, không chứa `.env` hay dữ liệu local (xem `.dockerignore`). Production vẫn cần `PERSISTENCE_BACKEND=postgres`, `AUTH_BACKEND=supabase`, `IMAGE_STORAGE=r2` như trên Render.
+
+## Cấu hình môi trường cho dev
+
+| File mẫu | Dùng khi | Cần key thật? |
+|---|---|---|
+| `.env.local.example` | Dev hoàn toàn trên máy: Supabase CLI (Docker) cho database + đăng nhập + hộp thư giả, ảnh trên đĩa, AI giả lập | Không |
+| `.env.staging.example` | Chạy trên máy nhưng dùng môi trường staging dùng chung (Supabase/R2 staging, key AI riêng) | Có, lấy từ kho bí mật của nhóm |
+| `.env.example` | Danh sách đầy đủ mọi biến (tham khảo, cấu hình Render) | — |
+
+Copy file phù hợp thành `.env` rồi điền. **Không copy key production từ Render về máy**; production key chỉ nằm trên Render. Email (Brevo) được cấu hình làm SMTP trong Supabase project, server không cần key Brevo; khi dev local, email vào Mailpit `http://127.0.0.1:54324`.

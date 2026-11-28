@@ -1,8 +1,7 @@
-import { BadgeDollarSign, Crown, Home, Images, LogOut, Settings, ShieldCheck, Shirt, UserRound, Users, WandSparkles } from 'lucide-react'
+import { BadgeDollarSign, Crown, Home, Images, LogOut, Settings, ShieldCheck, Shirt, ShoppingBag, UserRound, Users, WandSparkles } from 'lucide-react'
 import { startTransition, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { appViewPaths, type AppView } from '../../navigation'
 import type { AuthUser } from '../../types/auth'
-import { BrandLogo } from '../components/BrandMark'
 import { NotificationBell } from '../../features/social/NotificationBell'
 import { Avatar } from '../components/Avatar'
 
@@ -15,6 +14,7 @@ type HeaderProps = {
   isLoggingOut: boolean
   onLogout: () => void
   avatarUrl?: string | null
+  onGoToLanding?: () => void
 }
 
 const navigationItems: Array<{
@@ -28,6 +28,7 @@ const navigationItems: Array<{
     { view: 'outfits', label: 'Bộ sưu tập', icon: Images },
     { view: 'friends', label: 'Bạn bè', icon: Users },
     { view: 'koc', label: 'KOL/KOC', icon: BadgeDollarSign },
+    { view: 'shop', label: 'Cửa hàng', icon: ShoppingBag },
     { view: 'profile', label: 'Hồ sơ', icon: UserRound },
   ]
 
@@ -40,6 +41,7 @@ export function Header({
   isLoggingOut,
   onLogout,
   avatarUrl,
+  onGoToLanding,
 }: HeaderProps) {
   const navigationView = activeView === 'settings' || activeView === 'plans' ? 'profile' : activeView
   const targetIndex = Math.max(0, navigationItems.findIndex((item) => item.view === navigationView))
@@ -108,18 +110,53 @@ export function Header({
   return (
     <header className="sticky top-0 z-40 border-b border-black/[0.055] bg-panel/90 px-3 py-2.5 backdrop-blur-xl sm:px-6 sm:py-3">
       <div className="mx-auto flex max-w-[1680px] items-center justify-between gap-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-        <div className="flex items-center justify-start">
-          <a href={appViewPaths.feed} onClick={(event) => openView(event, 'feed', 0)} className="group flex items-center gap-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500">
-            <BrandLogo
-              markClassName="size-9 transition-transform duration-300 group-hover:scale-105 sm:size-10"
-              wordmarkClassName="text-lg sm:text-xl"
-            />
-          </a>
+        <div className="flex items-center justify-start gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={(event) => {
+              if (onGoToLanding) {
+                onGoToLanding()
+              } else {
+                openView(event as unknown as MouseEvent<HTMLAnchorElement>, 'feed', 0)
+              }
+            }}
+            className="btn-mobile-glass group relative inline-flex h-11 items-center gap-3 rounded-full border border-black/15 bg-white/40 p-1.5 pr-5 text-ink shadow-[0_6px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:border-black/25 hover:bg-white/65 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
+            title="Quay lại trang chủ Fitsy"
+          >
+            {/* Vòng sáng đa sắc xoay quanh biểu tượng Home (glow-ring-button trong suốt) */}
+            <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full">
+              {/* Lớp phát sáng mềm */}
+              <span
+                aria-hidden="true"
+                className="glow-ring-spin pointer-events-none absolute -inset-[2px] rounded-full opacity-80 blur-[3px]"
+                style={{
+                  background:
+                    'conic-gradient(from 0deg, transparent 0deg, #3B82F6 55deg, #F59E0B 130deg, #FFFFFF 175deg, transparent 220deg, #3B82F6 300deg, transparent 360deg)',
+                }}
+              />
+              {/* Vành sáng sắc nét */}
+              <span
+                aria-hidden="true"
+                className="glow-ring-spin pointer-events-none absolute inset-0 rounded-full p-[1.5px]"
+                style={{
+                  background:
+                    'conic-gradient(from 0deg, rgba(0,0,0,0.08) 0deg, #60A5FA 60deg, #FBBF24 135deg, #FFFFFF 180deg, rgba(0,0,0,0.08) 230deg, #3B82F6 305deg, rgba(0,0,0,0.08) 360deg)',
+                }}
+              >
+                <span className="block size-full rounded-full bg-white/80 backdrop-blur-sm" />
+              </span>
+              <Home size={14} className="relative z-10 text-ink transition-transform duration-300 group-hover:scale-110" />
+            </span>
+
+            <span className="text-xs font-semibold tracking-wide text-ink sm:text-[13px]">
+              Trang chủ
+            </span>
+          </button>
         </div>
 
         {/* Capsule Navigation Bar - Căn chính giữa trang */}
         <nav className="hidden justify-center lg:flex" aria-label="Điều hướng chính">
-          <div className="relative flex h-12 w-full max-w-[360px] items-center rounded-full border border-white/10 bg-[#16171a] p-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.35)] sm:h-13 sm:w-[420px]">
+          <div className="relative flex h-12 w-full max-w-[410px] items-center rounded-full border border-white/10 bg-[#16171a] p-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.35)] sm:h-13 sm:w-[470px]">
             {/* Sliding translucent gray capsule box with stretch physics */}
             <span
               key={slider.animKey}
@@ -138,7 +175,7 @@ export function Header({
               aria-hidden="true"
             />
 
-            <div className="relative z-10 grid h-full w-full grid-cols-7">
+            <div className="relative z-10 grid h-full w-full grid-cols-8">
               {navigationItems.map((item, index) => {
                 const Icon = item.icon
                 const isActive = navigationView === item.view || (slider.isAnimating && slider.to === index)
@@ -152,7 +189,7 @@ export function Header({
                     aria-label={item.label}
                     aria-current={isActive ? 'page' : undefined}
                     className={
-                      'group flex h-full w-full items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ' +
+                      'btn-mobile-squish group flex h-full w-full items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ' +
                       (isActive
                         ? 'text-white'
                         : 'text-white/45 hover:text-white/80')
@@ -195,11 +232,11 @@ export function Header({
           <div className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-white/80 py-1 pl-1 pr-1.5 shadow-sm backdrop-blur-md sm:gap-2.5 sm:pl-1.5 sm:pr-2">
             <NotificationBell />
             {(user.role === 'admin' || user.role === 'moderator') && (
-              <button type="button" onClick={() => onViewChange('admin')} className="grid size-8 place-items-center rounded-full bg-amber-50 text-amber-800 transition hover:bg-amber-100" aria-label="Mở trang quản trị" title="Quản trị">
+              <button type="button" onClick={() => onViewChange('admin')} className="grid size-8 place-items-center rounded-full bg-amber-50 text-amber-800 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label="Mở trang quản trị" title="Quản trị">
                 <ShieldCheck size={15} />
               </button>
             )}
-            <button type="button" onClick={() => onViewChange('profile')} className="relative shrink-0 rounded-full transition hover:scale-105" aria-label="Mở hồ sơ">
+            <button type="button" onClick={() => onViewChange('profile')} className="relative shrink-0 rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label="Mở hồ sơ">
               <Avatar name={user.displayName} src={avatarUrl} className="size-8 text-[10px] shadow-xs" />
               <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-white bg-emerald-500" />
             </button>
@@ -207,9 +244,9 @@ export function Header({
               <p className="max-w-28 truncate text-[11px] font-bold text-ink leading-tight">{user.displayName}</p>
               <p className="max-w-28 truncate text-[8.5px] font-medium text-ink/40">{user.email}</p>
             </div>
-            <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/35 hover:bg-amber-50 hover:text-amber-700'}`} aria-label="Xem gói đăng ký" title="Gói đăng ký"><Crown size={13} /></button>
-            <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 ${activeView === 'settings' ? 'bg-sage-100 text-sage-800' : 'text-ink/35 hover:bg-sage-50 hover:text-ink/70'}`} aria-label="Mở cài đặt" title="Cài đặt"><Settings size={13} /></button>
-            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7" aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={13} /></button>
+            <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/35 hover:bg-amber-50 hover:text-amber-700'}`} aria-label="Xem gói đăng ký" title="Gói đăng ký"><Crown size={13} /></button>
+            <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'settings' ? 'bg-black/10 text-ink' : 'text-ink/35 hover:bg-black/5 hover:text-ink/70'}`} aria-label="Mở cài đặt" title="Cài đặt"><Settings size={13} /></button>
+            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={13} /></button>
           </div>
         </div>
       </div>

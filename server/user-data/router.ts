@@ -5,6 +5,14 @@ import type { ImageStorage } from '../storage/image-storage.js'
 import type { UserDataRepository } from './user-data-repository.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
+import { MAX_LOOK_ITEMS, MAX_SAVED_LOOKS, MIN_LOOK_ITEMS, utcDate, WORN_LOG_DAYS } from './saved-look.js'
+import {
+  CLIENT_FEEDBACK_KINDS,
+  computeAffinity,
+  feedbackKeepSince,
+  MAX_FEEDBACK_EVENTS,
+  type FeedbackKind,
+} from './outfit-feedback.js'
 
 const upload = createImageUpload(1)
 
@@ -31,12 +39,55 @@ const parseWarnings = (value: unknown): string[] => {
   }
 }
 
+const GARMENT_ID_PATTERN = /^[A-Za-z0-9_-]{1,100}$/
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+
+/** Danh sách id món: mảng `min`..MAX_LOOK_ITEMS chuỗi khác nhau; sai thì trả null. */
+const parseGarmentIds = (value: unknown, min: number): string[] | null => {
+  if (!Array.isArray(value) || value.length < min || value.length > MAX_LOOK_ITEMS) return null
+  if (!value.every((id): id is string => typeof id === 'string' && GARMENT_ID_PATTERN.test(id))) return null
+  return new Set(value).size === value.length ? value : null
+}
+
+/**
+ * Lúc lưu thật của bộ cũ chuyển từ máy lên (chuỗi ngày giờ ISO); không gửi thì là lưu bình thường (undefined).
+ * Sai định dạng hoặc trước 1970 thì trả null. Thời điểm ở tương lai lookTimestamp tự coi là vừa lưu.
+ */
+const parseSavedAt = (value: unknown): string | null | undefined => {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string' || value.length > 40) return null
+  const time = Date.parse(value)
+  return Number.isFinite(time) && time >= 0 ? new Date(time).toISOString() : null
+}
+
+/**
+ * Ngày đã mặc (YYYY-MM-DD, theo giờ của client). Chỉ nhận ngày có thật, không cũ hơn
+ * WORN_LOG_DAYS ngày và không quá 1 ngày sau ngày UTC hiện tại (giờ Việt Nam đi trước UTC).
+ */
+const parseWornDate = (value: unknown): string | null => {
+  if (typeof value !== 'string' || !DATE_PATTERN.test(value)) return null
+  const parsed = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) return null
+  return value >= utcDate(-WORN_LOG_DAYS) && value <= utcDate(1) ? value : null
+}
+
 export function createUserDataRouter(
   repository: UserDataRepository,
   images: ImageStorage,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
 ) {
   const router = Router()
+
+  // Ghi tín hiệu hành vi kèm theo một thao tác khác (lưu bộ, ghi đã mặc): lỗi ở đây không được làm
+  // hỏng thao tác chính, chỉ ghi log (vd. chưa chạy migration 018).
+  const recordFeedback = async (userId: string, kind: FeedbackKind, garmentIds: string[], removedId: string | null = null) => {
+    try {
+      await repository.addFeedbackEvent(userId, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+    } catch (error) {
+      console.warn(`[feedback] Could not record ${kind}: ${error instanceof Error ? error.message : 'unknown'}`)
+    }
+  }
 
   router.get('/person-image', async (request, response, next) => {
     try {
@@ -94,6 +145,135 @@ export function createUserDataRouter(
       const imageKey = await repository.deletePersonImage(request.authUser.id)
       await discardImages(cleanup, [imageKey], 'person_image_deleted')
       response.json({ deleted: Boolean(imageKey) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.get('/saved-looks', async (request, response, next) => {
+    try {
+      response.json({ items: await repository.listSavedLooks(request.authUser.id) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post('/saved-looks', async (request, response, next) => {
+    try {
+      const body = (request.body ?? {}) as { garmentIds?: unknown; savedAt?: unknown }
+      const garmentIds = parseGarmentIds(body.garmentIds, MIN_LOOK_ITEMS)
+      if (!garmentIds) {
+        response.status(400).json({ message: `Bộ đã lưu cần từ ${MIN_LOOK_ITEMS} đến ${MAX_LOOK_ITEMS} món khác nhau.` })
+        return
+      }
+      const savedAt = parseSavedAt(body.savedAt)
+      if (savedAt === null) {
+        response.status(400).json({ message: 'Thời điểm lưu không hợp lệ.' })
+        return
+      }
+      const items = await repository.addSavedLook(request.authUser.id, garmentIds, MAX_SAVED_LOOKS, savedAt)
+      // Bộ cũ chuyển từ máy lên (có savedAt) không phải hành động mới, không tính là tín hiệu.
+      if (savedAt === undefined) await recordFeedback(request.authUser.id, 'saved', garmentIds)
+      response.status(201).json({ items })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.delete('/saved-looks/:id', async (request, response, next) => {
+    try {
+      const userId = request.authUser.id
+      const id = request.params.id
+      if (!UUID_PATTERN.test(id) || !(await repository.deleteSavedLook(userId, id))) {
+        response.status(404).json({ message: 'Không tìm thấy bộ đã lưu.' })
+        return
+      }
+      response.json({ items: await repository.listSavedLooks(userId) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.get('/worn-log', async (request, response, next) => {
+    try {
+      response.json({ items: await repository.listWornLog(request.authUser.id, utcDate(-WORN_LOG_DAYS)) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.put('/worn-log/:date', async (request, response, next) => {
+    try {
+      const userId = request.authUser.id
+      const date = parseWornDate(request.params.date)
+      if (!date) {
+        response.status(400).json({ message: 'Ngày ghi nhận không hợp lệ.' })
+        return
+      }
+      const garmentIds = parseGarmentIds((request.body as { garmentIds?: unknown }).garmentIds, 1)
+      if (!garmentIds) {
+        response.status(400).json({ message: `Bộ đã mặc cần từ 1 đến ${MAX_LOOK_ITEMS} món khác nhau.` })
+        return
+      }
+      const keepSince = utcDate(-WORN_LOG_DAYS)
+      await repository.setWornDay(userId, date, garmentIds, keepSince)
+      await recordFeedback(userId, 'worn', garmentIds)
+      response.json({ items: await repository.listWornLog(userId, keepSince) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * Tín hiệu từ thẻ gợi ý: applied (bấm Thử ngay/áp dụng), skipped (bấm Bộ khác),
+   * swapped (đổi một món; removedId là món bị đổi đi, garmentIds là bộ trước khi đổi).
+   */
+  router.post('/outfit-feedback', async (request, response, next) => {
+    try {
+      const body = (request.body ?? {}) as { kind?: unknown; garmentIds?: unknown; removedId?: unknown }
+      const kind = typeof body.kind === 'string' && (CLIENT_FEEDBACK_KINDS as readonly string[]).includes(body.kind)
+        ? body.kind as FeedbackKind
+        : null
+      const garmentIds = parseGarmentIds(body.garmentIds, 1)
+      if (!kind || !garmentIds) {
+        response.status(400).json({ message: 'Tín hiệu gợi ý không hợp lệ.' })
+        return
+      }
+      let removedId: string | null = null
+      if (kind === 'swapped') {
+        if (typeof body.removedId !== 'string' || !garmentIds.includes(body.removedId)) {
+          response.status(400).json({ message: 'Thiếu món bị đổi.' })
+          return
+        }
+        removedId = body.removedId
+      }
+      await repository.addFeedbackEvent(request.authUser.id, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+      response.status(204).end()
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Điểm gu của người dùng (từng món và từng cặp món), bộ máy gợi ý cộng vào khi xếp hạng. */
+  router.get('/outfit-feedback/affinity', async (request, response, next) => {
+    try {
+      const events = await repository.listFeedbackSince(request.authUser.id, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+      response.json(computeAffinity(events))
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.delete('/worn-log/:date', async (request, response, next) => {
+    try {
+      const userId = request.authUser.id
+      const date = parseWornDate(request.params.date)
+      if (!date) {
+        response.status(400).json({ message: 'Ngày ghi nhận không hợp lệ.' })
+        return
+      }
+      await repository.clearWornDay(userId, date)
+      response.json({ items: await repository.listWornLog(userId, utcDate(-WORN_LOG_DAYS)) })
     } catch (error) {
       next(error)
     }

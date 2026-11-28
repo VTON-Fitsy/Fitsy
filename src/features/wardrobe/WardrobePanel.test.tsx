@@ -31,7 +31,7 @@ describe('WardrobePanel - Trước / Sau swap', () => {
     useFittingRoomStore.setState({
       activeCategory: 'tops',
       garments: [mockGarment2Goc, mockGarment1Goc],
-      outfit: { tops: null, outerwear: null, bottoms: null, shoes: null, accessories: [] },
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
       isLoadingGarments: false,
       wardrobeError: null,
     })

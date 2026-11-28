@@ -1,23 +1,59 @@
-.git
+# Chỉ gửi cho Docker những gì cần để build server + web. Thiếu file này thì ngữ cảnh build
+# kéo theo cả mobile/node_modules, dữ liệu local và bí mật.
+
+# Thư viện và kết quả build: cài/build lại bên trong image
+node_modules
 **/node_modules
 dist
 dist-server
+*.tsbuildinfo
+
+# App mobile build riêng bằng EAS
 mobile
+
+# Bí mật và dữ liệu local
 .env
 .env.*
+!.env.example
 data
 uploads
-coverage
-test-results
-playwright-report
-benchmarks/private
-benchmarks/results
-weights
-checkpoints
-**/*.keystore
-**/*.jks
-**/*.p8
-**/*.p12
+*.sqlite
+*.sqlite-*
+database.sqlite
+# Khóa, chứng chỉ và tài khoản dịch vụ
 **/*.pem
 **/*.key
+**/*.p8
+**/*.p12
+**/*.jks
+**/*.keystore
 **/*service-account*.json
+
+# Git, công cụ, tài liệu, file tạm
+.git
+.github
+.idea
+.vscode
+.claude
+docs
+tmp
+temp
+coverage
+Claude outputs
+local.properties
+*.log
+README.md
+render.yaml
+Dockerfile
+.dockerignore
+
+# Test không cần trong image (tsconfig.server.json cũng loại khi build)
+**/*.test.ts
+**/*.test.tsx
+server/__tests__
+src/test
+vitest.config.ts
+
+# Supabase: chỉ giữ thư mục migrations (image chép vào để chạy db:migrate)
+supabase/*
+!supabase/migrations

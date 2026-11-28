@@ -4,6 +4,7 @@ const LEGACY_PREFIX = 'tryoh:'
 export const storageKeys = {
   theme: `${PREFIX}theme`,
   onboarding: (userId: string) => `${PREFIX}onboarding:${userId}:v1`,
+  stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
 }
 
 /**

@@ -137,6 +137,11 @@ function getPlacementHint(name: string, category: string): string {
     return 'over the upper body'
   }
 
+  if (category === 'onepiece') {
+    // Đồ một mảnh (váy liền, jumpsuit, kimono, áo dài) thay cả áo lẫn quần đang mặc.
+    return 'whole body from shoulders to legs as ONE continuous garment, replacing both the current top and bottom'
+  }
+
   if (category === 'bottoms') {
     return 'lower body'
   }

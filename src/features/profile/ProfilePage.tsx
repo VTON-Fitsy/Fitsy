@@ -216,7 +216,7 @@ export function ProfilePage({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
-                  className="absolute bottom-1 right-1 grid size-9 place-items-center rounded-full border-[3px] border-panel bg-ink text-white shadow-md transition hover:scale-105 hover:bg-black active:scale-95 disabled:opacity-60"
+                  className="absolute bottom-1 right-1 grid min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 sm:size-9 place-items-center rounded-full border-[3px] border-panel bg-ink text-white shadow-md transition hover:scale-105 hover:bg-black active:scale-95 disabled:opacity-60"
                   aria-label="Đổi ảnh đại diện"
                   title="Đổi ảnh đại diện (JPG, PNG, WebP)"
                 >
@@ -238,7 +238,7 @@ export function ProfilePage({
                 </div>
 
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink/50">
-                  <span className="font-semibold text-sage-800 dark:text-sage-300">
+                  <span className="font-semibold text-ink/70 dark:text-ink/70">
                     @{username || user.displayName.toLowerCase().replace(/\s+/g, '')}
                   </span>
                   <span className="text-black/20">•</span>
@@ -248,7 +248,7 @@ export function ProfilePage({
                 </div>
 
                 {/* Hàng số liệu thống kê (Chữ thuần không icon, không khung) */}
-                <div className="mt-3.5 flex items-center gap-5">
+                <div className="mt-3.5 flex flex-wrap items-center gap-3 sm:gap-5">
                   <div className="inline-flex items-baseline gap-1.5 text-ink">
                     <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{polls.length + posts.length}</strong>
                     <span className="text-xs font-medium text-ink/50">bài đăng</span>
@@ -296,7 +296,7 @@ export function ProfilePage({
       {/* ========================================================= */}
       {loading ? (
         <div className="grid min-h-72 place-items-center">
-          <Loader2 className="animate-spin text-sage-700" size={28} />
+          <Loader2 className="animate-spin text-ink" size={28} />
           <span className="sr-only">Đang tải dữ liệu hồ sơ</span>
         </div>
       ) : (
@@ -305,7 +305,7 @@ export function ProfilePage({
             <nav className="flex" aria-label="Nội dung trang cá nhân">
               {([['posts', 'Bài đăng'], ['outfits', 'Outfits']] as const).map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
-                  className={`-mb-px border-b-2 px-5 py-2.5 font-display text-sm font-bold transition sm:text-base ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}>
+                  className={`-mb-px border-b-2 px-4 sm:px-5 py-2.5 min-h-[44px] inline-flex items-center font-display text-sm font-bold transition sm:text-base ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}>
                   {label}
                 </button>
               ))}
@@ -314,7 +314,7 @@ export function ProfilePage({
               <button
                 type="button"
                 onClick={() => onNavigate('outfits')}
-                className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-panel px-3.5 py-1.5 text-xs font-bold text-ink transition hover:border-black/20 hover:shadow-xs active:scale-95"
+                className="mb-1.5 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/[0.08] bg-panel px-3.5 py-1.5 text-xs font-bold text-ink transition hover:border-black/20 hover:shadow-xs active:scale-95"
               >
                 <span>Tất cả outfit</span>
                 <ArrowRight size={13} />
@@ -323,31 +323,31 @@ export function ProfilePage({
           </div>
 
           {tab === 'posts' ? (
-            <ProfileFeed polls={polls} posts={posts} onZoom={src => setLightboxImage({ src, alt: 'Bài đăng' })} empty="Chưa có bài đăng hay bình chọn nào." />
+            <ProfileFeed polls={polls} posts={posts} onZoom={src => setLightboxImage({ src, alt: 'Bài đăng' })} empty="Chưa có bài đăng nào." />
           ) : sharedOutfits.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-[28px] border border-dashed border-black/[0.1] bg-panel/60 p-8 text-center sm:p-12">
-              <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-700 shadow-xs">
-                <Images size={26} strokeWidth={1.7} />
+            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/10 bg-panel/60 p-8 text-center sm:p-12">
+              <span className="grid size-12 place-items-center rounded-xl bg-stone-100 text-ink/60">
+                <Images size={22} strokeWidth={1.8} />
               </span>
-              <h3 className="mt-4 font-display text-base font-bold text-ink">Chưa chia sẻ outfit nào</h3>
-              <p className="mt-1.5 max-w-sm text-xs leading-5 text-ink/45">
-                Outfit để "Chỉ mình tôi" không hiện ở đây. Đổi quyền xem trong mục Outfit hoặc tạo outfit mới trong Phòng thử.
+              <h3 className="mt-3 font-display text-sm font-bold text-ink">Chưa chia sẻ outfit nào</h3>
+              <p className="mt-1 max-w-sm text-xs text-ink/45">
+                Outfit riêng tư không hiển thị tại đây.
               </p>
               <button
                 type="button"
                 onClick={() => onNavigate('fitting')}
-                className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white shadow-md transition hover:bg-black"
+                className="mt-4 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] dark:bg-white px-4 py-2 text-xs font-bold text-white dark:text-black transition hover:bg-black dark:hover:bg-neutral-200"
               >
-                <Sparkles size={13} className="text-amber-300" />
+                <Sparkles size={13} className="text-white dark:text-black" />
                 <span>Tạo outfit</span>
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-4">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 sm:gap-3">
               {renderedOutfits.map((outfit, index) => (
                 <article
                   key={outfit.id}
-                  className="group relative aspect-[4/5] overflow-hidden rounded-[22px] border border-black/[0.08] bg-white shadow-2xs transition duration-300 hover:-translate-y-1 hover:shadow-md"
+                  className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-black/[0.08] bg-white dark:bg-panel transition hover:border-black/25"
                 >
                   <img
                     {...thumbnailProps(outfit.frontImageUrl)}
@@ -375,7 +375,7 @@ export function ProfilePage({
                             alt: `Bộ ảnh lookbook ${index + 1}`,
                           })
                         }
-                        className="grid size-8 place-items-center rounded-xl bg-white/90 text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:scale-105"
+                        className="grid min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:size-8 place-items-center rounded-xl bg-white/90 text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:scale-105"
                         title="Phóng to ảnh"
                       >
                         <Maximize2 size={13} />
@@ -390,7 +390,7 @@ export function ProfilePage({
                 </article>
               ))}
               {renderedOutfits.length < sharedOutfits.length && (
-                <button type="button" onClick={() => setOutfitLimit((current) => current + 24)} className="col-span-full mx-auto rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm">
+                <button type="button" onClick={() => setOutfitLimit((current) => current + 24)} className="col-span-full mx-auto min-h-[44px] sm:min-h-0 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm">
                   Hiện thêm {Math.min(24, sharedOutfits.length - renderedOutfits.length)} bộ
                 </button>
               )}

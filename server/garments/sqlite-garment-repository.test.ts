@@ -41,9 +41,9 @@ describe('SqliteGarmentRepository', () => {
   it('tạo, đọc và xóa món đồ', () => {
     const repository = new SqliteGarmentRepository(':memory:')
     repository.create(garment)
-    expect(repository.list(garment.userId)).toEqual([garment])
+    expect(repository.list(garment.userId)).toEqual([{ ...garment, attributes: null }])
     expect(repository.list('user-2')).toEqual([])
-    expect(repository.findById(garment.userId, garment.id)).toEqual(garment)
+    expect(repository.findById(garment.userId, garment.id)).toEqual({ ...garment, attributes: null })
 
     const updated = repository.update(garment.userId, garment.id, { name: 'Áo sơ mi mới', category: 'outerwear' })
     expect(updated?.name).toBe('Áo sơ mi mới')
@@ -70,7 +70,7 @@ describe('SqliteGarmentRepository', () => {
     const repository = new SqliteGarmentRepository(':memory:')
     const outerwear = { ...garment, id: 'jacket-1', name: 'Áo khoác denim', category: 'outerwear' as const }
     repository.create(outerwear)
-    expect(repository.findById(outerwear.userId, outerwear.id)).toEqual(outerwear)
+    expect(repository.findById(outerwear.userId, outerwear.id)).toEqual({ ...outerwear, attributes: null })
     repository.close()
   })
 

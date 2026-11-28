@@ -10,9 +10,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { ApiError } from '@/services/api-client';
+import { initObservability, withObservability } from '@/services/observability';
 import { colors } from '@/theme';
 import { ModalCloseButton } from '@/components/modal-close-button';
 
+// Bật theo dõi lỗi sớm nhất có thể; không có EXPO_PUBLIC_SENTRY_DSN thì không làm gì.
+initObservability();
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient({
@@ -97,8 +100,10 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   return <GestureHandlerRootView style={{ flex: 1 }}>
     <QueryClientProvider client={queryClient}><AuthProvider><RootNavigator /></AuthProvider></QueryClientProvider>
   </GestureHandlerRootView>;
 }
+
+export default withObservability(RootLayout);

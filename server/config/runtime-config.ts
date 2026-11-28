@@ -9,11 +9,15 @@ const optionalPositiveInteger = (value: string | undefined): number | undefined 
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
-/** Public origin of this deployment; Google and Supabase redirect back here. */
+/**
+ * Public origin of this deployment; Google and Supabase redirect back here.
+ * Dùng `||` thay vì `??`: APP_BASE_URL lưu rỗng (vd. bỏ trống ô trên Render) vẫn rơi về
+ * RENDER_EXTERNAL_URL thay vì làm `new URL('')` ném lỗi lúc khởi động.
+ */
 const appBaseUrl = (
-  process.env.APP_BASE_URL
-  ?? process.env.RENDER_EXTERNAL_URL
-  ?? `http://127.0.0.1:${positiveInteger(process.env.PORT, 8787)}`
+  process.env.APP_BASE_URL?.trim()
+  || process.env.RENDER_EXTERNAL_URL?.trim()
+  || `http://127.0.0.1:${positiveInteger(process.env.PORT, 8787)}`
 ).replace(/\/+$/, '')
 
 export const runtimeConfig = {

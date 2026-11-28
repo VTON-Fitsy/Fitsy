@@ -1,4 +1,4 @@
-import type { Garment, GarmentCategory } from '../types/fitting-room'
+import type { Garment, GarmentAttributes, GarmentCategory } from '../types/fitting-room'
 import { apiFetch } from './api-client'
 
 const GARMENT_CACHE_TTL_MS = 15_000
@@ -22,6 +22,8 @@ export type CreateGarmentInput = {
   frontProcessed: Blob
   backOriginal: File | null
   backProcessed: Blob | null
+  /** Thuộc tính AI của món (nếu lấy từ kết quả tách đồ). */
+  attributes?: GarmentAttributes | null
 }
 
 const parseError = async (response: Response) => {
@@ -40,10 +42,15 @@ export type AiExtractedGarment = {
   description: string
   studioImageUrl: string
   isAiGenerated: boolean
+  attributes?: GarmentAttributes
 }
 
 export type AiExtractResponse = {
   items: AiExtractedGarment[]
+  /** Món nhận ra nhưng không tạo được ảnh (không lưu, không tính lượt). Máy chủ cũ không gửi trường này. */
+  failed?: Array<{ category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' }>
+  /** Chỉ có khi gửi persist: các món đã được máy chủ lưu thẳng vào tủ. */
+  garments?: Garment[]
 }
 
 export const garmentApi = {
@@ -73,11 +80,15 @@ export const garmentApi = {
   async aiExtract(
     file: File,
     defaultCategory: GarmentCategory,
-    options?: { extractOutfit?: boolean; extractAccessories?: boolean },
+    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
     form.set('file', file)
     form.set('category', defaultCategory)
+    // Chỉ tách 1 món đúng loại đã chọn, kể cả khi ảnh lộ các món khác.
+    if (options?.single) form.set('mode', 'single')
+    // Lưu thẳng các món tạo được vào tủ (luồng "Tách đồ từ outfit").
+    if (options?.persist) form.set('persist', 'true')
     if (options?.extractOutfit) {
       form.set('extractOutfit', 'true')
     }
@@ -89,6 +100,13 @@ export const garmentApi = {
     return (await response.json()) as AiExtractResponse
   },
 
+  /** Bổ sung thuộc tính AI cho đồ cũ, từng lô; gọi lại tới khi remaining = 0. Không tốn lượt. */
+  async backfillAttributes(): Promise<{ items: Garment[]; remaining: number }> {
+    const response = await apiFetch('/api/garments/attributes/backfill', { method: 'POST' })
+    if (!response.ok) throw new Error(await parseError(response))
+    return (await response.json()) as { items: Garment[]; remaining: number }
+  },
+
   async create(input: CreateGarmentInput): Promise<Garment> {
     const epoch = garmentsEpoch
     const form = new FormData()
@@ -96,6 +114,7 @@ export const garmentApi = {
     form.set('category', input.category)
     form.set('frontOriginal', input.frontOriginal)
     form.set('frontProcessed', input.frontProcessed, 'front-removed.webp')
+    if (input.attributes) form.set('attributes', JSON.stringify(input.attributes))
     if (input.backOriginal && input.backProcessed) {
       form.set('backOriginal', input.backOriginal)
       form.set('backProcessed', input.backProcessed, 'back-removed.webp')

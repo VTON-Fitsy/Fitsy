@@ -3,6 +3,7 @@ import { ActivityIndicator, type StyleProp, View, type ViewStyle } from 'react-n
 import { AppText } from '@/components/app-text';
 import { AppIcon, type AppIconName } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { haptic } from '@/services/haptics';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 
 export function AppButton({
@@ -35,8 +36,8 @@ export function AppButton({
       accessibilityLabel={title}
       accessibilityState={{ busy: loading, disabled: inactive }}
       disabled={inactive}
-      onPress={onPress}
-      scaleTo={0.97}
+      onPress={onPress ? () => { haptic.light(); onPress(); } : undefined}
+      scaleTo={0.96}
       style={[{
         minHeight: 52,
         alignItems: 'center',

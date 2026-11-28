@@ -12,6 +12,7 @@ import { BottomSheet } from '@/components/bottom-sheet';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
+import { OutfitExtractCard } from '@/components/outfit-extract-card';
 import { ImageViewerModal } from '@/components/image-zoom-viewer';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
@@ -19,11 +20,16 @@ import { useSheetItem } from '@/hooks/use-sheet-item';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readOutfitTitles, readPendingExtract, removeOutfitTitle, writeOutfitTitle } from '@/services/device-store';
+import { haptic } from '@/services/haptics';
 import { imageUploadFile } from '@/services/image-upload';
+import { useChromeScroll } from '@/providers/chrome-provider';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
+type ExtractKind = 'outfit' | 'single';
+type SingleExtract = { category: GarmentCategory };
+type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' };
 
 export type CatalogMode = 'garments' | 'outfits';
 type CategoryFilter = 'all' | GarmentCategory;
@@ -36,6 +42,7 @@ export const categoryNames: Record<GarmentCategory, string> = {
   tops: 'Áo',
   outerwear: 'Áo khoác',
   bottoms: 'Quần / váy',
+  onepiece: 'Đồ một mảnh',
   shoes: 'Giày',
   accessories: 'Phụ kiện',
 };
@@ -63,10 +70,15 @@ const PAGE_SIZE = 40;
 const MAX_EXTRACT_ITEMS = 5;
 const EXTRACT_KEY = ['ai-extract'];
 const EXTRACT_TIMEOUT_MS = 300_000;
+// Bổ sung thuộc tính AI cho đồ cũ: mỗi lần mở app chỉ chạy một lần, tối đa vài lô.
+let attributeBackfillStarted = false;
+const MAX_BACKFILL_ROUNDS = 5;
 
 /** `fixedMode` khoá màn ở một chế độ và ẩn công tắc Món đồ/Outfit (segment Tủ đồ, tab Outfit). */
 export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) {
   const brand = useBrandColors();
+  // Cuộn xuống thu header và thanh tab, cuộn lên thì hiện lại.
+  const onChromeScroll = useChromeScroll();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
@@ -75,6 +87,10 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [outfitFilter, setOutfitFilter] = useState<OutfitFilter>('all');
   const [message, setMessage] = useState<string | null>(null);
+  // Đang tách cả bộ (outfit) hay chỉ thêm 1 món theo loại.
+  const [extractKind, setExtractKind] = useState<ExtractKind>('outfit');
+  // Các món của lần tách gần nhất, hiện ngay trong mục "Tách đồ từ outfit" để sửa tên/loại nhanh.
+  const [recentExtracted, setRecentExtracted] = useState<Garment[]>([]);
   // Giữ mục đang sửa trong lúc tấm trượt chạy hiệu ứng đóng, nội dung không biến mất giữa chừng.
   const extractSheet = useSheetItem<ImagePicker.ImagePickerAsset>();
   const garmentSheet = useSheetItem<Garment>();
@@ -132,6 +148,26 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     enabled: mode === 'outfits',
   });
 
+  // Đồ thêm trước khi có thuộc tính AI: nhờ máy chủ phân tích lại (không tốn lượt), xong thì tải lại tủ.
+  const needsAttributes = garmentItems.some((item) => !item.attributes);
+  useEffect(() => {
+    if (!needsAttributes || attributeBackfillStarted) return;
+    attributeBackfillStarted = true;
+    void (async () => {
+      let changed = false;
+      try {
+        for (let round = 0; round < MAX_BACKFILL_ROUNDS; round++) {
+          const result = await apiRequest<{ items: Garment[]; remaining: number }>('/api/garments/attributes/backfill', { method: 'POST', timeoutMs: 120_000 });
+          if (result.items.length > 0) changed = true;
+          if (result.remaining === 0 || result.items.length === 0) break;
+        }
+      } catch {
+        // Không bổ sung được (hết hạn mức, mất mạng…): gợi ý vẫn chạy bằng cách suy ra từ tên.
+      }
+      if (changed) void queryClient.invalidateQueries({ queryKey: ['garments'] });
+    })();
+  }, [needsAttributes, queryClient]);
+
   // Món đồ của lần tách đang chờ đã về: dọn trạng thái chờ và báo cho người dùng.
   const pendingBase = pendingExtract.data?.baseTotal;
   useEffect(() => {
@@ -145,25 +181,37 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
 
   const extract = useMutation({
     mutationKey: EXTRACT_KEY,
-    mutationFn: async ({ asset, baseTotal }: { asset: ImagePicker.ImagePickerAsset; baseTotal: number }) => {
+    mutationFn: async ({ asset, baseTotal, single }: { asset: ImagePicker.ImagePickerAsset; baseTotal: number; single: SingleExtract | null }) => {
       await markPendingExtract(baseTotal);
       void queryClient.invalidateQueries({ queryKey: ['pending-extract'] });
       const form = new FormData();
       form.append('file', imageUploadFile(asset, 'garment.jpg'));
-      form.append('category', 'tops');
+      form.append('category', single?.category ?? 'tops');
+      // Thêm 1 món: chỉ tách đúng món thuộc loại đã chọn, kể cả khi ảnh lộ các món khác.
+      if (single) form.append('mode', 'single');
       form.append('persist', 'true');
-      const result = await apiRequest<{ items: AiExtractedGarment[]; garments: Garment[] }>('/api/garments/ai-extract', {
+      const result = await apiRequest<{ items: AiExtractedGarment[]; garments: Garment[]; failed?: FailedExtraction[] }>('/api/garments/ai-extract', {
         method: 'POST',
         body: form,
         timeoutMs: EXTRACT_TIMEOUT_MS,
       });
-      return result.garments;
+      return { garments: result.garments, failed: result.failed ?? [] };
     },
-    onSuccess: async (items) => {
+    onSuccess: async ({ garments: items, failed }) => {
       await clearPendingExtract();
-      setMessage(items.length === 0
-        ? 'Không nhận diện được món đồ nào trong ảnh. Lượt chưa dùng đã được hoàn lại.'
-        : items.length === 1 ? 'Đã thêm 1 món đồ vào tủ.' : 'Đã thêm ' + items.length + ' món đồ vào tủ.');
+      setRecentExtracted(items);
+      if (items.length === 0 && failed.some((item) => item.reason === 'not_detected')) {
+        setMessage('AI chưa nhận ra món đồ nào trong ảnh (đã hoàn lượt). Thử ảnh rõ hơn, thấy hết bộ đồ, hoặc dùng "Chỉ thêm 1 món".');
+        return;
+      }
+      const added = items.length === 0
+        ? (failed.length > 0 ? 'Chưa thêm được món nào.' : 'Không nhận diện được món đồ nào trong ảnh. Lượt chưa dùng đã được hoàn lại.')
+        : items.length === 1 ? 'Đã thêm 1 món đồ vào tủ.' : 'Đã thêm ' + items.length + ' món đồ vào tủ.';
+      // Món AI nhận ra nhưng không tạo được ảnh sản phẩm: nói rõ để người dùng chụp lại riêng món đó.
+      const skipped = failed.length > 0
+        ? ' Chưa tách được: ' + failed.map((item) => item.name).join(', ') + ' (đã hoàn lượt). Thử chụp riêng món này.'
+        : '';
+      setMessage(added + skipped);
     },
     onError: async (error) => {
       // Mất kết nối giữa chừng: máy chủ có thể vẫn đang xử lý, giữ trạng thái chờ để tự tải lại khi xong.
@@ -176,17 +224,34 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     },
   });
 
-  const pickImage = async () => {
+  const pickImage = async (source: 'camera' | 'library', kind: ExtractKind) => {
     setMessage(null);
     extract.reset();
+    setExtractKind(kind);
+    if (source === 'camera') {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Cần quyền dùng camera', 'Hãy cho phép Fitsy dùng camera để chụp ảnh.');
+        return;
+      }
+      const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
+      if (!shot.canceled) extractSheet.show(shot.assets[0]);
+      return;
+    }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      Alert.alert('Cần quyền truy cập ảnh', 'Hãy cho phép Fitsy truy cập thư viện ảnh để thêm món đồ.');
+      Alert.alert('Cần quyền truy cập ảnh', 'Hãy cho phép Fitsy truy cập thư viện ảnh để chọn ảnh.');
       return;
     }
     const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
     if (!picked.canceled) extractSheet.show(picked.assets[0]);
   };
+  // Thêm 1 món: hỏi nguồn ảnh bằng hộp thoại hệ thống, loại đồ chọn ở bước xác nhận.
+  const addSingleItem = () => Alert.alert('Thêm 1 món đồ', 'Chụp hoặc chọn ảnh món đồ. Ảnh có lộ món khác cũng chỉ tách đúng loại bạn chọn.', [
+    { text: 'Chụp ảnh', onPress: () => void pickImage('camera', 'single') },
+    { text: 'Chọn ảnh', onPress: () => void pickImage('library', 'single') },
+    { text: 'Huỷ', style: 'cancel' },
+  ]);
 
   const entries = useMemo<CatalogEntry[]>(() => {
     if (mode === 'garments') {
@@ -228,6 +293,8 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         numColumns={columns}
         keyExtractor={(entry) => entry.key}
         contentInsetAdjustmentBehavior="automatic"
+        scrollEventThrottle={16}
+        onScroll={onChromeScroll}
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, flexGrow: 1 }}
         columnWrapperStyle={{ gap: spacing.md }}
@@ -252,8 +319,8 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
                 key={option.value}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
-                onPress={() => { setMode(option.value); setMessage(null); }}
-                style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
+                onPress={() => { if (!selected) haptic.select(); setMode(option.value); setMessage(null); }}
+                style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
                 <AppText variant="body" style={{ color: selected ? colors.onBrand : colors.label, fontWeight: selected ? '700' : '500' }}>{option.label}</AppText>
               </Pressable>;
             })}
@@ -264,17 +331,21 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
             <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{currentCount}/{unlimited ? '∞' : currentLimit}</AppText>
           </View>
 
-          {mode === 'garments' && (extracting
-            ? <Animated.View entering={FadeIn.duration(220)} accessibilityRole="progressbar" accessibilityLabel="Đang tách đồ" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: brand.secondary }}>
-                <ActivityIndicator color={brand.accent}/>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="headline">Đang tách đồ bằng AI…</AppText>
-                  <AppText variant="caption">Thường mất 30–90 giây. Bạn cứ chuyển sang mục khác, kể cả tắt app; món đồ sẽ tự xuất hiện khi xong.</AppText>
-                </View>
-              </Animated.View>
-            : <AppButton title="Thêm món đồ từ ảnh" icon="sparkles" disabled={remainingSlots === 0} onPress={() => void pickImage()}/>)}
-          {mode === 'garments' && !extracting && remainingSlots === 0 && <AppText variant="caption">Tủ đồ đã đầy theo gói hiện tại. Xoá bớt món hoặc nâng gói để thêm.</AppText>}
-          {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Tủ đồ của bạn nói gì?" text="Màu chủ đạo, món phối nhiều nhất, món đang ngủ quên" onPress={() => router.push('/wardrobe-insights')}/>}
+          {mode === 'garments' && <OutfitExtractCard
+            extracting={extracting}
+            full={remainingSlots === 0}
+            maxItems={Math.min(MAX_EXTRACT_ITEMS, Math.max(remainingSlots, 0))}
+            // Món đã xoá hoặc đổi tên sau đó: lấy bản mới nhất từ danh sách tủ đồ.
+            recent={recentExtracted
+              .map((item) => garmentItems.find((garment) => garment.id === item.id))
+              .filter((item): item is Garment => Boolean(item))}
+            accessToken={session?.access_token}
+            onCapture={() => void pickImage('camera', 'outfit')}
+            onPick={() => void pickImage('library', 'outfit')}
+            onAddSingle={addSingleItem}
+            onOpenGarment={(garment) => garmentSheet.show(garment)}
+          />}
+          {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
           {mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
@@ -290,20 +361,20 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
           {mode === 'garments' && extractError && <Notice
             tone="error"
             text={extractError instanceof ApiError && extractError.status === 0
-              ? 'Mất kết nối khi đang tách đồ. Nếu máy chủ đã nhận ảnh, món đồ sẽ tự xuất hiện trong vài phút; nếu không, lượt đã trừ sẽ được hoàn lại.'
+              ? 'Mất kết nối khi đang tách đồ.'
               : extractError instanceof Error ? extractError.message : 'Không thể tách đồ từ ảnh này.'}
           />}
           {message && <Notice key={message} tone="success" text={message} onDismiss={() => setMessage(null)} autoHideMs={4500}/>}
         </View>}
         ListEmptyComponent={<Animated.View entering={FadeIn.duration(220)} style={{ flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
-            <AppIcon name={mode === 'garments' ? 'hanger' : 'sparkles'} size={30} color={brand.accent}/>
+          <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}>
+            <AppIcon name={mode === 'garments' ? 'hanger' : 'sparkles'} size={30} color={brand.primary}/>
           </View>
-          <AppText variant="headline">{mode === 'garments' ? 'Không có món đồ phù hợp' : 'Không có outfit phù hợp'}</AppText>
+          <AppText variant="headline">{mode === 'garments' ? 'Chưa có món đồ nào' : 'Chưa có outfit nào'}</AppText>
           <AppText variant="subhead" style={{ textAlign: 'center' }}>
             {mode === 'garments'
-              ? garmentTotal === 0 ? 'Thêm ảnh sản phẩm hoặc ảnh phối đồ để bắt đầu.' : 'Hãy chọn bộ lọc khác.'
-              : outfitTotal === 0 ? 'Outfit tạo trong Thử đồ AI sẽ xuất hiện tại đây.' : 'Hãy chọn bộ lọc khác.'}
+              ? garmentTotal === 0 ? 'Chụp hoặc chọn ảnh outfit ở trên để tách đồ vào tủ.' : 'Thử chọn bộ lọc khác.'
+              : outfitTotal === 0 ? 'Tạo outfit trong mục Thử đồ AI.' : 'Thử chọn bộ lọc khác.'}
           </AppText>
         </Animated.View>}
         ListFooterComponent={(mode === 'garments' ? garments.isFetchingNextPage : outfits.isFetchingNextPage)
@@ -326,7 +397,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <AppText variant="headline" numberOfLines={1}>{entry.item.name}</AppText>
-                  <AppText variant="caption" style={{ color: brand.accent }}>{categoryNames[entry.item.category]}</AppText>
+                  <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{categoryNames[entry.item.category]}</AppText>
                 </View>
                 <AppIcon name="edit" size={18} color={colors.secondaryLabel}/>
               </View>
@@ -352,21 +423,27 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
       />
 
       <ExtractConfirmSheet
+        key={extractKind}
+        kind={extractKind}
         asset={extractSheet.item}
         visible={extractSheet.visible}
         credits={credits.data}
         maxItems={Math.min(MAX_EXTRACT_ITEMS, remainingSlots)}
         onClose={extractSheet.hide}
         onClosed={extractSheet.clear}
-        onConfirm={(asset) => {
+        onConfirm={(asset, singleCategory) => {
           extractSheet.hide();
           setMessage(null);
-          extract.mutate({ asset, baseTotal: garmentTotal });
+          extract.mutate({ asset, baseTotal: garmentTotal, single: singleCategory ? { category: singleCategory } : null });
         }}
       />
       {garmentSheet.item && <GarmentEditor
         key={garmentSheet.item.id}
         garment={garmentSheet.item}
+        setItems={garmentSheet.item.attributes?.setId
+          ? garmentItems.filter((item) => item.id !== garmentSheet.item?.id && item.attributes?.setId === garmentSheet.item?.attributes?.setId)
+          : []}
+        onOpenGarment={(item) => garmentSheet.show(item)}
         visible={garmentSheet.visible}
         onClose={garmentSheet.hide}
         onClosed={garmentSheet.clear}
@@ -398,40 +475,74 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
     accessibilityState={{ selected: active }}
     onPress={onPress}
     scaleTo={0.94}
-    style={{ paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.secondary : colors.surface }}>
+    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.primary : colors.surface }}>
     {/* Độ đậm giữ nguyên khi đổi trạng thái để chip không đổi bề rộng (Android). */}
-    <AppText selectable={false} variant="caption" style={{ color: active ? brand.primary : colors.label, fontWeight: '700' }}>{label}</AppText>
+    <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{label}</AppText>
   </PressableScale>;
 }
 
-function ExtractConfirmSheet({ asset, visible, credits, maxItems, onClose, onClosed, onConfirm }: {
+function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose, onClosed, onConfirm }: {
+  kind: ExtractKind;
   asset: ImagePicker.ImagePickerAsset | null;
   visible: boolean;
   credits: CreditStatus | undefined;
   maxItems: number;
   onClose: () => void;
   onClosed: () => void;
-  onConfirm: (asset: ImagePicker.ImagePickerAsset) => void;
+  onConfirm: (asset: ImagePicker.ImagePickerAsset, singleCategory: GarmentCategory | null) => void;
 }) {
+  const single = kind === 'single';
+  // Loại đồ của món cần thêm (chỉ ở chế độ thêm 1 món).
+  const [singleCategory, setSingleCategory] = useState<GarmentCategory>('tops');
   const noCredits = Boolean(credits && !credits.unlimited && (credits.remaining ?? 0) <= 0);
-  const limit = credits && !credits.unlimited ? Math.min(maxItems, credits.remaining ?? 0) : maxItems;
-  return <BottomSheet visible={visible} title="Tách món đồ từ ảnh này?" onClose={onClose} onClosed={onClosed}>
+  const limit = Math.min(single ? 1 : maxItems, credits && !credits.unlimited ? credits.remaining ?? 0 : Number.MAX_SAFE_INTEGER);
+  return <BottomSheet visible={visible} title={single ? 'Thêm món đồ từ ảnh này?' : 'Tách món đồ từ ảnh này?'} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
+    {single && <View style={{ gap: spacing.xs }}>
+      <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>Món này là</AppText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={singleCategory === value} onPress={() => setSingleCategory(value)}/>)}
+      </View>
+    </View>}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="body">AI sẽ nhận diện từng món trong ảnh (tối đa {Math.max(limit, 0)} món) và tạo ảnh sản phẩm riêng cho mỗi món.</AppText>
-      <AppText variant="subhead">Mỗi món tách được dùng 1 lượt tạo ảnh. Lượt không dùng tới sẽ được hoàn lại.</AppText>
+      <AppText variant="body">{single
+        ? 'AI chỉ tách 1 món loại ' + categoryNames[singleCategory].toLowerCase() + ', bỏ qua các món khác trong ảnh.'
+        : 'AI tự tách tối đa ' + Math.max(limit, 0) + ' món từ ảnh.'}</AppText>
+      <AppText variant="subhead">{single ? 'Dùng một lượt tạo ảnh.' : 'Mỗi món dùng một lượt tạo ảnh.'}</AppText>
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>
         {credits === undefined ? 'Đang kiểm tra lượt còn lại…' : credits.unlimited ? 'Gói của bạn không giới hạn lượt.' : 'Bạn còn ' + (credits.remaining ?? 0) + ' lượt.'}
       </AppText>
     </View>
-    {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>Bạn đã hết lượt tạo ảnh. Hãy nâng gói ở mục Cá nhân để tiếp tục.</AppText>}
-    <AppButton title="Tách đồ bằng AI" icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => { if (asset) onConfirm(asset); }}/>
+    {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>Đã hết lượt tạo, hãy nâng gói.</AppText>}
+    <AppButton title={single ? 'Thêm món này' : 'Tách đồ bằng AI'} icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => { if (asset) onConfirm(asset, single ? singleCategory : null); }}/>
     <AppButton title="Huỷ" variant="secondary" onPress={onClose}/>
   </BottomSheet>;
 }
 
-function GarmentEditor({ garment, visible, onClose, onClosed, onDone }: { garment: Garment; visible: boolean; onClose: () => void; onClosed: () => void; onDone: (message: string) => void }) {
-  const brand = useBrandColors();
+/** Tên tiếng Việt của phong cách AI nhận ra (thuộc tính món đồ). */
+const STYLE_NAMES: Record<NonNullable<Garment['attributes']>['styles'][number], string> = {
+  casual: 'Thường ngày',
+  street: 'Đường phố',
+  sport: 'Thể thao',
+  office: 'Công sở',
+  formal: 'Trang trọng',
+  party: 'Dự tiệc',
+  traditional: 'Truyền thống',
+  cosplay: 'Hóa trang',
+  loungewear: 'Mặc nhà',
+};
+const WARMTH_NAMES = ['', 'Rất mát', 'Mát', 'Vừa', 'Ấm', 'Rất ấm'];
+
+function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, onOpenGarment }: {
+  garment: Garment;
+  /** Các món khác tách từ cùng một ảnh outfit (cùng bộ gốc). */
+  setItems: Garment[];
+  visible: boolean;
+  onClose: () => void;
+  onClosed: () => void;
+  onDone: (message: string) => void;
+  onOpenGarment: (garment: Garment) => void;
+}) {
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [name, setName] = useState(garment.name);
@@ -484,12 +595,38 @@ function GarmentEditor({ garment, visible, onClose, onClosed, onDone }: { garmen
         {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={category === value} onPress={() => setCategory(value)}/>)}
       </View>
     </View>
+    {/* Thuộc tính AI đọc từ ảnh: chỉ để xem, bộ máy gợi ý dùng để phối đúng phong cách. */}
+    {garment.attributes && garment.attributes.source !== 'inferred' && <View style={{ gap: spacing.xs }}>
+      <AppText variant="caption">AI nhận ra</AppText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+        {[...garment.attributes.styles.map((style) => STYLE_NAMES[style]), WARMTH_NAMES[garment.attributes.warmth]].filter(Boolean).map((label) => <View
+          key={label}
+          style={{ paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
+          <AppText variant="caption" style={{ color: colors.label, fontWeight: '600' }}>{label}</AppText>
+        </View>)}
+      </View>
+    </View>}
+    {setItems.length > 0 && <View style={{ gap: spacing.xs }}>
+      <AppText variant="caption">Cùng bộ gốc ({setItems.length + 1} món), gợi ý sẽ ưu tiên mặc lại nguyên bộ</AppText>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+        {setItems.map((item) => <PressableScale
+          key={item.id}
+          accessibilityRole="button"
+          accessibilityLabel={'Mở ' + item.name}
+          disabled={busy}
+          onPress={() => onOpenGarment(item)}
+          style={{ width: 72, gap: 4 }}>
+          <Image source={protectedImageSource(item.frontProcessedUrl || item.frontOriginalUrl, session?.access_token, 160)} style={{ width: 72, height: 72, borderRadius: radius.md, backgroundColor: colors.surface }} contentFit="contain"/>
+          <AppText variant="caption" numberOfLines={1} style={{ color: colors.label }}>{item.name}</AppText>
+        </PressableScale>)}
+      </ScrollView>
+    </View>}
     {error && <Notice tone="error" text={error instanceof Error ? error.message : 'Không thể cập nhật món đồ.'}/>}
     <AppButton title="Lưu thay đổi" loading={save.isPending} disabled={!changed || !trimmed || busy} onPress={() => save.mutate()}/>
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert('Xoá món đồ?', 'Món đồ sẽ bị xoá khỏi tủ. Các outfit đã tạo trước đó vẫn được giữ.', [
+      onPress={() => Alert.alert('Xoá món đồ?', 'Món đồ sẽ bị xoá khỏi tủ.', [
         { text: 'Huỷ', style: 'cancel' },
         { text: 'Xoá', style: 'destructive', onPress: () => remove.mutate() },
       ])}
@@ -497,7 +634,6 @@ function GarmentEditor({ garment, visible, onClose, onClosed, onDone }: { garmen
       {remove.isPending ? <ActivityIndicator color={colors.destructive}/> : <AppIcon name="trash" size={18} color={colors.destructive}/>}
       <AppText variant="headline" style={{ color: colors.destructive }}>Xoá món đồ</AppText>
     </Pressable>
-    <AppText variant="caption" style={{ textAlign: 'center', color: brand.primary }}>Thay đổi áp dụng cho cả web và app.</AppText>
   </BottomSheet>;
 }
 
@@ -582,13 +718,13 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
           </View>}
           {needsGroup && <AppText variant="caption" style={{ color: colors.destructive }}>Chọn ít nhất một nhóm.</AppText>}
         </View>
-      : <AppText variant="caption">Chưa tải được quyền xem outfit. Bạn vẫn có thể đổi tên hoặc xoá.</AppText>}
+      : <AppText variant="caption">Chưa tải được quyền xem outfit này.</AppText>}
     {error && <Notice tone="error" text={error instanceof Error ? error.message : 'Không thể cập nhật outfit.'}/>}
     <AppButton title="Lưu thay đổi" loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => save.mutate()}/>
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert('Xoá outfit?', 'Outfit sẽ bị xoá khỏi danh sách. Ảnh toàn thân đã tải lên không bị ảnh hưởng.', [
+      onPress={() => Alert.alert('Xoá outfit?', 'Outfit sẽ bị xoá khỏi danh sách.', [
         { text: 'Huỷ', style: 'cancel' },
         { text: 'Xoá', style: 'destructive', onPress: () => remove.mutate() },
       ])}
@@ -602,9 +738,9 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
 function InsightTeaser({ icon, title, text, onPress }: { icon: 'sparkles' | 'people'; title: string; text?: string; onPress: () => void }) {
   const brand = useBrandColors();
   return <PressableScale accessibilityRole="button" accessibilityLabel={title} onPress={onPress} scaleTo={0.98}
-    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: brand.secondary }}>
+    style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>
     <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
-      <AppIcon name={icon} size={20} color={brand.accent}/>
+      <AppIcon name={icon} size={20} color={brand.primary}/>
     </View>
     <View style={{ flex: 1, gap: 2 }}>
       <AppText variant="headline" style={{ fontSize: 15 }}>{title}</AppText>

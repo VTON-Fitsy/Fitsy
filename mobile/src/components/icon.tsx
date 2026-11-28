@@ -34,6 +34,20 @@ const icons = {
   minus: { ios: 'minus', android: 'remove', web: 'remove' },
   verified: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' },
   grid: { ios: 'square.grid.3x3', android: 'grid_view', web: 'grid_view' },
+  location: { ios: 'location.fill', android: 'near_me', web: 'near_me' },
+  explore: { ios: 'safari', android: 'explore', web: 'explore' },
+  exploreFill: { ios: 'safari.fill', android: 'explore', web: 'explore' },
+  heart: { ios: 'heart', android: 'favorite', web: 'favorite' },
+  heartFill: { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
+  personFill: { ios: 'person.fill', android: 'person', web: 'person' },
+  wardrobeFill: { ios: 'cabinet.fill', android: 'door_sliding', web: 'door_sliding' },
+  sun: { ios: 'sun.max.fill', android: 'sunny', web: 'sunny' },
+  cloudSun: { ios: 'cloud.sun.fill', android: 'partly_cloudy_day', web: 'partly_cloudy_day' },
+  cloud: { ios: 'cloud.fill', android: 'cloud', web: 'cloud' },
+  fog: { ios: 'cloud.fog.fill', android: 'foggy', web: 'foggy' },
+  drizzle: { ios: 'cloud.drizzle.fill', android: 'rainy_light', web: 'rainy_light' },
+  rain: { ios: 'cloud.rain.fill', android: 'rainy', web: 'rainy' },
+  storm: { ios: 'cloud.bolt.rain.fill', android: 'thunderstorm', web: 'thunderstorm' },
 } satisfies Record<string, IconName>;
 
 export type AppIconName = keyof typeof icons;

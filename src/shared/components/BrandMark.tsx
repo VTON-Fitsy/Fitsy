@@ -26,6 +26,7 @@ type BrandLogoProps = {
   markClassName?: string
   wordmarkClassName?: string
   inverse?: boolean
+  hideMark?: boolean
 }
 
 export function BrandLogo({
@@ -33,10 +34,11 @@ export function BrandLogo({
   markClassName = 'size-10',
   wordmarkClassName = '',
   inverse = false,
+  hideMark = false,
 }: BrandLogoProps) {
   return (
     <span className={`inline-flex items-center gap-3 ${className}`} aria-label="Fitsy">
-      <BrandMark className={markClassName} />
+      {!hideMark && <BrandMark className={markClassName} />}
       <span
         className={`font-display text-xl font-extrabold tracking-[-0.04em] ${inverse ? 'text-white' : 'text-ink'} ${wordmarkClassName}`}
       >

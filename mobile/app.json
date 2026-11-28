@@ -3,6 +3,12 @@
     "name": "Fitsy",
     "slug": "nam-nguyen",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/1066e5db-7508-44e2-bade-0608af4dd63e"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "fitsy",
@@ -23,17 +29,17 @@
       "predictiveBackGestureEnabled": false,
       "package": "vn.fitsy.app",
       "permissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.CAMERA",
         "android.permission.INTERNET",
-        "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.WAKE_LOCK"
       ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_BACKGROUND_LOCATION"
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS"
       ]
     },
     "web": {
@@ -80,7 +86,7 @@
         "@config-plugins/react-native-webrtc",
         {
           "cameraPermission": "Fitsy cần dùng camera để bạn chụp ảnh và thử đồ trực tiếp.",
-          "microphonePermission": "Fitsy không ghi âm. Quyền này chỉ do thành phần video trực tiếp yêu cầu."
+          "microphonePermission": "Fitsy không thu âm. Thử trực tiếp chỉ dùng hình ảnh từ camera."
         }
       ],
       [

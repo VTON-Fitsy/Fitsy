@@ -16,9 +16,21 @@ services:
         - src/test/**
         - '**/*.test.ts'
         - '**/*.test.tsx'
+        # CI và app mobile không ảnh hưởng bản build web/server: đổi riêng chúng thì không deploy lại.
+        - .github/**
+        - .gitattributes
+        - mobile/**
     envVars:
       - key: NODE_ENV
         value: production
+      # Domain https công khai của web (ví dụ https://fitsy.vn, không có / ở cuối). Dùng để tạo link
+      # đặt lại mật khẩu, Google OAuth callback (<APP_BASE_URL>/api/auth/oauth/callback) và trang quay
+      # về sau thanh toán. Bỏ trống thì máy chủ dùng RENDER_EXTERNAL_URL (*.onrender.com).
+      - key: APP_BASE_URL
+        sync: false
+      # Deep link app mobile được nhận lại phiên sau khi đăng nhập Google. Production bỏ qua mục có *.
+      - key: MOBILE_AUTH_REDIRECT_URLS
+        value: fitsy://auth-callback
       # Giới hạn vùng nhớ malloc của glibc: libvips cấp phát ở nhiều luồng, mặc định mỗi luồng
       # một arena riêng nên RSS phình lên dù heap JS nhỏ (đo tải: 580 MB → OOM trên gói 512 MB).
       - key: MALLOC_ARENA_MAX
@@ -41,6 +53,10 @@ services:
         value: openrouter
       - key: OPENROUTER_IMAGE_MODEL
         value: black-forest-labs/flux-3-image-klein
+      # Model nhận diện món đồ trong ảnh outfit (mục "Tách đồ từ outfit"). Thiếu biến này thì máy chủ
+      # bỏ qua bước nhận diện và chỉ tách đúng loại mặc định, nên luôn phải đặt.
+      - key: OPENROUTER_VISION_MODEL
+        value: google/gemini-2.5-flash
       - key: OPENROUTER_IMAGE_RESOLUTION
         value: "768"
       - key: OPENROUTER_IMAGE_ASPECT_RATIO
@@ -58,6 +74,11 @@ services:
         value: "24"
       - key: AI_QUEUE_TIMEOUT_MS
         value: "25000"
+      # AI_DAILY_REQUEST_LIMIT (cầu dao chung 24 giờ cho mọi người dùng) cố ý KHÔNG đặt ở đây. Bộ đếm
+      # hiện chạy trước giới hạn theo người dùng (AI_REQUESTS_PER_15_MIN), kiểm tra upload và trừ
+      # credit, nên mọi POST (kể cả 400/409/429 không gọi OpenRouter) đều bị đếm: một tài khoản free
+      # gửi vài trăm request rỗng là tắt AI của cả hệ thống tới hết 24 giờ. Chỉ bật khi bộ đếm đã
+      # được chuyển xuống ngay trước lời gọi provider.
       # Use Supabase's transaction pooler URL (port 6543) for DATABASE_URL so this
       # many connections per instance never exhausts the database's own limit.
       - key: DATABASE_POOL_MAX
@@ -114,6 +135,21 @@ services:
       - key: R2_BUCKET
         sync: false
       - key: OPENROUTER_API_KEY
+        sync: false
+      # Chỉ dùng khi đổi IMAGE_PROVIDER=bfl (gọi thẳng Black Forest Labs, cùng model Klein).
+      - key: BFL_API_KEY
+        sync: false
+      # Chỉ dùng khi đổi IMAGE_PROVIDER=gemini; với openrouter thì để trống.
+      - key: GEMINI_API_KEY
+        sync: false
+      # Báo lỗi lên Sentry; bỏ trống thì tắt hẳn (SDK không được tải). SENTRY_DSN cho máy chủ.
+      # VITE_SENTRY_DSN cho trình duyệt: được nhúng vào bundle lúc build (Render có env khi build),
+      # đổi giá trị thì phải deploy lại; máy chủ cũng tự mở CSP connect-src cho host ingest này.
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        sync: false
+      - key: VITE_SENTRY_DSN
         sync: false
       - key: SHOPEE_AFFILIATE_APP_ID
         sync: false

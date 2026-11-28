@@ -9,7 +9,14 @@ it('upgrades a product database in place, preserves an existing account and refu
   try {
     const migrations = await loadMigrations(path.resolve('supabase/migrations'))
     const appended = migrations.filter(m => m.name >= '016')
-    expect(appended.map(m => m.name)).toEqual(['016_generation_requests.sql', '017_private_backend_permissions.sql'])
+    expect(appended.map(m => m.name)).toEqual([
+      '016_generation_requests.sql',
+      '017_private_backend_permissions.sql',
+      '018_outfit_feedback.sql',
+      '019_shop_products.sql',
+      '020_saved_looks_worn_log.sql',
+      '021_garment_attributes.sql',
+    ])
     for (const migration of migrations.filter(m => m.name < '016')) await db.pool.query(migration.sql)
     const id = '22442244-2244-4244-8244-224422442244'
     await db.createUser(id, 'upgrade@example.test', 'Existing Fitsy user')

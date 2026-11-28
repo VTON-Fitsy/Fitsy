@@ -1,4 +1,20 @@
-export type GarmentCategory = 'tops' | 'outerwear' | 'bottoms' | 'shoes' | 'accessories';
+// onepiece: đồ một mảnh che cả thân trên lẫn thân dưới (váy liền, jumpsuit, kimono, áo dài…).
+export type GarmentCategory = 'tops' | 'outerwear' | 'bottoms' | 'onepiece' | 'shoes' | 'accessories';
+
+/** Thuộc tính AI đọc từ ảnh lúc tách đồ (khớp server/garments/garment-attributes.ts). */
+export type GarmentAttributes = {
+  styles: ('casual' | 'street' | 'sport' | 'office' | 'formal' | 'party' | 'traditional' | 'cosplay' | 'loungewear')[];
+  formality: 1 | 2 | 3 | 4 | 5;
+  warmth: 1 | 2 | 3 | 4 | 5;
+  colors: string[];
+  pattern: 'solid' | 'striped' | 'checked' | 'floral' | 'graphic' | 'print' | 'other';
+  seasons: ('spring' | 'summer' | 'autumn' | 'winter')[];
+  coverage: ('head' | 'neck' | 'torso' | 'arms' | 'waist' | 'legs' | 'feet' | 'hands' | 'carry')[];
+  layer: 'base' | 'mid' | 'outer' | null;
+  /** Các món tách từ cùng một ảnh outfit có chung mã bộ. */
+  setId: string | null;
+  source: 'vision' | 'inferred' | 'user';
+};
 
 export type PageResponse<T> = {
   items: T[];
@@ -15,6 +31,8 @@ export type Garment = {
   backOriginalUrl: string | null;
   backProcessedUrl: string | null;
   createdAt: string;
+  /** null/thiếu: món thêm trước khi có tính năng, bộ máy gợi ý tự suy ra từ tên. */
+  attributes?: GarmentAttributes | null;
 };
 
 export type PersonImage = {

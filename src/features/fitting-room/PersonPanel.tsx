@@ -64,6 +64,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
     outfit.tops,
     outfit.outerwear,
     outfit.bottoms,
+    outfit.onepiece,
     outfit.shoes,
     ...outfit.accessories,
   ].filter(Boolean).length

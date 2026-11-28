@@ -5,12 +5,30 @@ const emptyOutfit: OutfitSelection = {
   tops: null,
   outerwear: null,
   bottoms: null,
+  onepiece: null,
   shoes: null,
   accessories: [],
 }
 
 const selectedGarmentCount = (outfit: OutfitSelection) =>
-  [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.shoes].filter(Boolean).length + outfit.accessories.length
+  [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes].filter(Boolean).length + outfit.accessories.length
+
+/** Bỏ một món khỏi mọi ô của bộ đang chọn. */
+const withoutGarment = (outfit: OutfitSelection, garmentId: string): OutfitSelection => ({
+  tops: outfit.tops === garmentId ? null : outfit.tops,
+  outerwear: outfit.outerwear === garmentId ? null : outfit.outerwear,
+  bottoms: outfit.bottoms === garmentId ? null : outfit.bottoms,
+  onepiece: outfit.onepiece === garmentId ? null : outfit.onepiece,
+  shoes: outfit.shoes === garmentId ? null : outfit.shoes,
+  accessories: outfit.accessories.filter((id) => id !== garmentId),
+})
+
+/** Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia. */
+const clearConflicts = (outfit: OutfitSelection, category: GarmentCategory): OutfitSelection => {
+  if (category === 'onepiece') return { ...outfit, tops: null, bottoms: null }
+  if (category === 'tops' || category === 'bottoms') return { ...outfit, onepiece: null }
+  return outfit
+}
 
 type FittingRoomState = {
   activeCategory: GarmentCategory
@@ -62,13 +80,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
       const old = state.garments.find((g) => g.id === updated.id)
       let nextOutfit = state.outfit
       if (old && old.category !== updated.category) {
-        nextOutfit = {
-          tops: state.outfit.tops === updated.id ? null : state.outfit.tops,
-          outerwear: state.outfit.outerwear === updated.id ? null : state.outfit.outerwear,
-          bottoms: state.outfit.bottoms === updated.id ? null : state.outfit.bottoms,
-          shoes: state.outfit.shoes === updated.id ? null : state.outfit.shoes,
-          accessories: state.outfit.accessories.filter((id) => id !== updated.id),
-        }
+        nextOutfit = withoutGarment(state.outfit, updated.id)
       }
       return {
         garments: state.garments.map((g) => (g.id === updated.id ? updated : g)),
@@ -78,13 +90,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
   removeGarment: (garmentId) =>
     set((state) => ({
       garments: state.garments.filter((garment) => garment.id !== garmentId),
-      outfit: {
-        tops: state.outfit.tops === garmentId ? null : state.outfit.tops,
-        outerwear: state.outfit.outerwear === garmentId ? null : state.outfit.outerwear,
-        bottoms: state.outfit.bottoms === garmentId ? null : state.outfit.bottoms,
-        shoes: state.outfit.shoes === garmentId ? null : state.outfit.shoes,
-        accessories: state.outfit.accessories.filter((id) => id !== garmentId),
-      },
+      outfit: withoutGarment(state.outfit, garmentId),
     })),
   selectGarment: (category, garmentId) =>
     set((state) => {
@@ -101,13 +107,10 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
         }
       }
       const current = state.outfit[category]
-      if (current !== garmentId && !current && selectedGarmentCount(state.outfit) >= MAX_SELECTED_GARMENTS) return state
-      return {
-        outfit: {
-          ...state.outfit,
-          [category]: current === garmentId ? null : garmentId,
-        },
-      }
+      if (current === garmentId) return { outfit: { ...state.outfit, [category]: null } }
+      const cleared = clearConflicts(state.outfit, category)
+      if (!cleared[category] && selectedGarmentCount(cleared) >= MAX_SELECTED_GARMENTS) return state
+      return { outfit: { ...cleared, [category]: garmentId } }
     }),
   clearSelection: (category) =>
     set((state) => ({
@@ -120,13 +123,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
     })),
   loadOutfitGarments: (garmentIds) =>
     set((state) => {
-      const nextOutfit: OutfitSelection = {
-        tops: null,
-        outerwear: null,
-        bottoms: null,
-        shoes: null,
-        accessories: [],
-      }
+      let nextOutfit: OutfitSelection = { ...emptyOutfit, accessories: [] }
       const garmentMap = new Map(state.garments.map((g) => [g.id, g]))
       for (const id of garmentIds) {
         const garment = garmentMap.get(id)
@@ -136,7 +133,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
             nextOutfit.accessories.push(id)
           }
         } else {
-          nextOutfit[garment.category] = id
+          nextOutfit = { ...clearConflicts(nextOutfit, garment.category), [garment.category]: id }
         }
       }
       return { outfit: nextOutfit }

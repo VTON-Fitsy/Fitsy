@@ -16,6 +16,8 @@ import type { CreditReservation } from '../credits/types.js'
 import { AuthError } from '../auth/auth-service.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { GarmentColorCache } from './garment-colors.js'
+import { defaultAttributesFor, sanitizeGarmentAttributes } from './garment-attributes.js'
+import { ImageProviderError } from '../providers/image-provider-error.js'
 
 const upload = createImageUpload(4)
 const MAX_GARMENTS_PER_USER = 20
@@ -27,6 +29,17 @@ const uploadFields = upload.fields([
   { name: 'backProcessed', maxCount: 1 },
 ])
 
+/** Trường `attributes` (JSON) client gửi kèm khi tạo món từ kết quả AI; rác thì bỏ qua. */
+const parseAttributesField = (raw: unknown, category: GarmentCategory) => {
+  if (typeof raw !== 'string' || !raw || raw.length > 4_000) return null
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>
+    return sanitizeGarmentAttributes(parsed, category, 'vision', typeof parsed.setId === 'string' ? parsed.setId.slice(0, 64) : null)
+  } catch {
+    return null
+  }
+}
+
 const toResponse = (record: GarmentRecord, images: ImageStorage): GarmentResponse => ({
   id: record.id,
   name: record.name,
@@ -36,6 +49,7 @@ const toResponse = (record: GarmentRecord, images: ImageStorage): GarmentRespons
   backOriginalUrl: record.backOriginalKey ? images.publicUrl(record.backOriginalKey) : null,
   backProcessedUrl: record.backProcessedKey ? images.publicUrl(record.backProcessedKey) : null,
   createdAt: record.createdAt,
+  attributes: record.attributes ?? null,
 })
 
 type GarmentFiles = Partial<Record<string, Express.Multer.File[]>>
@@ -59,6 +73,14 @@ export function createGarmentRouter(
     namespace: 'ai.extract.user',
     store: rateLimits,
     key: (request) => `${request.authUser.id}:${request.ip ?? 'unknown'}`,
+  })
+  // Phân tích lại thuộc tính đồ cũ: miễn phí cho người dùng (chỉ đọc ảnh, không tạo ảnh), giới hạn riêng.
+  const tagRateLimit = createFixedWindowRateLimit({
+    max: 6,
+    windowMs: 60 * 60 * 1000,
+    namespace: 'ai.tag.user',
+    store: rateLimits,
+    key: (request) => request.authUser.id,
   })
   const wardrobeLimit = async (user: Express.Request['authUser']) =>
     plans ? (await plans.status(user)).entitlements.wardrobeItems : MAX_GARMENTS_PER_USER
@@ -110,7 +132,9 @@ export function createGarmentRouter(
         .webp({ quality: 88, effort: 3 })
         .toBuffer()
 
-      let maxGeneratedItems = Math.min(remainingSlots, MAX_DETECTED_TARGETS)
+      // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
+      const single = request.body.mode === 'single'
+      let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : MAX_DETECTED_TARGETS)
       if (credits) {
         const status = await credits.status(request.authUser)
         if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)
@@ -129,14 +153,16 @@ export function createGarmentRouter(
 
       const hasManualOptions =
         request.body.extractOutfit !== undefined || request.body.extractAccessories !== undefined
-      const extractOptions = hasManualOptions
+      const extractOptions = single
+        ? { single: true }
+        : hasManualOptions
         ? {
             extractOutfit: request.body.extractOutfit === 'true' || request.body.extractOutfit === true,
             extractAccessories: request.body.extractAccessories === 'true' || request.body.extractAccessories === true,
           }
         : undefined
 
-      console.info(`[AI Extract] Started category=${defaultCategory} autoDetect=${!hasManualOptions}`)
+      console.info(`[AI Extract] Started category=${defaultCategory} mode=${single ? 'single' : hasManualOptions ? 'manual' : 'auto'}`)
 
       const activeExtractor = extractor ?? new GarmentExtractorService(images, {
         isMock: process.env.IMAGE_PROVIDER === 'mock',
@@ -145,7 +171,8 @@ export function createGarmentRouter(
         visionModel: process.env.OPENROUTER_VISION_MODEL,
       })
 
-      const items = await activeExtractor.extractAndGenerate(
+      // Món FLUX không tạo được bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
+      const { items, failed } = await activeExtractor.extractWithReport(
         optimizedInput,
         'image/webp',
         defaultCategory,
@@ -158,7 +185,7 @@ export function createGarmentRouter(
         outstandingCredits = Math.min(reservation.amount, items.length)
       }
 
-      console.info(`[AI Extract] Completed items=${items.length}`)
+      console.info(`[AI Extract] Completed items=${items.length} failed=${failed.length}`)
       const persist = request.body.persist === 'true' || request.body.persist === true
       if (persist) {
         const garments: GarmentResponse[] = []
@@ -175,6 +202,7 @@ export function createGarmentRouter(
             backOriginalKey: null,
             backProcessedKey: null,
             createdAt: new Date().toISOString(),
+            attributes: item.attributes,
           }
           const created = await repository.createIfBelowLimit(record, maxItems)
           if (!created) {
@@ -184,7 +212,7 @@ export function createGarmentRouter(
           garments.push(toResponse(created, images))
         }
         outstandingCredits = 0
-        response.json({ items, garments })
+        response.json({ items, garments, failed })
         return
       }
       for (const item of items) if (item.studioImageUrl.startsWith('/uploads/')) {
@@ -192,7 +220,7 @@ export function createGarmentRouter(
       }
 
       outstandingCredits = 0
-      response.json({ items })
+      response.json({ items, failed })
     } catch (error) {
       if (credits && reservation && outstandingCredits > 0) {
         try {
@@ -202,6 +230,49 @@ export function createGarmentRouter(
         }
       }
       console.warn('[AI Extract] Failed safely')
+      next(error)
+    }
+  })
+
+  /**
+   * Bổ sung thuộc tính AI cho đồ thêm trước khi có tính năng: mỗi lần tối đa 8 món, client gọi
+   * lại tới khi remaining = 0. Không tốn lượt của người dùng. Không đọc được ảnh hay model vision
+   * chưa cấu hình thì bỏ qua món đó (bộ máy gợi ý vẫn tự suy ra từ tên như trước).
+   */
+  router.post('/attributes/backfill', tagRateLimit, async (request, response, next) => {
+    try {
+      const BATCH = 8
+      const pending = await repository.listMissingAttributes(request.authUser.id, BATCH + 1)
+      const batch = pending.slice(0, BATCH)
+      const activeExtractor = extractor ?? new GarmentExtractorService(images, {
+        isMock: process.env.IMAGE_PROVIDER === 'mock',
+        openrouterApiKey: process.env.OPENROUTER_API_KEY,
+        visionModel: process.env.OPENROUTER_VISION_MODEL,
+      })
+      const updated: GarmentResponse[] = []
+      for (const garment of batch) {
+        let attributes = null
+        try {
+          const stored = await images.read(garment.frontProcessedKey || garment.frontOriginalKey)
+          const prepared = await sharp(stored.buffer, { limitInputPixels: 24_000_000 })
+            .resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true })
+            .webp({ quality: 85, effort: 3 })
+            .toBuffer()
+          attributes = await activeExtractor.analyzeGarment(prepared, 'image/webp', garment.category, garment.name)
+        } catch (error) {
+          // Hết hạn mức OpenRouter: dừng cả lượt, các món sau cũng sẽ lỗi.
+          if (error instanceof ImageProviderError) throw error
+          console.warn(`[AI Tag] Could not analyze garment ${garment.id}: ${error instanceof Error ? error.message : 'unknown'}`)
+        }
+        if (!attributes) continue
+        const saved = await repository.update(request.authUser.id, garment.id, { attributes })
+        if (saved) updated.push(toResponse(saved, images))
+      }
+      const remaining = updated.length < batch.length
+        ? 0 // Có món không phân tích được: dừng để client không gọi lặp mãi.
+        : Math.max(0, pending.length - batch.length)
+      response.json({ items: updated, remaining })
+    } catch (error) {
       next(error)
     }
   })
@@ -269,6 +340,7 @@ export function createGarmentRouter(
         backOriginalKey: backOriginalKey ?? null,
         backProcessedKey: backProcessedKey ?? null,
         createdAt: new Date().toISOString(),
+        attributes: parseAttributesField(request.body.attributes, category),
       }
 
       const created = await repository.createIfBelowLimit(record, maxItems)
@@ -301,9 +373,21 @@ export function createGarmentRouter(
         return
       }
 
+      // Đổi loại đồ thì vùng cơ thể/lớp áo theo loại mới (vd. Áo -> Đồ một mảnh khoá cả ô quần),
+      // các thuộc tính còn lại (phong cách, màu…) giữ nguyên.
+      let attributes
+      if (category !== undefined) {
+        const existing = await repository.findById(request.authUser.id, request.params.id)
+        if (existing?.attributes && existing.category !== category) {
+          const fallback = defaultAttributesFor(category)
+          attributes = { ...existing.attributes, coverage: fallback.coverage, layer: fallback.layer, source: 'user' as const }
+        }
+      }
+
       const updated = await repository.update(request.authUser.id, request.params.id, {
         name,
         category,
+        attributes,
       })
       if (!updated) {
         response.status(404).json({ message: 'Không tìm thấy món đồ.' })

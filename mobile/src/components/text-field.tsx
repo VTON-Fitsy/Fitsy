@@ -1,5 +1,6 @@
-import { useState, type ComponentProps } from 'react';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
+import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
@@ -17,21 +18,36 @@ export function TextField({ label, passwordVisible, onTogglePasswordVisible, err
   const brand = useBrandColors();
   const [focused, setFocused] = useState(false);
   const isPassword = passwordVisible !== undefined;
-  const borderColor = error ? colors.destructive : focused ? brand.accent : colors.separator;
+  const reduceMotion = useReducedMotion();
+  // 0 = nghỉ, 1 = đang gõ, 2 = lỗi: viền chuyển màu mượt thay vì nhảy tức thì.
+  const state = useSharedValue(0);
+  const shake = useSharedValue(0);
+  const target = error ? 2 : focused ? 1 : 0;
+  useEffect(() => {
+    state.set(withTiming(target, { duration: reduceMotion ? 0 : 180 }));
+  }, [target, reduceMotion, state]);
+  // Ô vừa báo lỗi thì rung ngang một nhịp ngắn.
+  useEffect(() => {
+    if (!error || reduceMotion) return;
+    shake.set(withSequence(withTiming(-6, { duration: 50 }), withTiming(6, { duration: 80 }), withTiming(-4, { duration: 70 }), withTiming(0, { duration: 60 })));
+  }, [error, reduceMotion, shake]);
+  const frame = useAnimatedStyle(() => ({
+    borderColor: interpolateColor(state.get(), [0, 1, 2], [colors.separator, brand.accent, colors.destructive]),
+    transform: [{ translateX: shake.get() }],
+  }));
   return (
     <View style={{ gap: spacing.sm }}>
       <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>{label}</AppText>
-      <View style={{
+      <Animated.View style={[{
         minHeight: 52,
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: focused ? 1.5 : 1,
-        borderColor,
         borderRadius: radius.lg,
         borderCurve: 'continuous',
         backgroundColor: editable === false ? colors.groupedBackground : colors.surface,
         boxShadow: focused ? '0 0 0 3px rgba(110, 75, 242, 0.12)' : undefined,
-      }}>
+      }, frame]}>
         <TextInput
           ref={ref}
           {...props}
@@ -53,7 +69,7 @@ export function TextField({ label, passwordVisible, onTogglePasswordVisible, err
             {passwordVisible ? 'Ẩn' : 'Hiện'}
           </AppText>
         </Pressable>}
-      </View>
+      </Animated.View>
     </View>
   );
 }

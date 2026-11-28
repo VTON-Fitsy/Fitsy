@@ -76,3 +76,73 @@ export async function readWeatherPlace(): Promise<SavedPlace | null> {
 export async function writeWeatherPlace(place: SavedPlace) {
   await authStorage.setItem(WEATHER_PLACE_KEY, JSON.stringify(place)).catch(() => undefined);
 }
+
+const WEATHER_LOCATION_ASKED_KEY = 'fitsy.weather-location-asked';
+
+export async function readWeatherLocationAsked(): Promise<boolean> {
+  const value = await authStorage.getItem(WEATHER_LOCATION_ASKED_KEY).catch(() => null);
+  return value === 'true';
+}
+
+export async function writeWeatherLocationAsked(asked: boolean = true) {
+  if (asked) {
+    await authStorage.setItem(WEATHER_LOCATION_ASKED_KEY, 'true').catch(() => undefined);
+  } else {
+    await authStorage.removeItem(WEATHER_LOCATION_ASKED_KEY).catch(() => undefined);
+  }
+}
+
+/** Ngày theo giờ Việt Nam ("2026-11-24"), để "hôm nay" khớp với người dùng chứ không theo giờ UTC. */
+export function localDate(at: Date = new Date()) {
+  return at.toLocaleDateString('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' });
+}
+
+/*
+ * ---------- Dữ liệu cũ của thẻ gợi ý phối đồ ----------
+ * Bộ đã lưu và lịch sử "Mặc hôm nay" từng chỉ lưu trên máy này; nay lưu theo tài khoản
+ * (services/looks-api). Các hàm dưới chỉ còn để đọc bản cũ, tải lên một lần rồi xoá.
+ */
+
+const WORN_LOG_KEY = 'fitsy.worn-log';
+const SAVED_LOOKS_KEY = 'fitsy.saved-looks';
+
+export type LocalWornEntry = { date: string; ids: string[] };
+export type LocalSavedLook = { id: string; ids: string[]; savedAt: number };
+
+const isIdList = (value: unknown): value is string[] => Array.isArray(value) && value.every((id) => typeof id === 'string');
+
+export async function readLocalWornLog(): Promise<LocalWornEntry[]> {
+  const raw = await authStorage.getItem(WORN_LOG_KEY).catch(() => null);
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value)
+      ? value.filter((entry): entry is LocalWornEntry => typeof entry?.date === 'string' && isIdList(entry?.ids))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function readLocalSavedLooks(): Promise<LocalSavedLook[]> {
+  const raw = await authStorage.getItem(SAVED_LOOKS_KEY).catch(() => null);
+  if (!raw) return [];
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value)
+      ? value
+        .filter((look): look is LocalSavedLook => typeof look?.id === 'string' && isIdList(look?.ids))
+        .map((look) => ({ ...look, savedAt: typeof look.savedAt === 'number' ? look.savedAt : 0 }))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function clearLocalWornLog() {
+  await authStorage.removeItem(WORN_LOG_KEY).catch(() => undefined);
+}
+
+export async function clearLocalSavedLooks() {
+  await authStorage.removeItem(SAVED_LOOKS_KEY).catch(() => undefined);
+}
