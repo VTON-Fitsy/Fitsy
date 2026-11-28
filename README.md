@@ -372,3 +372,24 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 - `/api/social` không còn trả danh sách `followers`; thay bằng `followerCount`. Danh sách người theo dõi tải từng trang: `GET /api/social/followers?offset=0&limit=30`.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.
 - `GET /api/social/profile/:id` trả `locked: true` (chỉ tên, ảnh đại diện) thay vì 404 khi chủ hồ sơ giới hạn người xem, và trả thêm `polls`.
+
+## Chạy bằng Docker
+
+`Dockerfile` build hai tầng: tầng build cài toàn bộ thư viện và tạo `dist/` + `dist-server/`; tầng chạy chỉ cài thư viện server (`dependencies`). Thư viện chỉ dùng cho giao diện web nằm ở `devDependencies` vì Vite đã gói chúng vào `dist/`, nên **không thêm thư viện web vào `dependencies`** (server không import chúng; image sẽ phình thêm vài trăm MB).
+
+```bash
+docker build -t fitsy .                       # thêm --build-arg VITE_SENTRY_DSN=... nếu dùng Sentry web
+docker run --env-file .env -p 8787:8787 fitsy
+```
+
+Image chạy bằng user `node`, có `HEALTHCHECK` gọi `/api/health`, không chứa `.env` hay dữ liệu local (xem `.dockerignore`). Production vẫn cần `PERSISTENCE_BACKEND=postgres`, `AUTH_BACKEND=supabase`, `IMAGE_STORAGE=r2` như trên Render.
+
+## Cấu hình môi trường cho dev
+
+| File mẫu | Dùng khi | Cần key thật? |
+|---|---|---|
+| `.env.local.example` | Dev hoàn toàn trên máy: Supabase CLI (Docker) cho database + đăng nhập + hộp thư giả, ảnh trên đĩa, AI giả lập | Không |
+| `.env.staging.example` | Chạy trên máy nhưng dùng môi trường staging dùng chung (Supabase/R2 staging, key AI riêng) | Có, lấy từ kho bí mật của nhóm |
+| `.env.example` | Danh sách đầy đủ mọi biến (tham khảo, cấu hình Render) | — |
+
+Copy file phù hợp thành `.env` rồi điền. **Không copy key production từ Render về máy**; production key chỉ nằm trên Render. Email (Brevo) được cấu hình làm SMTP trong Supabase project, server không cần key Brevo; khi dev local, email vào Mailpit `http://127.0.0.1:54324`.
