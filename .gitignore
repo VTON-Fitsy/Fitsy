@@ -14,6 +14,7 @@ playwright-report/
 
 # Runtime data and local databases
 data/
+data-shop-test/
 uploads/
 *.sqlite
 *.sqlite-*
@@ -22,6 +23,9 @@ uploads/
 .env
 .env.*
 !.env.example
+!.env.local.example
+!.env.docker.example
+!.env.staging.example
 *.local
 
 # Temporary and debug files
