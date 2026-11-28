@@ -43,6 +43,8 @@ import { createBillingRouter, createBillingWebhookRouter } from './billing/route
 import { LivePreviewService } from './live-preview/service.js'
 import { MemoryLivePreviewRepository } from './live-preview/repository.js'
 import { createLivePreviewRouter } from './live-preview/router.js'
+import { MemoryShopProductRepository, type ShopProductRepository } from './shop/product-repository.js'
+import { createShopRedirectHandler, createShopRouter } from './shop/router.js'
 
 export function createApp(
   repository: GarmentRepository,
@@ -63,7 +65,9 @@ export function createApp(
   storageCleanup?: StorageCleanup,
   livePreviewService?: LivePreviewService,
   oauthStateStore?: OAuthStateStore,
+  shopProductRepository?: ShopProductRepository,
 ) {
+  const shopProducts = shopProductRepository ?? new MemoryShopProductRepository()
   const cleanup = storageCleanup ?? new ImmediateStorageCleanup(images)
   const app = express()
   const signedImageTtlSeconds = Math.min(3_600, Math.max(60, Number(process.env.R2_SIGNED_READ_TTL_SECONDS ?? 300) || 300))
@@ -301,6 +305,9 @@ export function createApp(
       next(error)
     }
   })
+  // Link mua công khai (chia sẻ ra ngoài được), nằm ngoài /api nên đăng ký trước SPA fallback.
+  app.get('/go/:id', ...createShopRedirectHandler(shopProducts))
+  app.use('/api/shop', requireAuth, createShopRouter(shopProducts))
   if (social) app.use('/api/social', requireAuth, createSocialRouter(social, images, cleanup))
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits))

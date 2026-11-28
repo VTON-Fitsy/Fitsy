@@ -23,6 +23,7 @@ const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => 
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((module) => ({ default: module.KocStudioPage })))
+const ShopPage = lazy(() => import('./features/shop/ShopPage').then((module) => ({ default: module.ShopPage })))
 const OnboardingFlow = lazy(() => import('./features/onboarding/OnboardingFlow').then((module) => ({ default: module.OnboardingFlow })))
 const OutfitHistory = lazy(() => import('./features/outfits/OutfitHistory').then((module) => ({ default: module.OutfitHistory })))
 const PersonPanel = lazy(() => import('./features/fitting-room/PersonPanel').then((module) => ({ default: module.PersonPanel })))
@@ -383,6 +384,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         )}
 
         {activeView === 'koc' && <KocStudioPage user={user} onNavigate={navigate} onOpenUserProfile={openUserProfile} />}
+        {activeView === 'shop' && <ShopPage user={user} />}
         {activeView === 'admin' && <AdminPage user={user} onNavigate={navigate} />}
         {activeView === 'plans' && <PlansPage snapshot={plan.snapshot} loading={plan.loading} error={plan.error} onReload={() => void plan.reload()} onNavigate={navigate} />}
 
@@ -450,6 +452,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         onOutfit={() => navigate('fitting')}
         onPoll={openPollComposer}
         onKoc={() => navigate('koc')}
+        onShop={() => navigate('shop')}
         onGoToLanding={onGoToLanding}
       />
       {showOnboarding && (
