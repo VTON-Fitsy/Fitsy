@@ -26,6 +26,7 @@ import { socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
 import { Avatar } from '../../shared/components/Avatar'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
+import { DestructionCountdownBar } from './DestructionCountdownBar'
 
 type SettingsPageProps = {
   user: AuthUser
@@ -88,6 +89,7 @@ export function SettingsPage({
   const [socialBusy, setSocialBusy] = useState(false)
   const [socialMessage, setSocialMessage] = useState<Message>(null)
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
+  const [destructionActive, setDestructionActive] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState(false)
   const [deleteMessage, setDeleteMessage] = useState<Message>(null)
 
@@ -217,7 +219,19 @@ export function SettingsPage({
     if (saved) setSocialMessage({ type: 'success', text: 'Đã lưu quyền riêng tư.' })
   }
 
+  const startDeleteCountdown = () => {
+    setDeleteMessage(null)
+    setDeleteDialogOpen(false)
+    setDestructionActive(true)
+  }
+
+  const cancelDeleteCountdown = () => {
+    setDestructionActive(false)
+    setDeleteMessage({ type: 'success', text: 'Đã hủy yêu cầu xóa tài khoản.' })
+  }
+
   const deleteAccount = async () => {
+    setDestructionActive(false)
     setDeletingAccount(true)
     setDeleteMessage(null)
     try {
@@ -225,7 +239,6 @@ export function SettingsPage({
       window.location.assign('/')
     } catch (cause) {
       setDeleteMessage({ type: 'error', text: cause instanceof Error ? cause.message : 'Không thể xóa tài khoản.' })
-      setDeleteDialogOpen(false)
       setDeletingAccount(false)
     }
   }
@@ -416,7 +429,13 @@ export function SettingsPage({
         confirmLabel="Xóa tài khoản"
         isBusy={deletingAccount}
         onCancel={() => setDeleteDialogOpen(false)}
-        onConfirm={() => void deleteAccount()}
+        onConfirm={startDeleteCountdown}
+      />
+      <DestructionCountdownBar
+        open={destructionActive}
+        durationSeconds={10}
+        onCancel={cancelDeleteCountdown}
+        onComplete={() => void deleteAccount()}
       />
     </main>
   )
