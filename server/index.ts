@@ -52,6 +52,8 @@ import { LivePreviewService } from './live-preview/service.js'
 import { PostgresLivePreviewRepository } from './live-preview/postgres-repository.js'
 import { SqliteLivePreviewRepository } from './live-preview/sqlite-repository.js'
 import { DecartHttpTokenIssuer } from './live-preview/decart-client.js'
+import { PostgresShopProductRepository } from './shop/postgres-product-repository.js'
+import { SqliteShopProductRepository } from './shop/sqlite-product-repository.js'
 import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
@@ -235,6 +237,9 @@ const livePreviewService = new LivePreviewService(
   runtimeConfig.decartApiKey ? new DecartHttpTokenIssuer(runtimeConfig.decartApiKey) : null,
   { model: runtimeConfig.decartModel, windowDays: runtimeConfig.livePreviewWindowDays, fastCost: runtimeConfig.livePreviewFastCost },
 )
+const shopProductRepository = persistenceBackend === 'postgres'
+  ? new PostgresShopProductRepository(postgresPool!)
+  : new SqliteShopProductRepository(sqliteDatabasePath!)
 const app = createApp(
   repository,
   userDataRepository,
@@ -268,6 +273,7 @@ const app = createApp(
   livePreviewService,
   // Sign-in state shared through PostgreSQL, so Google can return to any instance.
   postgresPool ? new PostgresOAuthStore(postgresPool) : undefined,
+  shopProductRepository,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined
@@ -344,6 +350,7 @@ const shutdown = async (signal: string) => {
       Promise.resolve(planService.close()),
       Promise.resolve(billingService.close()),
       Promise.resolve(livePreviewService.close()),
+      Promise.resolve(shopProductRepository.close()),
     ])
     await postgresPool?.end().catch(() => undefined)
   }
