@@ -6,6 +6,7 @@ import { AppText } from '@/components/app-text';
 import { FitsyMark } from '@/components/fitsy-mark';
 import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { useCountUp } from '@/hooks/use-count-up';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
@@ -42,8 +43,9 @@ const compact = (value: number) => value >= 10_000
   : value.toLocaleString('vi-VN');
 
 export function ProfileStat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
+  const shown = useCountUp(value);
   const content = <View style={{ alignItems: 'flex-start', gap: 1 }}>
-    <AppText variant="headline" style={{ fontSize: 18 }}>{compact(value)}</AppText>
+    <AppText variant="headline" style={{ fontSize: 18 }}>{compact(shown)}</AppText>
     <AppText variant="subhead" style={{ fontSize: 13 }}>{label}</AppText>
   </View>;
   if (!onPress) return <View accessible accessibilityLabel={`${value} ${label}`}>{content}</View>;

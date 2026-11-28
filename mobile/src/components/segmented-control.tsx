@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 
 import { AppText } from '@/components/app-text';
 import { AppIcon, type AppIconName } from '@/components/icon';
+import { haptic } from '@/services/haptics';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 
 export type SegmentOption<T extends string> = { value: T; label: string; icon?: AppIconName; accessibilityLabel?: string };
@@ -97,7 +98,7 @@ export function SegmentedControl<T extends string>({
             return previous && previous.x === left && previous.width === itemWidth ? current : { ...current, [option.value]: { x: left, width: itemWidth } };
           });
         }}
-        onPress={() => { if (!active) onChange(option.value); }}
+        onPress={() => { if (!active) { haptic.select(); onChange(option.value); } }}
         style={({ pressed }) => [{
           flex: stretch ? 1 : undefined,
           flexDirection: 'row',

@@ -20,6 +20,7 @@ import { useSheetItem } from '@/hooks/use-sheet-item';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readOutfitTitles, readPendingExtract, removeOutfitTitle, writeOutfitTitle } from '@/services/device-store';
+import { haptic } from '@/services/haptics';
 import { imageUploadFile } from '@/services/image-upload';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
@@ -318,7 +319,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
                 key={option.value}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
-                onPress={() => { setMode(option.value); setMessage(null); }}
+                onPress={() => { if (!selected) haptic.select(); setMode(option.value); setMessage(null); }}
                 style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
                 <AppText variant="body" style={{ color: selected ? colors.onBrand : colors.label, fontWeight: selected ? '700' : '500' }}>{option.label}</AppText>
               </Pressable>;

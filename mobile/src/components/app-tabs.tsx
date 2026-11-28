@@ -1,8 +1,8 @@
 import { Redirect } from 'expo-router';
 import { Tabs, type BottomTabBarProps } from 'expo-router/js-tabs';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Keyboard, Platform, View } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { AppIcon, type AppIconName } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
@@ -125,12 +125,46 @@ function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProp
               scaleTo={0.9}
               onPress={onPress}
               onLongPress={onLongPress}
-              style={{ minWidth: 52, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: focused ? brand.secondary : 'transparent' }}>
-              <AppIcon name={focused ? config.iconActive : config.icon} size={24} color={focused ? brand.accent : brand.primary}/>
+              style={{ minWidth: 52, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full }}>
+              <TabGlyph focused={focused} icon={focused ? config.iconActive : config.icon}/>
             </PressableScale>
           );
         })}
       </Animated.View>
     </Animated.View>
+  );
+}
+
+const PILL_SPRING = { damping: 14, stiffness: 220, mass: 0.7 };
+const ICON_SPRING = { damping: 7, stiffness: 320, mass: 0.6 };
+
+/**
+ * Icon của tab thường: viên nền tím nở ra từ giữa khi được chọn, icon nảy nhẹ một nhịp.
+ * Viên nền là lớp riêng (không phải nền của nút) nên chỉ animate transform + opacity.
+ */
+function TabGlyph({ focused, icon }: { focused: boolean; icon: AppIconName }) {
+  const brand = useBrandColors();
+  const reduceMotion = useReducedMotion();
+  const active = useSharedValue(focused ? 1 : 0);
+  const bounce = useSharedValue(1);
+  const first = useRef(true);
+
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (reduceMotion) { active.set(focused ? 1 : 0); return; }
+    active.set(withSpring(focused ? 1 : 0, PILL_SPRING));
+    if (focused) bounce.set(withSequence(withTiming(0.78, { duration: 90 }), withSpring(1, ICON_SPRING)));
+  }, [focused, reduceMotion, active, bounce]);
+
+  const pill = useAnimatedStyle(() => ({ opacity: Math.min(1, active.get()), transform: [{ scaleX: 0.4 + active.get() * 0.6 }, { scaleY: 0.5 + active.get() * 0.5 }] }));
+  const glyph = useAnimatedStyle(() => ({ transform: [{ scale: bounce.get() }] }));
+
+  return (
+    <View style={{ minWidth: 52, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.full, backgroundColor: brand.secondary }, pill]}/>
+      <Animated.View style={glyph}>
+        <AppIcon name={icon} size={24} color={focused ? brand.accent : brand.primary}/>
+      </Animated.View>
+    </View>
   );
 }

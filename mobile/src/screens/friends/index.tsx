@@ -10,6 +10,7 @@ import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
+import { haptic } from '@/services/haptics';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useAuth } from '@/providers/auth-provider';
@@ -129,7 +130,7 @@ export function FriendsScreen() {
             : <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel="Quét mã QR để kết bạn"
-                onPress={() => router.push('/scan')}
+                onPress={() => { haptic.select(); router.push('/scan'); }}
                 scaleTo={0.94}
                 style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: brand.primary }}>
                 <AppIcon name="qr" size={22} color={colors.onBrand}/>
@@ -237,7 +238,7 @@ function SmallAction({ label, onPress, secondary = false, busy = false, disabled
     accessibilityLabel={label}
     accessibilityState={{ busy, disabled: busy || disabled }}
     disabled={busy || disabled}
-    onPress={onPress}
+    onPress={() => { haptic.light(); onPress(); }}
     scaleTo={0.94}
     style={{
       minHeight: 38,
