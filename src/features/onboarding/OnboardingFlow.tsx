@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Palette, Shirt, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Shirt, Sparkles, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -203,10 +203,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
 
             {step === 2 && (
               <div>
-                <div className="flex items-center gap-2.5">
-                  <Palette size={22} className="text-ink" />
-                  <h2 className="font-display text-2xl font-bold text-ink">Gu thời trang</h2>
-                </div>
+                <h2 className="font-display text-2xl font-bold text-ink">Gu thời trang</h2>
                 <p className="mt-1.5 text-xs text-ink/50">
                   Chọn sở thích để nhận gợi ý phù hợp.
                 </p>
@@ -228,13 +225,12 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
                               prev.includes(opt.id) ? prev.filter((s) => s !== opt.id) : [...prev, opt.id]
                             )
                           }}
-                          className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-all ${
+                          className={`btn-mobile-invert flex min-h-[44px] items-start rounded-2xl border p-3.5 text-left transition-all ${
                             isSelected
                               ? 'border-[#111114] bg-white ring-1 ring-[#111114]'
                               : 'border-black/[0.08] bg-white hover:border-black/20'
                           }`}
                         >
-                          <span className="text-xl">{opt.icon}</span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center justify-between">
                               <span className="font-bold text-sm text-ink">{opt.label}</span>
@@ -265,7 +261,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
                               prev.includes(pal.id) ? prev.filter((p) => p !== pal.id) : [...prev, pal.id]
                             )
                           }}
-                          className={`flex flex-col items-start rounded-2xl border p-3 text-left transition-all ${
+                          className={`btn-mobile-invert flex min-h-[44px] flex-col items-start rounded-2xl border p-3 text-left transition-all ${
                             isSelected
                               ? 'border-[#111114] bg-white ring-1 ring-[#111114]'
                               : 'border-black/[0.08] bg-white hover:border-black/20'
@@ -301,17 +297,14 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
                           key={p.id}
                           type="button"
                           onClick={() => setPriority((prev) => (prev === p.id ? null : (p.id as any)))}
-                          className={`flex items-center gap-2 rounded-2xl border p-3 text-left transition-all ${
+                          className={`btn-mobile-invert flex min-h-[44px] flex-col items-start rounded-2xl border p-3 text-left transition-all ${
                             isSelected
                               ? 'border-[#111114] bg-white ring-1 ring-[#111114]'
                               : 'border-black/[0.08] bg-white hover:border-black/20'
                           }`}
                         >
-                          <span>{p.icon}</span>
-                          <div>
-                            <span className="font-bold text-xs text-ink block">{p.label}</span>
-                            <span className="text-[10px] text-ink/45">{p.desc}</span>
-                          </div>
+                          <span className="font-bold text-xs text-ink block">{p.label}</span>
+                          <span className="text-[10px] text-ink/45 mt-0.5">{p.desc}</span>
                         </button>
                       )
                     })}
@@ -410,7 +403,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
                 <button
                   disabled={step === 0}
                   onClick={() => setStep((current) => current - 1)}
-                  className="inline-flex items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/55 disabled:invisible"
+                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/55 disabled:invisible"
                 >
                   <ArrowLeft size={16} /> Quay lại
                 </button>
@@ -419,7 +412,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
                     step === 1 && (username.length < 3 || (!birthDate && !snapshot.me.birthDate))
                   }
                   onClick={() => setStep((current) => current + 1)}
-                  className="inline-flex items-center gap-1 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+                  className="btn-mobile-squish btn-mobile-press inline-flex min-h-[44px] items-center gap-1 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"
                 >
                   Tiếp tục <ArrowRight size={16} />
                 </button>
