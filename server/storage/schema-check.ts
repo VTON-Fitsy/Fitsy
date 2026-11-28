@@ -7,9 +7,10 @@ import type { PostgresPool } from './postgres.js'
 export const REQUIRED_COLUMNS: ReadonlyArray<{ table: string; column: string; migration: string }> = [
   { table: 'social_profiles', column: 'profile_visibility', migration: '014_profile_visibility.sql' },
   { table: 'social_polls', column: 'audience', migration: '015_poll_audience.sql' },
-  { table: 'saved_looks', column: 'garment_ids', migration: '016_saved_looks_worn_log.sql' },
-  { table: 'outfit_worn_log', column: 'garment_ids', migration: '016_saved_looks_worn_log.sql' },
-  { table: 'garments', column: 'attributes', migration: '017_garment_attributes.sql' },
+  { table: 'generation_requests', column: 'request_key', migration: '016_generation_requests.sql' },
+  { table: 'saved_looks', column: 'garment_ids', migration: '020_saved_looks_worn_log.sql' },
+  { table: 'outfit_worn_log', column: 'garment_ids', migration: '020_saved_looks_worn_log.sql' },
+  { table: 'garments', column: 'attributes', migration: '021_garment_attributes.sql' },
   { table: 'outfit_feedback', column: 'removed_id', migration: '018_outfit_feedback.sql' },
   { table: 'shop_products', column: 'affiliate_url', migration: '019_shop_products.sql' },
   { table: 'shop_product_events', column: 'kind', migration: '019_shop_products.sql' },
