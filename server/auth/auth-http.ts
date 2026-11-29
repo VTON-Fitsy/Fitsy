@@ -2,6 +2,7 @@ import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
 import type { AuthBackend, AuthResult } from './auth-backend.js'
 import type { GoogleOAuth } from './google-oauth.js'
+import { sendMobileReturnPage } from './mobile-return-page.js'
 import { newBrowserSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
 import { AuthError } from './auth-service.js'
 import type { PublicUser } from './auth-store.js'
@@ -232,7 +233,7 @@ export function createAuthRouter(
     const fail = (reason: 'cancelled' | 'expired' | 'failed') => {
       const code = flow.provider + '_' + reason
       response.clearCookie(OAUTH_COOKIE, oauthCookieOptions)
-      if (pending?.client === 'mobile') response.redirect(303, withParam(pending.redirectTo, 'auth_error', code))
+      if (pending?.client === 'mobile') sendMobileReturnPage(response, withParam(pending.redirectTo, 'auth_error', code), false)
       else response.redirect(303, '/?auth_error=' + encodeURIComponent(code))
     }
     try {
@@ -266,7 +267,9 @@ export function createAuthRouter(
           refreshToken: result.refreshToken ?? '',
           expiresAt: result.expiresAt.getTime(),
         })
-        response.redirect(303, withParam(pending.redirectTo, 'fitsy_code', handoff))
+        // A page, not a 303: Chrome Custom Tabs can drop a redirect to fitsy:// or exp://
+        // that no tap started, leaving the sign-in stuck on the Google screen.
+        sendMobileReturnPage(response, withParam(pending.redirectTo, 'fitsy_code', handoff), true)
         return
       }
       setSessionCookies(response, result, cookieOptions)

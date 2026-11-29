@@ -7,6 +7,15 @@ import { MAX_MANUAL_CREDITS } from '../credits/types.js'
 import { SUBSCRIPTION_PLANS, isSubscriptionPlanId } from '../plans/catalog.js'
 import type { SocialService } from '../social/social-service.js'
 
+/**
+ * Postgres refused the profile because its auth.users row is gone: the access token is
+ * still signed and unexpired (it is checked offline), but the account was deleted.
+ */
+const isDeletedAuthUser=(error:unknown)=>{
+  const pgError=error as {code?:unknown;constraint?:unknown}|null
+  return pgError?.code==='23503'&&pgError.constraint==='profiles_id_fkey'
+}
+
 const roles:UserRole[]=['user','koc','moderator','admin']
 const statuses:UserStatus[]=['active','suspended']
 
@@ -40,7 +49,11 @@ export class AdminService{
       pending=Promise.resolve(this.repository.syncUser(user,trustedBootstrap)).finally(()=>this.inflight.delete(inflightKey))
       this.inflight.set(inflightKey,pending)
     }
-    const resolved=await pending
+    // A 401 (not a 500) lets the app drop the stale session and return to sign-in.
+    const resolved=await pending.catch((error:unknown)=>{
+      if(isDeletedAuthUser(error))throw new AuthError(401,'Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.')
+      throw error
+    })
     const result:PublicUser={id:resolved.id,email:resolved.email,displayName:resolved.displayName,createdAt:resolved.createdAt,role:resolved.role,status:resolved.status,...(user.hasPassword===undefined?{}:{hasPassword:user.hasPassword})}
     if(this.cacheTtlMs>0){
       if(this.cache.size>=20_000)this.cache.delete(this.cache.keys().next().value as string)
