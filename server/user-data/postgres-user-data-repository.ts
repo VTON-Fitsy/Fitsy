@@ -1,5 +1,4 @@
 import { SharedPollStore } from '../social/shared-poll-store.js'
-import type { PersonImageRecord } from './person-image.js'
 import type pg from 'pg'
 import {
   historyImageKeys,
@@ -19,7 +18,6 @@ import type { DeletedUserData, UserDataRepository } from './user-data-repository
 
 const iso = (value: Date | string): string => new Date(value).toISOString()
 
-type SavedLookRow = { id: string; title: string | null; garment_ids: string[]; created_at: Date | string }
 type PoolClient = pg.PoolClient
 type PersonImageRow = { image_key: string; width: number; height: number; warnings: string[]; created_at: Date | string }
 type TryOnRow = { angle: TryOnAngle; image_url: string; image_key: string | null; created_at: Date | string }
@@ -34,7 +32,7 @@ const toHistoryRecord = (row: HistoryRow): PersonImageHistoryRecord => ({
   results: parseHistoryResults(row.results),
 })
 
-type SavedLookRow = { id: string; garment_ids: string[]; created_at: Date | string }
+type SavedLookRow = { id: string; title: string | null; garment_ids: string[]; created_at: Date | string }
 const SAVED_LOOKS_SELECT = 'SELECT id, garment_ids, created_at FROM saved_looks WHERE user_id = $1 ORDER BY created_at DESC, id DESC'
 const toSavedLook = (row: SavedLookRow): SavedLookRecord => ({
   id: row.id, ...(row.title === null ? {} : { title: row.title }), garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),

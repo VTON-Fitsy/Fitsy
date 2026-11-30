@@ -1,6 +1,5 @@
 import type { SharedPollStore } from '../social/shared-poll-store.js'
 import type { Closet } from '../starter/closet.js'
-import type { PersonImageRecord } from './person-image.js'
 import type { PersonImageHistoryRecord, PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import type { SavedLookRecord, WornDayRecord } from './saved-look.js'
