@@ -72,4 +72,18 @@ describe('AdminService authorization',()=>{
     expect(sync).toHaveBeenCalledTimes(1)
     expect(new Set(users.map(user=>user.id))).toEqual(new Set(['member']))
   })
+
+  it('answers 401 when the account behind a still-valid token was deleted',async()=>{
+    const fresh=new AdminService(repository,['owner@example.com'])
+    const missing=Object.assign(new Error('insert or update on table "profiles" violates foreign key constraint "profiles_id_fkey"'),{code:'23503',constraint:'profiles_id_fkey'})
+    vi.spyOn(repository,'syncUser').mockRejectedValueOnce(missing)
+    await expect(fresh.resolveAuthenticatedUser(member)).rejects.toMatchObject({statusCode:401})
+  })
+
+  it('still reports other database failures as server errors',async()=>{
+    const fresh=new AdminService(repository,['owner@example.com'])
+    const outage=Object.assign(new Error('connection terminated'),{code:'57P01'})
+    vi.spyOn(repository,'syncUser').mockRejectedValueOnce(outage)
+    await expect(fresh.resolveAuthenticatedUser(member)).rejects.toBe(outage)
+  })
 })

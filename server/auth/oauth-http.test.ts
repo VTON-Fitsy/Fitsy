@@ -75,6 +75,15 @@ describe('Google sign-in through our own domain', () => {
     .map(value => value.split(';')[0])
     .find(value => value.startsWith(name + '='))
 
+  /** The deep link the mobile return page opens (also the href of its button). */
+  const appLink = async (response: Response) => {
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toMatch(/text\/html/)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    const href = /id="open-app" href="([^"]+)"/.exec(await response.text())?.[1] ?? ''
+    return href.replace(/&amp;/g, '&')
+  }
+
   const start = async (query = '') => {
     const response = await fetch(`${baseUrl}/api/auth/oauth/google${query}`, { redirect: 'manual' })
     const location = response.headers.get('location') ?? ''
@@ -143,9 +152,10 @@ describe('Google sign-in through our own domain', () => {
     expect(location).toContain('accounts.google.com')
     // No browser cookie is involved: the app receives the code on its own deep link.
     const callback = await fetch(`${baseUrl}/api/auth/oauth/callback?code=good-code&state=${state}`, { redirect: 'manual' })
-    const handoff = new URL(callback.headers.get('location') ?? '').searchParams.get('fitsy_code')
-    expect(callback.headers.get('location')).toContain('fitsy://auth-callback?fitsy_code=')
     expect(cookieValue(callback, SESSION_COOKIE)).toBeUndefined()
+    const link = await appLink(callback)
+    expect(link).toContain('fitsy://auth-callback?fitsy_code=')
+    const handoff = new URL(link).searchParams.get('fitsy_code')
 
     const claim = await fetch(`${baseUrl}/api/auth/oauth/session`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: handoff }),
@@ -173,7 +183,7 @@ describe('Google sign-in through our own domain', () => {
     try {
       const { state } = await start('?client=mobile&redirect=' + encodeURIComponent(expoGo))
       const callback = await fetch(`${baseUrl}/api/auth/oauth/callback?code=good-code&state=${state}`, { redirect: 'manual' })
-      expect(callback.headers.get('location')).toContain(expoGo + '?fitsy_code=')
+      expect(await appLink(callback)).toContain(expoGo + '?fitsy_code=')
     } finally {
       runtimeConfig.mobileAuthRedirects = listed
     }
@@ -182,7 +192,32 @@ describe('Google sign-in through our own domain', () => {
   it('sends the mobile app back with the reason when Google is cancelled', async () => {
     const { state } = await start('?client=mobile')
     const callback = await fetch(`${baseUrl}/api/auth/oauth/callback?error=access_denied&state=${state}`, { redirect: 'manual' })
-    expect(callback.headers.get('location')).toBe('fitsy://auth-callback?auth_error=google_cancelled')
+    expect(await appLink(callback)).toBe('fitsy://auth-callback?auth_error=google_cancelled')
+  })
+
+  it('opens the app from the return page without trusting any inline script but its own', async () => {
+    const { state } = await start('?client=mobile')
+    const callback = await fetch(`${baseUrl}/api/auth/oauth/callback?code=good-code&state=${state}`, { redirect: 'manual' })
+    const csp = callback.headers.get('content-security-policy') ?? ''
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1]
+    expect(nonce).toBeTruthy()
+    expect(csp).toContain("default-src 'none'")
+    const body = await callback.clone().text()
+    expect(body).toContain(`<script nonce="${nonce}">`)
+    // Android Chrome gets an intent:// link, which it hands to the app even without a tap.
+    expect(body).toContain('intent://auth-callback?fitsy_code=')
+    expect(body).toContain('#Intent;scheme=fitsy;end')
+  })
+})
+
+describe('androidIntentUrl', () => {
+  it('rewrites app and Expo Go deep links, and refuses anything else', async () => {
+    const { androidIntentUrl } = await import('./mobile-return-page.js')
+    expect(androidIntentUrl('fitsy://auth-callback?fitsy_code=abc')).toBe('intent://auth-callback?fitsy_code=abc#Intent;scheme=fitsy;end')
+    expect(androidIntentUrl('exp://192.168.1.5:8081/--/auth-callback?fitsy_code=abc'))
+      .toBe('intent://192.168.1.5:8081/--/auth-callback?fitsy_code=abc#Intent;scheme=exp;end')
+    expect(androidIntentUrl('not a link')).toBeNull()
+    expect(androidIntentUrl('fitsy://x#Intent;scheme=evil;end')).toBeNull()
   })
 })
 
