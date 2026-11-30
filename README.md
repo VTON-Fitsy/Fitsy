@@ -1,6 +1,6 @@
 # Fitsy AI
 
-Bản sản phẩm được phát triển tại `F:\Fitsy`. Xem [hướng dẫn tích hợp, kiểm thử, bảo vệ main và phát hành iOS/Android](docs/PRODUCT-UPGRADE.md) và [ba plugin có thể cài riêng](releases/plugins/v0.1.0/README.md).
+Xem [hướng dẫn tích hợp, kiểm thử, bảo vệ main và phát hành iOS/Android](docs/PRODUCT-UPGRADE.md) và [ba plugin có thể cài riêng](releases/plugins/v0.1.0/README.md).
 
 Ứng dụng thử trang phục bằng ảnh AI, không sử dụng mô hình 3D. Repository hiện dùng FLUX 3 Image Klein qua OpenRouter. Ảnh TRƯỚC và SAU được tạo bằng hai thao tác riêng để người dùng chủ động kiểm soát chi phí; ảnh TRƯỚC là tham chiếu cho ảnh SAU.
 
@@ -66,7 +66,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
 | `DATABASE_URL` | trống | URI pooler của Supabase, thêm `sslmode=require` |
-| `DATABASE_POOL_MAX` | `5` (Render đặt `10`) | Số kết nối tối đa mỗi tiến trình (1–20); dùng kèm transaction pooler |
+| `DATABASE_POOL_MAX` | `5` (Render đặt `10`) | Số kết nối tối đa mỗi tiến trình (1 đến 20); dùng kèm transaction pooler |
 | `DATABASE_QUERY_TIMEOUT_MS` | `20000` | Thời hạn mỗi query; query treo báo lỗi thay vì giữ kết nối |
 | `DATABASE_CA_CERT_BASE64` | trống | Base64 của Supabase database CA để xác minh TLS |
 | `SUPABASE_URL` | trống | Project URL |
@@ -75,7 +75,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | trống | Bucket R2 private và token chỉ có quyền trên bucket đó |
 | `R2_PREFIX` | `uploads` | Tiền tố object để tách môi trường |
 | `R2_PUBLIC_URL` | trống | Tuỳ chọn: domain HTTPS riêng của bucket, được thêm vào CSP `img-src` |
-| `R2_SIGNED_READ_TTL_SECONDS` | `300` | Thời hạn URL ký ngắn hạn khi trình duyệt đọc ảnh R2 (60–3600) |
+| `R2_SIGNED_READ_TTL_SECONDS` | `300` | Thời hạn URL ký ngắn hạn khi trình duyệt đọc ảnh R2 (60 đến 3600) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | trống | OAuth client của Google; đặt cả hai thì nút "Tiếp tục với Google" mới hiện (web + mobile) |
 | `MOBILE_AUTH_REDIRECT_URLS` | `fitsy://auth-callback` | Danh sách deep link app mobile được phép nhận lại sau khi đăng nhập Google. Mục kết thúc bằng `*` là tiền tố (ví dụ `exp://*` cho Expo Go) và bị bỏ qua khi `NODE_ENV=production` |
 
@@ -160,11 +160,11 @@ Khi tăng số người dùng, nên dùng Supabase **transaction pooler** (port 
 
 ### Giữ cho service free không ngủ
 
-Render cho mỗi **workspace** 750 giờ chạy mỗi tháng và ngủ sau 15 phút không có request; đánh thức mất khoảng một phút, nên lần tạo ảnh đầu tiên sau khi ngủ lâu hơn hẳn (đo thực tế: tạo ảnh ~13–17 giây, cộng thêm thời gian thức dậy).
+Render cho mỗi **workspace** 750 giờ chạy mỗi tháng và ngủ sau 15 phút không có request; đánh thức mất khoảng một phút, nên lần tạo ảnh đầu tiên sau khi ngủ lâu hơn hẳn (đo thực tế: tạo ảnh ~13 đến 17 giây, cộng thêm thời gian thức dậy).
 
-Cách giữ cho máy thức mà không tốn tiền: tạo một cron ping ở <https://cron-job.org> (miễn phí, tối đa 1 lần/phút) gọi `https://vn-vton.onrender.com/api/health` mỗi 10 phút. Lưu ý:
+Cách giữ cho máy thức mà không tốn tiền: tạo một cron ping ở <https://cron-job.org> (miễn phí, tối đa 1 lần/phút) gọi `https://your-app.example/api/health` mỗi 10 phút. Lưu ý:
 
-- **Đừng chạy 24/7.** Tháng 31 ngày tốn 744/750 giờ, gần như không còn dư; vượt quota thì Render **treo toàn bộ service free của workspace tới đầu tháng sau**. Giới hạn ping trong khung giờ có người dùng (ví dụ 05:00–01:00 giờ VN ≈ 620 giờ/tháng) để còn dư.
+- **Đừng chạy 24/7.** Tháng 31 ngày tốn 744/750 giờ, gần như không còn dư; vượt quota thì Render **treo toàn bộ service free của workspace tới đầu tháng sau**. Giới hạn ping trong khung giờ có người dùng (ví dụ 05:00 đến 01:00 giờ VN ≈ 620 giờ/tháng) để còn dư.
 - Phải ping một đường dẫn thật của app. Request tới `/robots.txt` khi service đang ngủ **không** đánh thức nó.
 - cron-job.org timeout sau 30 giây và tự tắt job khi hỏng quá 25 lần liên tiếp; lần ping đầu lúc máy đang ngủ có thể bị tính là lỗi, các lần sau thì không vì máy đã thức.
 - `/api/health` có kiểm tra kết nối database, nên ping cũng giữ cho Supabase free không bị tạm dừng vì không hoạt động.
@@ -173,8 +173,8 @@ Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký 
 
 Để tính năng **Quên mật khẩu** hoạt động, vào Supabase **Authentication → URL Configuration**:
 
-- đặt **Site URL** thành URL production, ví dụ `https://vn-vton.onrender.com`;
-- thêm chính xác `https://vn-vton.onrender.com/reset-password` vào **Redirect URLs**;
+- đặt **Site URL** thành URL production, ví dụ `https://your-app.example`;
+- thêm chính xác `https://your-app.example/reset-password` vào **Redirect URLs**;
 - khi chạy local, có thể thêm `http://127.0.0.1:8787/reset-password`;
 - app mobile cần thêm `fitsy://auth-callback` và `fitsy://reset-password` (giữ `tryoh://auth-callback` đến khi người dùng đã cập nhật hết bản app cũ).
 
@@ -234,13 +234,13 @@ Không commit `.env`. Backend đọc ảnh người và ảnh đồ từ storage
 Người dùng gói trả phí bật camera và thấy món đồ được "mặc" lên người trong video trực tiếp (Decart Lucy VTON realtime, 720p), trước khi tạo ảnh chất lượng cao bằng luồng FLUX.
 
 - **Lượt theo gói** (`server/plans/catalog.ts`): Free 0 · Plus 3 · Pro 10 · Max 30 lượt mỗi 30 ngày, mỗi lượt 10 giây (`livePreviewSeconds`). Quản trị viên không giới hạn.
-- **Chế độ**: Tiêu chuẩn cho mọi gói trả phí; **Nhanh** (độ trễ thấp hơn, Decart tính 0,04 USD/giây) chỉ cho Pro và Max (`livePreviewFastMode`). Máy chủ từ chối `speed: fast` với gói khác (403 `fast_mode_not_included`); mỗi phiên Nhanh trừ `LIVE_PREVIEW_FAST_COST` lượt. Decart chưa có ràng buộc tốc độ trong client token, nên một client bị sửa vẫn có thể tự bật Nhanh — cột `speed` trong `live_preview_sessions` và metadata token giúp đối soát.
+- **Chế độ**: Tiêu chuẩn cho mọi gói trả phí; **Nhanh** (độ trễ thấp hơn, Decart tính 0,04 USD/giây) chỉ cho Pro và Max (`livePreviewFastMode`). Máy chủ từ chối `speed: fast` với gói khác (403 `fast_mode_not_included`); mỗi phiên Nhanh trừ `LIVE_PREVIEW_FAST_COST` lượt. Decart chưa có ràng buộc tốc độ trong client token, nên một client bị sửa vẫn có thể tự bật Nhanh. Cột `speed` trong `live_preview_sessions` và metadata token giúp đối soát.
 - **Ảnh tham chiếu**: một món trong tủ đồ (máy chủ đọc ảnh đã tách nền và gửi về client dạng base64) hoặc ảnh người dùng tự chọn trên máy (đi thẳng từ thiết bị tới Decart, không lưu vào tủ đồ). Prompt chọn theo loại món đồ (`server/live-preview/prompts.ts`), `enhance` bật.
 - **Luồng**: `POST /api/live-preview/sessions` kiểm gói, trừ 1 lượt (ghi bảng `live_preview_sessions`) → SDK gọi `POST /api/live-preview/sessions/:id/token` mỗi lần kết nối → máy chủ xin Decart client token sống 60 giây, chỉ dùng được model VTON và có `constraints.realtime.maxSessionDuration` = 10 giây, nên Decart tự cắt phiên dù client có bị sửa. Mỗi phiên tối đa 2 token (lần đầu + 1 lần tự kết nối lại) trong 2 phút. Token web còn bị khoá theo origin của site.
 - **Hoàn lượt**: Decart từ chối cấp token đầu tiên thì xoá phiên (không mất lượt). Đã có hình thì không hoàn.
 - **Chi phí**: 0,02 USD/giây → khoảng 0,2 USD (≈5.000đ) mỗi phiên 10 giây, tệ nhất 0,4 USD khi kết nối lại. Đặt `LIVE_PREVIEW_DAILY_LIMIT` làm cầu chì.
 - **Web**: nút "Thử trực tiếp" ở trang Tạo ảnh (`src/features/live-preview/LivePreviewModal.tsx`, SDK `@decartai/sdk` nạp lười). Khi có `DECART_API_KEY`, `Permissions-Policy` mở `camera=(self)` và CSP `connect-src` thêm host Decart/LiveKit.
-- **Mobile**: màn `mobile/src/app/live-preview.tsx` dùng LiveKit WebRTC, **không chạy trong Expo Go** (màn sẽ báo cần bản cài đặt) — xem `mobile/README.md`.
+- **Mobile**: màn `mobile/src/app/live-preview.tsx` dùng LiveKit WebRTC, **không chạy trong Expo Go** (màn sẽ báo cần bản cài đặt). Xem [hướng dẫn mobile](mobile/README.md).
 - Migration: `supabase/migrations/012_live_preview_sessions.sql`.
 
 ## Hiệu năng khi nhiều người dùng
@@ -291,7 +291,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001–018, chạy theo thứ tự
+supabase/migrations/      Migration 001 đến 018, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -313,7 +313,7 @@ mobile/                   App Expo/React Native dùng chung backend
 - Checkbox tự reset khi đổi hoặc xoá ảnh.
 - API xoá ảnh người dùng và toàn bộ kết quả; schema kết quả đã sẵn sàng cho Giai đoạn 3.
 
-## Đã hoàn thành ở Giai đoạn 3 — OpenRouter và Gemini
+## Đã hoàn thành Giai đoạn 3 với OpenRouter và Gemini
 
 - Interface `ImageProvider` dùng chung cho mock, Gemini và OpenRouter.
 - Prompt hai góc nằm riêng trong `server/prompts/try-on-prompt.ts`.
@@ -324,7 +324,7 @@ mobile/                   App Expo/React Native dùng chung backend
 - Phân loại lỗi quota, timeout, nội dung bị từ chối và provider không khả dụng.
 - Output OpenRouter/Gemini được lưu bằng `ImageStorage`; file cũ được dọn khi tạo lại, đổi ảnh người hoặc xoá dữ liệu.
 
-## Đã hoàn thành ở Giai đoạn 4 — Bộ đồ của tôi
+## Đã hoàn thành Giai đoạn 4 cho mục Bộ đồ của tôi
 
 - Ảnh TRƯỚC được lưu ngay vào lịch sử; ảnh SAU là tuỳ chọn và được cập nhật vào đúng bộ khi người dùng chủ động tạo.
 - Trang “Bộ đồ của tôi” hiển thị nhiều lần thử, hỗ trợ phóng to cặp ảnh và xoá từng bộ.
@@ -351,7 +351,7 @@ Module độc lập tại [`src/lib/garment-normalizer/`](src/lib/garment-normal
 
 ## Module bạn bè & bình chọn
 
-Đã thêm **Bảng tin** (/bang-tin) và **Bạn bè** (/ban-be): lời mời, nhóm, QR/link cá nhân, chia sẻ outfit và bình chọn 1–3 bộ. Xem [hướng dẫn social](docs/social-module.md) để test bằng nhiều tài khoản và hiểu quyền ảnh, tuổi tự khai, báo cáo và giới hạn MVP. Không cần API key mới.
+Đã thêm **Bảng tin** (/bang-tin) và **Bạn bè** (/ban-be): lời mời, nhóm, QR/link cá nhân, chia sẻ outfit và bình chọn 1 đến 3 bộ. Xem [hướng dẫn social](docs/social-module.md) để test bằng nhiều tài khoản và hiểu quyền ảnh, tuổi tự khai, báo cáo và giới hạn MVP. Không cần API key mới.
 
 ## Kiểm thử với mock provider
 
@@ -393,6 +393,6 @@ Image chạy bằng user `node`, có `HEALTHCHECK` gọi `/api/health`, không c
 |---|---|---|
 | `.env.local.example` | Dev hoàn toàn trên máy: Supabase CLI (Docker) cho database + đăng nhập + hộp thư giả, ảnh trên đĩa, AI giả lập | Không |
 | `.env.staging.example` | Chạy trên máy nhưng dùng môi trường staging dùng chung (Supabase/R2 staging, key AI riêng) | Có, lấy từ kho bí mật của nhóm |
-| `.env.example` | Danh sách đầy đủ mọi biến (tham khảo, cấu hình Render) | — |
+| `.env.example` | Danh sách đầy đủ mọi biến (tham khảo, cấu hình Render) | Không áp dụng |
 
 Copy file phù hợp thành `.env` rồi điền. **Không copy key production từ Render về máy**; production key chỉ nằm trên Render. Email (Brevo) được cấu hình làm SMTP trong Supabase project, server không cần key Brevo; khi dev local, email vào Mailpit `http://127.0.0.1:54324`.

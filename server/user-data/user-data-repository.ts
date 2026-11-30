@@ -1,6 +1,7 @@
 import type { SharedPollStore } from '../social/shared-poll-store.js'
 import type { Closet } from '../starter/closet.js'
 import type { PersonImageRecord } from './person-image.js'
+import type { PersonImageHistoryRecord, PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import type { SavedLookRecord, WornDayRecord } from './saved-look.js'
 import type { FeedbackEventRecord } from './outfit-feedback.js'
@@ -11,6 +12,8 @@ import type { ListOptions } from '../http/pagination.js'
 export type DeletedUserData = {
   personImageKey: string | null
   resultImageKeys: string[]
+  /** Ảnh toàn thân cũ và ảnh kết quả đã chụp lại trong lịch sử. */
+  historyImageKeys: string[]
 }
 
 export interface UserDataRepository {
@@ -18,8 +21,23 @@ export interface UserDataRepository {
   getStarterCloset(userId: string): MaybePromise<Closet>
   saveStarterCloset(userId: string, ids: string[], revision: number): MaybePromise<boolean>
   getPersonImage(userId: string): MaybePromise<PersonImageRecord | null>
-  upsertPersonImage(userId: string, record: PersonImageRecord): MaybePromise<string | null>
+  /**
+   * Đặt ảnh toàn thân mới làm ảnh đang dùng. Kết quả thử đồ của ảnh cũ được chụp lại vào
+   * lịch sử của ảnh cũ (không xoá), ô kết quả hiện tại trống. Lịch sử chỉ giữ
+   * MAX_PERSON_IMAGE_HISTORY ảnh; trả về khoá ảnh của các mục bị bỏ ra.
+   */
+  upsertPersonImage(userId: string, record: PersonImageRecord): MaybePromise<string[]>
+  /** Xoá ảnh đang dùng (và mục lịch sử của nó). Trả về khoá ảnh đã xoá. */
   deletePersonImage(userId: string): MaybePromise<string | null>
+  /** Ảnh đang dùng trước, sau đó ảnh dùng gần nhất trước. */
+  listPersonImageHistory(userId: string): MaybePromise<PersonImageHistoryRecord[]>
+  /**
+   * Chọn lại một ảnh trong lịch sử: chụp kết quả của ảnh đang dùng vào lịch sử của nó,
+   * rồi đưa ảnh được chọn và kết quả đã lưu của nó về làm hiện tại. null nếu không có.
+   */
+  activatePersonImage(userId: string, historyId: string): MaybePromise<PersonImageRecord | null>
+  /** Xoá một mục lịch sử (kể cả ảnh đang dùng). null nếu không có; ngược lại là các khoá ảnh mục đó giữ. */
+  deletePersonImageHistory(userId: string, historyId: string): MaybePromise<string[] | null>
   listTryOnResults(userId: string): MaybePromise<TryOnResultRecord[]>
   upsertTryOnResult(userId: string, record: TryOnResultRecord): MaybePromise<void>
   deleteTryOnResult(userId: string, angle: TryOnResultRecord['angle']): MaybePromise<string | null>
@@ -30,6 +48,7 @@ export interface UserDataRepository {
   saveOutfit(userId: string, record: SavedOutfitRecord): MaybePromise<void>
   saveOutfitIfBelowLimit(userId: string, record: SavedOutfitRecord, maxItems: number): MaybePromise<boolean>
   deleteSavedOutfit(userId: string, id: string): MaybePromise<SavedOutfitRecord | null>
+  /** Khoá ảnh còn nằm trong Outfit hoặc trong lịch sử ảnh toàn thân của người này. */
   isImageKeySaved(userId: string, key: string): MaybePromise<boolean>
   /** Bộ đã lưu từ thẻ gợi ý, mới nhất trước. */
   listSavedLooks(userId: string): MaybePromise<SavedLookRecord[]>

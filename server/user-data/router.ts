@@ -3,7 +3,13 @@ import { createWeatherReader } from '../starter/weather.js'
 import { closetOptions, preview, validCloset } from '../starter/closet.js'
 import { Router } from 'express'
 import sharp from 'sharp'
-import type { PersonImageRecord, PersonImageResponse } from './person-image.js'
+import {
+  MAX_PERSON_IMAGE_HISTORY,
+  type PersonImageHistoryRecord,
+  type PersonImageHistoryResponse,
+  type PersonImageRecord,
+  type PersonImageResponse,
+} from './person-image.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { UserDataRepository } from './user-data-repository.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
@@ -26,6 +32,17 @@ const toResponse = (record: PersonImageRecord, images: ImageStorage): PersonImag
   height: record.height,
   warnings: record.warnings,
   createdAt: record.createdAt,
+})
+
+const toHistoryResponse = (record: PersonImageHistoryRecord, images: ImageStorage): PersonImageHistoryResponse => ({
+  id: record.id,
+  imageUrl: images.publicUrl(record.imageKey),
+  width: record.width,
+  height: record.height,
+  createdAt: record.createdAt,
+  lastUsedAt: record.lastUsedAt,
+  active: record.active,
+  hasResults: record.active || record.results.length > 0,
 })
 
 const parseWarnings = (value: unknown): string[] => {
@@ -113,6 +130,15 @@ export function createUserDataRouter(
 
   // Ghi tín hiệu hành vi kèm theo một thao tác khác (lưu bộ, ghi đã mặc): lỗi ở đây không được làm
   // hỏng thao tác chính, chỉ ghi log (vd. chưa chạy migration 018).
+  /** Discards images nothing of this user still shows: current results, outfits or history. */
+  const discardUnused = async (userId: string, keys: string[], reason: string) => {
+    if (!keys.length) return
+    const current = new Set((await repository.listTryOnResults(userId)).flatMap((result) => result.imageKey ? [result.imageKey] : []))
+    const candidates = keys.filter((key) => !current.has(key))
+    const savedChecks = await Promise.all(candidates.map((key) => repository.isImageKeySaved(userId, key)))
+    await discardImages(cleanup, candidates.filter((_key, index) => !savedChecks[index]), reason)
+  }
+
   const recordFeedback = async (userId: string, kind: FeedbackKind, garmentIds: string[], removedId: string | null = null) => {
     try {
       await repository.addFeedbackEvent(userId, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
@@ -155,16 +181,12 @@ export function createUserDataRouter(
         warnings: parseWarnings(request.body.warnings),
         createdAt: new Date().toISOString(),
       }
-      const previousResultImageKeys = (await repository.listTryOnResults(userId))
-        .flatMap((result) => result.imageKey ? [result.imageKey] : [])
-      const previousKey = await repository.upsertPersonImage(userId, record)
+      // The previous photo and its results move into the history; only photos pushed
+      // past the history limit come back here.
+      const dropped = await repository.upsertPersonImage(userId, record)
       // From here the new image is the user's current photo and must not be removed.
       stored = true
-      const candidates = [previousKey, ...previousResultImageKeys]
-        .filter((key): key is string => Boolean(key) && key !== newImageKey)
-      const savedChecks = await Promise.all(candidates.map((key) => repository.isImageKeySaved(userId, key)))
-      const keysToDelete = candidates.filter((_key, index) => !savedChecks[index])
-      await discardImages(cleanup, keysToDelete, 'person_image_replaced')
+      await discardUnused(userId, dropped.filter((key) => key !== newImageKey), 'person_image_history_trimmed')
       response.status(201).json(toResponse(record, images))
     } catch (error) {
       if (newImageKey && !stored) await discardImages(cleanup, [newImageKey], 'person_image_upload_failed')
@@ -177,6 +199,47 @@ export function createUserDataRouter(
       const imageKey = await repository.deletePersonImage(request.authUser.id)
       await discardImages(cleanup, [imageKey], 'person_image_deleted')
       response.json({ deleted: Boolean(imageKey) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.get('/person-images', async (request, response, next) => {
+    try {
+      const items = await repository.listPersonImageHistory(request.authUser.id)
+      response.json({ items: items.map((item) => toHistoryResponse(item, images)), max: MAX_PERSON_IMAGE_HISTORY })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Dùng lại một ảnh toàn thân cũ; kết quả thử đồ của ảnh đó quay về ô hiện tại. */
+  router.post('/person-images/:id/activate', async (request, response, next) => {
+    try {
+      const id = request.params.id
+      const record = UUID_PATTERN.test(id) ? await repository.activatePersonImage(request.authUser.id, id) : null
+      if (!record) {
+        response.status(404).json({ message: 'Không tìm thấy ảnh toàn thân này.' })
+        return
+      }
+      response.json(toResponse(record, images))
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.delete('/person-images/:id', async (request, response, next) => {
+    try {
+      const userId = request.authUser.id
+      const id = request.params.id
+      const keys = UUID_PATTERN.test(id) ? await repository.deletePersonImageHistory(userId, id) : null
+      if (!keys) {
+        response.status(404).json({ message: 'Không tìm thấy ảnh toàn thân này.' })
+        return
+      }
+      await discardUnused(userId, keys, 'person_image_history_deleted')
+      const items = await repository.listPersonImageHistory(userId)
+      response.json({ items: items.map((item) => toHistoryResponse(item, images)), max: MAX_PERSON_IMAGE_HISTORY })
     } catch (error) {
       next(error)
     }
@@ -314,7 +377,7 @@ export function createUserDataRouter(
   router.delete('/user-data', async (request, response, next) => {
     try {
       const deleted = await repository.clearAllUserData(request.authUser.id)
-      const keys = [deleted.personImageKey, ...deleted.resultImageKeys]
+      const keys = [...new Set([deleted.personImageKey, ...deleted.resultImageKeys, ...deleted.historyImageKeys])]
         .filter((key): key is string => Boolean(key))
       await discardImages(cleanup, keys, 'user_data_cleared')
       response.json({ deleted: true, deletedImageCount: keys.length })

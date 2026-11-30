@@ -44,6 +44,20 @@ export type PersonImage = {
   createdAt: string;
 };
 
+/** Một ảnh toàn thân đã dùng gần đây (tối đa `max`, tính cả ảnh đang dùng). */
+export type PersonImageHistoryItem = {
+  id: string;
+  imageUrl: string;
+  width: number;
+  height: number;
+  createdAt: string;
+  lastUsedAt: string;
+  active: boolean;
+  /** Ảnh này có kết quả thử đồ sẽ hiện lại khi chọn. */
+  hasResults: boolean;
+};
+export type PersonImageHistory = { items: PersonImageHistoryItem[]; max: number };
+
 export type TryOnResult = { angle: 'front' | 'back'; imageUrl: string; createdAt: string };
 export type CreditStatus = { remaining: number | null; limit: number; unlimited: boolean };
 export type SavedOutfit = {

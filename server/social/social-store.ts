@@ -240,6 +240,7 @@ export class SocialStore {
     if (s.polls.some(poll => poll.imageOptions?.some(option => imageKeyFromUrl(option.imageUrl) === key) && this.visiblePoll(s,poll,user))) return true
     const own = this.db.prepare(`SELECT 1 FROM garments WHERE user_id = ? AND (front_original_key = ? OR front_processed_key = ? OR back_original_key = ? OR back_processed_key = ?)`).get(user,key,key,key,key)
     if (own || this.outfits.getPersonImage(user)?.imageKey === key || this.outfits.listTryOnResults(user).some(o => o.imageKey === key)) return true
+    if (this.outfits.listPersonImageHistory(user).some(entry => entry.imageKey === key)) return true
     for (const u of this.users()) for (const o of this.outfits.listSavedOutfits(u.id)) if ((o.frontImageKey === key || o.backImageKey === key) && this.canViewOutfit(s,user,u.id,o.id)) return true
     return false
   }

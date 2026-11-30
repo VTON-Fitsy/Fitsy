@@ -151,6 +151,43 @@ describe('HTTP API', () => {
     expect(image.status).toBe(200)
   })
 
+  it('keeps earlier person photos in a history the owner can reuse and delete', async () => {
+    type HistoryItem = { id: string; imageUrl: string; active: boolean; hasResults: boolean }
+    const upload = async (color: string) => (await fetch(`${baseUrl}/api/person-image`, {
+      method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: await photo(color),
+    })).json() as Promise<{ imageUrl: string }>
+    const first = await upload('#123456')
+    const second = await upload('#654321')
+
+    const listed = await fetch(`${baseUrl}/api/person-images`, { headers: { Cookie: cookie } })
+    const { items, max } = await listed.json() as { items: HistoryItem[]; max: number }
+    expect(max).toBe(5)
+    expect(items.slice(0, 2).map((item) => [item.imageUrl, item.active])).toEqual([[second.imageUrl, true], [first.imageUrl, false]])
+    // The previous photo stays readable for its owner while it is in the history.
+    expect((await fetch(`${baseUrl}${first.imageUrl}`, { headers: { Cookie: cookie } })).status).toBe(200)
+
+    const old = items[1]!
+    const other = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST', headers: { ...MUTATION, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'history-other@example.com', displayName: 'Other', password: 'password-123' }),
+    })
+    const otherCookie = other.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
+    expect((await fetch(`${baseUrl}/api/person-images/${old.id}/activate`, { method: 'POST', headers: { ...MUTATION, Cookie: otherCookie } })).status).toBe(404)
+    expect((await fetch(`${baseUrl}${first.imageUrl}`, { headers: { Cookie: otherCookie } })).status).toBe(404)
+
+    const activated = await fetch(`${baseUrl}/api/person-images/${old.id}/activate`, { method: 'POST', headers: { ...MUTATION, Cookie: cookie } })
+    expect(activated.status).toBe(200)
+    const current = await fetch(`${baseUrl}/api/person-image`, { headers: { Cookie: cookie } })
+    expect((await current.json() as { item: { imageUrl: string } }).item.imageUrl).toBe(first.imageUrl)
+
+    const secondEntry = (await (await fetch(`${baseUrl}/api/person-images`, { headers: { Cookie: cookie } })).json() as { items: HistoryItem[] })
+      .items.find((item) => item.imageUrl === second.imageUrl)!
+    const removed = await fetch(`${baseUrl}/api/person-images/${secondEntry.id}`, { method: 'DELETE', headers: { ...MUTATION, Cookie: cookie } })
+    expect(removed.status).toBe(200)
+    expect((await removed.json() as { items: HistoryItem[] }).items.some((item) => item.imageUrl === second.imageUrl)).toBe(false)
+    expect((await fetch(`${baseUrl}/api/person-images/not-a-uuid`, { method: 'DELETE', headers: { ...MUTATION, Cookie: cookie } })).status).toBe(404)
+  })
+
   it('deletes the person photo record even when storage cannot delete the file', async () => {
     await fetch(`${baseUrl}/api/person-image`, { method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: await photo('#224466') })
     failDeletes = true

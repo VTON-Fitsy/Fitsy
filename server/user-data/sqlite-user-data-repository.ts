@@ -1,7 +1,13 @@
 import { SharedPollStore } from '../social/shared-poll-store.js'
 import { randomUUID } from 'node:crypto'
 import Database from 'better-sqlite3'
-import type { PersonImageRecord } from './person-image.js'
+import {
+  historyImageKeys,
+  MAX_PERSON_IMAGE_HISTORY,
+  parseHistoryResults,
+  type PersonImageHistoryRecord,
+  type PersonImageRecord,
+} from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
 import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
@@ -18,6 +24,30 @@ type PersonImageRow = {
   warnings_json: string
   created_at: string
 }
+
+type HistoryRow = {
+  id: string
+  user_id: string
+  image_key: string
+  width: number
+  height: number
+  warnings_json: string
+  results_json: string
+  created_at: string
+  last_used_at: string
+}
+
+const toHistoryRecord = (row: HistoryRow, active: boolean): PersonImageHistoryRecord => ({
+  id: row.id,
+  imageKey: row.image_key,
+  width: row.width,
+  height: row.height,
+  warnings: JSON.parse(row.warnings_json) as string[],
+  createdAt: row.created_at,
+  lastUsedAt: row.last_used_at,
+  active,
+  results: parseHistoryResults(row.results_json),
+})
 
 export class SqliteUserDataRepository implements UserDataRepository {
   readonly publicPolls: SharedPollStore
@@ -90,6 +120,20 @@ export class SqliteUserDataRepository implements UserDataRepository {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_outfit_feedback_user_created ON outfit_feedback(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS person_image_history (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        image_key TEXT NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        warnings_json TEXT NOT NULL,
+        results_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        last_used_at TEXT NOT NULL,
+        UNIQUE (user_id, image_key)
+      );
+      CREATE INDEX IF NOT EXISTS idx_person_image_history_user_used ON person_image_history(user_id, last_used_at DESC);
     `)
     this.database.exec(`CREATE TABLE IF NOT EXISTS public_poll_links (
   slug TEXT PRIMARY KEY,
@@ -181,6 +225,18 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     }
     this.database.exec('CREATE INDEX IF NOT EXISTS idx_saved_outfits_user_created ON saved_outfits(user_id, created_at DESC)')
     if (!refreshedSavedColumns.some(c => c.name === 'title')) this.database.exec('ALTER TABLE saved_outfits ADD COLUMN title TEXT')
+    // Ảnh đang dùng từ trước khi có lịch sử trở thành mục đầu tiên của lịch sử.
+    const missingHistory = this.database.prepare(`
+      SELECT p.* FROM person_image p WHERE NOT EXISTS (
+        SELECT 1 FROM person_image_history h WHERE h.user_id = p.user_id AND h.image_key = p.image_key
+      )
+    `).all() as PersonImageRow[]
+    for (const row of missingHistory) {
+      this.database.prepare(`
+        INSERT INTO person_image_history (id, user_id, image_key, width, height, warnings_json, results_json, created_at, last_used_at)
+        VALUES (?, ?, ?, ?, ?, ?, '[]', ?, ?)
+      `).run(randomUUID(), row.user_id, row.image_key, row.width, row.height, row.warnings_json, row.created_at, row.created_at)
+    }
     if (this.listSavedOutfits('legacy').length === 0) {
       const currentResults = this.listTryOnResults('legacy')
       const front = currentResults.find((result) => result.angle === 'front')
@@ -212,8 +268,17 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     }
   }
 
-  upsertPersonImage(userId: string, record: PersonImageRecord): string | null {
-    const previous = this.getPersonImage(userId)
+  /**
+   * Timestamps for last_used_at must keep their order even inside one millisecond:
+   * an upload right after a switch would otherwise tie with the photo it replaced.
+   */
+  private lastUsedClock = 0
+  private nextUsedAt(): string {
+    this.lastUsedClock = Math.max(Date.now(), this.lastUsedClock + 1)
+    return new Date(this.lastUsedClock).toISOString()
+  }
+
+  private writePersonImage(userId: string, record: PersonImageRecord): void {
     this.database.prepare(`
       INSERT INTO person_image (user_id, image_key, width, height, warnings_json, created_at)
       VALUES (@userId, @imageKey, @width, @height, @warningsJson, @createdAt)
@@ -223,22 +288,98 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
         height = excluded.height,
         warnings_json = excluded.warnings_json,
         created_at = excluded.created_at
+    `).run({ userId, ...record, warningsJson: JSON.stringify(record.warnings) })
+  }
+
+  private upsertHistory(userId: string, record: Omit<PersonImageRecord, 'id'>, results: TryOnResultRecord[]): void {
+    this.database.prepare(`
+      INSERT INTO person_image_history (id, user_id, image_key, width, height, warnings_json, results_json, created_at, last_used_at)
+      VALUES (@id, @userId, @imageKey, @width, @height, @warningsJson, @resultsJson, @createdAt, @lastUsedAt)
+      ON CONFLICT(user_id, image_key) DO UPDATE SET
+        results_json = excluded.results_json,
+        last_used_at = excluded.last_used_at
     `).run({
-      userId,
-      ...record,
-      warningsJson: JSON.stringify(record.warnings),
+      id: randomUUID(), userId, imageKey: record.imageKey, width: record.width, height: record.height,
+      warningsJson: JSON.stringify(record.warnings), resultsJson: JSON.stringify(results),
+      createdAt: record.createdAt, lastUsedAt: this.nextUsedAt(),
     })
+  }
+
+  /** Moves the current try-on results into the history entry of the photo in use. */
+  private shelveCurrentPhoto(userId: string): void {
+    const current = this.getPersonImage(userId)
+    if (current) this.upsertHistory(userId, current, this.listTryOnResults(userId))
     this.database.prepare('DELETE FROM try_on_images WHERE user_id = ?').run(userId)
-    return previous?.imageKey ?? null
+  }
+
+  private pruneHistory(userId: string, activeKey: string): string[] {
+    const rows = this.database.prepare(`
+      SELECT id, image_key, results_json FROM person_image_history
+      WHERE user_id = ? AND image_key <> ?
+      ORDER BY last_used_at DESC, created_at DESC
+    `).all(userId, activeKey) as Array<{ id: string; image_key: string; results_json: string }>
+    const dropped = rows.slice(MAX_PERSON_IMAGE_HISTORY - 1)
+    for (const row of dropped) this.database.prepare('DELETE FROM person_image_history WHERE id = ?').run(row.id)
+    return historyImageKeys(dropped.map((row) => ({ imageKey: row.image_key, results: parseHistoryResults(row.results_json) })))
+  }
+
+  upsertPersonImage(userId: string, record: PersonImageRecord): string[] {
+    return this.database.transaction(() => {
+      this.shelveCurrentPhoto(userId)
+      this.writePersonImage(userId, record)
+      this.upsertHistory(userId, record, [])
+      return this.pruneHistory(userId, record.imageKey)
+    })()
   }
 
   deletePersonImage(userId: string): string | null {
-    const remove = this.database.transaction(() => {
+    return this.database.transaction(() => {
       const imageKey = this.getPersonImage(userId)?.imageKey ?? null
       this.database.prepare('DELETE FROM person_image WHERE user_id = ?').run(userId)
+      if (imageKey) this.database.prepare('DELETE FROM person_image_history WHERE user_id = ? AND image_key = ?').run(userId, imageKey)
       return imageKey
-    })
-    return remove()
+    })()
+  }
+
+  listPersonImageHistory(userId: string): PersonImageHistoryRecord[] {
+    const activeKey = this.getPersonImage(userId)?.imageKey
+    const rows = this.database.prepare(`
+      SELECT * FROM person_image_history WHERE user_id = ? ORDER BY last_used_at DESC, created_at DESC
+    `).all(userId) as HistoryRow[]
+    const records = rows.map((row) => toHistoryRecord(row, row.image_key === activeKey))
+    return [...records.filter((record) => record.active), ...records.filter((record) => !record.active)]
+  }
+
+  activatePersonImage(userId: string, historyId: string): PersonImageRecord | null {
+    return this.database.transaction(() => {
+      const target = this.database.prepare('SELECT * FROM person_image_history WHERE user_id = ? AND id = ?')
+        .get(userId, historyId) as HistoryRow | undefined
+      if (!target) return null
+      const record: PersonImageRecord = {
+        id: 'current', imageKey: target.image_key, width: target.width, height: target.height,
+        warnings: JSON.parse(target.warnings_json) as string[], createdAt: target.created_at,
+      }
+      if (this.getPersonImage(userId)?.imageKey !== target.image_key) {
+        this.shelveCurrentPhoto(userId)
+        this.writePersonImage(userId, record)
+        for (const result of parseHistoryResults(target.results_json)) this.upsertTryOnResult(userId, result)
+      }
+      // The results now live in try_on_images again: keep each key in exactly one place.
+      this.database.prepare("UPDATE person_image_history SET results_json = '[]', last_used_at = ? WHERE id = ?")
+        .run(this.nextUsedAt(), target.id)
+      return record
+    })()
+  }
+
+  deletePersonImageHistory(userId: string, historyId: string): string[] | null {
+    return this.database.transaction(() => {
+      const row = this.database.prepare('SELECT image_key, results_json FROM person_image_history WHERE user_id = ? AND id = ?')
+        .get(userId, historyId) as { image_key: string; results_json: string } | undefined
+      if (!row) return null
+      this.database.prepare('DELETE FROM person_image_history WHERE user_id = ? AND id = ?').run(userId, historyId)
+      this.database.prepare('DELETE FROM person_image WHERE user_id = ? AND image_key = ?').run(userId, row.image_key)
+      return historyImageKeys([{ imageKey: row.image_key, results: parseHistoryResults(row.results_json) }])
+    })()
   }
 
   listTryOnResults(userId: string): TryOnResultRecord[] {
@@ -361,11 +502,16 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
   }
 
   isImageKeySaved(userId: string, key: string): boolean {
-    return Boolean(this.database.prepare(`
+    const inOutfit = this.database.prepare(`
       SELECT 1 FROM saved_outfits
       WHERE user_id = ? AND (front_image_key = ? OR back_image_key = ?)
       LIMIT 1
-    `).get(userId, key, key))
+    `).get(userId, key, key)
+    if (inOutfit) return true
+    const history = this.database.prepare('SELECT image_key, results_json FROM person_image_history WHERE user_id = ?')
+      .all(userId) as Array<{ image_key: string; results_json: string }>
+    return historyImageKeys(history.map((row) => ({ imageKey: row.image_key, results: parseHistoryResults(row.results_json) })))
+      .includes(key)
   }
 
   listSavedLooks(userId: string): SavedLookRecord[] {
@@ -486,6 +632,8 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       const savedRows = this.database.prepare(`
         SELECT front_image_key, back_image_key FROM saved_outfits WHERE user_id = ?
       `).all(userId) as Array<{ front_image_key: string | null; back_image_key: string | null }>
+      const history = this.listPersonImageHistory(userId)
+      this.database.prepare('DELETE FROM person_image_history WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM person_image WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM try_on_images WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM starter_closets WHERE user_id = ?').run(userId)
@@ -499,6 +647,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
           ...resultRows.map((row) => row.image_key),
           ...savedRows.flatMap((row) => [row.front_image_key, row.back_image_key]),
         ].filter((key): key is string => Boolean(key)))],
+        historyImageKeys: historyImageKeys(history),
       }
     })
     return clear()

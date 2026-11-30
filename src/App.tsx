@@ -358,6 +358,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   ref={personPanelRef}
                   onGenerate={generation.generateAll}
                   onClearResults={generation.clearResults}
+                  onReloadResults={generation.reloadResults}
                   isGenerating={generation.isGenerating}
                   creditStatus={generation.creditStatus}
                   onOpenPlans={() => navigate('plans')}

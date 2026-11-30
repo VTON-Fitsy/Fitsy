@@ -1,5 +1,13 @@
 import { SharedPollStore } from '../social/shared-poll-store.js'
 import type { PersonImageRecord } from './person-image.js'
+import type pg from 'pg'
+import {
+  historyImageKeys,
+  MAX_PERSON_IMAGE_HISTORY,
+  parseHistoryResults,
+  type PersonImageHistoryRecord,
+  type PersonImageRecord,
+} from './person-image.js'
 import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
@@ -12,6 +20,21 @@ import type { DeletedUserData, UserDataRepository } from './user-data-repository
 const iso = (value: Date | string): string => new Date(value).toISOString()
 
 type SavedLookRow = { id: string; title: string | null; garment_ids: string[]; created_at: Date | string }
+type PoolClient = pg.PoolClient
+type PersonImageRow = { image_key: string; width: number; height: number; warnings: string[]; created_at: Date | string }
+type TryOnRow = { angle: TryOnAngle; image_url: string; image_key: string | null; created_at: Date | string }
+type HistoryRow = PersonImageRow & { id: string; results: unknown; last_used_at: Date | string; active: boolean }
+
+const toTryOnResult = (row: TryOnRow): TryOnResultRecord => ({
+  angle: row.angle, imageUrl: row.image_url, imageKey: row.image_key, createdAt: iso(row.created_at),
+})
+const toHistoryRecord = (row: HistoryRow): PersonImageHistoryRecord => ({
+  id: row.id, imageKey: row.image_key, width: row.width, height: row.height, warnings: row.warnings ?? [],
+  createdAt: iso(row.created_at), lastUsedAt: iso(row.last_used_at), active: row.active,
+  results: parseHistoryResults(row.results),
+})
+
+type SavedLookRow = { id: string; garment_ids: string[]; created_at: Date | string }
 const SAVED_LOOKS_SELECT = 'SELECT id, garment_ids, created_at FROM saved_looks WHERE user_id = $1 ORDER BY created_at DESC, id DESC'
 const toSavedLook = (row: SavedLookRow): SavedLookRecord => ({
   id: row.id, ...(row.title === null ? {} : { title: row.title }), garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
@@ -42,13 +65,60 @@ export class PostgresUserDataRepository implements UserDataRepository {
     } : null
   }
 
-  async upsertPersonImage(userId: string, record: PersonImageRecord): Promise<string | null> {
+  /** Runs `work` in a transaction that holds this user's person-image lock. */
+  private async withPersonImageLock<T>(userId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
     const client = await this.pool.connect()
     try {
       await client.query('BEGIN')
-      const previous = await client.query<{ image_key: string }>(
-        'SELECT image_key FROM person_images WHERE user_id = $1 FOR UPDATE', [userId],
-      )
+      // Upload, chọn lại và xoá ảnh cùng lúc không được làm lệch ảnh đang dùng với lịch sử.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,22))', [userId])
+      const result = await work(client)
+      await client.query('COMMIT')
+      return result
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
+  /**
+   * Moves the current try-on results into the history entry of the photo in use, so
+   * they come back when that photo is picked again. Leaves try_on_images empty.
+   */
+  private async shelveCurrentPhoto(client: PoolClient, userId: string): Promise<void> {
+    const current = await client.query<PersonImageRow>(
+      'SELECT image_key, width, height, warnings, created_at FROM person_images WHERE user_id = $1', [userId],
+    )
+    const row = current.rows[0]
+    if (row) {
+      const results = (await client.query<TryOnRow>(
+        'SELECT angle, image_url, image_key, created_at FROM try_on_images WHERE user_id = $1', [userId],
+      )).rows.map(toTryOnResult)
+      await client.query(`
+        INSERT INTO person_image_history (user_id, image_key, width, height, warnings, results, created_at, last_used_at)
+        VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,now())
+        ON CONFLICT (user_id, image_key) DO UPDATE SET results = EXCLUDED.results, last_used_at = now()
+      `, [userId, row.image_key, row.width, row.height, row.warnings ?? [], JSON.stringify(results), row.created_at])
+    }
+    await client.query('DELETE FROM try_on_images WHERE user_id = $1', [userId])
+  }
+
+  /** Keeps the photo in use plus the most recently used others; returns what was dropped. */
+  private async pruneHistory(client: PoolClient, userId: string, activeKey: string): Promise<string[]> {
+    const pruned = await client.query<{ image_key: string; results: unknown }>(`
+      DELETE FROM person_image_history WHERE user_id = $1 AND image_key <> $2 AND id NOT IN (
+        SELECT id FROM person_image_history WHERE user_id = $1 AND image_key <> $2
+        ORDER BY last_used_at DESC, created_at DESC LIMIT $3
+      ) RETURNING image_key, results
+    `, [userId, activeKey, MAX_PERSON_IMAGE_HISTORY - 1])
+    return historyImageKeys(pruned.rows.map((row) => ({ imageKey: row.image_key, results: parseHistoryResults(row.results) })))
+  }
+
+  async upsertPersonImage(userId: string, record: PersonImageRecord): Promise<string[]> {
+    return this.withPersonImageLock(userId, async (client) => {
+      await this.shelveCurrentPhoto(client, userId)
       await client.query(`
         INSERT INTO person_images (user_id, image_key, width, height, warnings, created_at)
         VALUES ($1,$2,$3,$4,$5,$6)
@@ -56,23 +126,82 @@ export class PostgresUserDataRepository implements UserDataRepository {
           image_key=EXCLUDED.image_key, width=EXCLUDED.width, height=EXCLUDED.height,
           warnings=EXCLUDED.warnings, created_at=EXCLUDED.created_at
       `, [userId, record.imageKey, record.width, record.height, record.warnings, record.createdAt])
-      await client.query('DELETE FROM try_on_images WHERE user_id = $1', [userId])
-      await client.query('COMMIT')
-      return previous.rows[0]?.image_key ?? null
-    } catch (error) {
-      await client.query('ROLLBACK')
-      throw error
-    } finally {
-      client.release()
-    }
+      await client.query(`
+        INSERT INTO person_image_history (user_id, image_key, width, height, warnings, results, created_at, last_used_at)
+        VALUES ($1,$2,$3,$4,$5,'[]'::jsonb,$6,now())
+        ON CONFLICT (user_id, image_key) DO UPDATE SET results = '[]'::jsonb, last_used_at = now()
+      `, [userId, record.imageKey, record.width, record.height, record.warnings, record.createdAt])
+      return this.pruneHistory(client, userId, record.imageKey)
+    })
   }
 
   async deletePersonImage(userId: string): Promise<string | null> {
-    const result = await this.pool.query<{ image_key: string }>(
-      'DELETE FROM person_images WHERE user_id = $1 RETURNING image_key',
-      [userId],
-    )
-    return result.rows[0]?.image_key ?? null
+    return this.withPersonImageLock(userId, async (client) => {
+      const result = await client.query<{ image_key: string }>(
+        'DELETE FROM person_images WHERE user_id = $1 RETURNING image_key', [userId],
+      )
+      const imageKey = result.rows[0]?.image_key ?? null
+      if (imageKey) await client.query('DELETE FROM person_image_history WHERE user_id = $1 AND image_key = $2', [userId, imageKey])
+      return imageKey
+    })
+  }
+
+  async listPersonImageHistory(userId: string): Promise<PersonImageHistoryRecord[]> {
+    const result = await this.pool.query<HistoryRow>(`
+      SELECT h.id, h.image_key, h.width, h.height, h.warnings, h.results, h.created_at, h.last_used_at,
+        (h.image_key = p.image_key) IS TRUE AS active
+      FROM person_image_history h LEFT JOIN person_images p ON p.user_id = h.user_id
+      WHERE h.user_id = $1
+      ORDER BY active DESC, h.last_used_at DESC, h.created_at DESC
+    `, [userId])
+    return result.rows.map(toHistoryRecord)
+  }
+
+  async activatePersonImage(userId: string, historyId: string): Promise<PersonImageRecord | null> {
+    return this.withPersonImageLock(userId, async (client) => {
+      const target = (await client.query<HistoryRow>(`
+        SELECT id, image_key, width, height, warnings, results, created_at, last_used_at, false AS active
+        FROM person_image_history WHERE user_id = $1 AND id = $2
+      `, [userId, historyId])).rows[0]
+      if (!target) return null
+      const record: PersonImageRecord = {
+        id: 'current', imageKey: target.image_key, width: target.width, height: target.height,
+        warnings: target.warnings ?? [], createdAt: iso(target.created_at),
+      }
+      const current = await client.query<{ image_key: string }>('SELECT image_key FROM person_images WHERE user_id = $1', [userId])
+      if (current.rows[0]?.image_key === target.image_key) {
+        await client.query('UPDATE person_image_history SET last_used_at = now() WHERE id = $1', [target.id])
+        return record
+      }
+      await this.shelveCurrentPhoto(client, userId)
+      await client.query(`
+        INSERT INTO person_images (user_id, image_key, width, height, warnings, created_at)
+        VALUES ($1,$2,$3,$4,$5,$6)
+        ON CONFLICT (user_id) DO UPDATE SET
+          image_key=EXCLUDED.image_key, width=EXCLUDED.width, height=EXCLUDED.height,
+          warnings=EXCLUDED.warnings, created_at=EXCLUDED.created_at
+      `, [userId, record.imageKey, record.width, record.height, record.warnings, target.created_at])
+      for (const result of parseHistoryResults(target.results)) {
+        await client.query(
+          'INSERT INTO try_on_images (user_id, angle, image_url, image_key, created_at) VALUES ($1,$2,$3,$4,$5)',
+          [userId, result.angle, result.imageUrl, result.imageKey, result.createdAt],
+        )
+      }
+      // The results now live in try_on_images again: keep each key in exactly one place.
+      await client.query(`UPDATE person_image_history SET results = '[]'::jsonb, last_used_at = now() WHERE id = $1`, [target.id])
+      return record
+    })
+  }
+
+  async deletePersonImageHistory(userId: string, historyId: string): Promise<string[] | null> {
+    return this.withPersonImageLock(userId, async (client) => {
+      const removed = (await client.query<{ image_key: string; results: unknown }>(
+        'DELETE FROM person_image_history WHERE user_id = $1 AND id = $2 RETURNING image_key, results', [userId, historyId],
+      )).rows[0]
+      if (!removed) return null
+      await client.query('DELETE FROM person_images WHERE user_id = $1 AND image_key = $2', [userId, removed.image_key])
+      return historyImageKeys([{ imageKey: removed.image_key, results: parseHistoryResults(removed.results) }])
+    })
   }
 
   async listTryOnResults(userId: string): Promise<TryOnResultRecord[]> {
@@ -196,11 +325,13 @@ export class PostgresUserDataRepository implements UserDataRepository {
   }
 
   async isImageKeySaved(userId: string, key: string): Promise<boolean> {
-    const result = await this.pool.query(
-      'SELECT 1 FROM saved_outfits WHERE user_id=$1 AND (front_image_key=$2 OR back_image_key=$2) LIMIT 1',
-      [userId, key],
-    )
-    return result.rowCount === 1
+    const result = await this.pool.query<{ used: boolean }>(`
+      SELECT EXISTS (SELECT 1 FROM saved_outfits WHERE user_id=$1 AND (front_image_key=$2 OR back_image_key=$2))
+          OR EXISTS (SELECT 1 FROM person_image_history WHERE user_id=$1 AND (
+            image_key=$2 OR results @> jsonb_build_array(jsonb_build_object('imageKey', $2::text))
+          )) AS used
+    `, [userId, key])
+    return Boolean(result.rows[0]?.used)
   }
 
   async listSavedLooks(userId: string): Promise<SavedLookRecord[]> {
@@ -313,6 +444,10 @@ export class PostgresUserDataRepository implements UserDataRepository {
       const outfits = await client.query<{ front_image_key: string | null; back_image_key: string | null }>(
         'SELECT front_image_key, back_image_key FROM saved_outfits WHERE user_id=$1', [userId],
       )
+      const history = await client.query<{ image_key: string; results: unknown }>(
+        'SELECT image_key, results FROM person_image_history WHERE user_id=$1', [userId],
+      )
+      await client.query('DELETE FROM person_image_history WHERE user_id=$1', [userId])
       await client.query('DELETE FROM person_images WHERE user_id=$1', [userId])
       await client.query('DELETE FROM try_on_images WHERE user_id=$1', [userId])
       await client.query('DELETE FROM starter_closets WHERE user_id=$1', [userId])
@@ -327,6 +462,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
           ...results.rows.map((row) => row.image_key),
           ...outfits.rows.flatMap((row) => [row.front_image_key, row.back_image_key]),
         ].filter((key): key is string => Boolean(key)))],
+        historyImageKeys: historyImageKeys(history.rows.map((row) => ({ imageKey: row.image_key, results: parseHistoryResults(row.results) }))),
       }
     } catch (error) {
       await client.query('ROLLBACK')
