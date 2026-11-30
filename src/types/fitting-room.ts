@@ -88,6 +88,7 @@ export type GeneratedTryOnResult = TryOnResult & {
 }
 
 export type SavedOutfit = {
+  title?: string
   id: string
   frontImageUrl: string
   backImageUrl: string | null

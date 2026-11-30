@@ -1,3 +1,4 @@
+import { SharedPollStore } from '../social/shared-poll-store.js'
 import { randomUUID } from 'node:crypto'
 import Database from 'better-sqlite3'
 import {
@@ -49,12 +50,16 @@ const toHistoryRecord = (row: HistoryRow, active: boolean): PersonImageHistoryRe
 })
 
 export class SqliteUserDataRepository implements UserDataRepository {
+  readonly publicPolls: SharedPollStore
   private readonly database: Database.Database
 
   constructor(databasePath: string) {
     this.database = new Database(databasePath)
     this.database.pragma('journal_mode = WAL')
     this.database.exec(`
+      CREATE TABLE IF NOT EXISTS starter_closets (
+        user_id TEXT PRIMARY KEY, item_ids TEXT NOT NULL, revision INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS person_image (
         user_id TEXT PRIMARY KEY,
         image_key TEXT NOT NULL,
@@ -130,6 +135,25 @@ export class SqliteUserDataRepository implements UserDataRepository {
       );
       CREATE INDEX IF NOT EXISTS idx_person_image_history_user_used ON person_image_history(user_id, last_used_at DESC);
     `)
+    this.database.exec(`CREATE TABLE IF NOT EXISTS public_poll_links (
+  slug TEXT PRIMARY KEY,
+  owner TEXT NOT NULL,
+  option_a TEXT NOT NULL REFERENCES saved_outfits(id) ON DELETE CASCADE,
+  option_b TEXT NOT NULL REFERENCES saved_outfits(id) ON DELETE CASCADE,
+  expires BIGINT NOT NULL, blind INTEGER NOT NULL CHECK (blind IN (0,1)), CHECK (option_a <> option_b)
+);
+CREATE INDEX IF NOT EXISTS public_poll_owner ON public_poll_links(owner,expires);
+CREATE TABLE IF NOT EXISTS public_poll_ballots (
+  slug TEXT NOT NULL REFERENCES public_poll_links(slug) ON DELETE CASCADE,
+  voter TEXT NOT NULL, choice TEXT NOT NULL CHECK (choice IN ('A','B')),
+  reaction TEXT CHECK (reaction IN ('fire','fit','swap_shoes','too_hot','need_link')),
+  PRIMARY KEY (slug,voter)
+);
+`)
+    this.publicPolls = new SharedPollStore({
+      rows: async (sql, args) => this.database.prepare(sql).all(...args) as Record<string, unknown>[],
+      change: async (sql, args) => this.database.prepare(sql).run(...args).changes,
+    })
     const personColumns = this.database.pragma('table_info(person_image)') as Array<{ name: string }>
     if (!personColumns.some((column) => column.name === 'user_id')) {
       this.database.exec(`
@@ -200,6 +224,7 @@ export class SqliteUserDataRepository implements UserDataRepository {
       this.database.exec("ALTER TABLE saved_outfits ADD COLUMN user_id TEXT NOT NULL DEFAULT 'legacy'")
     }
     this.database.exec('CREATE INDEX IF NOT EXISTS idx_saved_outfits_user_created ON saved_outfits(user_id, created_at DESC)')
+    if (!refreshedSavedColumns.some(c => c.name === 'title')) this.database.exec('ALTER TABLE saved_outfits ADD COLUMN title TEXT')
     // Ảnh đang dùng từ trước khi có lịch sử trở thành mục đầu tiên của lịch sử.
     const missingHistory = this.database.prepare(`
       SELECT p.* FROM person_image p WHERE NOT EXISTS (
@@ -392,7 +417,7 @@ export class SqliteUserDataRepository implements UserDataRepository {
     const paginated = options?.limit !== undefined
     const rows = this.database.prepare(`
       SELECT id, front_image_url, front_image_key, back_image_url, back_image_key,
-        garment_ids_json, created_at
+        garment_ids_json, created_at, title
       FROM saved_outfits
       WHERE user_id = ?
       ORDER BY created_at DESC
@@ -403,6 +428,7 @@ export class SqliteUserDataRepository implements UserDataRepository {
       front_image_key: string | null
       back_image_url: string | null
       back_image_key: string | null
+      title: string | null
       garment_ids_json: string
       created_at: string
     }>
@@ -412,9 +438,14 @@ export class SqliteUserDataRepository implements UserDataRepository {
       frontImageKey: row.front_image_key,
       backImageUrl: row.back_image_url,
       backImageKey: row.back_image_key,
+      ...(row.title === null ? {} : { title:row.title }),
       garmentIds: JSON.parse(row.garment_ids_json) as string[],
       createdAt: row.created_at,
     }))
+  }
+
+  renameOutfit(userId: string, id: string, title: string, onlyIfUnset = false) {
+    return this.database.prepare('UPDATE saved_outfits SET title=? WHERE user_id=? AND id=?' + (onlyIfUnset ? ' AND title IS NULL' : '')).run(title,userId,id).changes === 1
   }
 
   countSavedOutfits(userId: string): number {
@@ -579,6 +610,19 @@ export class SqliteUserDataRepository implements UserDataRepository {
     return this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ? AND worn_on = ?').run(userId, date).changes > 0
   }
 
+  getStarterCloset(userId: string) {
+    const row = this.database.prepare('SELECT item_ids, revision FROM starter_closets WHERE user_id=?').get(userId) as { item_ids: string; revision: number } | undefined
+    return row ? { itemIds: JSON.parse(row.item_ids) as string[], revision: row.revision } : { itemIds: [], revision: 0 }
+  }
+
+  saveStarterCloset(userId: string, ids: string[], revision: number) {
+    const values = JSON.stringify(ids)
+    const result = revision === 0
+      ? this.database.prepare('INSERT OR IGNORE INTO starter_closets VALUES (?, ?, 1)').run(userId, values)
+      : this.database.prepare('UPDATE starter_closets SET item_ids=?, revision=revision+1 WHERE user_id=? AND revision=?').run(values, userId, revision)
+    return result.changes === 1
+  }
+
   clearAllUserData(userId: string): DeletedUserData {
     const clear = this.database.transaction(() => {
       const personImageKey = this.getPersonImage(userId)?.imageKey ?? null
@@ -592,6 +636,7 @@ export class SqliteUserDataRepository implements UserDataRepository {
       this.database.prepare('DELETE FROM person_image_history WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM person_image WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM try_on_images WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM starter_closets WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM saved_outfits WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM saved_looks WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ?').run(userId)

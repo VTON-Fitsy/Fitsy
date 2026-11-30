@@ -1,3 +1,5 @@
+import type { SharedPollStore } from '../social/shared-poll-store.js'
+import type { Closet } from '../starter/closet.js'
 import type { PersonImageHistoryRecord, PersonImageRecord } from './person-image.js'
 import type { SavedOutfitRecord } from './saved-outfit.js'
 import type { SavedLookRecord, WornDayRecord } from './saved-look.js'
@@ -14,6 +16,9 @@ export type DeletedUserData = {
 }
 
 export interface UserDataRepository {
+  readonly publicPolls: SharedPollStore
+  getStarterCloset(userId: string): MaybePromise<Closet>
+  saveStarterCloset(userId: string, ids: string[], revision: number): MaybePromise<boolean>
   getPersonImage(userId: string): MaybePromise<PersonImageRecord | null>
   /**
    * Đặt ảnh toàn thân mới làm ảnh đang dùng. Kết quả thử đồ của ảnh cũ được chụp lại vào
@@ -36,6 +41,7 @@ export interface UserDataRepository {
   upsertTryOnResult(userId: string, record: TryOnResultRecord): MaybePromise<void>
   deleteTryOnResult(userId: string, angle: TryOnResultRecord['angle']): MaybePromise<string | null>
   listSavedOutfits(userId: string, options?: ListOptions): MaybePromise<SavedOutfitRecord[]>
+  renameOutfit(userId: string, id: string, title: string, onlyIfUnset?: boolean): MaybePromise<boolean>
   countSavedOutfits(userId: string): MaybePromise<number>
   findPendingOutfit(userId: string, frontImageUrl: string): MaybePromise<SavedOutfitRecord | null>
   saveOutfit(userId: string, record: SavedOutfitRecord): MaybePromise<void>
