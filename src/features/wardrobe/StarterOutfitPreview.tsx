@@ -4,6 +4,7 @@ import { evaluateOutfit } from '../../plugins/outfit-rule-engine/engine'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
 
 import { CITIES } from '../../../server/starter/cities'
+import { mixKey, mixModes, scoreCreativeMix, type MixMode } from '../../../server/starter/creative-score'
 import { compareOutfitScores } from '../../../server/starter/score-comparison'
 import { occasionGroups } from '../../plugins/outfit-rule-engine/occasions'
 import { nextStarterOutfit } from '../../plugins/outfit-rule-engine/nextStarterOutfit'
@@ -20,9 +21,11 @@ const slotDefinitions = ([
 export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catalog?: WardrobeItem[] }) {
   const slots = slotDefinitions.map(slot => ({ ...slot, items: catalog.filter(item => item.category === slot.category) }))
   const id = useId()
-  const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? slot.items[0].id : ''))
+  const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? (slot.items[0]?.id ?? '') : ''))
   const [previousSelection, setPreviousSelection] = useState<string[] | null>(null)
   const [locked, setLocked] = useState<Set<GarmentCategory>>(new Set())
+  const [mode, setMode] = useState<MixMode>()
+  const [recent, setRecent] = useState<string[]>([])
   const [occasion, setOccasion] = useState('')
   const [temperature, setTemperature] = useState('')
   const [city, setCity] = useState('')
@@ -50,6 +53,9 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
   const result = evaluateOutfit(outfit, { occasion, weather })
   const previousOutfit = previousSelection ? catalog.filter(item => previousSelection.includes(item.id)) : null
   const comparison = previousOutfit && compareOutfitScores(evaluateOutfit(previousOutfit, { occasion, weather }), result)
+  const novelty = mode && previousOutfit
+    ? scoreCreativeMix(result.score, outfit, previousOutfit, mode).novelty
+    : undefined
   return (
     <details className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
       <summary className="cursor-pointer text-sm font-bold">Thử phối đồ mẫu</summary>
@@ -127,10 +133,25 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
           </div>
         ))}
       </div>
-      <button type="button" className="mt-3 rounded-full border px-3 py-1 text-sm font-bold"
+      <label className="mt-3 block text-sm">
+        Cách gợi ý
+        <select className="ml-2 min-h-11 rounded border p-1" value={mode ?? ''} onChange={event => {
+          const value = event.target.value
+          setMode(mixModes.find(candidate => candidate === value))
+          setPreviousSelection(null)
+          setNotice('')
+        }}>
+          <option value="">Mặc định</option>
+          <option value="safe">An toàn</option>
+          <option value="balanced">Cân bằng</option>
+          <option value="creative">Phá cách</option>
+        </select>
+      </label>
+      <button type="button" className="mt-3 min-h-11 rounded-full border px-3 py-1 text-sm font-bold"
         onClick={() => {
-          const next = nextStarterOutfit(catalog, outfit, locked, occasion, weather)
+          const next = nextStarterOutfit(catalog, outfit, locked, occasion, weather, mode ? { mode, recent } : undefined)
           if (next) {
+            setRecent(history => [...history, mixKey(outfit)].slice(-8))
             setPreviousSelection(selection)
             setSelection(slots.map(slot => next.find(item => item.category === slot.category)?.id ?? ''))
             setNotice('')
@@ -154,6 +175,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
               <p className="mt-1 break-words">{outfit.map(item => item.name).join(' · ')}</p>
             </div>
           </div>
+          {novelty !== undefined && <p className="text-xs">Độ mới so với bộ trước {novelty}%</p>}
           {comparison.vetoReason && <p className="text-xs">{comparison.vetoReason}</p>}
           {comparison.criteria.length > 0 && <dl aria-label="Chênh lệch điểm của bộ B so với A" className="space-y-1 text-xs">
             {comparison.criteria.map(({ label, change }) => (

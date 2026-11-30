@@ -6,7 +6,7 @@ Bản vá dựa trực tiếp trên Fitsy AI `5b41670`. Fitsy là bản sản ph
 | --- | --- |
 | Giao diện KOC/social, đối tượng xem bình chọn, vị trí gần đúng và gợi ý theo thời tiết | Phân tích ánh sáng camera, mã hóa ảnh đầu vào AI, thống kê tủ đồ đóng gói độc lập |
 | Định danh `vn.fitsy.app`, project/owner EAS hiện hữu, OAuth `fitsy://auth-callback`, lockfile mobile, cấu hình host | Kiểm thử, biên nhận AI chống trừ credit lặp với client có khóa yêu cầu, lựa chọn lưu ảnh riêng tư, CI và quy trình đóng gói store |
-| Migration product 001–015 đã triển khai | 016 cho biên nhận AI và 017 cho quyền truy cập và chỉ mục |
+| Migration product 001 đến 015 đã triển khai | 016 cho biên nhận AI và 017 cho quyền truy cập và chỉ mục |
 
 Các gói có API và contract test trong `src/plugins/camera-exposure`, `server/plugins/reference-image-encoder` và `mobile/src/plugins/wardrobe-insights`. Web, backend và mobile gọi mã nguồn tương ứng. Mobile/Web cũ vẫn gọi được API tạo ảnh khi thiếu header. Backend tạo khóa một lần và trả lại `Idempotency-Key`. Để retry an toàn ngay cả khi mất kết nối trước khi nhận phản hồi, client mới gửi lại khóa ban đầu.
 
@@ -28,7 +28,6 @@ Bốn check bắt buộc là `web-api`, `mobile`, `container` và `research-plan
 Lệnh dưới chạy ngoại tuyến từ thư mục gốc repo. Trình cài đặt bản cập nhật tự chạy hai lệnh này.
 
 ~~~powershell
-Set-Location -LiteralPath 'F:\Fitsy'
 npm run protect:main
 npm run protect:main -- --status
 ~~~
@@ -45,7 +44,7 @@ Sau khi cài dependency, chạy `npm run verify:push` ngay trên nhánh cần g�
 
 ## Database của host đang chạy
 
-1. Xác nhận DB staging đã có 001–015 của **Fitsy**, bao gồm `social_polls.audience`. Giữ bản sao lưu theo quy trình của đội.
+1. Xác nhận DB staging đã có 001 đến 015 của **Fitsy**, bao gồm `social_polls.audience`. Giữ bản sao lưu theo quy trình của đội.
 2. Qua công cụ quản lý migration **đang dùng ở host**, áp dụng đúng thứ tự `supabase/migrations/016_generation_requests.sql` rồi `017_private_backend_permissions.sql`. Kiểm tra trước trên staging. Nếu host đã chạy migration từ nhánh khác, đối chiếu nội dung và lịch sử của DB đó trước.
 3. Nạp `DATABASE_URL` của môi trường cần kiểm tra, chạy `npm run build` và `npm run db:verify`. Bước này đọc schema và quyền. `npm run db:migrate` chỉ dành cho DB mới hoặc DB đã theo sổ migration của repo. Lệnh sẽ dừng khi gặp một DB Fitsy hiện hữu có lịch sử quản lý riêng.
 4. CD mặc định chờ `DEPLOY_ENABLED=true`. Để chuyển quyền kích hoạt deploy sang GitHub, chủ host cấu hình hook đúng service, `PRODUCTION_URL` và bảo đảm Render không tự deploy song song trước khi CI xanh. Workflow kiểm tra đúng commit hiện hành, schema, revision và readiness của service. Chỉ chủ host thay đổi cấu hình triển khai thực tế.
@@ -70,6 +69,6 @@ Kiểm thử trên thiết bị thật cả khi cho phép và từ chối camera
 
 ## Đối chiếu các phiên bản trước
 
-Mốc nội dung chung đã nhập là `e5bea3a`. So với bản cá nhân `002500c`, Fitsy `5b41670` có 283 đường dẫn Git giống hệt, 83 đường dẫn cùng tên khác nội dung, 13 chỉ ở Fitsy và 63 chỉ ở bản cá nhân. Phép trộn thử báo ba xung đột văn bản ở README, mobile/package.json và KOC Studio. Bản tích hợp giữ code KOC/social, module vị trí, định danh store và lockfile của Fitsy. Hai migration thêm mới là 016 và 017. Các số 001–015 của product giữ nguyên từng byte.
+Mốc nội dung chung đã nhập là `e5bea3a`. So với bản cá nhân `002500c`, Fitsy `5b41670` có 283 đường dẫn Git giống hệt, 83 đường dẫn cùng tên khác nội dung, 13 chỉ ở Fitsy và 63 chỉ ở bản cá nhân. Phép trộn thử báo ba xung đột văn bản ở README, mobile/package.json và KOC Studio. Bản tích hợp giữ code KOC/social, module vị trí, định danh store và lockfile của Fitsy. Hai migration thêm mới là 016 và 017. Các số 001 đến 015 của product giữ nguyên từng byte.
 
 Hai gói tư liệu Fitsy v2 và hot fix có bốn tệp chung giống nhau. Gói hot fix bổ sung năm tệp tài liệu. Các đề xuất phối đồ theo luật, credit và mạng xã hội trong đó là đầu vào cho roadmap. Các gói này không thêm runtime hay migration vào nhánh đã kiểm thử.

@@ -1,8 +1,10 @@
+import type { LandingCopy } from './landing-copy'
 import { ArrowRight, Sparkles } from 'lucide-react'
 import { Magnetic } from './LandingMotion'
 import { Reveal } from './Reveal'
 
 type ClosingProps = {
+  copy: LandingCopy
   loggedIn: boolean
   onPrimary: () => void
   onSecondary: () => void
@@ -12,7 +14,7 @@ type ClosingProps = {
  * Kêu gọi cuối trang trên nền mesh gradient: bốn quầng màu mờ trôi chậm chồng lên nhau
  * (san hô, tím Fitsy, đào, xanh đêm). Chỉ animate transform nên nhẹ; giảm chuyển động thì đứng yên.
  */
-export function MeshCta({ loggedIn, onPrimary, onSecondary }: ClosingProps) {
+export function MeshCta({ copy, loggedIn, onPrimary, onSecondary }: ClosingProps) {
   return (
     <section className="flex min-h-[calc(100dvh-50px)] sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 py-6 sm:px-6 sm:py-8">
       <div className="relative isolate mx-auto w-full max-w-6xl overflow-hidden rounded-[1.5rem] bg-[#241C16] px-6 py-16 text-center text-[#FAF8F4] sm:rounded-[2rem] sm:py-24">
@@ -25,15 +27,14 @@ export function MeshCta({ loggedIn, onPrimary, onSecondary }: ClosingProps) {
         </div>
 
         <Reveal y={24} duration={700}>
-          <p className="text-[11px] font-medium uppercase tracking-[0.26em] text-[#D4A86A]">Fitsy</p>
           <h2
             className="mx-auto mt-4 max-w-2xl font-display text-[1.75rem] font-bold leading-[1.24] tracking-[-0.01em] sm:text-[2.65rem] lg:text-[3.1rem]"
             style={{ textWrap: 'balance' }}
           >
-            Mặc đẹp mỗi ngày, bắt đầu từ tủ đồ của bạn
+            {copy.closing}
           </h2>
           <p className="mx-auto mt-4 max-w-md text-[13px] font-light leading-relaxed text-[#F3ECE3]/75 sm:text-[15px]">
-            Tiết kiệm thời gian, tự tin mỗi ngày cùng Fitsy.
+            {copy.closingDetail}
           </p>
 
           <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -43,7 +44,7 @@ export function MeshCta({ loggedIn, onPrimary, onSecondary }: ClosingProps) {
                 className="btn-shine group relative inline-flex min-h-[48px] items-center gap-2 overflow-hidden rounded-full bg-[#FAF8F4] px-7 py-3 text-sm font-bold text-[#241F1B] shadow-[0_12px_32px_rgba(12,8,4,0.45)] transition-transform duration-200 hover:scale-[1.04] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#241C16]"
               >
                 <Sparkles size={15} className="text-[#8C6239]" />
-                <span>{loggedIn ? 'Vào phòng thử đồ' : 'Trải nghiệm ngay'}</span>
+                <span>{loggedIn ? copy.fitting : copy.tryNow}</span>
                 <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-1" />
               </button>
             </Magnetic>
@@ -52,7 +53,7 @@ export function MeshCta({ loggedIn, onPrimary, onSecondary }: ClosingProps) {
                 onClick={onSecondary}
                 className="min-h-[48px] rounded-full px-5 py-3 text-sm font-semibold text-[#FAF8F4] underline decoration-[#D4A86A]/50 underline-offset-4 transition hover:decoration-[#D4A86A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A]"
               >
-                Đăng nhập
+                {copy.login}
               </button>
             )}
           </div>

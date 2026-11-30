@@ -12,12 +12,6 @@ export async function readOutfitTitles(ids: string[]): Promise<Record<string, st
   return Object.fromEntries(entries.filter((entry): entry is readonly [string, string] => Boolean(entry[1])));
 }
 
-export async function writeOutfitTitle(id: string, title: string) {
-  const trimmed = title.trim();
-  if (trimmed) await authStorage.setItem(outfitTitleKey(id), trimmed.slice(0, 60));
-  else await authStorage.removeItem(outfitTitleKey(id));
-}
-
 export async function removeOutfitTitle(id: string) {
   await authStorage.removeItem(outfitTitleKey(id)).catch(() => undefined);
 }

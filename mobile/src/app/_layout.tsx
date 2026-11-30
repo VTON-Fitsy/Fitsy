@@ -87,6 +87,7 @@ function RootNavigator() {
           <Stack.Screen name="live-preview" options={{ title: 'Thử trực tiếp', headerBackTitle: 'Phòng thử' }} />
           <Stack.Screen name="compare" options={{ title: 'Trước / Sau', presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
           <Stack.Screen name="share-card" options={{ title: 'Chia sẻ outfit', headerBackTitle: 'Quay lại' }} />
+          <Stack.Screen name="starter-closet" options={{ title: 'Tủ đồ mẫu', headerBackTitle: 'Tủ đồ' }} />
           <Stack.Screen name="wardrobe-insights" options={{ title: 'Thống kê tủ đồ', headerBackTitle: 'Tủ đồ' }} />
           <Stack.Screen name="polls" options={{ title: 'Bình chọn', headerBackTitle: 'Quay lại' }} />
           <Stack.Screen name="poll-create" options={{ title: 'Tạo bình chọn', presentation: 'modal', headerLeft: () => <ModalCloseButton label="Huỷ"/> }} />
