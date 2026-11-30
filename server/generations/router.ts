@@ -9,6 +9,7 @@ import { createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore }
 import type { CreditService } from '../credits/credit-service.js'
 import type { PlanService } from '../plans/plan-service.js'
 import { pageMetadata, parsePagination } from '../http/pagination.js'
+import { isSavedOutfitId } from '../user-data/saved-outfit.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 
 const MAX_GARMENTS_PER_GENERATION = 8
@@ -75,9 +76,34 @@ export function createGenerationRouter(
           backImageUrl: outfit.backImageUrl,
           garmentIds: outfit.garmentIds,
           createdAt: outfit.createdAt,
+          title: outfit.title,
         })),
         ...pageMetadata(page?.offset ?? 0, outfits.length, total),
       })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.put('/outfits/:id/title', async (request, response, next) => {
+    try {
+      const { id } = request.params
+      const { title, onlyIfUnset } = request.body ?? {}
+      if (!isSavedOutfitId(id)) {
+        response.status(404).json({ message: 'Không tìm thấy bộ đồ đã lưu.' })
+        return
+      }
+      if (typeof title !== 'string' || title.trim().length > 60) {
+        response.status(400).json({ message: 'Tên bộ đồ phải có tối đa 60 ký tự.' })
+        return
+      }
+      const importing = onlyIfUnset === true
+      const updated = await userData.renameOutfit(request.authUser.id, id, title.trim(), importing)
+      if (!updated && !importing) {
+        response.status(404).json({ message: 'Không tìm thấy bộ đồ đã lưu.' })
+        return
+      }
+      response.json({ updated })
     } catch (error) {
       next(error)
     }

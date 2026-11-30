@@ -62,6 +62,7 @@ export type TryOnResult = { angle: 'front' | 'back'; imageUrl: string; createdAt
 export type CreditStatus = { remaining: number | null; limit: number; unlimited: boolean };
 export type SavedOutfit = {
   id: string;
+  title?: string;
   frontImageUrl: string;
   backImageUrl: string | null;
   garmentIds: string[];

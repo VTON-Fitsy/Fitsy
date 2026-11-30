@@ -43,8 +43,18 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
 
   useEffect(() => {
     if (!enabled) return
+    let active = true
+    const syncHistory = () => {
+      if (document.visibilityState === 'hidden') return
+      void tryOnApi.listOutfits({ force: true }).then(outfits => {
+        if (active) setHistory(outfits)
+      }).catch(() => {})
+    }
+    window.addEventListener('focus', syncHistory)
+    document.addEventListener('visibilitychange', syncHistory)
     Promise.all([tryOnApi.listResults(), tryOnApi.listOutfits(), tryOnApi.getCredits()])
       .then(([results, outfits, credits]) => {
+        if (!active) return
         setStates((current) => {
           const next = { ...current }
           results.forEach((result) => {
@@ -56,9 +66,14 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
         setCreditStatus(credits)
       })
       .catch((error: unknown) => {
-        setHistoryError(error instanceof Error ? error.message : 'Không thể tải dữ liệu kết quả.')
+        if (active) setHistoryError(error instanceof Error ? error.message : 'Không thể tải dữ liệu kết quả.')
       })
-      .finally(() => setIsHistoryLoading(false))
+      .finally(() => { if (active) setIsHistoryLoading(false) })
+    return () => {
+      active = false
+      window.removeEventListener('focus', syncHistory)
+      document.removeEventListener('visibilitychange', syncHistory)
+    }
   }, [enabled])
 
   const runAngle = useCallback(async (angle: TryOnAngle, ids: string[]) => {

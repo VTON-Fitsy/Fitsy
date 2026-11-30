@@ -24,6 +24,9 @@ let output = ''
 child.stdout.on('data', chunk => { output += chunk })
 child.stderr.on('data', chunk => { output += chunk })
 let cookie = ''
+const json = (method, body, headers = {}) => ({
+  method, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+})
 const request = (url, init = {}) => fetch(base + url, {
   ...init,
   headers: { Cookie: cookie, 'X-Fitting-Room-Request': '1', ...init.headers },
@@ -82,6 +85,51 @@ try {
   const outfits = await (await request('/api/generations/outfits')).json()
   assert.equal(outfits.items.length, 1)
   assert.equal((await request(firstBody.imageUrl)).status, 200)
+  const appLogin = await request('/api/auth/login', json('POST', {
+    email: 'smoke@example.com', password: 'smoke-password-123',
+  }, { Cookie: '' }))
+  assert.equal(appLogin.status, 200)
+  assert.equal((await appLogin.json()).user.id, registered.user.id)
+  const tokenCookie = appLogin.headers.getSetCookie()[0].split(';')[0]
+  const appHeaders = { Cookie: '', Authorization: 'Bearer ' + decodeURIComponent(tokenCookie.slice(tokenCookie.indexOf('=') + 1)) }
+  const closet = await (await request('/api/starter-closet')).json()
+  const tops = closet.catalog.filter(item => item.category === 'top')
+  const bottoms = closet.catalog.filter(item => item.category === 'bottom')
+  const initialIds = [tops[0].id, tops[1].id, bottoms[0].id, bottoms[1].id]
+  const webWrite = await request('/api/starter-closet', json('PUT', { itemIds: initialIds, revision: closet.revision }))
+  assert.equal(webWrite.status, 200)
+  const appRead = await (await request('/api/starter-closet', { headers: appHeaders })).json()
+  assert.deepEqual(appRead.itemIds, initialIds)
+  const appIds = [...initialIds.slice(0, 3), bottoms[2].id]
+  const staleWrite = await request('/api/starter-closet', json('PUT', { itemIds: appIds, revision: closet.revision }, appHeaders))
+  assert.equal(staleWrite.status, 409)
+  const appWrite = await request('/api/starter-closet', json('PUT', { itemIds: appIds, revision: appRead.revision }, appHeaders))
+  assert.equal(appWrite.status, 200)
+  assert.deepEqual((await (await request('/api/starter-closet')).json()).itemIds, appIds)
+  const previewInput = { itemIds: [tops[0].id, bottoms[0].id], lockedIds: [tops[0].id], mode: 'creative', suggest: true }
+  const appPreview = await request('/api/starter-closet/preview', json('POST', previewInput, appHeaders))
+  assert.equal(appPreview.status, 200)
+  const proposed = await appPreview.json()
+  assert.equal(proposed.changed, true)
+  assert(proposed.itemIds.includes(tops[0].id))
+  assert.deepEqual(await (await request('/api/starter-closet/preview', json('POST', previewInput))).json(), proposed)
+
+  const titlePath = '/api/generations/outfits/' + outfits.items[0].id + '/title'
+  assert.deepEqual(await (await request(titlePath, json('PUT', { title: 'Bộ đi làm' }, appHeaders))).json(), { updated: true })
+  assert.equal((await (await request('/api/generations/outfits')).json()).items[0].title, 'Bộ đi làm')
+  assert.deepEqual(await (await request(titlePath, json('PUT', { title: '' }))).json(), { updated: true })
+  assert.deepEqual(await (await request(titlePath, json('PUT', { title: 'Tên cũ', onlyIfUnset: true }, appHeaders))).json(), { updated: false })
+  assert.equal((await (await request('/api/generations/outfits', { headers: appHeaders })).json()).items[0].title, '')
+
+  const other = await request('/api/auth/register', json('POST', {
+    email: 'other-smoke@example.com', displayName: 'Second account', password: 'other-smoke-password-123',
+  }, { Cookie: '' }))
+  assert.equal(other.status, 201)
+  const otherHeaders = { Cookie: other.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') }
+  assert.deepEqual((await (await request('/api/starter-closet', { headers: otherHeaders })).json()).itemIds, [])
+  assert.deepEqual((await (await request('/api/generations/outfits', { headers: otherHeaders })).json()).items, [])
+  assert.equal((await request(titlePath, json('PUT', { title: 'Tên của người khác' }, otherHeaders))).status, 404)
+
   if (process.argv.includes('--browser')) {
     const { browserSmoke } = await import('./browser-smoke.mjs')
     await browserSmoke(base, cookie, registered.user.id)
@@ -89,7 +137,7 @@ try {
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
   assert.equal(removed.status, 204, await removed.text())
   assert.equal((await request('/api/generations/outfits')).status, 401)
-  console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, outfit history and account deletion.')
+  console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, cross-device closet and outfit titles, account isolation and deletion.')
 } catch (error) {
   console.error(output)
   throw error
