@@ -56,6 +56,19 @@ export type PersonImage = {
   createdAt: string
 }
 
+/** Một ảnh toàn thân đã dùng gần đây (tối đa 5, tính cả ảnh đang dùng). */
+export type PersonImageHistoryItem = {
+  id: string
+  imageUrl: string
+  width: number
+  height: number
+  createdAt: string
+  lastUsedAt: string
+  active: boolean
+  /** Ảnh này đã có kết quả thử đồ sẽ hiện lại khi chọn. */
+  hasResults: boolean
+}
+
 export type TryOnAngle = 'front' | 'back'
 
 export type TryOnResult = {

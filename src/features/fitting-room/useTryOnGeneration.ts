@@ -171,6 +171,13 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     deleteOutfit,
     updateOutfit,
     clearResults: () => setStates(createInitialState()),
+    /** Sau khi chọn lại ảnh toàn thân cũ: server đã đưa kết quả của ảnh đó về, tải lại ô kết quả. */
+    reloadResults: async () => {
+      const results = await tryOnApi.listResults()
+      const next = createInitialState()
+      results.forEach((result) => { next[result.angle] = { status: 'success', result, error: null } })
+      setStates(next)
+    },
     clearAllResults: () => {
       setStates(createInitialState())
       setHistory([])

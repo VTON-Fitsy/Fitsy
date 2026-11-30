@@ -469,6 +469,7 @@ export class PostgresSocialStore implements SocialService {
     const direct = await this.pool.query<{ allowed: boolean }>(
       `SELECT EXISTS (SELECT 1 FROM garments WHERE user_id = $1 AND $2 IN (front_original_key, front_processed_key, back_original_key, back_processed_key))
            OR EXISTS (SELECT 1 FROM person_images WHERE user_id = $1 AND image_key = $2)
+           OR EXISTS (SELECT 1 FROM person_image_history WHERE user_id = $1 AND image_key = $2)
            OR EXISTS (SELECT 1 FROM try_on_images WHERE user_id = $1 AND image_key = $2)
            OR EXISTS (SELECT 1 FROM saved_outfits WHERE user_id = $1 AND (front_image_key = $2 OR back_image_key = $2))
            OR EXISTS (SELECT 1 FROM temporary_images WHERE owner_id = $1 AND image_key = $2 AND expires_at > now())

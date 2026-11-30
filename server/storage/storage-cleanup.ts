@@ -114,6 +114,8 @@ export class PostgresStorageCleanup implements StorageCleanup {
            OR EXISTS (SELECT 1 FROM person_images WHERE image_key = $1)
            OR EXISTS (SELECT 1 FROM try_on_images WHERE image_key = $1)
            OR EXISTS (SELECT 1 FROM saved_outfits WHERE front_image_key = $1 OR back_image_key = $1)
+           OR EXISTS (SELECT 1 FROM person_image_history WHERE image_key = $1
+                      OR results @> jsonb_build_array(jsonb_build_object('imageKey', $1::text)))
            OR EXISTS (SELECT 1 FROM temporary_images WHERE image_key = $1 AND expires_at > now())
            OR EXISTS (SELECT 1 FROM social_profiles WHERE avatar = ANY($2::text[]))
            OR EXISTS (SELECT 1 FROM social_posts WHERE image_urls && $2::text[])

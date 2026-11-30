@@ -28,7 +28,8 @@ import { generateTryOn } from '@/services/generation-api';
 import { imageUploadFile } from '@/services/image-upload';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
-import type { Garment, LivePreviewStatus, PageResponse, PersonImage, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
+import { PersonImageHistoryStrip } from '@/components/person-image-history';
+import type { Garment, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
@@ -129,6 +130,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       queryClient.setQueryData(['try-on-results'], { items: [] });
       setPrivacyConsent(false);
       void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
+      void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
       setNotice({ tone: 'success', text: 'Ảnh toàn thân đã sẵn sàng.' });
     },
   });
@@ -137,7 +139,33 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     onSuccess: () => {
       queryClient.setQueryData(['person-image'], { item: null });
       setPrivacyConsent(false);
+      void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
       setNotice({ tone: 'success', text: 'Đã gỡ ảnh tải lên. Các outfit đã tạo vẫn được giữ nguyên.' });
+    },
+  });
+  // Lịch sử ảnh toàn thân chỉ là tiện ích: lỗi tải thì ẩn đi, không chặn phòng thử.
+  const personHistory = useQuery({ queryKey: ['person-image-history'], queryFn: () => apiRequest<PersonImageHistory>('/api/person-images') });
+  const activatePerson = useMutation({
+    mutationFn: (item: PersonImageHistoryItem) => apiRequest<PersonImage>(`/api/person-images/${item.id}/activate`, { method: 'POST' }),
+    onSuccess: (item, chosen) => {
+      queryClient.setQueryData(['person-image'], { item });
+      // Server đã đưa kết quả thử đồ của ảnh này về ô hiện tại.
+      void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
+      void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
+      setPrivacyConsent(false);
+      haptic.success();
+      setNotice({ tone: 'success', text: chosen.hasResults ? 'Đã dùng lại ảnh này, kèm kết quả thử đồ trước đó.' : 'Đã dùng lại ảnh này.' });
+    },
+  });
+  const deleteHistory = useMutation({
+    mutationFn: (item: PersonImageHistoryItem) => apiRequest<PersonImageHistory>(`/api/person-images/${item.id}`, { method: 'DELETE' }),
+    onSuccess: (history, removed) => {
+      queryClient.setQueryData(['person-image-history'], history);
+      if (removed.active) {
+        queryClient.setQueryData(['person-image'], { item: null });
+        setPrivacyConsent(false);
+      }
+      setNotice({ tone: 'success', text: 'Đã xoá ảnh khỏi lịch sử.' });
     },
   });
   const generate = useMutation({
@@ -243,7 +271,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   const maxSelected = plans.data!.current.entitlements.selectedGarments;
   const latestFront = results.data!.items.find((item) => item.angle === 'front');
   const latestBack = results.data!.items.find((item) => item.angle === 'back');
-  const mutationError = upload.error ?? deletePerson.error ?? generate.error;
+  const mutationError = upload.error ?? deletePerson.error ?? activatePerson.error ?? deleteHistory.error ?? generate.error;
   const exhausted = mutationError instanceof ApiError && mutationError.status === 402;
   const mutationTitle = exhausted
     ? 'Bạn đã dùng hết lượt tạo ảnh.'
@@ -251,7 +279,11 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       ? 'Chưa thể tải ảnh'
       : deletePerson.error
         ? 'Chưa thể gỡ ảnh'
-        : 'Chưa thể tạo ảnh';
+        : activatePerson.error
+          ? 'Chưa thể dùng lại ảnh'
+          : deleteHistory.error
+            ? 'Chưa thể xoá ảnh'
+            : 'Chưa thể tạo ảnh';
   const toggle = (id: string) => {
     let available = selected.filter((itemId) => garmentItems.some((item) => item.id === itemId));
     if (available.includes(id)) {
@@ -278,8 +310,12 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     setSelected([...available, id]);
   };
   // Bắt đầu thao tác mới thì bỏ lỗi cũ của thao tác khác, tránh lỗi "treo" mãi trên màn.
-  const startUpload = () => { setNotice(null); deletePerson.reset(); generate.reset(); upload.mutate(); };
-  const startDelete = () => { setNotice(null); upload.reset(); generate.reset(); deletePerson.mutate(); };
+  const resetPersonHistory = () => { activatePerson.reset(); deleteHistory.reset(); };
+  const startUpload = () => { setNotice(null); deletePerson.reset(); generate.reset(); resetPersonHistory(); upload.mutate(); };
+  const startDelete = () => { setNotice(null); upload.reset(); generate.reset(); resetPersonHistory(); deletePerson.mutate(); };
+  const startHistoryAction = (run: () => void) => { setNotice(null); upload.reset(); deletePerson.reset(); generate.reset(); resetPersonHistory(); run(); };
+  const historyBusyId = activatePerson.isPending ? activatePerson.variables?.id ?? null
+    : deleteHistory.isPending ? deleteHistory.variables?.id ?? null : null;
   const outfitLimit = plans.data?.current.entitlements.savedOutfits;
   const outfitsFull = !plans.data?.current.unlimited && outfitLimit !== undefined
     && savedOutfitCount.data !== undefined && savedOutfitCount.data >= outfitLimit;
@@ -290,7 +326,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       setNotice({ tone: 'info', text: `Mục Outfit đã đầy (${outfitLimit} bộ theo gói). Xoá bớt outfit cũ hoặc nâng gói để tạo thêm.` });
       return;
     }
-    setNotice(null); upload.reset(); deletePerson.reset(); generate.mutate(angle);
+    setNotice(null); upload.reset(); deletePerson.reset(); resetPersonHistory(); generate.mutate(angle);
   };
 
   const personItem = person.data!.item;
@@ -369,6 +405,13 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
           ],
         )} style={{ flex: 1 }}/>}
       </View>
+      {personHistory.data && <PersonImageHistoryStrip
+        items={personHistory.data.items}
+        max={personHistory.data.max}
+        busyId={historyBusyId}
+        disabled={Boolean(historyBusyId) || upload.isPending || deletePerson.isPending || generate.isPending}
+        onSelect={(item) => startHistoryAction(() => activatePerson.mutate(item))}
+        onDelete={(item) => startHistoryAction(() => deleteHistory.mutate(item))}/>}
     </View>
     {(latestFront || livePreview.data?.enabled) && <View style={{ gap: spacing.sm }}>
       {livePreview.data?.enabled && <AppButton

@@ -141,7 +141,7 @@ export class AuthStore {
   }
 
   claimLegacyData(userId: string): void {
-    const tables = ['garments', 'person_image', 'try_on_images', 'saved_outfits']
+    const tables = ['garments', 'person_image', 'person_image_history', 'try_on_images', 'saved_outfits']
     const transaction = this.database.transaction(() => {
       for (const table of tables) {
         const exists = this.database.prepare(

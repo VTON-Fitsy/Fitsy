@@ -7,6 +7,7 @@ import type { ImageStorage } from './storage/image-storage.js'
 import type { UserDataRepository } from './user-data/user-data-repository.js'
 import { createGarmentRouter } from './garments/router.js'
 import { createUserDataRouter } from './user-data/router.js'
+import { historyImageKeys } from './user-data/person-image.js'
 import { createGenerationRouter } from './generations/router.js'
 import { createMockImageRouter } from './providers/mock-images-router.js'
 import type { ImageProvider } from './providers/image-provider.js'
@@ -163,11 +164,12 @@ export function createApp(
     if (!authService.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
     // Collect every image key before the account row is removed: the database
     // cascades away the rows that reference them.
-    const [garments, person, results, outfits, socialKeys] = await Promise.all([
+    const [garments, person, results, outfits, history, socialKeys] = await Promise.all([
       repository.list(user.id),
       userDataRepository.getPersonImage(user.id),
       userDataRepository.listTryOnResults(user.id),
       userDataRepository.listSavedOutfits(user.id),
+      userDataRepository.listPersonImageHistory(user.id),
       social ? social.listUserImageKeys(user.id) : Promise.resolve([] as string[]),
     ])
     const imageKeys = new Set<string>([
@@ -175,6 +177,7 @@ export function createApp(
       person?.imageKey,
       ...results.map(item => item.imageKey),
       ...outfits.flatMap(item => [item.frontImageKey, item.backImageKey]),
+      ...historyImageKeys(history),
       ...socialKeys,
     ].filter((key): key is string => Boolean(key)))
 
@@ -207,11 +210,13 @@ export function createApp(
       userDataRepository.getPersonImage(userId),
       userDataRepository.listTryOnResults(userId),
       userDataRepository.listSavedOutfits(userId),
-    ]).then(([garments, person, results, outfits]) => new Set([
+      userDataRepository.listPersonImageHistory(userId),
+    ]).then(([garments, person, results, outfits, history]) => new Set([
       ...garments.flatMap((item) => [
         item.frontOriginalKey, item.frontProcessedKey, item.backOriginalKey, item.backProcessedKey,
       ]),
       person?.imageKey,
+      ...history.map((item) => item.imageKey),
       ...results.map((item) => item.imageKey),
       ...outfits.flatMap((item) => [item.frontImageKey, item.backImageKey]),
     ].filter((value): value is string => Boolean(value))))
