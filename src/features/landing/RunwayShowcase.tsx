@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react'
-import { ChevronLeft, ChevronRight, Heart, Plus, Search, ShoppingBag } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
+import type { LandingCopy, LandingLanguage } from './landing-copy'
+import { runwayNames } from './runway-copy'
 
 /**
  * Section "Sàn diễn" theo bố cục lookbook Odaline:
@@ -89,10 +92,6 @@ const SLOTS = [
 /** Bậc "rời sân khấu": to hơn, lệch trái và tan đi (không làm mờ). */
 const EXIT = { x: 0.06, bottom: -0.02, scale: 1.22, blur: 0, opacity: 0 }
 
-function usePrefersReducedMotion() {
-  return false
-}
-
 /** Một chữ số lăn dọc tới giá trị mới (cột 0-9 trượt trong khung cao 1em). */
 function RollingDigit({ value, reduce }: { value: number; reduce: boolean }) {
   return (
@@ -138,10 +137,18 @@ function LetterReveal({ text, reduce }: { text: string; reduce: boolean }) {
   )
 }
 
-export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
-  const looks = RUNWAY_LOOKS
+export function RunwayShowcase({ onTryNow, copy, language }: {
+  onTryNow?: () => void
+  copy: LandingCopy
+  language: LandingLanguage
+}) {
+  const translated = language === 'vi' ? null : runwayNames[language]
+  const looks = RUNWAY_LOOKS.map((look, index) => {
+    const [title, names] = translated?.[index] ?? [look.title, []]
+    return { ...look, title, items: look.items.map((item, position) => ({ ...item, name: names[position] ?? item.name })) }
+  })
   const count = looks.length
-  const reduce = usePrefersReducedMotion()
+  const { reducedMotion: reduce, finePointer } = useAdaptiveLayout()
   const [active, setActive] = useState(0)
   /** Bộ vừa rời sân khấu: đang chạy hiệu ứng "tan sang trái". */
   const [leaving, setLeaving] = useState<number | null>(null)
@@ -150,10 +157,10 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
   /** Bộ vừa được gọi lùi từ EXIT vào SLOTS[0]. */
   const [enteringFromExit, setEnteringFromExit] = useState<number | null>(null)
   const [paused, setPaused] = useState(false)
+  const [interacting, setInteracting] = useState(false)
   const [stage, setStage] = useState({ w: 0, h: 0 })
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [cursorPressed, setCursorPressed] = useState(false)
-  const [finePointer, setFinePointer] = useState(false)
   const stageRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef(0)
   const timers = useRef<number[]>([])
@@ -173,11 +180,6 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return
-    setFinePointer(window.matchMedia('(hover: hover) and (pointer: fine)').matches)
-  }, [])
-
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), [])
 
   const clearTimers = () => {
@@ -192,15 +194,16 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
     activeRef.current = targetIndex
     setEnteringFromExit(null)
     setSnapping(null)
-    setLeaving(current)
+    setLeaving(reduce ? null : current)
     setActive(targetIndex)
+    if (reduce) return
 
     timers.current.push(window.setTimeout(() => {
       setLeaving(null)
       setSnapping(current)
       timers.current.push(window.setTimeout(() => setSnapping(null), 50))
     }, MOVE_MS))
-  }, [])
+  }, [reduce])
 
   const next = useCallback(() => {
     goTo((activeRef.current + 1) % count)
@@ -215,6 +218,11 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
     setSnapping(target)
     setEnteringFromExit(target)
     setActive(target)
+    if (reduce) {
+      setEnteringFromExit(null)
+      setSnapping(null)
+      return
+    }
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -222,14 +230,14 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
         setEnteringFromExit(null)
       })
     })
-  }, [count])
+  }, [count, reduce])
 
   // Tự chuyển bộ liên tục theo nhịp video mẫu (chỉ dừng khi rê vào nút Thử bộ này).
   useEffect(() => {
-    if (paused) return
+    if (paused || interacting || reduce) return
     const id = window.setTimeout(next, AUTOPLAY_MS)
     return () => window.clearTimeout(id)
-  }, [active, paused, next])
+  }, [active, paused, interacting, reduce, next])
 
   const baseH = stage.h * 0.9
   const baseW = baseH * 0.46
@@ -252,24 +260,21 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
   return (
     <section id="try-on-demo" className="flex min-h-[calc(100dvh-50px)] sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 py-4 sm:px-6 sm:py-5">
       <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[1.25rem] border border-black/[0.06] bg-[#F7F5F1] text-[#1C1A17] shadow-[0_24px_64px_rgba(30,24,16,0.10)] sm:rounded-[1.5rem]">
-        {/* Thanh trên kiểu Odaline */}
-        <div className="grid h-10 grid-cols-3 items-center border-b border-black/[0.06] px-4 text-[10px] uppercase tracking-[0.18em] sm:px-6">
-          <nav className="flex items-center gap-4 sm:gap-6" aria-label="Danh mục bộ sưu tập">
-            <span className="border-b border-current pb-0.5 font-semibold">Sàn diễn</span>
-            <span className="hidden text-black/35 sm:inline">Phối đồ</span>
-            <span className="hidden text-black/35 sm:inline">Nhật ký</span>
-          </nav>
-          <p className="text-center text-[11px] font-bold tracking-[0.42em]">FITSY</p>
-          <div className="flex items-center justify-end gap-3 sm:gap-5">
-            <button type="button" onClick={onTryNow} className="hidden hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black sm:inline">Thử ngay</button>
-            <Search size={13} aria-hidden="true" className="hidden sm:block" />
-            <span className="flex items-center gap-1.5"><ShoppingBag size={13} aria-hidden="true" /><span>Tủ đồ (0)</span></span>
-          </div>
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-black/[0.08] px-4 text-sm font-semibold sm:px-6">
+          <h2>{copy.runway}</h2>
+          {!reduce && <button
+            type="button"
+            className="inline-flex min-h-11 items-center gap-2 rounded px-2 text-xs"
+            onClick={() => setPaused(value => !value)}
+          >
+            {paused ? <Play size={14} aria-hidden="true" /> : <Pause size={14} aria-hidden="true" />}
+            {paused ? copy.play : copy.pause}
+          </button>}
         </div>
 
         <div className="flex h-[420px] sm:h-[470px] lg:h-[520px]">
           {/* Sidebar món đồ */}
-          <aside className="relative hidden w-[150px] shrink-0 overflow-hidden border-r border-black/[0.05] bg-[#FBFAF8] sm:block lg:w-[176px]" aria-label={`Các món trong ${current.title}`}>
+          <aside className="relative hidden w-[150px] shrink-0 overflow-hidden border-r border-black/[0.05] bg-[#FBFAF8] sm:block lg:w-[176px]" aria-label={`${copy.piecesIn} ${current.title}`}>
             <ul
               className="flex flex-col"
               style={{
@@ -290,13 +295,11 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
                     }}
                     aria-hidden={!inLook}
                   >
-                    <Heart size={11} className="absolute right-2.5 top-2.5 z-10 text-black/50" aria-hidden="true" />
                     <div className="mx-auto flex h-[112px] w-full items-center justify-center px-2 py-2">
                       <img src={entry.src} alt="" loading="lazy" draggable={false} className="max-h-full max-w-full object-contain drop-shadow-[0_6px_10px_rgba(40,30,20,0.12)]" />
                     </div>
                     <div className="mt-auto flex items-end justify-between gap-2">
-                      <p className="min-w-0 text-[9px] font-medium uppercase leading-snug tracking-[0.12em]">{entry.name}</p>
-                      <Plus size={12} className="shrink-0 text-black/60" aria-hidden="true" />
+                      <p className="min-w-0 text-xs font-medium leading-snug">{entry.name}</p>
                     </div>
                   </li>
                 )
@@ -308,8 +311,7 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
           <div
             ref={stageRef}
             role="group"
-            aria-roledescription="carousel"
-            aria-label={`Sàn diễn: ${current.title}, look ${lookNumber} trên ${count}`}
+            aria-label={`${copy.runway} · ${current.title} · ${lookNumber}/${count}`}
             tabIndex={0}
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
@@ -320,9 +322,12 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
               }
             }}
             onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return
               if (event.key === 'ArrowRight' || event.key === ' ' || event.key === 'Enter') { event.preventDefault(); next() }
               if (event.key === 'ArrowLeft') { event.preventDefault(); prev() }
             }}
+            onFocus={() => setInteracting(true)}
+            onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false) }}
             onPointerDown={() => setCursorPressed(true)}
             onPointerUp={() => setCursorPressed(false)}
             onPointerLeave={() => { setCursor(null); setCursorPressed(false) }}
@@ -373,20 +378,20 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
 
             {/* Chữ góc trên phải */}
             <div className="pointer-events-none absolute right-4 top-5 z-40 max-w-[230px] text-right sm:right-8 sm:top-8">
-              <p className="text-[9px] uppercase tracking-[0.24em] text-black/45">Bộ sưu tập</p>
-              <p className="mt-1.5 font-display text-[15px] font-light uppercase tracking-[0.32em] sm:text-[20px]">Thu Đông 2026</p>
+              <p className="text-[9px] uppercase tracking-[0.24em] text-black/45">{copy.collection}</p>
+              <p className="mt-1.5 font-display text-[15px] font-light uppercase tracking-[0.32em] sm:text-[20px]">{copy.season}</p>
               <p className="mt-2 hidden text-left text-[10px] leading-relaxed text-black/55 sm:block">
-                Len, dạ và lụa mềm được thử lên dáng người thật bằng AI, trước khi bạn quyết định mặc.
+                {copy.collectionDetail}
               </p>
             </div>
 
             {/* Chữ góc dưới phải */}
             <div className="pointer-events-none absolute bottom-5 right-4 z-40 text-right sm:bottom-8 sm:right-8">
-              <p className="text-[17px] italic leading-none sm:text-[22px]" style={{ fontFamily: 'Cambria, "Times New Roman", "Noto Serif", serif' }}>
+              <p className="text-[17px] italic leading-none sm:text-[22px]" >
                 <LetterReveal text={current.title} reduce={reduce} />
               </p>
               <p className="mt-2 flex items-start justify-end font-display text-[26px] font-light leading-none tracking-[0.3em] sm:text-[38px]" aria-hidden="true">
-                <span>LOOK&nbsp;</span>
+                <span>{copy.look}&nbsp;</span>
                 <RollingDigit value={Math.floor(lookNumber / 10)} reduce={reduce} />
                 <RollingDigit value={lookNumber % 10} reduce={reduce} />
               </p>
@@ -394,14 +399,14 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
                 <button
                   type="button"
                   onClick={(event) => { event.stopPropagation(); onTryNow?.() }}
-                  onPointerEnter={() => setPaused(true)}
-                  onPointerLeave={() => setPaused(false)}
+                  onPointerEnter={() => setInteracting(true)}
+                  onPointerLeave={() => { if (!stageRef.current?.contains(document.activeElement)) setInteracting(false) }}
                   className="text-[9px] font-semibold uppercase tracking-[0.2em] underline underline-offset-4 hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black"
                 >
-                  Thử bộ này
+                  {copy.tryLook}
                 </button>
                 {/* Thanh tiến độ phân đoạn giống video gốc */}
-                <div className="flex items-center gap-1" role="tablist" aria-label="Chọn look">
+                <div className="flex items-center gap-1" role="tablist" aria-label={copy.chooseLook}>
                   {looks.map((entry, idx) => {
                     const isActive = idx === active
                     return (
@@ -410,7 +415,7 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
                         type="button"
                         role="tab"
                         aria-selected={isActive}
-                        aria-label={`Look ${idx + 1}: ${entry.title}`}
+                        aria-label={`${copy.look} ${idx + 1} · ${entry.title}`}
                         onClick={(event) => { event.stopPropagation(); goTo(idx) }}
                         className="group py-1.5 focus-visible:outline-none"
                       >
@@ -421,7 +426,7 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
                               className="absolute inset-0 origin-left bg-[#1C1A17]"
                               style={{
                                 transform: 'scaleX(0)',
-                                animation: !reduce && !paused ? `runway-progress ${AUTOPLAY_MS}ms linear forwards` : 'none',
+                                animation: !reduce && !paused && !interacting ? `runway-progress ${AUTOPLAY_MS}ms linear forwards` : 'none',
                               }}
                             />
                           )}
@@ -436,10 +441,10 @@ export function RunwayShowcase({ onTryNow }: { onTryNow?: () => void }) {
             {/* Nút điều hướng cho cảm ứng / bàn phím (con trỏ chuột dùng vòng tròn theo chuột) */}
             {!finePointer && (
               <div className="absolute bottom-5 left-4 z-40 flex gap-2">
-                <button type="button" aria-label="Bộ trước" onClick={(event) => { event.stopPropagation(); prev() }} className="flex size-9 items-center justify-center rounded-full border border-black/20 bg-white/60 backdrop-blur">
+                <button type="button" aria-label={copy.previous} onClick={(event) => { event.stopPropagation(); prev() }} className="flex size-11 items-center justify-center rounded-full border border-black/20 bg-white/60 backdrop-blur">
                   <ChevronLeft size={15} />
                 </button>
-                <button type="button" aria-label="Bộ sau" onClick={(event) => { event.stopPropagation(); next() }} className="flex size-9 items-center justify-center rounded-full border border-black/20 bg-white/60 backdrop-blur">
+                <button type="button" aria-label={copy.next} onClick={(event) => { event.stopPropagation(); next() }} className="flex size-11 items-center justify-center rounded-full border border-black/20 bg-white/60 backdrop-blur">
                   <ChevronRight size={15} />
                 </button>
               </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import {
   Sparkles,
   ArrowRight,
@@ -12,6 +12,11 @@ import { FeatureDeck } from './FeatureDeck'
 import { RunwayShowcase } from './RunwayShowcase'
 import { GiantWordmark, MeshCta } from './LandingClosing'
 import { Magnetic, ScrollProgress, WordRise } from './LandingMotion'
+import { MixPreview } from './MixPreview'
+import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
+import { useLandingLanguage } from './useLandingLanguage'
+import { landingLanguages, type LandingCopy, type LandingLanguage } from './landing-copy'
+import './landing-theme.css'
 
 type LandingPageProps = {
   onOpenAuth: (mode?: 'login' | 'register') => void
@@ -19,16 +24,16 @@ type LandingPageProps = {
   onGoToApp?: (view?: AppView) => void
 }
 
-function BlindsToggle({ night, onToggle }: { night: boolean; onToggle: () => void }) {
+function BlindsToggle({ night, onToggle, copy }: { night: boolean; onToggle: () => void; copy: LandingCopy }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={night}
-      aria-label={night ? 'Tắt chế độ tối' : 'Bật chế độ tối'}
-      title={night ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
+      aria-label={copy.theme}
+      title={night ? copy.lightMode : copy.darkMode}
       onClick={onToggle}
-      className={`relative h-8 w-[68px] sm:h-9 sm:w-[76px] shrink-0 overflow-hidden rounded-full border shadow-[inset_0_2px_5px_rgba(0,0,0,0.12),0_2px_8px_rgba(0,0,0,0.08)] transition-colors duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239] focus-visible:ring-offset-2 ${
+      className={`relative h-11 w-[68px] sm:w-[76px] shrink-0 overflow-hidden rounded-full border shadow-[inset_0_2px_5px_rgba(0,0,0,0.12),0_2px_8px_rgba(0,0,0,0.08)] transition-colors duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239] focus-visible:ring-offset-2 ${
         night
           ? 'border-white/15 bg-[#5B4F45]'
           : 'border-black/10 bg-gradient-to-b from-[#EAE2D6] via-[#F6F1E9] to-[#FBF7F0]'
@@ -58,10 +63,10 @@ function BlindsToggle({ night, onToggle }: { night: boolean; onToggle: () => voi
       {/* Núm trượt tròn */}
       <span
         aria-hidden="true"
-        className="absolute top-[3px] flex size-[24px] sm:size-[28px] items-center justify-center rounded-full bg-[#FAF8F4] shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+        className="absolute top-1/2 flex size-[24px] sm:size-[28px] items-center justify-center rounded-full bg-[#FAF8F4] shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
         style={{
           left: 3,
-          transform: `translateX(${night ? 38 : 0}px)`,
+          transform: `translate(${night ? 38 : 0}px, -50%)`,
         }}
       >
         {night ? (
@@ -74,181 +79,45 @@ function BlindsToggle({ night, onToggle }: { night: boolean; onToggle: () => voi
   )
 }
 
-const SNAP_SECTIONS = [
-  { id: 'hero-section', label: 'Giới thiệu' },
-  { id: 'try-on-demo', label: 'Sàn diễn' },
-  { id: 'how-it-works', label: 'Tính năng' },
-  { id: 'closing-section', label: 'Bắt đầu' },
-  { id: 'page-footer', label: 'Cuối trang' },
+const sections = [
+  { id: 'hero-section', label: 'overview' },
+  { id: 'try-on-demo', label: 'runway' },
+  { id: 'mix-preview', label: 'mix' },
+  { id: 'how-it-works', label: 'features' },
+  { id: 'closing-section', label: 'start' },
+  { id: 'page-footer', label: 'footer' },
 ] as const
 
 export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageProps) {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isNightMode, setIsNightMode] = useState(false)
-  const [activeSection, setActiveSection] = useState<'try-on-demo' | 'how-it-works' | null>(null)
   const [activePage, setActivePage] = useState(0)
-  const observerRef = useRef<IntersectionObserver | null>(null)
-  const snapLockRef = useRef(false)
-  const activePageRef = useRef(0)
-  const snapRafRef = useRef(0)
+  const { language, copy, setLanguage } = useLandingLanguage()
+  const { reducedMotion } = useAdaptiveLayout()
+  const activeSection = sections[activePage].id
 
-  const getHeaderOffset = () => (window.innerWidth >= 640 ? 62 : 50)
-
-  const getPageTargetY = (idx: number) => {
-    const id = SNAP_SECTIONS[idx]?.id
-    if (!id || idx === 0) return 0
-    if (idx === SNAP_SECTIONS.length - 1) {
-      return Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
-    }
-    const el = document.getElementById(id)
-    if (!el) return 0
-    // +1px đảm bảo mép dưới của section trước nằm hoàn toàn phía trên thanh header, không bị lọt vào khung hình
-    return Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY - getHeaderOffset()) + 1)
-  }
-
-  const smoothScrollTo = (targetY: number, duration = 680) => {
-    cancelAnimationFrame(snapRafRef.current)
-    const startY = window.scrollY
-    const distance = targetY - startY
-    if (Math.abs(distance) < 2) return
-    const startTime = performance.now()
-    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
-
-    const tick = (now: number) => {
-      const elapsed = now - startTime
-      const progress = Math.min(1, elapsed / duration)
-      window.scrollTo(0, startY + distance * ease(progress))
-      if (progress < 1) {
-        snapRafRef.current = requestAnimationFrame(tick)
-      }
-    }
-    snapRafRef.current = requestAnimationFrame(tick)
-  }
-
-  // 1. Header scroll detection & sync activePage while scrolling
   useEffect(() => {
-    const handleScroll = () => {
+    function syncScroll() {
       setIsScrolled(window.scrollY > 8)
-      if (!snapLockRef.current) {
-        let bestIdx = 0
-        let minDist = Infinity
-        SNAP_SECTIONS.forEach((_, idx) => {
-          const dist = Math.abs(getPageTargetY(idx) - window.scrollY)
-          if (dist < minDist) {
-            minDist = dist
-            bestIdx = idx
-          }
-        })
-        activePageRef.current = bestIdx
-        setActivePage(bestIdx)
-      }
-    }
-
-    handleScroll()
-    window.addEventListener('scroll', handleScroll, { passive: true })
-    return () => window.removeEventListener('scroll', handleScroll)
-  }, [])
-
-  // 2. Scroll-spy with IntersectionObserver for warm gold underline indicator
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.IntersectionObserver === 'undefined') {
-      return
-    }
-
-    const sectionIds = ['try-on-demo', 'how-it-works']
-    const elements = sectionIds
-      .map((id) => document.getElementById(id))
-      .filter((el): el is HTMLElement => el !== null)
-
-    if (elements.length === 0) return
-
-    observerRef.current = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id as 'try-on-demo' | 'how-it-works')
-          }
-        })
-      },
-      {
-        rootMargin: '-20% 0px -55% 0px',
-        threshold: 0.1,
-      }
-    )
-
-    elements.forEach((el) => observerRef.current?.observe(el))
-
-    return () => {
-      observerRef.current?.disconnect()
-    }
-  }, [])
-
-  // 3. Wheel section snap: lăn chuột sẽ chuyển mượt đúng 1 tab và khóa vào tab đó
-  useEffect(() => {
-    let unlockTimer = 0
-
-    const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || Math.abs(e.deltaY) < 10) return
-
-      e.preventDefault()
-      if (snapLockRef.current) return
-
-      // Tìm trang gần vị trí hiện tại nhất
-      let currentIdx = activePageRef.current
-      let minDist = Infinity
-      SNAP_SECTIONS.forEach((_, idx) => {
-        const dist = Math.abs(getPageTargetY(idx) - window.scrollY)
-        if (dist < minDist) {
-          minDist = dist
-          currentIdx = idx
-        }
+      const anchor = window.innerHeight * 0.35
+      let index = 0
+      sections.forEach(({ id }, candidate) => {
+        if ((document.getElementById(id)?.getBoundingClientRect().top ?? Infinity) <= anchor) index = candidate
       })
-
-      const dir = e.deltaY > 0 ? 1 : -1
-      const nextIdx = Math.max(0, Math.min(SNAP_SECTIONS.length - 1, currentIdx + dir))
-      if (nextIdx === currentIdx) return
-
-      snapLockRef.current = true
-      activePageRef.current = nextIdx
-      setActivePage(nextIdx)
-      smoothScrollTo(getPageTargetY(nextIdx), 660)
-
-      window.clearTimeout(unlockTimer)
-      unlockTimer = window.setTimeout(() => {
-        snapLockRef.current = false
-      }, 780)
+      setActivePage(index)
     }
 
-    window.addEventListener('wheel', onWheel, { passive: false })
+    syncScroll()
+    window.addEventListener('scroll', syncScroll, { passive: true })
+    window.addEventListener('resize', syncScroll)
     return () => {
-      window.removeEventListener('wheel', onWheel)
-      window.clearTimeout(unlockTimer)
-      cancelAnimationFrame(snapRafRef.current)
+      window.removeEventListener('scroll', syncScroll)
+      window.removeEventListener('resize', syncScroll)
     }
   }, [])
-
-  const snapToPage = (idx: number) => {
-    const clamped = Math.max(0, Math.min(SNAP_SECTIONS.length - 1, idx))
-    snapLockRef.current = true
-    activePageRef.current = clamped
-    setActivePage(clamped)
-    smoothScrollTo(getPageTargetY(clamped), 660)
-    window.setTimeout(() => {
-      snapLockRef.current = false
-    }, 740)
-  }
 
   const scrollToSection = (id: string) => {
-    const idx = SNAP_SECTIONS.findIndex((s) => s.id === id)
-    if (idx !== -1) {
-      snapToPage(idx)
-      return
-    }
-    const el = document.getElementById(id)
-    if (el) {
-      const targetY = Math.max(0, el.getBoundingClientRect().top + window.scrollY - getHeaderOffset())
-      smoothScrollTo(targetY, 660)
-    }
+    document.getElementById(id)?.scrollIntoView?.({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' })
   }
 
   const handleTryNow = () => {
@@ -261,7 +130,9 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
 
   return (
     <div
-      className={`relative min-h-screen w-full overflow-x-clip selection:bg-[#6E4BF2] selection:text-white font-sans antialiased transition-colors duration-700 ${
+      lang={language}
+      data-night={isNightMode}
+      className={`fitsy-landing relative min-h-screen w-full overflow-x-clip selection:bg-[#6E4BF2] selection:text-white font-sans antialiased transition-colors duration-700 ${
         isNightMode ? 'bg-[#2B221C] text-[#F3ECE3]' : 'bg-[#EFEAE2] text-[#241F1B]'
       }`}
       style={
@@ -285,26 +156,26 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
 
       {/* Phân trang dọc cho từng tab bên phải */}
       <nav
-        aria-label="Phân trang theo mục"
+        aria-label={copy.sectionNavigation}
         className="fixed right-3 sm:right-5 top-1/2 z-40 hidden -translate-y-1/2 sm:flex flex-col items-end gap-2"
       >
-        {SNAP_SECTIONS.map((sec, idx) => {
+        {sections.map((sec, idx) => {
           const isActive = activePage === idx
           return (
             <button
               key={sec.id}
               type="button"
-              onClick={() => snapToPage(idx)}
-              aria-label={`Đi tới mục ${idx + 1}: ${sec.label}`}
+              onClick={() => scrollToSection(sec.id)}
+              aria-label={copy[sec.label]}
               aria-current={isActive ? 'step' : undefined}
               className="group flex items-center gap-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] rounded-full"
             >
               <span
-                className={`pointer-events-none rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide opacity-0 transition-opacity duration-200 group-hover:opacity-100 ${
+                className={`pointer-events-none rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 ${
                   isNightMode ? 'bg-[#332A22]/90 text-[#F3ECE3]' : 'bg-[#FAF8F4]/90 text-[#241F1B] shadow-xs'
                 }`}
               >
-                {sec.label}
+                {copy[sec.label]}
               </span>
               <span
                 className={`block rounded-full transition-all duration-300 ${
@@ -345,7 +216,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
           />
 
           {/* Center navigation with scroll-spy warm gold underline */}
-          <nav className={`hidden md:flex items-center gap-8 text-[12px] font-medium tracking-[0.14em] uppercase ${isNightMode ? 'text-[#F3ECE3]/75' : 'text-[#241F1B]/75'}`}>
+          <nav aria-label={copy.mainNavigation} className={`hidden md:flex items-center gap-8 text-sm font-medium ${isNightMode ? 'text-[#F3ECE3]/75' : 'text-[#241F1B]/75'}`}>
             <button
               onClick={() => scrollToSection('try-on-demo')}
               className={`relative py-1.5 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] rounded-sm ${
@@ -356,7 +227,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                   : ''
               }`}
             >
-              <span>Thử Đồ</span>
+              <span>{copy.runway}</span>
               {activeSection === 'try-on-demo' && (
                 <span className={`absolute bottom-0 inset-x-0 h-0.5 rounded-full animate-fade-in ${isNightMode ? 'bg-[#D4A86A]' : 'bg-[#8C6239]'}`} />
               )}
@@ -371,7 +242,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                   : ''
               }`}
             >
-              <span>Tính Năng</span>
+              <span>{copy.features}</span>
               {activeSection === 'how-it-works' && (
                 <span className={`absolute bottom-0 inset-x-0 h-0.5 rounded-full animate-fade-in ${isNightMode ? 'bg-[#D4A86A]' : 'bg-[#8C6239]'}`} />
               )}
@@ -394,7 +265,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                   }`}
                 >
                   <Sparkles size={11} className={isNightMode ? 'text-[#8C6239]' : 'text-[#D4A86A]'} />
-                  <span>Vào phòng thử đồ</span>
+                  <span>{copy.fitting}</span>
                 </button>
               </div>
             ) : (
@@ -405,7 +276,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                     isNightMode ? 'text-[#F3ECE3]/80 hover:text-[#D4A86A]' : 'text-[#241F1B]/75 hover:text-[#8C6239]'
                   }`}
                 >
-                  Đăng nhập
+                  {copy.login}
                 </button>
                 <button
                   onClick={() => onOpenAuth('register')}
@@ -415,11 +286,11 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                       : 'border-[#241F1B]/20 bg-[#FAF8F4]/80 text-[#241F1B] hover:border-[#8C6239] hover:text-[#8C6239] hover:bg-[#FAF8F4]'
                   }`}
                 >
-                  Trải nghiệm ngay
+                  {copy.tryNow}
                 </button>
               </>
             )}
-            <BlindsToggle night={isNightMode} onToggle={() => setIsNightMode((v) => !v)} />
+            <BlindsToggle copy={copy} night={isNightMode} onToggle={() => setIsNightMode((v) => !v)} />
           </div>
         </div>
       </header>
@@ -450,16 +321,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
         <div className="relative mx-auto flex w-full max-w-7xl flex-col items-center justify-center px-4 sm:px-8 lg:px-12 py-10 sm:py-16 lg:py-24 min-h-[100dvh]">
           {/* Nhãn nhỏ, Tiêu đề lớn, Dòng phụ ngắn, Hai nút: căn giữa */}
           <div className="w-full max-w-4xl text-center flex flex-col items-center justify-center">
-            {/* Nhãn nhỏ */}
-            <div className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1 text-[10px] sm:text-[11px] font-semibold tracking-wider shadow-2xs ${
-              isNightMode
-                ? 'border-[#D4A86A]/30 bg-[#332A22]/90 text-[#E6CFA8]'
-                : 'border-[#8C6239]/25 bg-[#FAF8F4]/90 text-[#6E4D2D]'
-            }`}>
-              <span className={`size-1.5 rounded-full motion-safe:animate-pulse ${isNightMode ? 'bg-[#D4A86A]' : 'bg-[#8C6239]'}`} />
-              <span>NỀN TẢNG THỜI TRANG THÔNG MINH THẾ HỆ MỚI</span>
-            </div>
-
             {/* Tiêu đề lớn chuyển sắc ấm: tách 2 dòng cân đối, không rớt chữ "Ảo" */}
             <h1
               className={`mt-4 sm:mt-6 font-display text-[2rem] sm:text-[3.2rem] lg:text-[4rem] font-bold tracking-[-0.015em] leading-[1.2] ${
@@ -468,7 +329,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
               style={{ textWrap: 'balance' }}
             >
               <span className="block">
-                <WordRise text="Phòng Thử Đồ Ảo" />
+                <WordRise text={copy.hero} />
               </span>
               <span
                 className={`word-rise block bg-clip-text text-transparent ${
@@ -478,9 +339,11 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                 }`}
                 style={{ animationDelay: '320ms' }}
               >
-                &amp; Trợ Lý Phối Đồ
+                {copy.heroTail}
               </span>
             </h1>
+
+            <p className="mt-4 max-w-xl text-base leading-relaxed [color:var(--fitsy-muted)]">{copy.heroDetail}</p>
 
             {/* Hai nút: Chính đậm, Phụ viền */}
             <div className="mt-6 sm:mt-10 flex flex-wrap items-center justify-center gap-3">
@@ -496,7 +359,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                       }`}
                     >
                       <Sparkles size={14} className={isNightMode ? 'text-[#8C6239]' : 'text-[#D4A86A]'} />
-                      <span>Vào phòng thử đồ</span>
+                      <span>{copy.fitting}</span>
                       <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
                     </button>
                   </Magnetic>
@@ -508,7 +371,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                         : 'border-[#241F1B]/20 bg-[#FAF8F4]/85 text-[#241F1B] hover:border-[#8C6239] hover:text-[#8C6239]'
                     }`}
                   >
-                    <span>Xem bảng tin</span>
+                    <span>{copy.feed}</span>
                   </button>
                 </>
               ) : (
@@ -523,7 +386,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                       }`}
                     >
                       <Sparkles size={14} className={isNightMode ? 'text-[#8C6239]' : 'text-[#D4A86A]'} />
-                      <span>Trải nghiệm ngay</span>
+                      <span>{copy.tryNow}</span>
                       <ArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" />
                     </button>
                   </Magnetic>
@@ -535,11 +398,16 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                         : 'border-[#241F1B]/20 bg-[#FAF8F4]/85 text-[#241F1B] hover:border-[#8C6239] hover:text-[#8C6239]'
                     }`}
                   >
-                    <span>Đăng nhập</span>
+                    <span>{copy.login}</span>
                   </button>
                 </>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => scrollToSection('mix-preview')}
+              className="mt-5 min-h-11 rounded-lg px-3 text-sm font-semibold underline underline-offset-4 [color:var(--fitsy-accent)]"
+            >{copy.mixTitle}</button>
           </div>
         </div>
       </section>
@@ -548,18 +416,20 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
           4. INTERACTIVE TRY-ON SHOWCASE (Demo thử đồ duy nhất)
           Auto-switches every 3.4s, progress indicator, keyboard navigation
           ==================================================================== */}
-      <RunwayShowcase onTryNow={handleTryNow} />
+      <RunwayShowcase onTryNow={handleTryNow} copy={copy} language={language} />
+      <MixPreview copy={copy} language={language} />
 
       {/* ====================================================================
           5. UNIFIED HOW IT WORKS & CORE FEATURES (Quote-Deck Showcard)
           ==================================================================== */}
-      <FeatureDeck night={isNightMode} />
+      <FeatureDeck night={isNightMode} copy={copy} />
 
       {/* ====================================================================
           7. CLOSING CTA & FOOTER
           ==================================================================== */}
       <div id="closing-section">
         <MeshCta
+          copy={copy}
           loggedIn={Boolean(currentUser)}
           onPrimary={() => (currentUser ? onGoToApp?.('fitting') : onOpenAuth('register'))}
           onSecondary={() => onOpenAuth('login')}
@@ -583,8 +453,9 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
             />
             <nav className={`flex flex-wrap items-center justify-center gap-x-10 gap-y-3 text-sm ${isNightMode ? 'text-[#F3ECE3]/85' : 'text-[#241F1B]'}`}>
               {[
-                ['Thử Đồ', 'try-on-demo'],
-                ['Tính Năng', 'how-it-works'],
+                [copy.runway, 'try-on-demo'],
+                [copy.mix, 'mix-preview'],
+                [copy.features, 'how-it-works'],
               ].map(([label, id]) => (
                 <button
                   key={id}
@@ -599,7 +470,17 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                 </button>
               ))}
             </nav>
-            <p className={`text-[11px] ${isNightMode ? 'text-[#F3ECE3]/45' : 'text-[#241F1B]/45'}`}>© {new Date().getFullYear()} Fitsy.</p>
+            <label className="flex flex-wrap items-center justify-center gap-2 text-sm font-medium">
+              {copy.language}
+              <select
+                value={language}
+                onChange={event => setLanguage(event.target.value as LandingLanguage)}
+                className="min-h-11 rounded-lg border px-3 [background:var(--fitsy-surface)] [border-color:var(--fitsy-line)]"
+              >
+                {Object.entries(landingLanguages).map(([value, label]) => <option key={value} value={value} lang={value}>{label}</option>)}
+              </select>
+            </label>
+            <p className="text-[11px] [color:var(--fitsy-muted)]">© {new Date().getFullYear()} Fitsy.</p>
           </div>
           <div className="mt-6 sm:mt-10">
             <GiantWordmark night={isNightMode} />

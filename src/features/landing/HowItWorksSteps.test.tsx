@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { HowItWorksSteps } from './HowItWorksSteps'
 import { LandingPage } from './LandingPage'
@@ -53,15 +53,15 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
   it('renders the process & features section with its heading and all 7 cards', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    expect(screen.getByRole('heading', { name: 'Từ tủ đồ sẵn có đến bản phối hoàn hảo.', level: 2 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Từ tủ đồ đến bộ phối của bạn', level: 2 })).toBeInTheDocument()
 
     for (const title of [
-      'Số hoá tủ đồ',
-      'Phối đồ thời tiết',
-      'Bảng màu Stylist',
-      'Thử đồ ảo AI',
-      'Tủ đồ con nhộng',
-      'Bình chọn kín đáo',
+      'Số hóa tủ đồ',
+      'Phối theo thời tiết',
+      'Phối màu',
+      'Thử đồ bằng AI',
+      'Tủ đồ tối giản',
+      'Bình chọn',
       'Bộ sưu tập riêng',
     ]) {
       expect(screen.getByRole('heading', { name: title, level: 3 })).toBeInTheDocument()
@@ -71,60 +71,70 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
   it('moves the feature carousel with ArrowRight and ArrowLeft', async () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    const deck = screen.getByRole('region', { name: 'Thẻ quy trình và tính năng' })
-
-    // Mở đầu ở thẻ 04 (Thử đồ ảo AI)
-    expect(screen.getByText(/^Bước 04 — /)).toBeInTheDocument()
+    const deck = screen.getByRole('region', { name: 'Thẻ tính năng' })
+    expect(screen.getByRole('heading', { name: 'Thử đồ bằng AI', current: true })).toBeInTheDocument()
 
     fireEvent.keyDown(deck, { key: 'ArrowRight' })
-    expect(await screen.findByText(/^Tối ưu tủ đồ — /)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Tủ đồ tối giản', current: true })).toBeInTheDocument()
 
     fireEvent.keyDown(deck, { key: 'ArrowLeft' })
-    expect(await screen.findByText(/^Bước 04 — /)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Thử đồ bằng AI', current: true })).toBeInTheDocument()
   })
 
   it('switches looks on the runway using keyboard arrow keys ArrowRight and ArrowLeft', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    const stage = () => screen.getByRole('group', { name: /^Sàn diễn: / })
+    const stage = () => screen.getByRole('group', { name: /^Sàn diễn · / })
 
-    expect(stage()).toHaveAccessibleName(/look 1 trên \d+/)
-
-    fireEvent.keyDown(stage(), { key: 'ArrowRight' })
-    expect(stage()).toHaveAccessibleName(/look 2 trên \d+/)
+    expect(stage()).toHaveAccessibleName(/1\/\d+$/)
 
     fireEvent.keyDown(stage(), { key: 'ArrowRight' })
-    expect(stage()).toHaveAccessibleName(/look 3 trên \d+/)
+    expect(stage()).toHaveAccessibleName(/2\/\d+$/)
+
+    fireEvent.keyDown(stage(), { key: 'ArrowRight' })
+    expect(stage()).toHaveAccessibleName(/3\/\d+$/)
 
     fireEvent.keyDown(stage(), { key: 'ArrowLeft' })
-    expect(stage()).toHaveAccessibleName(/look 2 trên \d+/)
+    expect(stage()).toHaveAccessibleName(/2\/\d+$/)
   })
 
   it('switches looks on the runway using next and prev buttons', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    const stage = () => screen.getByRole('group', { name: /^Sàn diễn: / })
+    const stage = () => screen.getByRole('group', { name: /^Sàn diễn · / })
 
-    expect(stage()).toHaveAccessibleName(/look 1 trên \d+/)
+    expect(stage()).toHaveAccessibleName(/1\/\d+$/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Bộ sau' }))
-    expect(stage()).toHaveAccessibleName(/look 2 trên \d+/)
+    expect(stage()).toHaveAccessibleName(/2\/\d+$/)
 
     fireEvent.click(screen.getByRole('button', { name: 'Bộ trước' }))
-    expect(stage()).toHaveAccessibleName(/look 1 trên \d+/)
+    expect(stage()).toHaveAccessibleName(/1\/\d+$/)
   })
 
   it('jumps to the features section when the navigation menu button is clicked', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
-    const featuresDot = screen.getByRole('button', { name: /Đi tới mục 3: Tính năng/ })
-    expect(featuresDot).not.toHaveAttribute('aria-current')
+    const target = document.getElementById('how-it-works')
+    const scrollIntoView = vi.fn()
+    Object.defineProperty(target, 'scrollIntoView', { value: scrollIntoView })
 
-    const navBtns = screen.getAllByRole('button', { name: 'Tính Năng' })
-    expect(navBtns.length).toBeGreaterThanOrEqual(1)
-    fireEvent.click(navBtns[0])
-
-    // jsdom không có bố cục nên window.scrollTo không được gọi; trạng thái phân trang là dấu hiệu quan sát được.
-    expect(featuresDot).toHaveAttribute('aria-current', 'step')
+    const nav = screen.getByRole('navigation', { name: 'Điều hướng trang giới thiệu' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Tính năng' }))
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
+  })
+  it('keeps the selected language when the landing page opens again', () => {
+    const page = render(<LandingPage onOpenAuth={vi.fn()} />)
+    try {
+      fireEvent.change(screen.getByLabelText('Ngôn ngữ'), { target: { value: 'en' } })
+      expect(screen.getByRole('heading', { name: 'Style the sample closet' })).toBeInTheDocument()
+      expect(document.documentElement.lang).toBe('en')
+      fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'zh-Hant' } })
+      expect(screen.getByRole('heading', { name: '試搭範例衣櫃' })).toBeInTheDocument()
+      page.unmount()
+      render(<LandingPage onOpenAuth={vi.fn()} />)
+      expect(screen.getByLabelText('語言')).toHaveValue('zh-Hant')
+      expect(document.documentElement.lang).toBe('zh-Hant')
+    } finally { window.localStorage.removeItem('fitsy:landing-language') }
   })
 })
