@@ -16,10 +16,11 @@ import { OutfitExtractCard } from '@/components/outfit-extract-card';
 import { ImageViewerModal } from '@/components/image-zoom-viewer';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { useLegacyOutfitTitles } from '@/hooks/use-legacy-outfit-titles';
 import { useSheetItem } from '@/hooks/use-sheet-item';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
-import { clearPendingExtract, markPendingExtract, readOutfitTitles, readPendingExtract, removeOutfitTitle, writeOutfitTitle } from '@/services/device-store';
+import { clearPendingExtract, markPendingExtract, readPendingExtract, removeOutfitTitle } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
 import { imageUploadFile } from '@/services/image-upload';
 import { useChromeScroll } from '@/providers/chrome-provider';
@@ -117,9 +118,12 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
     refetchInterval: awaitingServer ? 8_000 : false,
   });
   const outfits = useInfiniteQuery({
-    queryKey: ['saved-outfits', 'catalog'],
+    queryKey: ['saved-outfits', 'catalog', session?.user.id],
+    enabled: Boolean(session),
+    staleTime: 0,
+    refetchOnMount: 'always',
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => apiRequest<PageResponse<SavedOutfit>>(`/api/generations/outfits?limit=${PAGE_SIZE}&offset=${pageParam}`),
+    queryFn: ({ pageParam, signal }) => apiRequest<PageResponse<SavedOutfit>>(`/api/generations/outfits?limit=${PAGE_SIZE}&offset=${pageParam}`, { signal }),
     getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
   });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
@@ -141,12 +145,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   const garmentTotal = garments.data?.pages[0]?.total ?? 0;
   const outfitTotal = outfits.data?.pages[0]?.total ?? 0;
   const remainingSlots = unlimited ? Number.MAX_SAFE_INTEGER : Math.max(0, maxItems - garmentTotal);
-  const outfitIdsKey = outfitItems.map((item) => item.id).join(',');
-  const outfitTitles = useQuery({
-    queryKey: ['outfit-titles', outfitIdsKey],
-    queryFn: () => readOutfitTitles(outfitIdsKey ? outfitIdsKey.split(',') : []),
-    enabled: mode === 'outfits',
-  });
+  const localTitles = useLegacyOutfitTitles(mode === 'outfits' ? session?.user.id : undefined, outfitItems);
 
   // Đồ thêm trước khi có thuộc tính AI: nhờ máy chủ phân tích lại (không tốn lượt), xong thì tải lại tủ.
   const needsAttributes = garmentItems.some((item) => !item.attributes);
@@ -345,6 +344,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
             onAddSingle={addSingleItem}
             onOpenGarment={(garment) => garmentSheet.show(garment)}
           />}
+          {mode === 'garments' && <InsightTeaser icon="sparkles" title="Tủ đồ mẫu" text="Thử phối và lưu các món vào tài khoản" onPress={() => router.push('/starter-closet')}/>}
           {mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
           {mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
 
@@ -410,7 +410,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
               <OutfitAngles compact front={entry.item.frontImageUrl} back={entry.item.backImageUrl}/>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="headline" numberOfLines={1}>{outfitTitles.data?.[entry.item.id] ?? (entry.item.backImageUrl ? 'Outfit hai góc' : 'Outfit góc trước')}</AppText>
+                  <AppText variant="headline" numberOfLines={1}>{(entry.item.title ?? localTitles?.[entry.item.id]) || (entry.item.backImageUrl ? 'Bộ đồ hai góc' : 'Bộ đồ góc trước')}</AppText>
                   <AppText variant="caption" numberOfLines={1}>
                     {entry.item.garmentIds.length} món · {new Date(entry.item.createdAt).toLocaleDateString('vi-VN')}
                     {social.data ? ' · ' + visibilityLabel(policies.find((policy) => policy.outfitId === entry.item.id)?.visibility ?? social.data.me.defaultVisibility) : ''}
@@ -453,7 +453,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         key={outfitSheet.item.id}
         outfit={outfitSheet.item}
         visible={outfitSheet.visible}
-        title={outfitTitles.data?.[outfitSheet.item.id] ?? ''}
+        title={outfitItems.find(item => item.id === outfitSheet.item?.id)?.title ?? outfitSheet.item.title ?? localTitles?.[outfitSheet.item.id] ?? ''}
         policy={policies.find((policy) => policy.outfitId === outfitSheet.item?.id)}
         social={social.data}
         onClose={outfitSheet.hide}
@@ -652,11 +652,13 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
   const groups = social?.groups ?? [];
   const initialVisibility: OutfitVisibility = policy?.visibility ?? social?.me.defaultVisibility ?? 'private';
   const [title, setTitle] = useState(initialTitle);
+  const [originalTitle] = useState(initialTitle);
   const [visibility, setVisibility] = useState<OutfitVisibility>(initialVisibility);
   const [groupIds, setGroupIds] = useState<string[]>(policy?.groupIds ?? []);
   const [viewing, setViewing] = useState<string | null>(null);
   const policyChanged = Boolean(social) && (visibility !== initialVisibility || groupIds.slice().sort().join(',') !== (policy?.groupIds ?? []).slice().sort().join(','));
-  const changed = title.trim() !== initialTitle.trim() || policyChanged;
+  const titleChanged = title.trim() !== originalTitle.trim();
+  const changed = titleChanged || policyChanged;
   const needsGroup = visibility === 'groups' && groupIds.length === 0;
 
   const save = useMutation({
@@ -669,10 +671,17 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
         });
         queryClient.setQueryData(['social'], snapshot);
       }
-      await writeOutfitTitle(outfit.id, title);
+      if (titleChanged) {
+        await apiRequest('/api/generations/outfits/' + encodeURIComponent(outfit.id) + '/title', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: title.trim() }),
+        });
+        await removeOutfitTitle(outfit.id);
+      }
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['outfit-titles'] });
+      void queryClient.invalidateQueries({ queryKey: ['saved-outfits'] });
       onDone('Đã lưu thay đổi cho outfit.');
       onClose();
     },
@@ -682,7 +691,6 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
     onSuccess: async () => {
       await removeOutfitTitle(outfit.id);
       void queryClient.invalidateQueries({ queryKey: ['saved-outfits'] });
-      void queryClient.invalidateQueries({ queryKey: ['outfit-titles'] });
       onDone('Đã xoá outfit.');
       onClose();
     },
@@ -696,7 +704,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
       <OutfitAngles front={outfit.frontImageUrl} back={outfit.backImageUrl} maxHeight={Math.round(windowHeight * 0.45)} onPressImage={(uri) => setViewing(uri)}/>
     </View>
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption">Tên outfit (lưu trên máy này)</AppText>
+      <AppText variant="caption">Tên bộ đồ</AppText>
       <TextInput
         value={title}
         onChangeText={setTitle}
