@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { expect, it } from 'vitest'
 import { StarterOutfitPreview } from './StarterOutfitPreview'
 import { STARTER_CLOSET_ITEMS } from './starterClosetData'
@@ -35,6 +35,23 @@ it('giữ đúng áo, đổi quần và báo khi mọi món đang chọn đều 
   expect(top).toBeEnabled()
 })
 
+it('so sánh cùng bối cảnh và cho chọn lại bộ trước khi đổi gợi ý', () => {
+  render(<StarterOutfitPreview />)
+  fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
+  const bottom = screen.getByLabelText('Quần hoặc váy', { selector: 'select' }) as HTMLSelectElement
+  const original = bottom.value
+  fireEvent.click(screen.getByLabelText('Giữ món · Áo'))
+  fireEvent.click(screen.getByRole('button', { name: 'Gợi ý bộ khác' }))
+  const comparison = within(screen.getByRole('region', { name: 'So sánh hai bộ phối' }))
+  expect(bottom.value).not.toBe(original)
+  expect(comparison.getByText(/^Bộ A/)).toBeVisible()
+  expect(comparison.getByText(/^Bộ B/)).toBeVisible()
+  expect(comparison.getAllByRole('definition')).toHaveLength(5)
+  fireEvent.click(comparison.getByRole('button', { name: 'Dùng lại bộ A' }))
+  expect(bottom.value).toBe(original)
+  expect(screen.queryByRole('region', { name: 'So sánh hai bộ phối' })).not.toBeInTheDocument()
+})
+
 it('đổi nhu cầu mặc cập nhật giải thích và giữ nguyên món đã khóa', () => {
   render(<StarterOutfitPreview />)
   fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
@@ -60,4 +77,24 @@ it('giải thích điểm từng tiêu chí và cập nhật độ trang trọng
   const items = ['top', 'bottom'].map(category => STARTER_CLOSET_ITEMS.find(item => item.category === category)!)
   const score = evaluateOutfit(items, { occasion: 'social/reception' }).axes.formality
   expect(row).toHaveTextContent(score.toFixed(2).replace('.', ',') + ' / 20')
+})
+
+it('chấm theo nhiệt độ nhập, xử lý 0 °C và trả về mặc định khi xóa hoặc vượt giới hạn', () => {
+  render(<StarterOutfitPreview />)
+  fireEvent.click(screen.getByText('Thử phối đồ mẫu'))
+  fireEvent.click(screen.getByText('Xem điểm theo tiêu chí'))
+  const control = screen.getByLabelText('Nhiệt độ nơi bạn mặc (°C)')
+  const weather = screen.getByText('Thời tiết', { selector: 'dt' }).parentElement!
+  expect(weather).toHaveTextContent('13,50 / 15')
+  fireEvent.change(control, { target: { value: '0' } })
+  expect(screen.getByText(/bạn nhập: 0 °C/)).toBeVisible()
+  expect(weather).not.toHaveTextContent('13,50 / 15')
+  fireEvent.change(control, { target: { value: '35' } })
+  expect(screen.getByText(/bạn nhập: 35 °C/)).toBeVisible()
+  fireEvent.change(control, { target: { value: '61' } })
+  expect(control).toHaveAttribute('aria-invalid', 'true')
+  expect(weather).toHaveTextContent('13,50 / 15')
+  fireEvent.change(control, { target: { value: '' } })
+  expect(screen.getByText(/Chưa chọn thời tiết/)).toBeVisible()
+  expect(control).toHaveAttribute('aria-invalid', 'false')
 })
