@@ -1,11 +1,10 @@
+import type { LandingCopy } from './landing-copy'
+import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Bookmark, Camera, CloudSun, Heart, Layers, MoveHorizontal, Palette, Shirt } from 'lucide-react'
+import { Bookmark, Camera, ChevronLeft, ChevronRight, CloudSun, Heart, Layers, MoveHorizontal, Palette, Shirt } from 'lucide-react'
 
 type GalleryCard = {
   id: string
-  tag: string
-  title: string
-  desc: string
   icon: typeof Camera
   gradient: string
 }
@@ -13,57 +12,36 @@ type GalleryCard = {
 const CARDS: GalleryCard[] = [
   {
     id: '01',
-    tag: 'Bước 01',
-    title: 'Số hoá tủ đồ',
-    desc: 'Chụp ảnh quần áo, AI tự động tách nền sạch sẽ và phân loại ngăn nắp.',
     icon: Camera,
     gradient: 'linear-gradient(170deg, #9B93E8 0%, #5248B8 52%, #1C1742 100%)',
   },
   {
     id: '02',
-    tag: 'Bước 02',
-    title: 'Phối đồ thời tiết',
-    desc: 'Đồng bộ nhiệt độ thực tế để cân bằng chất liệu cho từng hoàn cảnh.',
     icon: CloudSun,
     gradient: 'linear-gradient(170deg, #B5E0CE 0%, #4E8F7B 54%, #132923 100%)',
   },
   {
     id: '03',
-    tag: 'Bước 03',
-    title: 'Bảng màu Stylist',
-    desc: 'Gợi ý phối đồ hài hoà từ những món sẵn có theo tỷ lệ chuẩn mực.',
     icon: Palette,
     gradient: 'linear-gradient(170deg, #E3A78E 0%, #B35638 54%, #3B170D 100%)',
   },
   {
     id: '04',
-    tag: 'Bước 04',
-    title: 'Thử đồ ảo AI',
-    desc: 'Ướm thử trang phục trực quan lên vóc dáng thật trước khi bước ra đường.',
     icon: Shirt,
     gradient: 'linear-gradient(170deg, #D5DAE2 0%, #7F8794 54%, #202329 100%)',
   },
   {
     id: '05',
-    tag: 'Tối ưu tủ đồ',
-    title: 'Tủ đồ con nhộng',
-    desc: 'Khai mở hàng chục bản phối mới mỗi ngày mà không cần mua sắm thêm.',
     icon: Layers,
     gradient: 'linear-gradient(170deg, #E8CE82 0%, #B88B2B 54%, #382707 100%)',
   },
   {
     id: '06',
-    tag: 'Kết nối bạn bè',
-    title: 'Bình chọn kín đáo',
-    desc: 'Gửi poll cho hội bạn thân góp ý khách quan chỉ trong vài giây.',
     icon: Heart,
     gradient: 'linear-gradient(170deg, #AFC8E8 0%, #4F78B0 54%, #15243B 100%)',
   },
   {
     id: '07',
-    tag: 'Lưu trữ riêng',
-    title: 'Bộ sưu tập riêng',
-    desc: 'Lưu giữ các bản phối tâm đắc thành cuốn Lookbook cá nhân.',
     icon: Bookmark,
     gradient: 'linear-gradient(170deg, #DFBC8E 0%, #9E633A 54%, #331B0E 100%)',
   },
@@ -78,7 +56,9 @@ function wrappedDelta(index: number, offset: number): number {
   return d
 }
 
-export function FeatureDeck({ night = false }: { night?: boolean }) {
+export function FeatureDeck({ night = false, copy }: { night?: boolean; copy: LandingCopy }) {
+  const { compact, reducedMotion } = useAdaptiveLayout()
+  const cards = CARDS.map((card, index) => ({ ...card, ...copy.cards[index] }))
   // offset là vị trí liên tục (float) đang ở tâm vòng cung
   const [offset, setOffset] = useState(3)
   const [dragging, setDragging] = useState(false)
@@ -135,6 +115,12 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
 
   const animateTo = (target: number) => {
     cancelAnimationFrame(rafRef.current)
+    if (reducedMotion) {
+      offsetRef.current = target
+      setOffset(target)
+      syncActive(target)
+      return
+    }
     const step = () => {
       const diff = target - offsetRef.current
       if (Math.abs(diff) < 0.003) {
@@ -167,12 +153,12 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
     animateTo(Math.round(offsetRef.current) + delta)
   }
 
-  const current = CARDS[activeIndex]
+  const current = cards[activeIndex]
 
   return (
     <section
       id="how-it-works"
-      aria-label="Quy trình và tính năng cốt lõi"
+      aria-label={copy.features}
       className={`relative z-10 flex min-h-[calc(100dvh-50px)] sm:min-h-[calc(100dvh-62px)] flex-col justify-center overflow-hidden bg-transparent py-8 sm:py-10 transition-colors duration-700 ${
         night ? 'text-[#F3ECE3]' : 'text-[#241F1B]'
       }`}
@@ -180,15 +166,12 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
       {/* Header tinh gọn trực tiếp trên nền trang */}
       <div className="mx-auto flex w-full max-w-6xl flex-col justify-between gap-3 px-4 sm:flex-row sm:items-end sm:px-6">
         <div>
-          <p className={`text-[10px] font-medium uppercase tracking-[0.26em] ${night ? 'text-[#D4A86A]' : 'text-[#8C6239]'}`}>
-            Quy trình &amp; Tính năng
-          </p>
           <h2 className="mt-1.5 font-display text-xl font-bold tracking-tight sm:text-2xl">
-            Từ tủ đồ sẵn có đến bản phối hoàn hảo.
+            {copy.featureTitle}
           </h2>
         </div>
         <p className={`text-xs font-light max-w-sm sm:text-right ${night ? 'text-[#F3ECE3]/70' : 'text-[#241F1B]/65'}`}>
-          {current.tag} — {current.desc}
+          {current.desc}
         </p>
       </div>
 
@@ -196,7 +179,7 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
       <div
         role="region"
         aria-roledescription="carousel"
-        aria-label="Thẻ quy trình và tính năng"
+        aria-label={copy.carousel}
         tabIndex={0}
         onKeyDown={(e) => {
           if (e.key === 'ArrowLeft') { e.preventDefault(); moveBy(-1) }
@@ -211,13 +194,13 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
         }`}
         style={{ perspective: '1200px', perspectiveOrigin: '50% 50%' }}
       >
-        {CARDS.map((card, index) => {
+        {cards.map((card, index) => {
           const d = wrappedDelta(index, offset)
           const abs = Math.abs(d)
           const hidden = abs > 4.5
           const Icon = card.icon
 
-          const tx = d * 195
+          const tx = d * (compact ? 156 : 195)
           const tz = -70 + Math.pow(abs, 1.55) * 24
           const ry = -d * 12
           const scale = 0.94 + Math.min(abs, 3.5) * 0.035
@@ -239,14 +222,11 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
                 opacity,
                 zIndex,
                 pointerEvents: hidden ? 'none' : 'auto',
-                willChange: 'transform, opacity',
+                willChange: reducedMotion ? undefined : 'transform, opacity',
               }}
             >
               <div className="flex items-center justify-between text-white/75">
-                <span className="font-mono text-[10px] font-semibold tracking-wider uppercase">
-                  {card.id}
-                </span>
-                <span className="text-[10px] font-medium uppercase tracking-wider text-white/70">
+                <span className="text-[11px] font-medium text-white/90">
                   {card.tag}
                 </span>
               </div>
@@ -255,7 +235,7 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
                 <div className="mb-3.5 flex size-12 sm:size-14 items-center justify-center rounded-2xl border border-white/20 bg-white/15 text-white shadow-inner backdrop-blur-xs transition-transform duration-300 group-hover:scale-105">
                   <Icon size={24} strokeWidth={1.75} />
                 </div>
-                <h3 className="font-display text-base sm:text-lg font-bold tracking-tight text-white">
+                <h3 aria-current={card.id === current.id || undefined} className="font-display text-base sm:text-lg font-bold tracking-tight text-white">
                   {card.title}
                 </h3>
                 <p className="mt-2 text-[11px] sm:text-xs font-light leading-relaxed text-white/85 line-clamp-3">
@@ -277,8 +257,12 @@ export function FeatureDeck({ night = false }: { night?: boolean }) {
           }`}
         >
           <MoveHorizontal size={13} className="text-[#D4A86A]" />
-          <span>Kéo để khám phá</span>
+          <span>{copy.swipe}</span>
         </div>
+      </div>
+      <div className="mx-auto mt-2 flex gap-3">
+        <button type="button" aria-label={copy.previousFeature} onClick={() => moveBy(-1)} className="grid size-11 place-items-center rounded-full border [border-color:var(--fitsy-line)]"><ChevronLeft size={18} /></button>
+        <button type="button" aria-label={copy.nextFeature} onClick={() => moveBy(1)} className="grid size-11 place-items-center rounded-full border [border-color:var(--fitsy-line)]"><ChevronRight size={18} /></button>
       </div>
     </section>
   )

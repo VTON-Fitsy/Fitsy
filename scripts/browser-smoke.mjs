@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
+import { landingBrowserSmoke } from './landing-browser-smoke.mjs'
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE
   ? pathToFileURL(process.env.PLAYWRIGHT_MODULE).href
   : 'playwright')
@@ -30,5 +31,6 @@ export async function browserSmoke(base, cookie, userId) {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2), false, 'Mobile viewport must not scroll horizontally.')
     assert.deepEqual(errors, [], 'The built prototype must not have browser runtime errors.')
     await context.close()
+    await landingBrowserSmoke(browser, base)
   } finally { await browser.close() }
 }
