@@ -14,13 +14,14 @@ const personImage: PersonImageRecord = {
 }
 
 describe('SqliteUserDataRepository', () => {
-  it('thay ảnh hiện tại và trả key cũ để dọn file', () => {
+  it('thay ảnh hiện tại và giữ ảnh cũ trong lịch sử thay vì trả về để dọn', () => {
     const repository = new SqliteUserDataRepository(':memory:')
-    expect(repository.upsertPersonImage(userId, personImage)).toBeNull()
+    expect(repository.upsertPersonImage(userId, personImage)).toEqual([])
     expect(repository.getPersonImage(userId)).toEqual(personImage)
     expect(repository.getPersonImage('user-2')).toBeNull()
-    expect(repository.upsertPersonImage(userId, { ...personImage, imageKey: 'person-new.jpg' })).toBe('person.jpg')
+    expect(repository.upsertPersonImage(userId, { ...personImage, imageKey: 'person-new.jpg' })).toEqual([])
     expect(repository.getPersonImage(userId)?.imageKey).toBe('person-new.jpg')
+    expect(repository.isImageKeySaved(userId, 'person.jpg')).toBe(true)
     repository.close()
   })
 
@@ -59,7 +60,7 @@ describe('SqliteUserDataRepository', () => {
     repository.close()
   })
 
-  it('lưu kết quả theo từng góc và xoá kết quả cũ khi đổi ảnh người', () => {
+  it('lưu kết quả theo từng góc và làm trống ô kết quả khi đổi ảnh người', () => {
     const repository = new SqliteUserDataRepository(':memory:')
     repository.upsertPersonImage(userId, personImage)
     repository.upsertTryOnResult(userId, {

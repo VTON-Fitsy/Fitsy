@@ -1,8 +1,9 @@
-import type { PersonImage } from '../types/fitting-room'
+import type { PersonImage, PersonImageHistoryItem } from '../types/fitting-room'
 import { apiFetch } from './api-client'
 import { tryOnApi } from './try-on-api'
 
 type PersonImageResponse = { item: PersonImage | null }
+type PersonImageHistoryResponse = { items: PersonImageHistoryItem[]; max: number }
 
 const parseError = async (response: Response) => {
   try {
@@ -37,6 +38,27 @@ export const personApi = {
     if (!response.ok) throw new Error(await parseError(response))
     tryOnApi.clearCache()
     return response.json() as Promise<PersonImage>
+  },
+
+  async listHistory(): Promise<PersonImageHistoryItem[]> {
+    const response = await fetch('/api/person-images')
+    if (!response.ok) throw new Error(await parseError(response))
+    return ((await response.json()) as PersonImageHistoryResponse).items
+  },
+
+  /** Dùng lại ảnh cũ; server đưa kết quả thử đồ của ảnh đó về ô hiện tại. */
+  async activate(id: string): Promise<PersonImage> {
+    const response = await apiFetch(`/api/person-images/${encodeURIComponent(id)}/activate`, { method: 'POST' })
+    if (!response.ok) throw new Error(await parseError(response))
+    tryOnApi.clearCache()
+    return response.json() as Promise<PersonImage>
+  },
+
+  async deleteFromHistory(id: string): Promise<PersonImageHistoryItem[]> {
+    const response = await apiFetch(`/api/person-images/${encodeURIComponent(id)}`, { method: 'DELETE' })
+    if (!response.ok) throw new Error(await parseError(response))
+    tryOnApi.clearCache()
+    return ((await response.json()) as PersonImageHistoryResponse).items
   },
 
   async deletePersonImage(): Promise<void> {

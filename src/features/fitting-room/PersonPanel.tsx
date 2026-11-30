@@ -11,21 +11,24 @@ import {
   Upload,
   UserRound,
 } from 'lucide-react'
-import { forwardRef, useImperativeHandle, useRef, useState, type ChangeEvent } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent } from 'react'
 import { personApi } from '../../services/person-api'
+import { PersonImageHistory } from './PersonImageHistory'
 import { processPersonImage, validatePersonImage } from '../../services/person-image-processing'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
-import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, type GarmentCategory } from '../../types/fitting-room'
+import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, type GarmentCategory, type PersonImageHistoryItem } from '../../types/fitting-room'
 import type { CreditStatus } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailUrl } from '../../services/image-url'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
+const MAX_PERSON_IMAGE_HISTORY = 5
 
 type PersonPanelProps = {
   onGenerate: () => Promise<void>
   onClearResults: () => void
+  onReloadResults: () => Promise<void>
   isGenerating: boolean
   creditStatus: CreditStatus | null
   onOpenPlans: () => void
@@ -36,9 +39,12 @@ export type PersonPanelHandle = {
 }
 
 export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(function PersonPanel(
-  { onGenerate, onClearResults, isGenerating, creditStatus, onOpenPlans },
+  { onGenerate, onClearResults, onReloadResults, isGenerating, creditStatus, onOpenPlans },
   ref,
 ) {
+  const [history, setHistory] = useState<PersonImageHistoryItem[]>([])
+  const [historyBusyId, setHistoryBusyId] = useState<string | null>(null)
+  const [pendingHistoryDelete, setPendingHistoryDelete] = useState<PersonImageHistoryItem | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -74,6 +80,52 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
   useImperativeHandle(ref, () => ({
     chooseImage: () => inputRef.current?.click(),
   }), [])
+
+  const refreshHistory = useCallback(async () => {
+    try {
+      setHistory(await personApi.listHistory())
+    } catch {
+      // Lịch sử chỉ là tiện ích: không tải được thì ẩn đi, không chặn việc thử đồ.
+      setHistory([])
+    }
+  }, [])
+
+  // Tải lại mỗi khi ảnh đang dùng đổi (tải ảnh mới, chọn lại ảnh cũ, gỡ ảnh).
+  useEffect(() => {
+    void refreshHistory()
+  }, [personImage?.imageUrl, refreshHistory])
+
+  const selectFromHistory = async (item: PersonImageHistoryItem) => {
+    setHistoryBusyId(item.id)
+    setError(null)
+    setNotice(null)
+    try {
+      const saved = await personApi.activate(item.id)
+      setPersonImage(saved)
+      await onReloadResults()
+      setNotice(item.hasResults ? 'Đã dùng lại ảnh này. Kết quả thử đồ trước đó của ảnh đã hiện lại.' : 'Đã dùng lại ảnh này.')
+    } catch (selectError) {
+      setError(selectError instanceof Error ? selectError.message : 'Không thể dùng lại ảnh này.')
+    } finally {
+      setHistoryBusyId(null)
+    }
+  }
+
+  const deleteFromHistory = async () => {
+    const item = pendingHistoryDelete
+    if (!item) return
+    setHistoryBusyId(item.id)
+    setError(null)
+    try {
+      setHistory(await personApi.deleteFromHistory(item.id))
+      setNotice('Đã xoá ảnh khỏi lịch sử.')
+    } catch (deleteError) {
+      setError(deleteError instanceof Error ? deleteError.message : 'Không thể xoá ảnh.')
+    } finally {
+      setHistoryBusyId(null)
+      setPendingHistoryDelete(null)
+    }
+  }
 
   const uploadPersonImage = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null
@@ -172,7 +224,14 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             </button>
           )}
 
-
+          <PersonImageHistory
+            items={history}
+            max={MAX_PERSON_IMAGE_HISTORY}
+            busyId={historyBusyId}
+            disabled={Boolean(historyBusyId) || isProcessing || isDeleting || isGenerating}
+            onSelect={(item) => void selectFromHistory(item)}
+            onDelete={setPendingHistoryDelete}
+          />
 
           {error && <div className="mt-3.5 rounded-2xl border border-red-200 bg-red-50/80 px-3.5 py-2.5 text-xs leading-5 text-red-700" role="alert">{error}</div>}
           {notice && <div className="mt-3.5 rounded-2xl border border-sage-200 bg-sage-50/80 px-3.5 py-2.5 text-xs leading-5 text-sage-800" role="status">{notice}</div>}
@@ -346,6 +405,17 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
         isBusy={isDeleting}
         onCancel={() => setIsDeleteConfirmOpen(false)}
         onConfirm={() => void deletePersonImage()}
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingHistoryDelete)}
+        title="Xoá ảnh khỏi lịch sử?"
+        description="Ảnh toàn thân này sẽ bị xoá. Outfit đã lưu từ ảnh này vẫn được giữ trong Bộ đồ của tôi."
+        confirmLabel="Xoá ảnh"
+        cancelLabel="Giữ lại"
+        isBusy={Boolean(historyBusyId)}
+        onCancel={() => setPendingHistoryDelete(null)}
+        onConfirm={() => void deleteFromHistory()}
       />
     </aside>
   )
