@@ -1,3 +1,4 @@
+import { publicPollOwner, publicPollReader } from './social/shared-poll-router.js'
 import compression from 'compression'
 import express, { type ErrorRequestHandler } from 'express'
 import { randomUUID } from 'node:crypto'
@@ -298,6 +299,8 @@ export function createApp(
   // Link mua công khai (chia sẻ ra ngoài được), nằm ngoài /api nên đăng ký trước SPA fallback.
   app.get('/go/:id', ...createShopRedirectHandler(shopProducts))
   app.use('/api/shop', requireAuth, createShopRouter(shopProducts))
+  app.use('/api/public-polls', publicPollReader(userDataRepository.publicPolls, images, secureCookies))
+  app.use('/api/shared-polls', requireAuth, publicPollOwner(userDataRepository.publicPolls))
   if (social) app.use('/api/social', requireAuth, createSocialRouter(social, images, cleanup))
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits))

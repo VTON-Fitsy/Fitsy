@@ -503,7 +503,7 @@ const resolveGuestRoute = (): GuestRoute => {
   return { view: 'landing' }
 }
 
-function App() {
+function AccountApp() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined)
   const [startupError, setStartupError] = useState<string | null>(null)
   const [guestRoute, setGuestRoute] = useState<GuestRoute>(resolveGuestRoute)
@@ -608,6 +608,7 @@ function App() {
 
   return (
     <FittingRoomApp
+      key={user.id}
       user={user}
       onLoggedOut={() => {
         setUser(null)
@@ -623,4 +624,9 @@ function App() {
   )
 }
 
-export default App
+const GuestPoll = lazy(() => import('./features/social/GuestPoll').then((m) => ({ default: m.GuestPoll })))
+
+export default function App() {
+  const match = /^\/p\/([a-f0-9-]{36})\/?$/i.exec(window.location.pathname)
+  return match ? <Suspense fallback={<PageFallback />}><GuestPoll slug={match[1]} /></Suspense> : <AccountApp />
+}
