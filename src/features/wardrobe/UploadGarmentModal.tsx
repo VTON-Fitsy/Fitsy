@@ -15,6 +15,7 @@ import type { Garment, GarmentAttributes, GarmentCategory } from '../../types/fi
 import { garmentCategoryLabels } from '../../types/fitting-room'
 import { ExtractedGarmentGrid } from './upload-garment/ExtractedGarmentGrid'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
+import { MultiPhotoPicker, photoBatchLimit } from './upload-garment/MultiPhotoPicker'
 import { PreviewCard } from './upload-garment/PreviewCard'
 import type { ExtractedGarmentCard, GarmentZoomImage } from './upload-garment/types'
 
@@ -49,6 +50,8 @@ const categoryExamples: Record<GarmentCategory, string> = {
 export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: UploadGarmentModalProps) {
   const [name, setName] = useState('')
   const [frontFile, setFrontFile] = useState<File | null>(null)
+  const [queuedPhotos, setQueuedPhotos] = useState<File[]>([])
+  const [queueNotice, setQueueNotice] = useState('')
   const [backFile, setBackFile] = useState<File | null>(null)
   const [frontProcessed, setFrontProcessed] = useState<Blob | null>(null)
   const [backProcessed, setBackProcessed] = useState<Blob | null>(null)
@@ -100,6 +103,8 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
   const close = useCallback(() => {
     if (isRemoving || isSaving) return
     reset()
+    setQueuedPhotos([])
+    setQueueNotice('')
     onClose()
   }, [isRemoving, isSaving, onClose, reset])
 
@@ -132,10 +137,44 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
 
   if (!open) return null
 
+  const nextPhoto = () => {
+    const [photo, ...pending] = queuedPhotos
+    reset()
+    setQueuedPhotos(pending)
+    setQueueNotice('')
+    if (photo) setFrontFile(photo)
+    return Boolean(photo)
+  }
+
+  const addPhotos = (files: File[]) => {
+    if (isRemoving || isSaving) return
+    const accepted: File[] = []
+    const remaining = photoBatchLimit - queuedPhotos.length - (frontFile ? 1 : 0)
+    let rejected = 0
+    for (const file of files) {
+      if (!file.size || validateGarmentImage(file)) rejected++
+      else if (accepted.length < remaining) accepted.push(file)
+    }
+    const overflow = files.length - accepted.length - rejected
+    const [first, ...rest] = accepted
+    if (!frontFile && first) {
+      setFrontFile(first)
+      setError(null)
+      setQueuedPhotos(current => [...current, ...rest])
+    } else if (accepted.length) {
+      setQueuedPhotos(current => [...current, ...accepted])
+    }
+    setQueueNotice([
+      accepted.length ? `Đã thêm ${accepted.length} ảnh.` : '',
+      rejected ? `Đã bỏ qua ${rejected} ảnh. Chọn tệp JPG, PNG hoặc WebP tối đa 10 MB.` : '',
+      overflow ? `Mỗi lượt giữ tối đa ${photoBatchLimit} ảnh.` : '',
+    ].filter(Boolean).join(' '))
+  }
+
   const pickFile = (side: Side, event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null
     event.target.value = ''
-    if (!file) return
+    if (!file || isRemoving || isSaving) return
     const validationError = validateGarmentImage(file)
     if (validationError) {
       setError(validationError)
@@ -333,8 +372,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
         attributes: aiAttributes,
       })
       onSaved(garment)
-      reset()
-      onClose()
+      if (!nextPhoto()) onClose()
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Không thể lưu món đồ.')
     } finally {
@@ -355,6 +393,7 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
 
     setError(null)
     setIsSaving(true)
+    const savedIds = new Set<string>()
     try {
       for (const item of selected) {
         const garment = await garmentApi.create({
@@ -366,11 +405,12 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
           backProcessed: null,
           attributes: item.attributes ?? null,
         })
+        savedIds.add(item.id)
         onSaved(garment)
       }
-      reset()
-      onClose()
+      if (!nextPhoto()) onClose()
     } catch (saveAllErr) {
+      if (savedIds.size) replaceExtractedItems(extractedItems.filter(item => !savedIds.has(item.id)))
       setError(saveAllErr instanceof Error ? saveAllErr.message : 'Không thể lưu các món đồ.')
     } finally {
       setIsSaving(false)
@@ -571,6 +611,13 @@ export function UploadGarmentModal({ open, defaultCategory, onClose, onSaved }: 
 
             {/* Right Column: 4 preview cards filling the entire right frame (CHỈ SCROLL CỘT NÀY) */}
             <div className="flex h-auto min-w-0 flex-col space-y-4 overflow-visible pr-0 lg:h-full lg:overflow-y-auto lg:pr-1 scrollbar-thin">
+              <MultiPhotoPicker
+                disabled={isRemoving || isSaving}
+                pending={queuedPhotos}
+                notice={queueNotice}
+                onFiles={addPhotos}
+                onSkip={() => nextPhoto()}
+              />
               <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 sm:min-h-[360px] sm:gap-4">
                 <PreviewCard
                   label="Trước · Gốc"
