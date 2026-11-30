@@ -38,6 +38,7 @@ export function useLegacyOutfitTitles(userId: string | undefined, outfits: reado
       }
       if (refresh && !controller.signal.aborted) {
         void cache.invalidateQueries({ queryKey: ['saved-outfits', 'catalog', userId] });
+        void cache.invalidateQueries({ queryKey: ['saved-outfits', 'search', userId] });
       }
     })();
     return () => controller.abort();

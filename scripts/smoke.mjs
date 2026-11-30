@@ -58,13 +58,22 @@ try {
   const uploadedPerson = await request('/api/person-image', { method: 'POST', body: person })
   assert.equal(uploadedPerson.status, 201, await uploadedPerson.text())
   const garment = new FormData()
-  garment.set('name', 'Smoke shirt')
+  garment.set('name', 'Áo sơ mi sọc hồng')
   garment.set('category', 'tops')
-  garment.set('frontOriginal', photo(), 'shirt.png')
-  garment.set('frontProcessed', photo(), 'shirt-processed.png')
+  const shirt = new Blob([await sharp('public/showcase/runway/items/01-shirt.webp').png().toBuffer()], { type: 'image/png' })
+  garment.set('frontOriginal', shirt, 'shirt.png')
+  garment.set('frontProcessed', shirt, 'shirt-processed.png')
   const uploadedGarment = await request('/api/garments', { method: 'POST', body: garment })
   assert.equal(uploadedGarment.status, 201)
   const garmentData = await uploadedGarment.json()
+  const bag = new Blob([await sharp('public/showcase/runway/items/05-bag.webp').png().toBuffer()], { type: 'image/png' })
+  garment.set('name', 'Túi đeo vai')
+  garment.set('category', 'accessories')
+  garment.set('frontOriginal', bag, 'bag.png')
+  garment.set('frontProcessed', bag, 'bag-processed.png')
+  const uploadedAccessory = await request('/api/garments', { method: 'POST', body: garment })
+  assert.equal(uploadedAccessory.status, 201)
+  const accessory = await uploadedAccessory.json()
   const key = randomUUID()
   const generate = () => request('/api/generations/angles/front', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
@@ -117,6 +126,22 @@ try {
   const titlePath = '/api/generations/outfits/' + outfits.items[0].id + '/title'
   assert.deepEqual(await (await request(titlePath, json('PUT', { title: 'Bộ đi làm' }, appHeaders))).json(), { updated: true })
   assert.equal((await (await request('/api/generations/outfits')).json()).items[0].title, 'Bộ đi làm')
+  const searchClothes = '/api/garments?q=ao+so+mi&limit=1'
+  const clothes = await request(searchClothes, { headers: appHeaders })
+  assert.equal(clothes.status, 200)
+  assert.equal(clothes.headers.get('Cache-Control'), 'private, no-store')
+  const foundClothes = await clothes.json()
+  assert.deepEqual(foundClothes.items.map(item => item.id), [garmentData.id])
+  assert.equal(foundClothes.total, 1)
+  assert.equal(foundClothes.nextOffset, null)
+  const foundAccessory = await (await request('/api/garments?q=phu+kien&category=accessories')).json()
+  assert.deepEqual(foundAccessory.items.map(item => item.id), [accessory.id])
+  assert.equal((await (await request('/api/garments?q=tui&category=tops')).json()).total, 0)
+  const outfitSearch = '/api/generations/outfits?q=ao+so+mi&limit=1'
+  assert.equal((await (await request(outfitSearch, { headers: appHeaders })).json()).items[0].id, outfits.items[0].id)
+  assert.equal((await (await request('/api/generations/outfits?q=di+lam')).json()).total, 1)
+  assert.equal((await (await request(outfitSearch + '&angle=complete')).json()).total, 0)
+  assert.equal((await request('/api/garments?q=' + 'x'.repeat(97))).status, 400)
   assert.deepEqual(await (await request(titlePath, json('PUT', { title: '' }))).json(), { updated: true })
   assert.deepEqual(await (await request(titlePath, json('PUT', { title: 'Tên cũ', onlyIfUnset: true }, appHeaders))).json(), { updated: false })
   assert.equal((await (await request('/api/generations/outfits', { headers: appHeaders })).json()).items[0].title, '')
@@ -129,6 +154,9 @@ try {
   assert.deepEqual((await (await request('/api/starter-closet', { headers: otherHeaders })).json()).itemIds, [])
   assert.deepEqual((await (await request('/api/generations/outfits', { headers: otherHeaders })).json()).items, [])
   assert.equal((await request(titlePath, json('PUT', { title: 'Tên của người khác' }, otherHeaders))).status, 404)
+  assert.deepEqual((await (await request(searchClothes, { headers: otherHeaders })).json()).items, [])
+  assert.deepEqual((await (await request(outfitSearch, { headers: otherHeaders })).json()).items, [])
+  assert.equal((await request(searchClothes, { headers: { Cookie: '' } })).status, 401)
 
   if (process.argv.includes('--browser')) {
     const { browserSmoke } = await import('./browser-smoke.mjs')
@@ -137,7 +165,7 @@ try {
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
   assert.equal(removed.status, 204, await removed.text())
   assert.equal((await request('/api/generations/outfits')).status, 401)
-  console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, cross-device closet and outfit titles, account isolation and deletion.')
+  console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, cross-device closet and outfit titles, private catalog search and account deletion.')
 } catch (error) {
   console.error(output)
   throw error

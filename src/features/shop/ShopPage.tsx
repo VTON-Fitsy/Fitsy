@@ -1,5 +1,7 @@
 import { Eye, EyeOff, FileSpreadsheet, ImageOff, Link2, Loader2, MousePointerClick, Pencil, Plus, ShoppingBag, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { rankClosetMatches } from '../../../server/closet-search/match'
+import { SearchField } from '../../shared/components/SearchField'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { formatVnd, shopApi, type ManagedShopProduct, type ShopImportResult, type ShopProduct } from '../../services/shop-api'
 import type { AuthUser } from '../../types/auth'
@@ -10,6 +12,7 @@ export function ShopPage({ user }: { user: AuthUser }) {
   const isManager = user.role === 'admin' || user.role === 'koc'
   const [products, setProducts] = useState<ShopProduct[] | null>(null)
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
 
   const reload = useCallback(async () => {
     try {
@@ -22,6 +25,7 @@ export function ShopPage({ user }: { user: AuthUser }) {
 
   useEffect(() => { void reload() }, [reload])
 
+  const matches = products ? rankClosetMatches(products, query, product => product.title) : []
   return (
     <main className="mx-auto w-full max-w-[1120px] px-3 py-5 sm:px-6 sm:py-8">
       <header className="mb-6">
@@ -31,6 +35,12 @@ export function ShopPage({ user }: { user: AuthUser }) {
       </header>
 
       {isManager && <ShopManager onChanged={() => void reload()} />}
+      {Boolean(products?.length) && (
+        <div className="mb-5 max-w-xl">
+          <SearchField label="Tìm trong cửa hàng" placeholder="Tìm sản phẩm theo tên…" value={query} onChange={setQuery} />
+          {query.trim() && <p role="status" className="mt-2 text-xs text-ink/70">{matches.length} sản phẩm phù hợp</p>}
+        </div>
+      )}
 
       {error && <p role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
@@ -41,9 +51,11 @@ export function ShopPage({ user }: { user: AuthUser }) {
           <ShoppingBag className="mx-auto mb-3 text-ink/25" />
           Cửa hàng chưa có sản phẩm nào.
         </div>
+      ) : matches.length === 0 ? (
+        <p className="rounded-3xl border border-dashed border-black/15 p-6 text-center text-sm">Chưa tìm thấy sản phẩm phù hợp với từ khóa.</p>
       ) : (
         <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {products.map(product => <ProductCard key={product.id} product={product} />)}
+          {matches.map(product => <ProductCard key={product.id} product={product} />)}
         </section>
       )}
     </main>
