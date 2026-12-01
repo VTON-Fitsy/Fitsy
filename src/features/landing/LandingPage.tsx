@@ -133,7 +133,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
       lang={language}
       data-night={isNightMode}
       className={`fitsy-landing relative min-h-screen w-full overflow-x-clip selection:bg-[#6E4BF2] selection:text-white font-sans antialiased transition-colors duration-700 ${
-        isNightMode ? 'bg-[#2B221C] text-[#F3ECE3]' : 'bg-[#EFEAE2] text-[#241F1B]'
+        isNightMode ? 'text-[#F3ECE3]' : 'text-[#241F1B]'
       }`}
       style={
         isNightMode

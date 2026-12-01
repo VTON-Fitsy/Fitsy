@@ -127,7 +127,7 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
     const page = render(<LandingPage onOpenAuth={vi.fn()} />)
     try {
       fireEvent.change(screen.getByLabelText('Ngôn ngữ'), { target: { value: 'en' } })
-      expect(screen.getByRole('heading', { name: 'Style the sample closet' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Style the sample wardrobe' })).toBeInTheDocument()
       expect(document.documentElement.lang).toBe('en')
       fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'zh-Hant' } })
       expect(screen.getByRole('heading', { name: '試搭範例衣櫃' })).toBeInTheDocument()

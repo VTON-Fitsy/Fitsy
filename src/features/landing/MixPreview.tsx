@@ -6,6 +6,7 @@ import { nextStarterOutfit } from '../../../server/starter/nextStarterOutfit'
 import { mixKey, mixModes, scoreCreativeMix, type MixMode } from '../../../server/starter/creative-score'
 import type { WardrobeItem } from '../../../server/starter/types'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
+import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../shared/wardrobe/mix-copy'
 import type { LandingCopy, LandingLanguage } from './landing-copy'
 
 const slots = ['top', 'bottom', 'shoes'] as const
@@ -14,22 +15,15 @@ const catalog = STARTER_CLOSET_ITEMS.filter(item => slots.some(slot => slot === 
 const initial = slots.map(slot => catalog.find(item => item.category === slot)!)
 const dragType = 'application/x-fitsy-piece'
 
-const pieceCopy: Record<string, { en: string; 'zh-Hant': string; image?: string }> = {
-  'starter-white-tee': { en: 'White T-shirt', 'zh-Hant': '白色 T 恤', image: '/showcase/white-tee.webp' },
-  'starter-black-tee': { en: 'Black T-shirt', 'zh-Hant': '黑色 T 恤' },
-  'starter-white-shirt': { en: 'White shirt', 'zh-Hant': '白色襯衫' },
-  'starter-beige-polo': { en: 'Beige polo', 'zh-Hant': '米色 Polo 衫', image: '/showcase/runway/items/03-polo.webp' },
-  'starter-grey-hoodie': { en: 'Grey hoodie', 'zh-Hant': '灰色連帽上衣' },
-  'starter-blue-jeans': { en: 'Blue straight-leg jeans', 'zh-Hant': '藍色直筒牛仔褲', image: '/showcase/runway/items/10-jeans.webp' },
-  'starter-black-trousers': { en: 'Black trousers', 'zh-Hant': '黑色長褲' },
-  'starter-khaki-shorts': { en: 'Khaki shorts', 'zh-Hant': '卡其短褲' },
-  'starter-pleated-skirt': { en: 'Pleated skirt', 'zh-Hant': '百褶裙' },
-  'starter-white-sneakers': { en: 'White sneakers', 'zh-Hant': '白色運動鞋', image: '/showcase/sneakers.webp' },
-  'starter-black-loafers': { en: 'Black loafers', 'zh-Hant': '黑色樂福鞋' },
+const pieceImages: Record<string, string> = {
+  'starter-white-tee': '/showcase/white-tee.webp',
+  'starter-beige-polo': '/showcase/runway/items/03-polo.webp',
+  'starter-blue-jeans': '/showcase/runway/items/10-jeans.webp',
+  'starter-white-sneakers': '/showcase/sneakers.webp',
 }
 
 function PieceVisual({ piece, small = false }: { piece: WardrobeItem; small?: boolean }) {
-  const image = pieceCopy[piece.id]?.image
+  const image = pieceImages[piece.id]
   const size = small ? 'size-10' : 'h-20 w-full'
   if (image) return <img src={image} alt="" draggable={false} loading="lazy" className={`${size} shrink-0 rounded-lg bg-[#f6f4ef] object-contain p-1`} />
   return <span aria-hidden="true" className={`${size} shrink-0 rounded-lg border border-black/15`} style={{ backgroundColor: piece.dominantHex }} />
@@ -41,14 +35,15 @@ export function MixPreview({ copy, language }: { copy: LandingCopy; language: La
   const [previous, setPrevious] = useState<readonly WardrobeItem[] | null>(null)
   const [locked, setLocked] = useState<ReadonlySet<Slot>>(() => new Set())
   const [recent, setRecent] = useState<string[]>([])
-  const [mode, setMode] = useState<MixMode>('balanced')
+  const [mode, setMode] = useState<MixMode>(defaultMixMode)
   const [dragging, setDragging] = useState<Slot | null>(null)
   const [notice, setNotice] = useState('')
   const evaluation = evaluateOutfit([...outfit])
   const score = scoreCreativeMix(evaluation.score, outfit, previous ?? outfit, mode, recent)
   const overall = evaluation.vetoed ? 0 : (previous ? score.score : score.harmony)
-  const format = new Intl.NumberFormat(language, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-  const name = (piece: WardrobeItem) => (language === 'vi' ? piece.name : pieceCopy[piece.id]?.[language] ?? piece.name)
+  const format = wardrobeScoreFormat(language)
+  const scoringCopy = wardrobeMixCopy[language]
+  const name = (piece: WardrobeItem) => starterPieceName(piece, language)
 
   function choose(next: readonly WardrobeItem[]) {
     setPrevious(outfit)
@@ -142,9 +137,9 @@ export function MixPreview({ copy, language }: { copy: LandingCopy; language: La
                     }}
                     className={`flex min-w-0 flex-col gap-1.5 rounded-xl border p-2 [overflow-wrap:anywhere] ${dragging === slot && !held ? 'border-dashed [border-color:var(--fitsy-accent)] [background:var(--fitsy-accent-bg)]' : '[border-color:var(--fitsy-line)] [background:var(--fitsy-raised)]'}`}
                   >
-                    <span className="text-xs font-semibold [color:var(--fitsy-muted)]">{copy.categories[slot]}</span>
+                    <span className="text-xs font-semibold [color:var(--fitsy-muted)]">{scoringCopy.slots[slot]}</span>
                     <PieceVisual piece={piece} />
-                    <span className="text-xs font-medium">{name(piece)}</span>
+                    <span className="fitsy-piece-pill font-medium">{name(piece)}</span>
                     <button
                       type="button"
                       aria-pressed={held}
@@ -162,9 +157,9 @@ export function MixPreview({ copy, language }: { copy: LandingCopy; language: La
 
             <div className="mt-4 flex flex-wrap items-end gap-2">
               <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs font-medium">
-                {copy.modeLabel}
+                {scoringCopy.modeLabel}
                 <select value={mode} onChange={event => setMode(event.target.value as MixMode)} className="min-h-11 rounded-lg border px-2 text-sm [border-color:var(--fitsy-line)] [background:var(--fitsy-raised)]">
-                  {mixModes.map(value => <option key={value} value={value}>{copy.modes[value]}</option>)}
+                  {mixModes.map(value => <option key={value} value={value}>{scoringCopy.modes[value]}</option>)}
                 </select>
               </label>
               <button type="button" onClick={suggest} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-semibold [background:var(--fitsy-accent-bg)]">
@@ -172,10 +167,13 @@ export function MixPreview({ copy, language }: { copy: LandingCopy; language: La
               </button>
             </div>
 
-            <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
-              <dt>{copy.harmony}</dt><dd>{format.format(score.harmony)} / 100</dd>
-              {previous && <><dt>{copy.novelty}</dt><dd>{format.format(score.novelty)} / 100</dd></>}
-              <dt className="font-semibold">{copy.mixScore}</dt><dd className="font-semibold">{format.format(overall)} / 100</dd>
+            <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
+              <dt>{previous ? scoringCopy.harmony : scoringCopy.score}</dt><dd>{format(score.harmony)} / 100</dd>
+              {previous && <>
+                <dt>{scoringCopy.novelty}</dt><dd>{format(score.novelty)} / 100</dd>
+                {score.repetitionPenalty > 0 && <><dt>{scoringCopy.repetition}</dt><dd>{format(score.repetitionPenalty)}</dd></>}
+                <dt className="font-semibold">{scoringCopy.score}</dt><dd className="font-semibold">{format(overall)} / 100</dd>
+              </>}
             </dl>
             {previous && <button type="button" onClick={() => {
               setOutfit(outfit.map(item => locked.has(item.category as Slot) ? item : previous.find(piece => piece.category === item.category) ?? item))

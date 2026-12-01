@@ -5,12 +5,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
 import { StarterMixBoard } from '@/screens/wardrobe/starter-mix-board';
 import { ApiError, apiRequest } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { StarterClosetOptions } from '../../../server/starter/closet';
+import { starterPieceName, wardrobeMixCopy } from '../../../src/shared/wardrobe/mix-copy';
+import { wardrobeLanguages, type WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
 
 export default function StarterClosetScreen() {
   const { user } = useAuth();
@@ -49,6 +52,7 @@ function ClosetScreen({ closet, userId, apply, reload }: {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [notice, setNotice] = useState('');
   const brand = useBrandColors();
+  const { language, setLanguage } = useWardrobeLanguage();
   const save = useMutation({
     mutationFn: (body: Draft) => apiRequest<StarterClosetOptions>('/api/starter-closet', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
@@ -91,7 +95,7 @@ function ClosetScreen({ closet, userId, apply, reload }: {
                 ...current, itemIds: checked ? current.itemIds.filter(id => id !== item.id) : [...current.itemIds, item.id],
               }))}>
               <View style={[styles.swatch, { backgroundColor: item.dominantHex }]} />
-              <AppText variant="subhead" style={styles.choiceLabel}>{item.name}</AppText>
+              <AppText variant="subhead" style={styles.choiceLabel}>{starterPieceName(item, language)}</AppText>
             </Pressable>;
           })}
         </View>
@@ -114,6 +118,18 @@ function ClosetScreen({ closet, userId, apply, reload }: {
         {notice && <AppText accessibilityLiveRegion="polite" variant="subhead">{notice}</AppText>}
         <StarterMixBoard key={closet.revision} closet={closet} userId={userId} />
       </>}
+      <View style={styles.locale}>
+        <AppText accessibilityRole="header" variant="subhead">{wardrobeMixCopy[language].locale}</AppText>
+        <View style={styles.choices}>
+          {(Object.entries(wardrobeLanguages) as [WardrobeLanguage, string][]).map(([value, label]) =>
+            <Pressable key={value} accessibilityRole="button" accessibilityLanguage={value}
+              accessibilityState={{ selected: language === value }} onPress={() => setLanguage(value)}
+              style={[styles.choice, language === value && { backgroundColor: brand.secondary, borderColor: brand.accent }]}>
+              <AppText variant="subhead" selectable={false}>{label}</AppText>
+            </Pressable>
+          )}
+        </View>
+      </View>
     </ScrollView>
   </SafeAreaView>;
 }
@@ -122,6 +138,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.md, gap: spacing.md, alignSelf: 'center', width: '100%', maxWidth: 680 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  locale: { gap: spacing.sm, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.separator },
   choice: {
     flexDirection: 'row', gap: spacing.sm, alignItems: 'center', minHeight: Platform.OS === 'android' ? 48 : 44,
     borderRadius: radius.md, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface,
