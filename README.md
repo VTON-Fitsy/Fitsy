@@ -1,6 +1,6 @@
 # Fitsy AI
 
-Xem [hướng dẫn tích hợp, kiểm thử, bảo vệ main và phát hành iOS/Android](docs/PRODUCT-UPGRADE.md) và [ba plugin có thể cài riêng](releases/plugins/v0.1.0/README.md).
+Xem [hướng dẫn tích hợp, kiểm thử, bảo vệ main và phát hành iOS/Android](docs/PRODUCT-UPGRADE.md) và [ba plugin có thể cài riêng](releases/plugins/v0.1.1/README.md).
 
 Ứng dụng thử trang phục bằng ảnh AI, không sử dụng mô hình 3D. Repository hiện dùng FLUX 3 Image Klein qua OpenRouter. Ảnh TRƯỚC và SAU được tạo bằng hai thao tác riêng để người dùng chủ động kiểm soát chi phí; ảnh TRƯỚC là tham chiếu cho ảnh SAU.
 
@@ -176,7 +176,7 @@ Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký 
 - đặt **Site URL** thành URL production, ví dụ `https://your-app.example`;
 - thêm chính xác `https://your-app.example/reset-password` vào **Redirect URLs**;
 - khi chạy local, có thể thêm `http://127.0.0.1:8787/reset-password`;
-- app mobile cần thêm `fitsy://auth-callback` và `fitsy://reset-password` (giữ `tryoh://auth-callback` đến khi người dùng đã cập nhật hết bản app cũ).
+- App mobile cần thêm `fitsy://auth-callback` và `fitsy://reset-password`.
 
 Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ phần URL fragment. API trả thông báo chung dù email có tồn tại hay không để tránh dò tài khoản. Email production gửi qua SMTP riêng (Brevo) cấu hình tại Supabase **Authentication → SMTP Settings**, không dùng dịch vụ email mặc định bị giới hạn của Supabase.
 
@@ -336,7 +336,7 @@ mobile/                   App Expo/React Native dùng chung backend
 - Tải ZIP bộ đồ (phần còn lại của Giai đoạn 4).
 - Provider MuAPI.
 - Google Play Billing / App Store in-app purchase cho bản mobile trên cửa hàng.
-- Shop và gợi ý sản phẩm có link affiliate của KOL/KOC: kiến trúc và chi phí đã phân tích, chờ chốt nguồn affiliate (xem [`docs/tryoh-implementation-roadmap.md`](docs/tryoh-implementation-roadmap.md)).
+- Cửa hàng và gợi ý sản phẩm có liên kết tiếp thị của KOL/KOC đang chờ chốt nguồn sản phẩm. Xem [lộ trình triển khai](docs/implementation-roadmap.md).
 
 ## Chuẩn hoá trang phục (Module garment-normalizer)
 

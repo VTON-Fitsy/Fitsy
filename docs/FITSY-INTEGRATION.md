@@ -19,7 +19,7 @@ Mỗi ZIP cung cấp một bản vá Git. Áp dụng gói Phối đồ và tài 
 | fitsy_v1.html, Fitsy_v2.zip, fitsy_v3.html | Dùng nguyên tắc chọn món, giữ món, gợi ý và so sánh. Phối mẫu chạy theo luật, còn tạo ảnh đi qua luồng hiện có. |
 | Khác phục và làm rõ tiến trình _ hướng phát triển app-web.html, Fitsy hot fix.zip | Ưu tiên các bước bắt đầu với tủ mẫu, bình chọn và giảm thao tác nhập ảnh. Main đã có bình chọn và lịch sử ảnh. |
 | Fitsy_Landing_V2_Offline_Test.zip | Dùng làm mẫu tương tác cho bảng phối, chọn màu giao diện và đổi ngôn ngữ. Bản dự thảo HTML được giữ ngoài cây mã. |
-| Fitsy_Creative_Engine_And_MultiUpload_Pack.zip | Áp dụng ba cách cân bằng điểm hài hòa và độ mới. Ảnh chờ ở trong cửa sổ hiện tại, mỗi lượt tối đa 5 ảnh, tối đa 10 MB mỗi ảnh. |
+| Fitsy_Creative_Engine_And_MultiUpload_Pack.zip | Áp dụng ba cách cân bằng độ hài hòa và độ mới. Web và app cho chọn tối đa 5 ảnh mỗi lượt, tối đa 10 MB mỗi ảnh, rồi xem lại từng ảnh. |
 | Fitsy_Docker_Offline_Windows.zip, Fitsy_Cap_nhat_va_plugin.zip | Hai gói chứa cùng bản Git Docker. Phép merge thử báo xung đột ở cấu hình container, file loại trừ và màn hình mobile. Nhánh dùng cấu hình phát hành hiện tại. |
 | Fitsy_Repo_Foundation_Governance_And_SQL.zip | Giữ thứ tự migration của repo. Tủ mẫu và tên bộ đồ dùng bảng và cột đã có trong migration 022 và 025. |
 
@@ -33,7 +33,7 @@ Tham chiếu [hướng dẫn thiết kế UI/UX Pro Max](https://github.com/next
 
 ## Dữ liệu giữa web và app
 
-Web và app đọc cùng máy chủ Fitsy khi cả hai dùng chung môi trường. Tủ mẫu dùng định danh người dùng và số phiên bản để phát hiện cập nhật song song. Tên cũ trên thiết bị chỉ được nhập nếu tên trên máy chủ còn trống ở mức cơ sở dữ liệu. Tên đã được người dùng chủ động xóa vẫn được giữ trống. Web tải lại danh sách bộ đồ khi quay lại trang. App tải lại khi vào màn hình hoặc trở về từ nền.
+Web và app đọc cùng máy chủ Fitsy khi cả hai dùng chung môi trường. Tủ mẫu dùng định danh người dùng và số phiên bản để phát hiện cập nhật song song. Tên cũ trên thiết bị chỉ được nhập nếu tên trên máy chủ còn trống ở mức cơ sở dữ liệu. Tên đã được người dùng chủ động xóa vẫn được giữ trống. Web tải lại danh sách bộ đồ khi quay lại trang. App tải lại khi vào màn hình hoặc trở về từ nền. Ảnh chờ được khôi phục theo tài khoản trên thiết bị đã nhập trong tối đa 24 giờ. Sau khi lưu món đồ, thiết bị khác đọc kết quả từ tủ chung.
 
 Phép thử HTTP dùng hai phiên đăng nhập và cùng một tài khoản, rồi kiểm tra thêm tài khoản thứ hai. Phép thử kiểm tra ghi tủ mẫu theo hai chiều, từ chối ghi phiên bản cũ và giữ tên bộ đồ ở đúng tài khoản. Bản phối thử, ảnh chờ và ngôn ngữ landing là trạng thái cục bộ. Kiểm tra thiết bị thật và môi trường phát hành được thực hiện riêng với các tài khoản thử nghiệm của dự án.
 

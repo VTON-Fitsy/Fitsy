@@ -16,7 +16,7 @@ describe('AdminService authorization',()=>{
   let member:PublicUser
 
   beforeEach(async()=>{
-    directory=mkdtempSync(path.join(tmpdir(),'tryoh-admin-'))
+    directory=mkdtempSync(path.join(tmpdir(),'fitsy-admin-'))
     const databasePath=path.join(directory,'test.sqlite')
     auth=new AuthStore(databasePath)
     admin=auth.createUser({id:'admin',email:'owner@example.com',displayName:'Owner',passwordHash:'hash',passwordSalt:'salt',createdAt:new Date().toISOString(),role:'admin'})

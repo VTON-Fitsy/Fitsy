@@ -1,8 +1,8 @@
-# Tích hợp Try-oh vào Fitsy AI
+# Nâng cấp Fitsy
 
-Bản vá dựa trực tiếp trên Fitsy AI `5b41670`. Fitsy là bản sản phẩm, do đội vận hành quản lý host và các tài khoản store. Try-oh cung cấp các phần cải tiến có thể đưa vào riêng lẻ.
+Bản nâng cấp dưới đây dựa trên Fitsy tại `5b41670`. Đội vận hành quản lý nơi triển khai và các tài khoản cửa hàng ứng dụng. Các mô-đun có thể tích hợp theo từng gói.
 
-| Phần giữ từ Fitsy | Phần bổ sung từ Try-oh |
+| Thành phần sản phẩm | Phần bổ sung |
 | --- | --- |
 | Giao diện KOC/social, đối tượng xem bình chọn, vị trí gần đúng và gợi ý theo thời tiết | Phân tích ánh sáng camera, mã hóa ảnh đầu vào AI, thống kê tủ đồ đóng gói độc lập |
 | Định danh `vn.fitsy.app`, project/owner EAS hiện hữu, OAuth `fitsy://auth-callback`, lockfile mobile, cấu hình host | Kiểm thử, biên nhận AI chống trừ credit lặp với client có khóa yêu cầu, lựa chọn lưu ảnh riêng tư, CI và quy trình đóng gói store |
