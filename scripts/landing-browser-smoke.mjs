@@ -18,21 +18,21 @@ export async function landingBrowserSmoke(browser, base) {
     await page.getByRole('heading', { name: /Phòng thử đồ ảo/i }).waitFor()
 
     await language.selectOption('en')
-    await page.getByRole('heading', { name: 'Style the sample closet' }).waitFor()
-    const polo = board.getByRole('button', { name: 'Beige polo', exact: true })
+    await page.getByRole('heading', { name: 'Style the sample wardrobe' }).waitFor()
+    const polo = board.getByRole('button', { name: 'Beige polo shirt', exact: true })
     assert.equal(await polo.getAttribute('draggable'), 'true')
     await polo.dragTo(top)
-    await top.getByRole('button', { name: 'Keep Beige polo' }).click()
+    await top.getByRole('button', { name: 'Keep Beige polo shirt' }).click()
     await board.getByRole('combobox', { name: 'Suggestion style' }).selectOption('creative')
     await board.getByRole('button', { name: 'Suggest another outfit' }).click()
-    assert.equal(await top.getByRole('button', { name: 'Unlock Beige polo' }).getAttribute('aria-pressed'), 'true')
+    assert.equal(await top.getByRole('button', { name: 'Unlock Beige polo shirt' }).getAttribute('aria-pressed'), 'true')
     await board.getByRole('button', { name: 'Restore the previous outfit' }).click()
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
     await page.screenshot({ path: 'test-results/landing-desktop.png', fullPage: true })
 
     for (const [locale, heading] of [
       ['vi', 'Thử phối với tủ đồ mẫu'],
-      ['en', 'Style the sample closet'],
+      ['en', 'Style the sample wardrobe'],
       ['zh-Hant', '試搭範例衣櫃'],
     ]) {
       await language.selectOption(locale)

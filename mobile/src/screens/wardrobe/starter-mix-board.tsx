@@ -7,22 +7,15 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { apiRequest } from '@/services/api-client';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { StarterClosetOptions, StarterPreviewResult, StarterMixMode } from '../../../../server/starter/closet';
+import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../../../src/shared/wardrobe/mix-copy';
+import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
 
 type Item = StarterClosetOptions['catalog'][number];
 type Slot = Item['category'];
-
-const labels: Partial<Record<Slot, string>> = {
-  top: 'Áo', bottom: 'Quần hoặc váy', outerwear: 'Áo khoác', shoes: 'Giày', accessory: 'Phụ kiện',
-};
-const modes: { id: StarterMixMode | undefined; name: string }[] = [
-  { id: undefined, name: 'Mặc định' },
-  { id: 'safe', name: 'An toàn' },
-  { id: 'balanced', name: 'Cân bằng' },
-  { id: 'creative', name: 'Phá cách' },
-];
 
 function preview(body: unknown, signal?: AbortSignal) {
   return apiRequest<StarterPreviewResult>('/api/starter-closet/preview', {
@@ -43,8 +36,8 @@ function Choice({ label, selected = false, disabled = false, onPress, color }: {
   </Pressable>;
 }
 
-function DraggableItem({ item, disabled, selected, onSelect, onDrop }: {
-  item: Item; disabled: boolean; selected: boolean; onSelect: () => void; onDrop: (x: number, y: number) => void;
+function DraggableItem({ item, language, disabled, selected, onSelect, onDrop }: {
+  item: Item; language: WardrobeLanguage; disabled: boolean; selected: boolean; onSelect: () => void; onDrop: (x: number, y: number) => void;
 }) {
   const translation = useSharedValue({ x: 0, y: 0 });
   const dragging = useSharedValue(false);
@@ -70,7 +63,7 @@ function DraggableItem({ item, disabled, selected, onSelect, onDrop }: {
 
   return <GestureDetector gesture={gesture}>
     <Animated.View style={[styles.piece, movement]}>
-      <Choice label={item.name} color={item.dominantHex} selected={selected} disabled={disabled} onPress={onSelect} />
+      <Choice label={starterPieceName(item, language)} color={item.dominantHex} selected={selected} disabled={disabled} onPress={onSelect} />
     </Animated.View>
   </GestureDetector>;
 }
@@ -80,6 +73,10 @@ export function StarterMixBoard({ closet, userId }: {
 }) {
   const { width, fontScale } = useWindowDimensions();
   const brand = useBrandColors();
+  const { language } = useWardrobeLanguage();
+  const copy = wardrobeMixCopy[language];
+  const format = wardrobeScoreFormat(language);
+  const name = (item: Item) => starterPieceName(item, language);
   const catalog = closet.catalog.filter(item => !closet.revision || closet.itemIds.includes(item.id));
   const [slot, setSlot] = useState<Slot>('top');
   const [itemIds, setIds] = useState(() => ['top', 'bottom'].flatMap(category => {
@@ -87,7 +84,7 @@ export function StarterMixBoard({ closet, userId }: {
     return item ? [item.id] : [];
   }));
   const [lockedIds, setLockedIds] = useState<string[]>([]);
-  const [mode, setMode] = useState<StarterMixMode>();
+  const [mode, setMode] = useState<StarterMixMode>(defaultMixMode);
   const [recent, setRecent] = useState<string[]>([]);
   const [comparison, setComparison] = useState<{ before: string[]; result: StarterPreviewResult }>();
   const [notice, setNotice] = useState('');
@@ -104,7 +101,7 @@ export function StarterMixBoard({ closet, userId }: {
     mutationFn: () => preview({ ...input, mode, recent, suggest: true }),
     onSuccess: next => {
       if (!next.changed) {
-        setNotice('Hãy bỏ giữ một món hoặc chọn thêm món để tìm bộ phối khác.');
+        setNotice(copy.noAlternative);
         return;
       }
       setComparison({ before: itemIds, result: next });
@@ -117,8 +114,10 @@ export function StarterMixBoard({ closet, userId }: {
   const active = catalog.find(item => item.category === slot && itemIds.includes(item.id));
   const held = active !== undefined && lockedIds.includes(active.id);
   const selectable = catalog.filter(item => item.category === slot);
-  const categoryNames = catalog.filter(item => itemIds.includes(item.id)).map(item => item.name);
+  const categoryNames = catalog.filter(item => itemIds.includes(item.id)).map(name);
   const details = comparison?.result.comparison;
+  const creative = comparison?.result.creative;
+  const evaluation = comparison?.result.evaluation ?? score.data?.evaluation;
   const row = width >= 370 && fontScale < 1.35;
 
   const select = (item: Item) => {
@@ -130,22 +129,21 @@ export function StarterMixBoard({ closet, userId }: {
   };
 
   return <>
-    <AppText accessibilityRole="header" variant="headline">Phối đồ</AppText>
+    <AppText accessibilityRole="header" variant="headline">{copy.title}</AppText>
     <View ref={dropArea} collapsable={false} style={[styles.board, { borderColor: brand.accent }]}>
-      <AppText variant="headline">Bộ đang phối</AppText>
+      <AppText variant="headline">{copy.board}</AppText>
       <AppText variant="subhead">{categoryNames.join(', ')}</AppText>
-      <AppText variant="subhead">{Platform.OS === 'web' ? 'Chọn một nhóm rồi chọn món.'
-        : 'Chạm chọn món hoặc giữ rồi kéo vào ô này.'}</AppText>
+      <AppText variant="subhead">{Platform.OS === 'web' ? copy.clickHint : copy.touchHint}</AppText>
     </View>
 
     <View style={styles.choices}>
-      {Object.entries(labels).filter(([category]) => catalog.some(item => item.category === category)).map(([category, label]) =>
+      {Object.entries(copy.slots).filter(([category]) => catalog.some(item => item.category === category)).map(([category, label]) =>
         <Choice key={category} label={label} selected={slot === category} disabled={suggest.isPending}
           onPress={() => setSlot(category as Slot)} />)}
     </View>
 
     <View style={[styles.choices, styles.pieces]}>
-      {selectable.map(item => <DraggableItem key={item.id} item={item}
+      {selectable.map(item => <DraggableItem key={item.id} item={item} language={language}
         selected={active?.id === item.id} disabled={suggest.isPending || held}
         onSelect={() => select(item)} onDrop={(x, y) => {
           dropArea.current?.measureInWindow((left, top, w, h) => {
@@ -155,9 +153,9 @@ export function StarterMixBoard({ closet, userId }: {
     </View>
 
     {active && <View style={styles.choices}>
-      <Choice label={(held ? 'Bỏ giữ ' : 'Giữ ') + active.name} selected={held} disabled={suggest.isPending}
+      <Choice label={(held ? copy.unlock : copy.keep) + ' ' + name(active)} selected={held} disabled={suggest.isPending}
         onPress={() => setLockedIds(current => held ? current.filter(id => id !== active.id) : [...current, active.id])} />
-      {slot !== 'top' && slot !== 'bottom' && <Choice label="Bỏ món" disabled={held || suggest.isPending}
+      {slot !== 'top' && slot !== 'bottom' && <Choice label={copy.remove} disabled={held || suggest.isPending}
         onPress={() => {
           setIds(current => current.filter(id => id !== active.id));
           setComparison(undefined);
@@ -166,38 +164,40 @@ export function StarterMixBoard({ closet, userId }: {
         }} />}
     </View>}
 
-    <AppText accessibilityRole="header" variant="headline">Cách gợi ý</AppText>
-    <View style={styles.choices}>{modes.map(choice => <Choice key={choice.name} label={choice.name}
-      selected={choice.id === mode} disabled={suggest.isPending}
-      onPress={() => { setMode(choice.id); setComparison(undefined); setNotice(''); suggest.reset(); }} />)}</View>
-    {score.data && <View style={styles.score}>
-      <AppText variant="headline">Điểm phối {score.data.evaluation.formattedScore}/100</AppText>
-      <AppText variant="subhead">{score.data.evaluation.vetoReason || score.data.evaluation.reason}</AppText>
+    <AppText accessibilityRole="header" variant="headline">{copy.modeLabel}</AppText>
+    <View style={styles.choices}>{(Object.keys(copy.modes) as StarterMixMode[]).map(value => <Choice key={value} label={copy.modes[value]}
+      selected={value === mode} disabled={suggest.isPending}
+      onPress={() => { setMode(value); setComparison(undefined); setNotice(''); suggest.reset(); }} />)}</View>
+    {evaluation && <View style={styles.score}>
+      <AppText variant="headline">{(creative ? copy.harmony : copy.score) + ' ' + format(evaluation.score)}/100</AppText>
+      {language === 'vi' && <AppText variant="subhead">{evaluation.vetoReason || evaluation.reason}</AppText>}
+      {creative && <>
+        <AppText variant="subhead">{copy.novelty} {format(creative.novelty)}%</AppText>
+        {creative.repetitionPenalty > 0 && <AppText variant="subhead">{copy.repetition} {format(creative.repetitionPenalty)}</AppText>}
+        <AppText variant="headline">{copy.score} {format(creative.score)}/100</AppText>
+      </>}
     </View>}
-    {score.isError && <AppButton title="Tải lại điểm phối" variant="secondary" onPress={() => void score.refetch()} />}
-    <AppButton title="Gợi ý bộ khác" disabled={!ready} loading={suggest.isPending} onPress={() => suggest.mutate()} />
-    {(notice || suggest.error) && <AppText accessibilityLiveRegion="polite">{suggest.error?.message ?? notice}</AppText>}
+    {score.isError && <AppButton title={copy.retry} variant="secondary" onPress={() => void score.refetch()} />}
+    <AppButton title={copy.suggest} disabled={!ready} loading={suggest.isPending} onPress={() => suggest.mutate()} />
+    {(notice || suggest.error) && <AppText accessibilityLiveRegion="polite">{suggest.error ? copy.unavailable : notice}</AppText>}
 
     {comparison && details && <View style={styles.board}>
-      <AppText variant="headline" accessibilityRole="header">So sánh hai bộ phối</AppText>
+      <AppText variant="headline" accessibilityRole="header">{copy.comparison}</AppText>
       <View style={{ flexDirection: row ? 'row' : 'column', gap: spacing.md }}>
         <View style={row ? styles.column : undefined}>
-          <AppText variant="headline">Bộ A · {details.before}/100</AppText>
-          <AppText variant="subhead">{catalog.filter(item => comparison.before.includes(item.id)).map(item => item.name).join(', ')}</AppText>
+          <AppText variant="headline">{copy.before} · {format(details.before)}/100</AppText>
+          <AppText variant="subhead">{catalog.filter(item => comparison.before.includes(item.id)).map(name).join(', ')}</AppText>
         </View>
         <View style={row ? styles.column : undefined}>
-          <AppText variant="headline">Bộ B · {details.after}/100</AppText>
+          <AppText variant="headline">{copy.after} · {format(details.after)}/100</AppText>
           <AppText variant="subhead">{categoryNames.join(', ')}</AppText>
         </View>
       </View>
-      {comparison.result.creative && <AppText variant="subhead">
-        Độ mới so với bộ trước {comparison.result.creative.novelty}%
-      </AppText>}
-      <AppButton title="Dùng lại bộ A" variant="secondary" disabled={suggest.isPending} onPress={() => {
+      <AppButton title={copy.restore} variant="secondary" disabled={suggest.isPending} onPress={() => {
         setIds(comparison.before);
         setLockedIds(current => current.filter(id => comparison.before.includes(id)));
         setComparison(undefined);
-        setNotice('Đã chọn lại bộ A.');
+        setNotice(copy.restored);
         suggest.reset();
       }} />
     </View>}

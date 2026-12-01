@@ -9,22 +9,28 @@ import { compareOutfitScores } from '../../../server/starter/score-comparison'
 import { occasionGroups } from '../../plugins/outfit-rule-engine/occasions'
 import { nextStarterOutfit } from '../../plugins/outfit-rule-engine/nextStarterOutfit'
 import type { GarmentCategory, WardrobeItem } from '../../plugins/outfit-rule-engine/types'
+import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../shared/wardrobe/mix-copy'
+import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
 
 const slotDefinitions = ([
-  { category: 'top', label: 'Áo', required: true },
-  { category: 'bottom', label: 'Quần hoặc váy', required: true },
-  { category: 'outerwear', label: 'Áo khoác', required: false },
-  { category: 'shoes', label: 'Giày', required: false },
-  { category: 'accessory', label: 'Phụ kiện', required: false },
+  { category: 'top', required: true },
+  { category: 'bottom', required: true },
+  { category: 'outerwear', required: false },
+  { category: 'shoes', required: false },
+  { category: 'accessory', required: false },
 ] as const)
 
 export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catalog?: WardrobeItem[] }) {
-  const slots = slotDefinitions.map(slot => ({ ...slot, items: catalog.filter(item => item.category === slot.category) }))
+  const [language] = useState(readWebWardrobeLanguage)
+  const copy = wardrobeMixCopy[language]
+  const format = wardrobeScoreFormat(language)
+  const name = (item: WardrobeItem) => starterPieceName(item, language)
+  const slots = slotDefinitions.map(slot => ({ ...slot, label: copy.slots[slot.category], items: catalog.filter(item => item.category === slot.category) }))
   const id = useId()
   const [selection, setSelection] = useState(() => slots.map(slot => slot.required ? (slot.items[0]?.id ?? '') : ''))
   const [previousSelection, setPreviousSelection] = useState<string[] | null>(null)
   const [locked, setLocked] = useState<Set<GarmentCategory>>(new Set())
-  const [mode, setMode] = useState<MixMode>()
+  const [mode, setMode] = useState<MixMode>(defaultMixMode)
   const [recent, setRecent] = useState<string[]>([])
   const [occasion, setOccasion] = useState('')
   const [temperature, setTemperature] = useState('')
@@ -53,12 +59,10 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
   const result = evaluateOutfit(outfit, { occasion, weather })
   const previousOutfit = previousSelection ? catalog.filter(item => previousSelection.includes(item.id)) : null
   const comparison = previousOutfit && compareOutfitScores(evaluateOutfit(previousOutfit, { occasion, weather }), result)
-  const novelty = mode && previousOutfit
-    ? scoreCreativeMix(result.score, outfit, previousOutfit, mode).novelty
-    : undefined
+  const creative = previousOutfit ? scoreCreativeMix(result.score, outfit, previousOutfit, mode, recent) : null
   return (
-    <details className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
-      <summary className="cursor-pointer text-sm font-bold">Thử phối đồ mẫu</summary>
+    <details lang={language} className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
+      <summary className="cursor-pointer text-sm font-bold">{copy.preview}</summary>
       <div className="max-h-[min(55dvh,30rem)] overflow-y-auto pb-2 pr-1">
       <label className="mt-3 block text-sm">
         Nhu cầu mặc
@@ -114,12 +118,12 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
                   setSelection(selection.map((value, i) => i === index ? event.target.value : value))
                 }}>
                 {!slot.required && <option value="">Bỏ qua</option>}
-                {slot.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {slot.items.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}
               </select>
             </label>
             <label className="mt-1 flex items-center gap-1 text-xs">
               <input type="checkbox" checked={locked.has(slot.category)} disabled={!selection[index]}
-                aria-label={`Giữ món · ${slot.label}`}
+                aria-label={`${language === 'vi' ? 'Giữ món' : copy.keep} · ${slot.label}`}
                 onChange={event => {
                   const updated = new Set(locked)
                   if (event.target.checked) updated.add(slot.category)
@@ -128,54 +132,55 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
                   setNotice('')
                   setPreviousSelection(null)
                 }} />
-              Giữ món
+              {language === 'vi' ? 'Giữ món' : copy.keep}
             </label>
           </div>
         ))}
       </div>
       <label className="mt-3 block text-sm">
-        Cách gợi ý
-        <select className="ml-2 min-h-11 rounded border p-1" value={mode ?? ''} onChange={event => {
+        {copy.modeLabel}
+        <select className="ml-2 min-h-11 rounded border p-1" value={mode} onChange={event => {
           const value = event.target.value
-          setMode(mixModes.find(candidate => candidate === value))
+          setMode(mixModes.find(candidate => candidate === value) ?? defaultMixMode)
           setPreviousSelection(null)
           setNotice('')
         }}>
-          <option value="">Mặc định</option>
-          <option value="safe">An toàn</option>
-          <option value="balanced">Cân bằng</option>
-          <option value="creative">Phá cách</option>
+          {mixModes.map(value => <option key={value} value={value}>{copy.modes[value]}</option>)}
         </select>
       </label>
       <button type="button" className="mt-3 min-h-11 rounded-full border px-3 py-1 text-sm font-bold"
         onClick={() => {
-          const next = nextStarterOutfit(catalog, outfit, locked, occasion, weather, mode ? { mode, recent } : undefined)
+          const next = nextStarterOutfit(catalog, outfit, locked, occasion, weather, { mode, recent })
           if (next) {
             setRecent(history => [...history, mixKey(outfit)].slice(-8))
             setPreviousSelection(selection)
             setSelection(slots.map(slot => next.find(item => item.category === slot.category)?.id ?? ''))
             setNotice('')
           } else {
-            setNotice('Chưa có cách phối khác. Hãy bỏ giữ món hoặc chọn thêm món.')
+            setNotice(copy.noAlternative)
           }
         }}>
-        Gợi ý bộ khác
+        {copy.suggest}
       </button>
       <p role="status" className="text-xs">{notice}</p>
       {comparison && previousSelection && previousOutfit && (
-        <section aria-label="So sánh hai bộ phối" className="mt-3 space-y-3 rounded-xl border border-black/10 bg-panel p-3">
-          <h3 className="text-sm font-bold">So sánh hai bộ phối</h3>
+        <section aria-label={copy.comparison} className="mt-3 space-y-3 rounded-xl border border-black/10 bg-panel p-3">
+          <h3 className="text-sm font-bold">{copy.comparison}</h3>
           <div className="grid grid-cols-2 gap-2 text-xs">
             <div className="min-w-0 rounded-lg bg-black/[0.04] p-2">
-              <p className="font-bold">Bộ A · {comparison.before}/100</p>
-              <p className="mt-1 break-words">{previousOutfit.map(item => item.name).join(' · ')}</p>
+              <p className="font-bold">{copy.before} · {format(comparison.before)}/100</p>
+              <p className="mt-1 break-words">{previousOutfit.map(name).join(' · ')}</p>
             </div>
             <div className="min-w-0 rounded-lg bg-sage-100 p-2">
-              <p className="font-bold">Bộ B · {comparison.after}/100</p>
-              <p className="mt-1 break-words">{outfit.map(item => item.name).join(' · ')}</p>
+              <p className="font-bold">{copy.after} · {format(comparison.after)}/100</p>
+              <p className="mt-1 break-words">{outfit.map(name).join(' · ')}</p>
             </div>
           </div>
-          {novelty !== undefined && <p className="text-xs">Độ mới so với bộ trước {novelty}%</p>}
+          {creative && <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 text-xs tabular-nums">
+            <dt>{copy.score}</dt><dd>{format(creative.score)}/100</dd>
+            <dt>{copy.novelty}</dt><dd>{format(creative.novelty)}%</dd>
+            {creative.repetitionPenalty > 0 && <><dt>{copy.repetition}</dt><dd>{format(creative.repetitionPenalty)}</dd></>}
+          </dl>}
           {comparison.vetoReason && <p className="text-xs">{comparison.vetoReason}</p>}
           {comparison.criteria.length > 0 && <dl aria-label="Chênh lệch điểm của bộ B so với A" className="space-y-1 text-xs">
             {comparison.criteria.map(({ label, change }) => (
@@ -185,20 +190,20 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
           <button type="button" className="rounded-full border px-3 py-1 text-sm font-bold" onClick={() => {
             setSelection(previousSelection)
             setPreviousSelection(null)
-            setNotice('Đã chọn lại bộ A.')
-          }}>Dùng lại bộ A</button>
+            setNotice(copy.restored)
+          }}>{copy.restore}</button>
         </section>
       )}
       <ul aria-label="Màu của bộ đang phối" className="mt-3 flex flex-wrap gap-2">
         {outfit.map(item => (
           <li key={item.id} className="inline-flex items-center gap-1.5 text-xs">
             <span aria-hidden="true" className="size-4 rounded-full border border-black/15" style={{ backgroundColor: item.dominantHex }} />
-            {item.name}
+            {name(item)}
           </li>
         ))}
       </ul>
       <p aria-live="polite" className="mt-3 text-sm">
-        <strong>Điểm phối tham khảo · {result.formattedScore}/100</strong>
+        <strong>{language === 'vi' ? 'Điểm phối tham khảo' : copy.harmony} · {format(result.score)}/100</strong>
         <br />{result.vetoReason || result.reason}
       </p>
       <OutfitScoreDetails result={result} temperatureC={weather?.temperatureC} city={cityLabel} />

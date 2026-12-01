@@ -1,5 +1,7 @@
-export const landingLanguages = { vi: 'Tiếng Việt', en: 'English', 'zh-Hant': '繁體中文' } as const
-export type LandingLanguage = keyof typeof landingLanguages
+import { wardrobeLanguages, type WardrobeLanguage } from '../../shared/wardrobe/ui-language'
+
+export const landingLanguages = wardrobeLanguages
+export type LandingLanguage = WardrobeLanguage
 
 const vi = {
   overview: 'Giới thiệu', runway: 'Sàn diễn', features: 'Tính năng', start: 'Bắt đầu', footer: 'Cuối trang',
@@ -29,10 +31,7 @@ const vi = {
   mixHint: 'Kéo món đến đúng ô hoặc chạm để chọn. Giữ lại món bạn thích trước khi đổi bộ.',
   closet: 'Tủ đồ mẫu', board: 'Bộ đang phối', shuffle: 'Gợi ý bộ khác', undo: 'Dùng lại bộ trước',
   keep: 'Giữ', release: 'Bỏ giữ', locked: 'Đang giữ', noAlternative: 'Hãy bỏ giữ một món để tìm bộ phối khác.',
-  wrongSlot: 'Hãy thả món vào đúng nhóm.', harmony: 'Hài hòa', novelty: 'Độ mới so với bộ trước',
-  mixScore: 'Điểm phối', modeLabel: 'Cách gợi ý',
-  modes: { safe: 'An toàn', balanced: 'Cân bằng', creative: 'Phá cách' },
-  categories: { top: 'Áo', bottom: 'Quần hoặc váy', shoes: 'Giày' },
+  wrongSlot: 'Hãy thả món vào đúng nhóm.',
 }
 
 export const landingCopy = {
@@ -45,14 +44,14 @@ export const landingCopy = {
     hero: 'A virtual fitting room', heroTail: 'and outfit planner',
     heroDetail: 'Style what you own, save your favorite outfits, and try them on your photo when you are ready.',
     closing: 'Get dressed with what you already own', closingDetail: 'Spend less time deciding what to wear with Fitsy.',
-    featureTitle: 'From your closet to your next outfit', carousel: 'Feature cards', swipe: 'Swipe or use the arrow keys',
+    featureTitle: 'From your wardrobe to your next outfit', carousel: 'Feature cards', swipe: 'Swipe or use the arrow keys',
     previousFeature: 'Previous feature', nextFeature: 'Next feature',
     cards: [
-      { tag: 'Step 1', title: 'Digitize your closet', desc: 'Add clothing photos and group items so they are easy to find.' },
+      { tag: 'Step 1', title: 'Digitize your wardrobe', desc: 'Add clothing photos and group items so they are easy to find.' },
       { tag: 'Step 2', title: 'Dress for the weather', desc: 'Pick pieces for the temperature and occasion.' },
       { tag: 'Step 3', title: 'Style by color', desc: 'Try a different color or silhouette with pieces you own.' },
       { tag: 'Step 4', title: 'AI try-on', desc: 'See your chosen outfit on your own photo.' },
-      { tag: 'Closet', title: 'Capsule wardrobe', desc: 'Build several outfits from a small set of essentials.' },
+      { tag: 'Wardrobe', title: 'Capsule wardrobe', desc: 'Build several outfits from a small set of essentials.' },
       { tag: 'Friends', title: 'Outfit polls', desc: 'Share two options and ask your friends to vote.' },
       { tag: 'Saved outfits', title: 'Private collection', desc: 'Save outfits you like and come back to them later.' },
     ],
@@ -60,15 +59,12 @@ export const landingCopy = {
     collectionDetail: 'Explore seasonal outfits in knitwear, wool, and silk.',
     tryLook: 'Try this outfit', chooseLook: 'Select an outfit', look: 'Look', previous: 'Previous outfit', next: 'Next outfit',
     pause: 'Pause auto-advance', play: 'Resume auto-advance', piecesIn: 'Pieces in',
-    mix: 'Mix outfits', mixTitle: 'Style the sample closet',
+    mix: 'Mix outfits', mixTitle: 'Style the sample wardrobe',
     mixHintTouch: 'Tap a piece to select it. Lock pieces you want to keep before shuffling.',
     mixHint: 'Drag a piece to its slot or tap to select it. Lock pieces you want to keep before shuffling.',
-    closet: 'Sample closet', board: 'Current outfit', shuffle: 'Suggest another outfit', undo: 'Restore the previous outfit',
+    closet: 'Sample wardrobe', board: 'Current outfit', shuffle: 'Suggest another outfit', undo: 'Restore the previous outfit',
     keep: 'Keep', release: 'Unlock', locked: 'Locked', noAlternative: 'Unlock a piece to try a different outfit.',
-    wrongSlot: 'Drop the piece in its matching slot.', harmony: 'Harmony', novelty: 'Change from the previous outfit',
-    mixScore: 'Mix score', modeLabel: 'Suggestion style',
-    modes: { safe: 'Classic', balanced: 'Balanced', creative: 'Creative' },
-    categories: { top: 'Top', bottom: 'Bottom', shoes: 'Shoes' },
+    wrongSlot: 'Drop the piece in its matching slot.',
   },
   'zh-Hant': {
     overview: '簡介', runway: '穿搭展示', features: '功能', start: '開始使用', footer: '頁尾',
@@ -98,10 +94,7 @@ export const landingCopy = {
     mixHint: '將單品拖到對應位置，也可以點選。換搭前可鎖定想保留的單品。',
     closet: '範例衣櫃', board: '目前搭配', shuffle: '推薦另一套', undo: '恢復上一套',
     keep: '鎖定', release: '解鎖', locked: '已鎖定', noAlternative: '解鎖一件單品後即可嘗試其他搭配。',
-    wrongSlot: '請將單品放入對應的欄位。', harmony: '協調度', novelty: '與上一套的差異',
-    mixScore: '搭配分數', modeLabel: '推薦風格',
-    modes: { safe: '經典', balanced: '均衡', creative: '創意' },
-    categories: { top: '上衣', bottom: '下身', shoes: '鞋履' },
+    wrongSlot: '請將單品放入對應的欄位。',
   },
 } satisfies Record<LandingLanguage, typeof vi>
 
