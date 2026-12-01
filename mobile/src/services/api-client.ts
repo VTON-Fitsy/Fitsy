@@ -22,6 +22,7 @@ export class ApiError extends Error {
 
 type ApiRequestInit = RequestInit & {
   timeoutMs?: number;
+  expectedUserId?: string;
 };
 
 const readTimeoutMs = 30_000;
@@ -29,7 +30,7 @@ const writeTimeoutMs = 150_000;
 
 export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   if (apiConfigurationError) throw new ApiError(apiConfigurationError, 503, 'configuration_missing');
-  const { timeoutMs: configuredTimeoutMs, ...requestInit } = init;
+  const { timeoutMs: configuredTimeoutMs, expectedUserId, ...requestInit } = init;
   const method = (requestInit.method ?? 'GET').toUpperCase();
   const isReadRequest = ['GET', 'HEAD', 'OPTIONS'].includes(method);
   const timeoutMs = configuredTimeoutMs ?? (isReadRequest ? readTimeoutMs : writeTimeoutMs);
@@ -42,6 +43,9 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
   let response: Response;
   try {
     const { data } = await getSessionWithTimeout(Math.min(timeoutMs, 10_000));
+    if (expectedUserId && data.session?.user.id !== expectedUserId) {
+      throw new ApiError('Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.', 401, 'account_changed');
+    }
     const headers = new Headers(requestInit.headers);
     if (data.session?.access_token) {
       headers.set('Authorization', 'Bearer ' + data.session.access_token);
@@ -59,12 +63,14 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
         refresh_token: data.session.refresh_token,
       });
       const accessToken = refreshed.data.session?.access_token;
-      if (!refreshed.error && accessToken && accessToken !== data.session.access_token) {
+      if (!refreshed.error && accessToken && accessToken !== data.session.access_token
+        && (!expectedUserId || refreshed.data.session?.user.id === expectedUserId)) {
         headers.set('Authorization', 'Bearer ' + accessToken);
         response = await request();
       }
     }
   } catch (error) {
+    if (error instanceof ApiError) throw error;
     if (__DEV__) console.warn('API request failed:', method, path, error);
     const timedOut = error instanceof AuthSessionTimeoutError
       || (controller.signal.aborted && !requestInit.signal?.aborted);

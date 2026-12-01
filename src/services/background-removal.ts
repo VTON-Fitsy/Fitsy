@@ -1,5 +1,6 @@
-const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const MAX_FILE_SIZE = 10 * 1024 * 1024
+import { wardrobePhotoMaxBytes, wardrobePhotoTypes } from '../shared/wardrobe/photo-intake'
+
+const ALLOWED_TYPES = new Set<string>(wardrobePhotoTypes)
 const ALPHA_THRESHOLD = 12
 const CROP_PADDING_RATIO = 0.08
 
@@ -12,7 +13,8 @@ export type VisiblePixelBounds = {
 
 export const validateGarmentImage = (file: File): string | null => {
   if (!ALLOWED_TYPES.has(file.type)) return 'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'
-  if (file.size > MAX_FILE_SIZE) return 'Ảnh phải nhỏ hơn hoặc bằng 10MB.'
+  if (!file.size) return 'Tệp ảnh không có dữ liệu.'
+  if (file.size > wardrobePhotoMaxBytes) return 'Ảnh phải nhỏ hơn hoặc bằng 10 MB.'
   return null
 }
 

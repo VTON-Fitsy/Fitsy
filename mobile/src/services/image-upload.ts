@@ -1,8 +1,8 @@
 import { File } from 'expo-file-system';
 import type { ImagePickerAsset } from 'expo-image-picker';
+import { wardrobePhotoMaxBytes, wardrobePhotoTypes } from '../../../src/shared/wardrobe/photo-intake';
 
-const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-const supportedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const supportedMimeTypes = new Set<string>(wardrobePhotoTypes);
 
 type ExpoMultipartFile = Blob & {
   name: string;
@@ -19,8 +19,8 @@ const mimeFromName = (name: string) => {
 };
 
 export function imageUploadFile(asset: ImagePickerAsset, fallbackName: string): ExpoMultipartFile {
-  const localFile = new File(asset.uri);
-  if (!localFile.exists) {
+  const localFile = asset.file ?? new File(asset.uri);
+  if (localFile instanceof File && !localFile.exists) {
     throw new Error('Không thể đọc ảnh đã chọn. Vui lòng chọn lại ảnh.');
   }
 
@@ -31,12 +31,14 @@ export function imageUploadFile(asset: ImagePickerAsset, fallbackName: string): 
   }
 
   const size = asset.fileSize ?? localFile.size;
-  if (typeof size === 'number' && size > MAX_UPLOAD_BYTES) {
+  if (!size) throw new Error('Tệp ảnh không có dữ liệu.');
+  if (size > wardrobePhotoMaxBytes) {
     throw new Error('Ảnh vượt quá 10 MB. Vui lòng chọn ảnh nhỏ hơn.');
   }
 
   const sourceName = asset.fileName || localFile.name || fallbackName;
   const name = /\.(jpe?g|png|webp)$/i.test(sourceName) ? sourceName : fallbackName;
+  if (asset.file) return asset.file as ExpoMultipartFile;
   return {
     name,
     type: mimeType,

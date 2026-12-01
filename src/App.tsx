@@ -425,8 +425,10 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       {isUploadOpen && (
         <Suspense fallback={null}>
           <UploadGarmentModal
+            key={user.id + ':' + activeCategory}
             open
             defaultCategory={activeCategory}
+            userId={user.id}
             onClose={() => setIsUploadOpen(false)}
             onSaved={addGarment}
           />

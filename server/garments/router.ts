@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Router } from 'express'
+import { Router, type RequestHandler } from 'express'
 import sharp from 'sharp'
 import { GARMENT_CATEGORIES, type GarmentCategory, type GarmentRecord, type GarmentResponse } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
@@ -29,6 +29,13 @@ const uploadFields = upload.fields([
   { name: 'backOriginal', maxCount: 1 },
   { name: 'backProcessed', maxCount: 1 },
 ])
+
+const requireUploadAccount: RequestHandler = (request, _response, next) => {
+  const expected = request.get('X-Fitsy-Account')
+  next(expected && expected !== request.authUser.id
+    ? new AuthError(409, 'Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.')
+    : undefined)
+}
 
 /** Trường `attributes` (JSON) client gửi kèm khi tạo món từ kết quả AI; rác thì bỏ qua. */
 const parseAttributesField = (raw: unknown, category: GarmentCategory) => {
@@ -122,7 +129,7 @@ export function createGarmentRouter(
     }
   })
 
-  router.post('/ai-extract', aiRateLimit, singleUpload, async (request, response, next) => {
+  router.post('/ai-extract', requireUploadAccount, aiRateLimit, singleUpload, async (request, response, next) => {
     let reservation: CreditReservation | null = null
     let outstandingCredits = 0
     try {
@@ -292,7 +299,7 @@ export function createGarmentRouter(
     }
   })
 
-  router.post('/', uploadFields, async (request, response, next) => {
+  router.post('/', requireUploadAccount, uploadFields, async (request, response, next) => {
     const savedKeys: string[] = []
     try {
       const maxItems = await wardrobeLimit(request.authUser)

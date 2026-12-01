@@ -3,9 +3,9 @@ import { authStorage } from '@/services/auth-storage';
 /** Lưu nhỏ trên máy (SecureStore trên native, localStorage trên web). */
 
 const outfitTitleKey = (id: string) => 'fitsy.outfit-title.' + id;
-const PENDING_EXTRACT_KEY = 'fitsy.pending-extract';
+const pendingExtractKey = (userId: string) => 'fitsy.pending-extract.' + userId;
 /** Quá thời gian này coi như lần tách đồ đã kết thúc (máy chủ đã xong hoặc đã hoàn lượt). */
-export const PENDING_EXTRACT_TTL_MS = 4 * 60_000;
+const PENDING_EXTRACT_TTL_MS = 6 * 60_000;
 
 export async function readOutfitTitles(ids: string[]): Promise<Record<string, string>> {
   const entries = await Promise.all(ids.map(async (id) => [id, await authStorage.getItem(outfitTitleKey(id)).catch(() => null)] as const));
@@ -18,28 +18,30 @@ export async function removeOutfitTitle(id: string) {
 
 export type PendingExtract = { startedAt: number; baseTotal: number };
 
-export async function readPendingExtract(): Promise<PendingExtract | null> {
-  const raw = await authStorage.getItem(PENDING_EXTRACT_KEY).catch(() => null);
+export async function readPendingExtract(userId: string): Promise<PendingExtract | null> {
+  const key = pendingExtractKey(userId);
+  const raw = await authStorage.getItem(key).catch(() => null);
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as PendingExtract;
     if (Date.now() - value.startedAt > PENDING_EXTRACT_TTL_MS) {
-      await authStorage.removeItem(PENDING_EXTRACT_KEY);
+      await clearPendingExtract(userId);
       return null;
     }
     return value;
   } catch {
-    await authStorage.removeItem(PENDING_EXTRACT_KEY);
+    await clearPendingExtract(userId);
     return null;
   }
 }
 
-export async function markPendingExtract(baseTotal: number) {
-  await authStorage.setItem(PENDING_EXTRACT_KEY, JSON.stringify({ startedAt: Date.now(), baseTotal } satisfies PendingExtract));
+export async function markPendingExtract(userId: string, baseTotal: number) {
+  await authStorage.setItem(pendingExtractKey(userId), JSON.stringify({ startedAt: Date.now(), baseTotal } satisfies PendingExtract))
+    .catch(() => undefined);
 }
 
-export async function clearPendingExtract() {
-  await authStorage.removeItem(PENDING_EXTRACT_KEY).catch(() => undefined);
+export async function clearPendingExtract(userId: string) {
+  await authStorage.removeItem(pendingExtractKey(userId)).catch(() => undefined);
 }
 
 const WEATHER_CITY_KEY = 'fitsy.weather-city';
