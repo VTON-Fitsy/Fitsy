@@ -1,5 +1,4 @@
 const PREFIX = 'fitsy:'
-const LEGACY_PREFIX = 'tryoh:'
 
 export const storageKeys = {
   theme: `${PREFIX}theme`,
@@ -7,21 +6,9 @@ export const storageKeys = {
   stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
 }
 
-/**
- * Đọc key mới `fitsy:*`; nếu chưa có thì lấy giá trị từ key cũ `tryoh:*`,
- * chép sang key mới và xoá key cũ, để người dùng không mất cài đặt sau khi đổi tên.
- */
 export function readStoredValue(key: string): string | null {
   try {
-    const current = window.localStorage.getItem(key)
-    if (current !== null || !key.startsWith(PREFIX)) return current
-    const legacyKey = LEGACY_PREFIX + key.slice(PREFIX.length)
-    const legacy = window.localStorage.getItem(legacyKey)
-    if (legacy !== null) {
-      window.localStorage.setItem(key, legacy)
-      window.localStorage.removeItem(legacyKey)
-    }
-    return legacy
+    return window.localStorage.getItem(key)
   } catch {
     return null
   }

@@ -16,7 +16,7 @@ afterEach(() => {
 
 describe('SqliteBillingRepository', () => {
   it('activates a plan atomically and does not apply a repeated webhook twice', () => {
-    const directory = mkdtempSync(path.join(tmpdir(), 'tryoh-billing-'))
+    const directory = mkdtempSync(path.join(tmpdir(), 'fitsy-billing-'))
     temporaryDirectories.push(directory)
     const databasePath = path.join(directory, 'test.sqlite')
     const auth = new AuthStore(databasePath)

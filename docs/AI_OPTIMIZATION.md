@@ -1,6 +1,6 @@
-# Tối ưu AI cho Try-oh
+# Tối ưu AI cho Fitsy
 
-Cập nhật nghiên cứu: 12/11/2026. Chưa chạy inference thật hoặc đo GPU trong lần phát triển này. Các thông số của tác giả dưới đây không phải benchmark của Try-oh.
+Cập nhật nghiên cứu ngày 12/11/2026. Các thông số bên dưới đến từ công bố của tác giả. Hiệu năng trên hạ tầng Fitsy cần được đo riêng.
 
 ## Quyết định hiện tại
 
@@ -82,7 +82,7 @@ Chi phí GPU trên một output thành công phải cộng cả thời gian idle
 
 Web và app native có bước căn khung camera trên thiết bị trước khi người dùng xác nhận bắt đầu phiên Decart. Hủy bước này sẽ dừng camera. Web đọc mẫu pixel ở vùng giữa video để gợi ý khi khung gần như tối hẳn hoặc cháy sáng. Cảnh báo chỉ hướng dẫn người dùng, không chặn kiểu ánh sáng hay màu da cụ thể. Native hiện có khung và hướng dẫn bằng chữ.
 
-Tham khảo quy trình chọn ảnh món đồ, căn camera và bắt đầu video từ [Anywear của Decart](https://anywear.decart.ai/live-virtual-try-on). Tính năng căn khung của Try-oh không đòi hỏi gửi khung hình lên server. Thử video cần quyền camera, tài khoản đủ lượt, backend bật Decart và WebRTC trên bản cài mobile.
+Tính năng căn khung của Fitsy phân tích ảnh trên thiết bị. Thử video cần quyền máy ảnh, tài khoản còn lượt, máy chủ đã bật Decart và bản cài app có WebRTC. Tham khảo quy trình chọn ảnh món đồ, căn máy ảnh và bắt đầu video. [Anywear của Decart](https://anywear.decart.ai/live-virtual-try-on)
 
 | Bước nghiên cứu | Cách thực hiện và cách đo |
 | --- | --- |
