@@ -151,16 +151,22 @@ try {
   }, { Cookie: '' }))
   assert.equal(other.status, 201)
   const otherHeaders = { Cookie: other.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') }
+  const otherUserId = (await other.json()).user.id
   assert.deepEqual((await (await request('/api/starter-closet', { headers: otherHeaders })).json()).itemIds, [])
   assert.deepEqual((await (await request('/api/generations/outfits', { headers: otherHeaders })).json()).items, [])
   assert.equal((await request(titlePath, json('PUT', { title: 'Tên của người khác' }, otherHeaders))).status, 404)
   assert.deepEqual((await (await request(searchClothes, { headers: otherHeaders })).json()).items, [])
   assert.deepEqual((await (await request(outfitSearch, { headers: otherHeaders })).json()).items, [])
   assert.equal((await request(searchClothes, { headers: { Cookie: '' } })).status, 401)
+  for (const path of ['/api/garments', '/api/garments/ai-extract']) {
+    assert.equal((await request(path, {
+      method: 'POST', headers: { ...otherHeaders, 'X-Fitsy-Account': registered.user.id }, body: new FormData(),
+    })).status, 409)
+  }
 
   if (process.argv.includes('--browser')) {
     const { browserSmoke } = await import('./browser-smoke.mjs')
-    await browserSmoke(base, cookie, registered.user.id)
+    await browserSmoke(base, { cookie, userId: registered.user.id }, { cookie: otherHeaders.Cookie, userId: otherUserId })
   }
   const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
   assert.equal(removed.status, 204, await removed.text())

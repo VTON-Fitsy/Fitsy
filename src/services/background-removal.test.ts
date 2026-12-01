@@ -10,9 +10,9 @@ describe('validateGarmentImage', () => {
     expect(validateGarmentImage(new File(['x'], 'item.gif', { type: 'image/gif' }))).toContain('JPG')
   })
 
-  it('từ chối ảnh lớn hơn 10MB', () => {
+  it('từ chối ảnh lớn hơn 10 MB', () => {
     const file = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'large.png', { type: 'image/png' })
-    expect(validateGarmentImage(file)).toContain('10MB')
+    expect(validateGarmentImage(file)).toContain('10 MB')
   })
 })
 

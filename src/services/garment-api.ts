@@ -22,6 +22,7 @@ export type CreateGarmentInput = {
   frontProcessed: Blob
   backOriginal: File | null
   backProcessed: Blob | null
+  expectedUserId?: string
   /** Thuộc tính AI của món (nếu lấy từ kết quả tách đồ). */
   attributes?: GarmentAttributes | null
 }
@@ -80,7 +81,7 @@ export const garmentApi = {
   async aiExtract(
     file: File,
     defaultCategory: GarmentCategory,
-    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean },
+    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
     form.set('file', file)
@@ -95,7 +96,8 @@ export const garmentApi = {
     if (options?.extractAccessories) {
       form.set('extractAccessories', 'true')
     }
-    const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form })
+    const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
+    const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })
     if (!response.ok) throw new Error(await parseError(response))
     return (await response.json()) as AiExtractResponse
   },
@@ -120,7 +122,8 @@ export const garmentApi = {
       form.set('backProcessed', input.backProcessed, 'back-removed.webp')
     }
 
-    const response = await apiFetch('/api/garments', { method: 'POST', body: form })
+    const headers = input.expectedUserId ? { 'X-Fitsy-Account': input.expectedUserId } : undefined
+    const response = await apiFetch('/api/garments', { method: 'POST', body: form, headers })
     if (!response.ok) throw new Error(await parseError(response))
     const garment = await response.json() as Garment
     if (epoch !== garmentsEpoch) return garment

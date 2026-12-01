@@ -2,7 +2,7 @@ import { useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient 
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -19,18 +19,21 @@ import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useLegacyOutfitTitles } from '@/hooks/use-legacy-outfit-titles';
 import { useSheetItem } from '@/hooks/use-sheet-item';
+import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readPendingExtract, removeOutfitTitle } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
 import { imageUploadFile } from '@/services/image-upload';
+import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardrobePhoto, type ExtractPhotoKind, type WardrobePhotoDraft } from '@/services/wardrobe-photo-drafts';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
+import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/intake-copy';
+import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
+import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
-type ExtractKind = 'outfit' | 'single';
-type SingleExtract = { category: GarmentCategory };
 type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' };
 
 export type CatalogMode = 'garments' | 'outfits';
@@ -82,11 +85,17 @@ const MAX_BACKFILL_ROUNDS = 5;
 
 /** `fixedMode` khoá màn ở một chế độ và ẩn công tắc Món đồ/Outfit (segment Tủ đồ, tab Outfit). */
 export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) {
+  const { session } = useAuth();
+  return <WardrobeCatalog key={session?.user.id} fixedMode={fixedMode} />;
+}
+
+function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const brand = useBrandColors();
   // Cuộn xuống thu header và thanh tab, cuộn lên thì hiện lại.
   const onChromeScroll = useChromeScroll();
   const queryClient = useQueryClient();
   const { session } = useAuth();
+  const userId = session?.user.id;
   const { width } = useWindowDimensions();
   const [selectedMode, setMode] = useState<CatalogMode>('garments');
   const mode = fixedMode ?? selectedMode;
@@ -99,12 +108,20 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   const searchReady = searchActive && debounced === queryText;
   const searchFilter = mode === 'garments' ? category : outfitFilter;
   const [message, setMessage] = useState<string | null>(null);
-  // Đang tách cả bộ (outfit) hay chỉ thêm 1 món theo loại.
-  const [extractKind, setExtractKind] = useState<ExtractKind>('outfit');
+  const { language } = useWardrobeLanguage();
+  const photoCopy = intakeCopy[language];
+  const extractCopy = extractPhotoCopy[language];
+  const [photoQueue, setPhotoQueue] = useState<WardrobePhotoDraft[]>([]);
+  const [photoNotice, setPhotoNotice] = useState('');
+  const [photoStorageUnavailable, setPhotoStorageUnavailable] = useState(false);
+  const [photoQueueReady, setPhotoQueueReady] = useState(!userId || fixedMode === 'outfits');
+  const [pickingPhotos, setPickingPhotos] = useState(false);
+  const pickingGuard = useRef(false);
+  const confirmGuard = useRef(false);
   // Các món của lần tách gần nhất, hiện ngay trong mục "Tách đồ từ outfit" để sửa tên/loại nhanh.
   const [recentExtracted, setRecentExtracted] = useState<Garment[]>([]);
   // Giữ mục đang sửa trong lúc tấm trượt chạy hiệu ứng đóng, nội dung không biến mất giữa chừng.
-  const extractSheet = useSheetItem<ImagePicker.ImagePickerAsset>();
+  const extractSheet = useSheetItem<WardrobePhotoDraft>();
   const garmentSheet = useSheetItem<Garment>();
   const outfitSheet = useSheetItem<SavedOutfit>();
   const columns = width >= 700 ? 3 : 2;
@@ -112,17 +129,30 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   const itemWidth = Math.floor((width - spacing.md * 2 - spacing.md * (columns - 1)) / columns);
 
   // Lần tách đồ đang chờ máy chủ (kể cả khi app đã tắt giữa chừng): máy chủ vẫn xử lý và tự lưu món đồ.
-  const extractRunning = useIsMutating({ mutationKey: EXTRACT_KEY }) > 0;
+  useEffect(() => {
+    if (!userId || fixedMode === 'outfits') return;
+    let active = true;
+    void loadWardrobePhotos(userId).then(photos => {
+      if (active) setPhotoQueue(photos);
+    }).catch(() => {
+      if (active) setPhotoStorageUnavailable(true);
+    }).finally(() => { if (active) setPhotoQueueReady(true); });
+    return () => { active = false; };
+  }, [userId, fixedMode]);
+
+  const pendingExtractKey = ['pending-extract', userId];
+  const extractRunning = useIsMutating({ mutationKey: [...EXTRACT_KEY, userId] }) > 0;
   const pendingExtract = useQuery({
-    queryKey: ['pending-extract'],
-    queryFn: readPendingExtract,
-    enabled: mode === 'garments',
+    queryKey: pendingExtractKey,
+    queryFn: () => userId ? readPendingExtract(userId) : null,
+    enabled: mode === 'garments' && Boolean(userId),
     refetchInterval: (query) => query.state.data ? 15_000 : false,
   });
   const awaitingServer = !extractRunning && Boolean(pendingExtract.data);
 
   const garments = useInfiniteQuery({
-    queryKey: ['garments', 'catalog'],
+    queryKey: ['garments', 'catalog', userId],
+    enabled: Boolean(userId),
     initialPageParam: 0,
     queryFn: ({ pageParam }) => apiRequest<PageResponse<Garment>>(`/api/garments?limit=${PAGE_SIZE}&offset=${pageParam}`),
     getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
@@ -199,34 +229,46 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
   // Món đồ của lần tách đang chờ đã về: dọn trạng thái chờ và báo cho người dùng.
   const pendingBase = pendingExtract.data?.baseTotal;
   useEffect(() => {
-    if (extractRunning || pendingBase === undefined || garmentTotal <= pendingBase) return;
-    void clearPendingExtract().then(() => {
-      void queryClient.invalidateQueries({ queryKey: ['pending-extract'] });
+    if (!userId || extractRunning || pendingBase === undefined || garmentTotal <= pendingBase) return;
+    void clearPendingExtract(userId).then(() => {
+      void queryClient.invalidateQueries({ queryKey: ['pending-extract', userId] });
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
       setMessage('Món đồ vừa tách đã có trong tủ.');
     });
-  }, [extractRunning, garmentTotal, pendingBase, queryClient]);
+  }, [extractRunning, garmentTotal, pendingBase, queryClient, userId]);
+
+  const removePhoto = (draft: WardrobePhotoDraft) => {
+    try {
+      if (userId) removeWardrobePhoto(userId, draft);
+    } catch {
+      setPhotoNotice(photoCopy.cacheFailed);
+    }
+    setPhotoQueue(current => current.filter(photo => photo.id !== draft.id));
+  };
 
   const extract = useMutation({
-    mutationKey: EXTRACT_KEY,
-    mutationFn: async ({ asset, baseTotal, single }: { asset: ImagePicker.ImagePickerAsset; baseTotal: number; single: SingleExtract | null }) => {
-      await markPendingExtract(baseTotal);
-      void queryClient.invalidateQueries({ queryKey: ['pending-extract'] });
+    mutationKey: [...EXTRACT_KEY, userId],
+    mutationFn: async ({ draft, baseTotal, category: singleCategory }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null }) => {
+      if (!userId) throw new ApiError('Bạn cần đăng nhập lại.', 401);
       const form = new FormData();
-      form.append('file', imageUploadFile(asset, 'garment.jpg'));
-      form.append('category', single?.category ?? 'tops');
+      form.append('file', imageUploadFile(draft.asset, 'garment.jpg'));
+      form.append('category', singleCategory ?? 'tops');
       // Thêm 1 món: chỉ tách đúng món thuộc loại đã chọn, kể cả khi ảnh lộ các món khác.
-      if (single) form.append('mode', 'single');
+      if (singleCategory) form.append('mode', 'single');
       form.append('persist', 'true');
+      await markPendingExtract(userId, baseTotal);
+      void queryClient.invalidateQueries({ queryKey: pendingExtractKey });
       const result = await apiRequest<{ items: AiExtractedGarment[]; garments: Garment[]; failed?: FailedExtraction[] }>('/api/garments/ai-extract', {
         method: 'POST',
         body: form,
         timeoutMs: EXTRACT_TIMEOUT_MS,
+        expectedUserId: userId,
       });
       return { garments: result.garments, failed: result.failed ?? [] };
     },
-    onSuccess: async ({ garments: items, failed }) => {
-      await clearPendingExtract();
+    onSuccess: async ({ garments: items, failed }, { draft }) => {
+      if (userId) await clearPendingExtract(userId);
+      removePhoto(draft);
       setRecentExtracted(items);
       if (items.length === 0 && failed.some((item) => item.reason === 'not_detected')) {
         setMessage('AI chưa nhận ra món đồ nào trong ảnh (đã hoàn lượt). Thử ảnh rõ hơn, thấy hết bộ đồ, hoặc dùng "Chỉ thêm 1 món".');
@@ -241,45 +283,83 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
         : '';
       setMessage(added + skipped);
     },
-    onError: async (error) => {
-      // Mất kết nối giữa chừng: máy chủ có thể vẫn đang xử lý, giữ trạng thái chờ để tự tải lại khi xong.
-      if (!(error instanceof ApiError && error.status === 0)) await clearPendingExtract();
+    onError: async (error, { draft }) => {
+      if (error instanceof ApiError && error.status === 0) {
+        // Ảnh đã gửi có thể được máy chủ xử lý tiếp. Không xếp nó lại vào lượt chờ.
+        removePhoto(draft);
+      } else if (userId) await clearPendingExtract(userId);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['garments'] });
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
-      void queryClient.invalidateQueries({ queryKey: ['pending-extract'] });
+      void queryClient.invalidateQueries({ queryKey: pendingExtractKey });
+      confirmGuard.current = false;
     },
   });
 
-  const pickImage = async (source: 'camera' | 'library', kind: ExtractKind) => {
-    setMessage(null);
-    extract.reset();
-    setExtractKind(kind);
-    if (source === 'camera') {
-      const permission = await ImagePicker.requestCameraPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert('Cần quyền dùng camera', 'Hãy cho phép Fitsy dùng camera để chụp ảnh.');
-        return;
+  const pickImage = async (source: 'camera' | 'library' | 'clipboard', kind: ExtractPhotoKind) => {
+    if (!userId || !photoQueueReady || extractRunning || awaitingServer || pickingGuard.current) return;
+    const available = wardrobePhotoBatchLimit - photoQueue.length;
+    if (available <= 0) {
+      setPhotoNotice(photoCopy.limit(wardrobePhotoBatchLimit));
+      return;
+    }
+    pickingGuard.current = true;
+    setPickingPhotos(true);
+    setPhotoNotice('');
+    try {
+      let staged: WardrobePhotoDraft[];
+      if (source === 'clipboard') {
+        const draft = await pasteWardrobePhoto(userId, kind);
+        if (!draft) { setPhotoNotice(photoCopy.emptyClipboard); return; }
+        staged = [draft];
+      } else {
+        if (source === 'camera' && Platform.OS !== 'web') {
+          const permission = await ImagePicker.requestCameraPermissionsAsync();
+          if (!permission.granted) {
+            Alert.alert(extractCopy.camera, extractCopy.cameraPermission);
+            return;
+          }
+        }
+        const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
+        const selection = source === 'camera' ? await ImagePicker.launchCameraAsync(options)
+          : await ImagePicker.launchImageLibraryAsync({
+            ...options, allowsMultipleSelection: available > 1, selectionLimit: available,
+          });
+        if (selection.canceled) return;
+        const { accepted, rejected, overflow } = collectWardrobePhotos(selection.assets, photoQueue.length, asset => {
+          try { imageUploadFile(asset, 'photo.jpg'); return true; } catch { return false; }
+        });
+        staged = [];
+        for (const asset of accepted) staged.push(await stageWardrobePhoto(userId, kind, asset));
+        setPhotoNotice([
+          rejected ? photoCopy.rejected(rejected) : '',
+          overflow ? photoCopy.limit(wardrobePhotoBatchLimit) : '',
+          Platform.OS !== 'web' && staged.some(draft => !draft.persisted) ? photoCopy.cacheFailed : '',
+        ].filter(Boolean).join(' '));
       }
-      const shot = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
-      if (!shot.canceled) extractSheet.show(shot.assets[0]);
-      return;
+      if (staged.length) {
+        const next = [...photoQueue, ...staged];
+        setPhotoQueue(next);
+        if (!photoQueue.length) extractSheet.show(next[0]);
+      }
+    } catch (error) {
+      setPhotoNotice(error instanceof RangeError ? photoCopy.rejected(1)
+        : source === 'clipboard' ? photoCopy.emptyClipboard : photoCopy.pickerError);
+    } finally {
+      pickingGuard.current = false;
+      setPickingPhotos(false);
     }
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Cần quyền truy cập ảnh', 'Hãy cho phép Fitsy truy cập thư viện ảnh để chọn ảnh.');
-      return;
-    }
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
-    if (!picked.canceled) extractSheet.show(picked.assets[0]);
   };
   // Thêm 1 món: hỏi nguồn ảnh bằng hộp thoại hệ thống, loại đồ chọn ở bước xác nhận.
-  const addSingleItem = () => Alert.alert('Thêm 1 món đồ', 'Chụp hoặc chọn ảnh món đồ. Ảnh có lộ món khác cũng chỉ tách đúng loại bạn chọn.', [
-    { text: 'Chụp ảnh', onPress: () => void pickImage('camera', 'single') },
-    { text: 'Chọn ảnh', onPress: () => void pickImage('library', 'single') },
-    { text: 'Huỷ', style: 'cancel' },
-  ]);
+  const addSingleItem = () => {
+    if (!photoQueueReady || pickingGuard.current) return;
+    Alert.alert(extractCopy.single, extractCopy.singleHint, [
+      { text: extractCopy.camera, onPress: () => void pickImage('camera', 'single') },
+      { text: photoCopy.choose, onPress: () => void pickImage('library', 'single') },
+      { text: extractCopy.cancel, style: 'cancel' },
+    ]);
+  };
 
   const entries = useMemo<CatalogEntry[]>(() => {
     if (mode === 'garments') {
@@ -401,6 +481,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
           </View>
           {!searchActive && mode === 'garments' && <OutfitExtractCard
             extracting={extracting}
+            sourceBusy={!photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
             full={remainingSlots === 0}
             maxItems={Math.min(MAX_EXTRACT_ITEMS, Math.max(remainingSlots, 0))}
             // Món đã xoá hoặc đổi tên sau đó: lấy bản mới nhất từ danh sách tủ đồ.
@@ -410,9 +491,30 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
             accessToken={session?.access_token}
             onCapture={() => void pickImage('camera', 'outfit')}
             onPick={() => void pickImage('library', 'outfit')}
+            language={language}
             onAddSingle={addSingleItem}
             onOpenGarment={(garment) => garmentSheet.show(garment)}
           />}
+          {!searchActive && mode === 'garments' && <View style={{
+            gap: spacing.xs, padding: spacing.sm, borderRadius: radius.md,
+            backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.separator,
+          }}>
+            {photoQueue.length > 0 && <>
+              <AppText accessibilityLiveRegion="polite" variant="subhead">{photoCopy.nativePending(photoQueue.length)}</AppText>
+              <AppText variant="caption">{photoQueue.every(photo => photo.persisted) ? photoCopy.deviceHint : photoCopy.sessionHint}</AppText>
+              <AppButton title={photoCopy.review} variant="secondary"
+                disabled={extracting || pickingPhotos || Boolean(extractSheet.item)}
+                onPress={() => { setMessage(null); extract.reset(); extractSheet.show(photoQueue[0]); }} />
+              <AppButton title={photoCopy.discard} variant="secondary"
+                disabled={extracting || pickingPhotos || Boolean(extractSheet.item)}
+                onPress={() => { setPhotoNotice(''); photoQueue.forEach(removePhoto); }} />
+            </>}
+            <AppButton title={photoCopy.paste} variant="secondary"
+              disabled={extracting || !photoQueueReady || pickingPhotos || Boolean(extractSheet.item) || remainingSlots === 0}
+              onPress={() => void pickImage('clipboard', 'outfit')} />
+            {!!photoNotice && <AppText accessibilityLiveRegion="polite" variant="caption">{photoNotice}</AppText>}
+            {photoStorageUnavailable && <AppText accessibilityLiveRegion="polite" variant="caption">{photoCopy.cacheFailed}</AppText>}
+          </View>}
           {!searchActive && mode === 'garments' && <InsightTeaser icon="sparkles" title="Tủ đồ mẫu" text="Thử phối và lưu các món vào tài khoản" onPress={() => router.push('/starter-closet')}/>}
           {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
           {!searchActive && mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
@@ -430,7 +532,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
           {mode === 'garments' && extractError && <Notice
             tone="error"
             text={extractError instanceof ApiError && extractError.status === 0
-              ? 'Mất kết nối khi đang tách đồ.'
+              ? 'Mất kết nối sau khi gửi ảnh. Kiểm tra Tủ đồ trước khi gửi lại.'
               : extractError instanceof Error ? extractError.message : 'Không thể tách đồ từ ảnh này.'}
           />}
           {message && <Notice key={message} tone="success" text={message} onDismiss={() => setMessage(null)} autoHideMs={4500}/>}
@@ -493,18 +595,27 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
       />
 
       <ExtractConfirmSheet
-        key={extractKind}
-        kind={extractKind}
-        asset={extractSheet.item}
+        key={extractSheet.item?.id}
+        kind={extractSheet.item?.kind ?? 'outfit'}
+        asset={extractSheet.item?.asset ?? null}
         visible={extractSheet.visible}
         credits={credits.data}
         maxItems={Math.min(MAX_EXTRACT_ITEMS, remainingSlots)}
         onClose={extractSheet.hide}
         onClosed={extractSheet.clear}
-        onConfirm={(asset, singleCategory) => {
+        onSkip={extractSheet.item ? () => {
+          if (!extractSheet.item) return;
+          removePhoto(extractSheet.item);
+          extractSheet.hide();
+        } : undefined}
+        language={language}
+        onConfirm={singleCategory => {
+          const draft = extractSheet.item;
+          if (!draft || confirmGuard.current || extracting) return;
+          confirmGuard.current = true;
           extractSheet.hide();
           setMessage(null);
-          extract.mutate({ asset, baseTotal: garmentTotal, single: singleCategory ? { category: singleCategory } : null });
+          extract.mutate({ draft, baseTotal: garmentTotal, category: singleCategory });
         }}
       />
       {garmentSheet.item && <GarmentEditor
@@ -551,41 +662,42 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   </PressableScale>;
 }
 
-function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose, onClosed, onConfirm }: {
-  kind: ExtractKind;
+function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose, onClosed, onConfirm, onSkip, language }: {
+  kind: ExtractPhotoKind;
   asset: ImagePicker.ImagePickerAsset | null;
   visible: boolean;
   credits: CreditStatus | undefined;
   maxItems: number;
   onClose: () => void;
   onClosed: () => void;
-  onConfirm: (asset: ImagePicker.ImagePickerAsset, singleCategory: GarmentCategory | null) => void;
+  onConfirm: (singleCategory: GarmentCategory | null) => void;
+  onSkip?: () => void;
+  language: WardrobeLanguage;
 }) {
+  const copy = extractPhotoCopy[language];
   const single = kind === 'single';
   // Loại đồ của món cần thêm (chỉ ở chế độ thêm 1 món).
   const [singleCategory, setSingleCategory] = useState<GarmentCategory>('tops');
   const noCredits = Boolean(credits && !credits.unlimited && (credits.remaining ?? 0) <= 0);
-  const limit = Math.min(single ? 1 : maxItems, credits && !credits.unlimited ? credits.remaining ?? 0 : Number.MAX_SAFE_INTEGER);
-  return <BottomSheet visible={visible} title={single ? 'Thêm món đồ từ ảnh này?' : 'Tách món đồ từ ảnh này?'} onClose={onClose} onClosed={onClosed}>
+  const limit = Math.min(single ? 1 : maxItems, maxItems, credits && !credits.unlimited ? credits.remaining ?? 0 : Number.MAX_SAFE_INTEGER);
+  return <BottomSheet visible={visible} title={single ? copy.reviewSingle : copy.reviewOutfit} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
     {single && <View style={{ gap: spacing.xs }}>
-      <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>Món này là</AppText>
+      <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{copy.chooseCategory}</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={singleCategory === value} onPress={() => setSingleCategory(value)}/>)}
+        {categoryValues.map((value) => <Chip key={value} label={copy.categories[value]} active={singleCategory === value} onPress={() => setSingleCategory(value)}/>)}
       </View>
     </View>}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="body">{single
-        ? 'AI chỉ tách 1 món loại ' + categoryNames[singleCategory].toLowerCase() + ', bỏ qua các món khác trong ảnh.'
-        : 'AI tự tách tối đa ' + Math.max(limit, 0) + ' món từ ảnh.'}</AppText>
-      <AppText variant="subhead">{single ? 'Dùng một lượt tạo ảnh.' : 'Mỗi món dùng một lượt tạo ảnh.'}</AppText>
+      <AppText variant="body">{single ? copy.singleLimit : copy.outfitLimit(Math.max(limit, 0))}</AppText>
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>
-        {credits === undefined ? 'Đang kiểm tra lượt còn lại…' : credits.unlimited ? 'Gói của bạn không giới hạn lượt.' : 'Bạn còn ' + (credits.remaining ?? 0) + ' lượt.'}
+        {credits === undefined ? copy.checking : credits.unlimited ? copy.unlimited : copy.credits(credits.remaining ?? 0)}
       </AppText>
     </View>
-    {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>Đã hết lượt tạo, hãy nâng gói.</AppText>}
-    <AppButton title={single ? 'Thêm món này' : 'Tách đồ bằng AI'} icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => { if (asset) onConfirm(asset, single ? singleCategory : null); }}/>
-    <AppButton title="Huỷ" variant="secondary" onPress={onClose}/>
+    {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>{copy.noCredits}</AppText>}
+    <AppButton title={single ? copy.confirmSingle : copy.confirmOutfit} icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => onConfirm(single ? singleCategory : null)}/>
+    {!!onSkip && <AppButton title={intakeCopy[language].skip} variant="secondary" onPress={onSkip}/>}
+    <AppButton title={copy.cancel} variant="secondary" onPress={onClose}/>
   </BottomSheet>;
 }
 
