@@ -53,3 +53,5 @@ build/
 local.properties
 Claude outputs/
 .claude/
+.archify/
+floorplan/
