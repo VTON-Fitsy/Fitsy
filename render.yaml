@@ -56,7 +56,7 @@ services:
       # Model nhận diện món đồ trong ảnh outfit (mục "Tách đồ từ outfit"). Thiếu biến này thì máy chủ
       # bỏ qua bước nhận diện và chỉ tách đúng loại mặc định, nên luôn phải đặt.
       - key: OPENROUTER_VISION_MODEL
-        value: google/gemini-2.5-flash
+        value: google/gemini-3.5-flash-lite
       - key: OPENROUTER_IMAGE_RESOLUTION
         value: "768"
       - key: OPENROUTER_IMAGE_ASPECT_RATIO
