@@ -12,6 +12,7 @@ import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailProps } from '../../services/image-url'
 import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
 import { OutfitExtractModal } from './OutfitExtractModal'
+import { LEGACY_EXTRACT_ITEMS_PER_PHOTO } from '../../types/plans'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 type SearchCategory = GarmentCategory | 'all'
@@ -198,9 +199,11 @@ type WardrobePanelProps = {
   onGoToFitting?: () => void
   mode?: 'compact' | 'page'
   maxGarments?: number
+  /** Số món tối đa AI tách từ một ảnh theo gói; 0 = gói không có tính năng thêm nhiều món từ 1 ảnh. */
+  extractLimit?: number
 }
 
-export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS }: WardrobePanelProps) {
+export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO }: WardrobePanelProps) {
   const [query, setQuery] = useState('')
   const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
   const [editingGarment, setEditingGarment] = useState<Garment | null>(null)
@@ -359,10 +362,10 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             onClick={() => setIsOutfitExtractOpen(true)}
             disabled={isWardrobeFull}
             className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            title="Tải ảnh bộ đang mặc, AI tách từng món vào tủ"
+            title="Ảnh bộ đang mặc, đồ trải phẳng hay cả tủ đồ: AI tách từng món vào tủ"
           >
             <ImagePlus size={13} />
-            <span>Tách từ outfit</span>
+            <span>Thêm nhiều món từ 1 ảnh</span>
           </button>
           <button
             type="button"
@@ -524,6 +527,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       {isOutfitExtractOpen && (
         <OutfitExtractModal
           remainingSlots={Math.max(0, maxGarments - garments.length)}
+          planLimit={extractLimit}
           onClose={() => setIsOutfitExtractOpen(false)}
         />
       )}

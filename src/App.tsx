@@ -17,7 +17,7 @@ import { livePreviewApi } from './services/live-preview-api'
 import { useFittingRoomStore } from './store/useFittingRoomStore'
 import type { AuthUser } from './types/auth'
 import { MAX_SELECTED_GARMENTS } from './types/fitting-room'
-import { FREE_ENTITLEMENTS } from './types/plans'
+import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
@@ -251,6 +251,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               onAddGarment={openGarmentUpload}
               onGoToFitting={() => navigate('fitting')}
               maxGarments={entitlements.wardrobeItems}
+              extractLimit={entitlements.extractItemsPerPhoto ?? LEGACY_EXTRACT_ITEMS_PER_PHOTO}
             />
           </main>
         )}

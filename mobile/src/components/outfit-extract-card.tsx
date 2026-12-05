@@ -37,16 +37,10 @@ export function OutfitExtractCard({ extracting, full, maxItems, recent, accessTo
   const copy = extractPhotoCopy[language];
   const { width, fontScale } = useWindowDimensions();
   const wide = width >= 390 && fontScale <= 1.2;
+  // Gói không có tách cả bộ (Free): vẫn cho "Thêm một món mỗi ảnh".
+  const locked = !full && maxItems <= 0;
   return <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-      <View style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
-        <AppIcon name="sparkles" size={22} color={brand.primary}/>
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="headline">{copy.heading}</AppText>
-        <AppText variant="caption">{copy.intro(maxItems)}</AppText>
-      </View>
-    </View>
+    <AppText variant="headline">{copy.heading}</AppText>
 
     {extracting
       ? <Animated.View entering={FadeIn.duration(220)} accessibilityRole="progressbar" accessibilityLabel={copy.working} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }}>
@@ -57,13 +51,13 @@ export function OutfitExtractCard({ extracting, full, maxItems, recent, accessTo
           </View>
         </Animated.View>
       : <View style={{ flexDirection: wide ? 'row' : 'column', gap: spacing.sm }}>
-          <AppButton title={copy.camera} icon="camera" disabled={full || sourceBusy} onPress={onCapture} style={wide ? { flex: 1 } : undefined}/>
-          <AppButton title={intakeCopy[language].choose} icon="photo" variant="secondary" disabled={full || sourceBusy} onPress={onPick} style={wide ? { flex: 1 } : undefined}/>
+          <AppButton title={copy.camera} icon="camera" disabled={full || locked || sourceBusy} onPress={onCapture} style={wide ? { flex: 1 } : undefined}/>
+          <AppButton title={intakeCopy[language].choose} icon="photo" variant="secondary" disabled={full || locked || sourceBusy} onPress={onPick} style={wide ? { flex: 1 } : undefined}/>
         </View>}
 
     {!extracting && (full
       ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText>
-      : <AppText variant="caption">{copy.tip}</AppText>)}
+      : locked && <AppText variant="caption">{copy.notInPlan}</AppText>)}
 
     {!extracting && !full && <PressableScale
       accessibilityRole="button"

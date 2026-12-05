@@ -1,4 +1,4 @@
-export const DEFAULT_IMAGE_CREDITS = 10
+export const DEFAULT_IMAGE_CREDITS = 5
 export const MAX_MANUAL_CREDITS = 1_000_000
 
 export type CreditStatus = {

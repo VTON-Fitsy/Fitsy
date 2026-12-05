@@ -76,13 +76,70 @@ const DEFAULT_CATEGORY_DESCRIPTIONS: Record<GarmentCategory, string> = {
 }
 
 /** Món luôn đi theo đôi (giày dép, tất, hoa tai, găng tay): ảnh sản phẩm phải có đủ một đôi. */
-const PAIRED_ITEM_PATTERN = /giày|giầy|dép|guốc|sandal|sneaker|boot|bốt|shoe|loafer|slipper|heel|tất|vớ|sock|hoa tai|khuyên tai|bông tai|earring|găng|glove/i
-export const isPairedItem = (item: { category: GarmentCategory; name: string; description?: string }) =>
-  item.category === 'shoes' || PAIRED_ITEM_PATTERN.test(`${item.name} ${item.description ?? ''}`)
+const PAIRED_ITEM_PATTERN = /giày|giầy|dép|guốc|sandal|sneaker|boot|bốt|shoe|loafer|slipper|heel|tất|vớ|sock|hoa tai|khuyên|bông tai|earring|ear stud|găng|glove|mitten|(^|\s)đôi(\s|$)|\bpair\b/i
+export const isPairedItem = (item: { category: GarmentCategory; name: string; description?: string; pair?: boolean }) =>
+  item.pair === true || item.category === 'shoes' || PAIRED_ITEM_PATTERN.test(`${item.name} ${item.description ?? ''}`)
+
+/** Hai món cùng loại có khung chồng nhau từ mức này trở lên là model liệt kê trùng một món. */
+const DUPLICATE_BOX_IOU = 0.8
+
+type Box2d = [number, number, number, number]
+
+/** Tỉ lệ giao trên hợp (IoU) của hai khung [ymin, xmin, ymax, xmax]. */
+export function boxIoU(a: Box2d, b: Box2d): number {
+  const height = Math.min(a[2], b[2]) - Math.max(a[0], b[0])
+  const width = Math.min(a[3], b[3]) - Math.max(a[1], b[1])
+  if (height <= 0 || width <= 0) return 0
+  const intersection = height * width
+  const area = (box: Box2d) => (box[2] - box[0]) * (box[3] - box[1])
+  return intersection / (area(a) + area(b) - intersection)
+}
+
+const unionBox = (a: Box2d, b: Box2d): Box2d =>
+  [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]
+
+/** Tên so sánh được: bỏ dấu tiếng Việt, chữ thường, chỉ giữ chữ và số. */
+const comparableName = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/**
+ * Lưới an toàn sau prompt: bỏ món model liệt kê trùng. Không còn giới hạn mỗi loại một món,
+ * nên áo sơ mi mặc ngoài áo thun hay hai túi khác nhau vẫn được giữ.
+ * - Cùng loại, khung gần như trùng khít (IoU ≥ 0.8): cùng một món.
+ * - Cùng loại, không có khung để so: trùng tên (bỏ dấu) là cùng một món.
+ * - Đồ theo đôi cùng loại, cùng tên (vd. chiếc giày trái và phải tách riêng): gộp thành một đôi, khung bao cả hai.
+ * Món đứng trước (nổi bật hơn) được giữ.
+ */
+export function dedupeTargets(targets: GarmentTarget[]): GarmentTarget[] {
+  const kept: GarmentTarget[] = []
+  for (const target of targets) {
+    const name = comparableName(target.name)
+    const duplicate = kept.find((existing) => {
+      if (existing.category !== target.category) return false
+      if (existing.box_2d && target.box_2d && boxIoU(existing.box_2d, target.box_2d) >= DUPLICATE_BOX_IOU) return true
+      const sameName = name !== '' && comparableName(existing.name) === name
+      if (!sameName) return false
+      return !existing.box_2d || !target.box_2d || isPairedItem(existing) || isPairedItem(target)
+    })
+    if (!duplicate) {
+      kept.push(target)
+      continue
+    }
+    if ((isPairedItem(duplicate) || isPairedItem(target)) && duplicate.box_2d && target.box_2d) {
+      duplicate.box_2d = unionBox(duplicate.box_2d, target.box_2d)
+      duplicate.pair = true
+    }
+  }
+  return kept
+}
 
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const OPENROUTER_CHAT_API_URL = 'https://openrouter.ai/api/v1/chat/completions'
-export const MAX_DETECTED_TARGETS = 5
+/** Trần kỹ thuật số món tách từ một ảnh (gói Max). Hạn mức từng gói nằm ở entitlements.extractItemsPerPhoto. */
+export const MAX_DETECTED_TARGETS = 20
+/** Số món FLUX chạy cùng lúc trong một lần tách; vẫn đi qua semaphore chung của máy chủ. */
+const parsedExtractConcurrency = Number(process.env.AI_EXTRACT_CONCURRENCY ?? 2)
+const EXTRACT_CONCURRENCY = Number.isInteger(parsedExtractConcurrency) && parsedExtractConcurrency > 0 ? parsedExtractConcurrency : 2
 const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_GENERATED_BASE64_CHARS = Math.ceil(MAX_GENERATED_IMAGE_BYTES / 3) * 4
 
@@ -91,6 +148,8 @@ export type GarmentTarget = {
   name: string
   description: string
   box_2d?: [number, number, number, number] // [ymin, xmin, ymax, xmax] on 0-1000 scale
+  /** Model vision báo món này đi theo đôi (giày, tất, khuyên tai, găng): ảnh sản phẩm phải có đủ hai chiếc. */
+  pair?: boolean
   /** Món mặc định khi bước nhận diện không ra kết quả (không phải món AI thật sự thấy). */
   isFallback?: boolean
   /** Thuộc tính thô model vision trả về; được làm sạch khi tạo kết quả. */
@@ -265,7 +324,13 @@ export class GarmentExtractorService {
     }
 
     // 2. Tự động nhận diện chính xác các món đồ có trong ảnh (Quần, Áo, Vòng cổ, Đồng hồ...)
-    // Nếu có chỉ định tùy chọn thủ công (legacy/tests), sử dụng getTargetGarments
+    // Nếu có chỉ định tùy chọn thủ công (legacy/tests), sử dụng getTargetGarments.
+    // Người dùng chọn số món (trong hạn mức gói): model vision chỉ nhận diện chừng ấy món nổi bật nhất.
+    const requestedLimit = extractOptions?.maxItems
+    const targetLimit = Number.isInteger(requestedLimit) && Number(requestedLimit) >= 0
+      ? Math.min(MAX_DETECTED_TARGETS, Number(requestedLimit))
+      : MAX_DETECTED_TARGETS
+
     let targets: GarmentTarget[]
     if (extractOptions?.single) {
       // Thêm đúng 1 món theo loại người dùng chọn: ảnh có lộ món khác (quần, giày…) cũng bỏ qua.
@@ -275,7 +340,7 @@ export class GarmentExtractorService {
     } else if (extractOptions && (extractOptions.extractOutfit !== undefined || extractOptions.extractAccessories !== undefined)) {
       targets = this.getTargetGarments(defaultCategory, extractOptions)
     } else {
-      targets = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory)
+      targets = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, targetLimit)
       // Tách cả bộ mà AI không nhận ra món nào: đừng bịa một "Áo trong" từ cả ảnh (FLUX gần như
       // chắc chắn hỏng hoặc bị chặn vì ảnh có người). Báo lại để người dùng thử ảnh khác.
       if (targets.every((target) => target.isFallback)) {
@@ -283,17 +348,15 @@ export class GarmentExtractorService {
       }
     }
 
-    const requestedLimit = extractOptions?.maxItems
-    const targetLimit = Number.isInteger(requestedLimit) && Number(requestedLimit) >= 0
-      ? Math.min(MAX_DETECTED_TARGETS, Number(requestedLimit))
-      : MAX_DETECTED_TARGETS
     targets = targets.slice(0, targetLimit)
 
-    // 3. Gọi model FLUX tuần tự từng món và qua semaphore dùng chung để bảo vệ RAM instance.
-    const results: ExtractedGarment[] = []
-    const failed: FailedExtraction[] = []
+    // 3. Gọi FLUX song song tối đa EXTRACT_CONCURRENCY món, mỗi món vẫn qua semaphore dùng chung để
+    // bảo vệ RAM instance. Kết quả giữ đúng thứ tự model vision trả về.
+    const outcomes: Array<{ generated?: ExtractedGarment; failure?: FailedExtraction }> = new Array(targets.length)
+    let nextIndex = 0
+    let fatalError: unknown = null
 
-    for (const item of targets) {
+    const generateOne = async (item: GarmentTarget): Promise<{ generated?: ExtractedGarment; failure?: FailedExtraction }> => {
       try {
         let generated: ExtractedGarment
         try {
@@ -305,7 +368,7 @@ export class GarmentExtractorService {
           console.warn(`[AI Extract] Reference for "${item.name}" was moderated; regenerating from description only.`)
           generated = await aiImageSemaphore.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true))
         }
-        results.push(generated)
+        return { generated }
       } catch (err) {
         // No provider work started when the shared queue is saturated. Surface
         // a retryable error so the reserved credits are refunded.
@@ -321,12 +384,35 @@ export class GarmentExtractorService {
           (chargedLikely ? ' [WARNING: API may have charged for this request]' : ' [No charge expected]'),
         )
         // Không lưu ảnh cắt thô làm "món đồ": người dùng tưởng AI vẽ ra như vậy và mất lượt oan.
-        failed.push({
-          category: item.category,
-          name: item.name,
-          reason: err instanceof FluxRequestError && err.moderated ? 'moderated' : 'failed',
-        })
+        return {
+          failure: {
+            category: item.category,
+            name: item.name,
+            reason: err instanceof FluxRequestError && err.moderated ? 'moderated' : 'failed',
+          },
+        }
       }
+    }
+
+    const worker = async () => {
+      while (fatalError === null && nextIndex < targets.length) {
+        const index = nextIndex++
+        try {
+          outcomes[index] = await generateOne(targets[index]!)
+        } catch (err) {
+          // Hàng đợi đầy hoặc hết hạn mức: dừng nhận món mới, báo lỗi để máy chủ hoàn toàn bộ lượt.
+          fatalError ??= err
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(EXTRACT_CONCURRENCY, targets.length) }, worker))
+    if (fatalError !== null) throw fatalError
+
+    const results: ExtractedGarment[] = []
+    const failed: FailedExtraction[] = []
+    for (const outcome of outcomes) {
+      if (outcome?.generated) results.push(outcome.generated)
+      else if (outcome?.failure) failed.push(outcome.failure)
     }
 
     // Nhiều món từ cùng một ảnh outfit: gắn chung một mã bộ để bộ máy gợi ý ưu tiên mặc lại nguyên bộ.
@@ -403,7 +489,9 @@ Return strictly a JSON object: { "attributes": { "styles": [], "formality": 1, "
     imageBuffer: Buffer,
     mimeType: string,
     defaultCategory: GarmentCategory,
+    maxItems: number = MAX_DETECTED_TARGETS,
   ): Promise<GarmentTarget[]> {
+    const limit = Math.max(1, Math.min(MAX_DETECTED_TARGETS, maxItems))
     const apiKey = this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
     const model = this.options.visionModel || process.env.OPENROUTER_VISION_MODEL
 
@@ -429,16 +517,22 @@ Allowed categories (use ONLY these 6 values):
 
 CRITICAL RULES:
 1. ONLY 1 ITEM RULE: If the photo shows ONLY a single standalone garment (e.g. flat lay of just one shirt or pants), return ONLY that 1 item.
-2. OUTFIT PHOTOS: Detect the primary standalone outfit pieces and visible accessories (maximum 4 to 5 items total):
+2. OUTFIT PHOTOS: Detect the primary standalone outfit pieces and visible accessories (maximum ${limit} items total; if more are visible, keep only the ${limit} most prominent, ordered from most to least prominent):
    - The main top or outerwear. If an inner shirt is mostly hidden beneath a closed/buttoned jacket, ONLY detect the outerwear jacket! DO NOT detect a tiny sliver of an undershirt.
    - The bottom garment (skirt or pants).
    - The footwear (shoes) if clearly shown.
    - Visible fashion accessories (e.g. handbag/bag, wristwatch/watch, sunglasses, hat, necklace) if clearly worn or held.
    - DO NOT detect socks, underwear, phone cases, or tiny buttons.
-3. FLAT-LAY COLLECTIONS: If the photo is a flat-lay of accessories, detect each distinct item (e.g. sunglasses, bag, scarf, watch, necklace), max 5 items.
-4. PRECISE BOUNDING BOXES (box_2d): For each item, provide its exact 2D bounding box as [ymin, xmin, ymax, xmax] normalized on a 0-1000 scale.
-5. Provide concise Vietnamese for "name" (e.g. "Áo khoác kẻ caro", "Chân váy đen", "Túi xách da nâu", "Đồng hồ dây da", "Giày loafer nâu").
-6. Provide precise English for "description" detailing color, pattern, material, and cut for studio product photography.
+3. FLAT-LAY COLLECTIONS: If the photo is a flat-lay of clothes or accessories, detect each distinct item (e.g. shirt, jeans, sunglasses, bag, scarf, watch, necklace), max ${limit} items, most prominent first.
+   WARDROBE / CLOSET / RACK PHOTOS: If the photo shows a wardrobe, closet, clothing rack, shelves or a pile of clothes, detect each distinct garment, shoe pair and accessory, most clearly visible first, max ${limit} items. Skip items that are mostly hidden behind others, folded so tightly that the design cannot be seen, or too small to recognise. Hangers, boxes and furniture are not items.
+4. NO DUPLICATES: List each physical item exactly ONCE. Never list the same item twice under different names (e.g. "Áo thun trắng" and "Áo phông trắng" for one shirt), and never split one item into parts (sleeves, collar, left/right halves).
+   - Items that come as a PAIR (shoes, sandals, boots, socks, earrings, gloves) are ONE item: one entry with "pair": true, never one entry per piece.
+   - Several identical copies of the same design (e.g. two identical rings) are ONE item.
+   - Different items of the same category ARE separate items: e.g. an open shirt worn over a T-shirt, or a tote bag plus a clutch.
+5. DO NOT PAD: Return only items that are really in the photo. Returning fewer than ${limit} items is correct when the photo has fewer; never invent or repeat items to reach the maximum.
+6. PRECISE BOUNDING BOXES (box_2d): For each item, provide its exact 2D bounding box as [ymin, xmin, ymax, xmax] normalized on a 0-1000 scale. For a pair whose two pieces are close together (shoes, socks, gloves, a flat-lay of earrings), the box must enclose BOTH pieces. For earrings worn on a person, box only the most clearly visible piece.
+7. Provide concise Vietnamese for "name" (e.g. "Áo khoác kẻ caro", "Chân váy đen", "Túi xách da nâu", "Đồng hồ dây da", "Giày loafer nâu").
+8. Provide precise English for "description" detailing color, pattern, material, and cut for studio product photography.
 
 ${ATTRIBUTE_INSTRUCTIONS}
 
@@ -450,12 +544,13 @@ Return strictly a JSON object:
       "name": "concise Vietnamese name",
       "description": "precise English description",
       "box_2d": [ymin, xmin, ymax, xmax],
+      "pair": false,
       "attributes": { "styles": [], "formality": 1, "warmth": 1, "colors": [], "pattern": "solid", "seasons": [], "coverage": [], "layer": null }
     }
   ]
 }`
 
-    const userPrompt = `Identify and locate every individual clothing item and fashion accessory in this photo with its box_2d. The user is adding this under category: "${defaultCategory}". If only 1 item is shown, output only that 1 item.`
+    const userPrompt = `Identify and locate up to ${limit} individual clothing items and fashion accessories in this photo with their box_2d, most prominent first. Each physical item once; a pair counts as one item; return fewer if the photo has fewer. The user is adding this under category: "${defaultCategory}". If only 1 item is shown, output only that 1 item.`
 
     try {
       const res = await this.fetchImpl(OPENROUTER_CHAT_API_URL, {
@@ -516,14 +611,14 @@ Return strictly a JSON object:
       }
 
       const parsed = JSON.parse(cleanJson) as
-        | { items?: Array<{ category?: string; name?: string; description?: string; box_2d?: unknown; box?: unknown; attributes?: unknown }> }
-        | Array<{ category?: string; name?: string; description?: string; box_2d?: unknown; box?: unknown; attributes?: unknown }>
+        | { items?: Array<{ category?: string; name?: string; description?: string; box_2d?: unknown; box?: unknown; pair?: unknown; attributes?: unknown }> }
+        | Array<{ category?: string; name?: string; description?: string; box_2d?: unknown; box?: unknown; pair?: unknown; attributes?: unknown }>
       const rawList = Array.isArray(parsed) ? parsed : parsed.items || []
 
       const validTargets: GarmentTarget[] = []
-      const seenKeys = new Set<string>()
 
-      for (const raw of rawList.slice(0, MAX_DETECTED_TARGETS)) {
+      for (const raw of rawList) {
+        if (validTargets.length >= limit) break
         const cat = normalizeGarmentCategory(raw.category)
         if (!cat) {
           console.warn(`[Vision AI] Skipped item with unknown category "${raw.category ?? ''}"`)
@@ -534,17 +629,17 @@ Return strictly a JSON object:
         const description = (raw.description || DEFAULT_CATEGORY_DESCRIPTIONS[cat] || 'clothing item').trim()
         const box_2d = parseBox2d(raw.box_2d ?? raw.box)
 
-        const key = cat === 'accessories' ? `acc_${name.toLowerCase().replace(/[^a-z0-9]/g, '')}` : cat
-        if (seenKeys.has(key)) continue
-        seenKeys.add(key)
-
-        validTargets.push({
+        const candidate: GarmentTarget = {
           category: cat,
           name,
           description,
           box_2d,
+          ...(raw.pair === true ? { pair: true } : {}),
           rawAttributes: raw.attributes,
-        })
+        }
+        // Món trùng (hoặc chiếc còn lại của một đôi) không chiếm suất trong số món người dùng chọn.
+        if (dedupeTargets([...validTargets, candidate]).length === validTargets.length) continue
+        validTargets.push(candidate)
       }
 
       if (validTargets.length === 0) {
@@ -656,7 +751,7 @@ Return strictly a JSON object:
     }
 
     const basePrompt = isPairedItem(item)
-      ? `Professional high-end commercial e-commerce studio product photograph of ONE MATCHING PAIR of this item: ${item.name} (${item.description}) isolated from the reference image. Show exactly two pieces that form one pair — the left one and the right one, mirrored versions of the same design, color and material — placed side by side and slightly angled, on a pure solid white background, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no feet, no legs, no body parts, no model, no other objects, never a single piece and never more than one pair.`
+      ? `Professional high-end commercial e-commerce studio product photograph of ONE MATCHING PAIR of this item: ${item.name} (${item.description}) isolated from the reference image. Show exactly two pieces that form one pair — the left one and the right one, mirrored versions of the same design, color and material — laid flat side by side as a flat-lay with BOTH pieces fully visible and not overlapping, on a pure solid white background, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no feet, no legs, no body parts, no model, no other objects, never a single piece and never more than one pair.`
       : `Professional high-end commercial e-commerce studio product photograph of ONLY this single item: ${item.name} (${item.description}) isolated from the reference image. Clean product display laid completely flat on pure solid white background, front view, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no body parts, no human face, no model, no other objects or accessories, strictly ONLY this one single ${item.name}.`
 
     // Không có ảnh tham chiếu thì bỏ cụm "isolated from the reference image" để model không đi tìm ảnh.
