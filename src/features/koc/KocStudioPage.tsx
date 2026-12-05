@@ -1,4 +1,4 @@
-import { ArrowLeft, BadgeCheck, Loader2, Plus, Sparkles, UserMinus, Users } from 'lucide-react'
+import { ArrowLeft, BadgeCheck, Images, Loader2, Plus, UserMinus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
 import type { AppView } from '../../navigation'
@@ -116,7 +116,7 @@ export function KocStudioPage({
                   <p className="text-xs text-white/55">Người theo dõi</p>
                 </div>
                 <div className="rounded-3xl bg-sage-100 p-5 shadow-xs">
-                  <Sparkles className="mb-5 text-sage-700" />
+                  <Images className="mb-5 text-sage-700" />
                   <b className="text-3xl">{creatorPosts.length}</b>
                   <p className="text-xs text-ink/55">Bài đã đăng</p>
                 </div>

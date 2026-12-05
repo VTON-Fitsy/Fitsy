@@ -255,7 +255,7 @@ export default function LivePreviewRoute() {
           <AppText variant="headline" style={{ color: colors.onBrand, fontVariant: ['tabular-nums'] }}>{secondsLeft}s</AppText>
         </View>}
         {phase === 'ended' && <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.lg, backgroundColor: 'rgba(0,0,0,0.7)' }}>
-          <AppIcon name="sparkles" size={28} color={colors.onBrand}/>
+          <AppIcon name="camera" size={28} color={colors.onBrand}/>
           <AppText variant="headline" style={{ color: colors.onBrand }}>Hết phiên xem trước</AppText>
           <AppText variant="caption" style={{ color: colors.onBrand, textAlign: 'center', opacity: 0.8 }}>Ưng món này? Quay lại và bấm “Tạo outfit ngay” để có ảnh chất lượng cao.</AppText>
         </View>}

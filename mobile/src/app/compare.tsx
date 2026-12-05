@@ -6,7 +6,6 @@ import { GestureDetector, usePanGesture, useTapGesture, useSimultaneousGestures 
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
 import { HeaderInsetView } from '@/components/header-inset-view';
 import { useAuth } from '@/providers/auth-provider';
@@ -91,7 +90,6 @@ export default function CompareRoute() {
           </GestureDetector>
         : <AppText variant="subhead" style={{ textAlign: 'center' }}>Chưa có đủ hai ảnh để so sánh.</AppText>}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
-        <AppIcon name="sparkles" size={14} color={brand.accent}/>
         <AppText variant="caption">Kéo thanh giữa hoặc chạm vào ảnh để so sánh</AppText>
       </View>
     </HeaderInsetView>

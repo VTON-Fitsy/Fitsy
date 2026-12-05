@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Shuffle, Check, Sparkles } from 'lucide-react'
+import { Shuffle, Check } from 'lucide-react'
 
 export type GarmentCategory = 'tops' | 'bottoms' | 'shoes'
 
@@ -107,7 +107,6 @@ interface StageSlotProps {
 function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: StageSlotProps) {
   const [displayItem, setDisplayItem] = useState(item)
   const [prevItem, setPrevItem] = useState<GarmentItem | null>(null)
-  const [showSparkle, setShowSparkle] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -126,11 +125,6 @@ function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: Stage
 
     setPrevItem(displayItem)
     setDisplayItem(item)
-    setShowSparkle(true)
-
-    const sparkleTimer = setTimeout(() => {
-      setShowSparkle(false)
-    }, 600)
 
     timerRef.current = setTimeout(() => {
       setPrevItem(null)
@@ -139,7 +133,6 @@ function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: Stage
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current)
-      clearTimeout(sparkleTimer)
     }
   }, [item, displayItem])
 
@@ -157,16 +150,6 @@ function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: Stage
       <span className="pointer-events-none absolute top-1.5 left-2.5 z-10 text-[9px] font-bold text-ink/50 uppercase tracking-wider select-none">
         {label}
       </span>
-
-      {/* Sparkle effect when item changes */}
-      {showSparkle && (
-        <span
-          key={`sparkle-${displayItem.id}-${changedSlotKey}`}
-          className="absolute top-2 right-2.5 z-20 pointer-events-none text-amber-500 animate-sparkle-pop motion-reduce:!hidden"
-        >
-          <Sparkles size={16} />
-        </span>
-      )}
 
       {/* Exiting previous image */}
       {prevItem && (

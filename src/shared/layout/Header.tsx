@@ -1,5 +1,5 @@
 import { BadgeDollarSign, Crown, Home, Images, LogOut, Settings, ShieldCheck, Shirt, ShoppingBag, UserRound, Users, WandSparkles } from 'lucide-react'
-import { startTransition, useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { appViewPaths, type AppView } from '../../navigation'
 import type { AuthUser } from '../../types/auth'
 import { NotificationBell } from '../../features/social/NotificationBell'
@@ -46,65 +46,190 @@ export function Header({
   const navigationView = activeView === 'settings' || activeView === 'plans' ? 'profile' : activeView
   const targetIndex = Math.max(0, navigationItems.findIndex((item) => item.view === navigationView))
 
-  const [slider, setSlider] = useState<{
-    current: number
-    from: number
-    to: number
-    dist: number
-    isAnimating: boolean
-    animKey: number
+  const trackRef = useRef<HTMLDivElement>(null)
+  const [floatIndex, setFloatIndex] = useState(targetIndex)
+  const [isDroplet, setIsDroplet] = useState(false)
+  const [dropletSquish, setDropletSquish] = useState({ sx: 1, sy: 1 })
+  const floatRef = useRef(targetIndex)
+  const animRafRef = useRef(0)
+  const dragRef = useRef<{
+    active: boolean
+    moved: boolean
+    pointerId: number
+    startX: number
+    startIndex: number
+    lastX: number
   }>({
-    current: targetIndex,
-    from: targetIndex,
-    to: targetIndex,
-    dist: 0,
-    isAnimating: false,
-    animKey: 0,
+    active: false,
+    moved: false,
+    pointerId: -1,
+    startX: 0,
+    startIndex: targetIndex,
+    lastX: 0,
   })
+
+  const animateLensTo = useCallback((destination: number) => {
+    cancelAnimationFrame(animRafRef.current)
+    const from = floatRef.current
+    if (Math.abs(destination - from) < 0.005) {
+      floatRef.current = destination
+      setFloatIndex(destination)
+      setIsDroplet(false)
+      setDropletSquish({ sx: 1, sy: 1 })
+      return
+    }
+
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (reducedMotion) {
+      floatRef.current = destination
+      setFloatIndex(destination)
+      setIsDroplet(false)
+      setDropletSquish({ sx: 1, sy: 1 })
+      return
+    }
+
+    const duration = Math.min(440, 260 + Math.abs(destination - from) * 32)
+    const startTime = performance.now()
+    setIsDroplet(true)
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration)
+      // Spring-like easeOutBack nhẹ
+      const c1 = 1.25
+      const c3 = c1 + 1
+      const eased = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2)
+      const next = from + (destination - from) * eased
+      floatRef.current = next
+      setFloatIndex(next)
+
+      // Hiệu ứng giọt kính lồi phồng lên nhẹ ở giữa quãng trượt
+      const bell = Math.sin(t * Math.PI)
+      setDropletSquish({
+        sx: 1 - bell * 0.08,
+        sy: 1 + bell * 0.16,
+      })
+
+      if (t < 1) {
+        animRafRef.current = requestAnimationFrame(tick)
+      } else {
+        floatRef.current = destination
+        setFloatIndex(destination)
+        setIsDroplet(false)
+        setDropletSquish({ sx: 1, sy: 1 })
+      }
+    }
+
+    animRafRef.current = requestAnimationFrame(tick)
+  }, [])
+
+  useEffect(() => () => cancelAnimationFrame(animRafRef.current), [])
 
   const prevTargetRef = useRef(targetIndex)
   useEffect(() => {
     if (prevTargetRef.current !== targetIndex) {
-      const from = prevTargetRef.current
       prevTargetRef.current = targetIndex
-      setSlider({
-        current: targetIndex,
-        from,
-        to: targetIndex,
-        dist: Math.abs(targetIndex - from),
-        isAnimating: true,
-        animKey: Date.now(),
-      })
+      if (!dragRef.current.active) {
+        animateLensTo(targetIndex)
+      }
     }
-  }, [targetIndex])
+  }, [targetIndex, animateLensTo])
 
   const openView = (event: MouseEvent<HTMLAnchorElement>, view: AppView, index: number) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    if (index === slider.current && activeView === view) return
+    if (dragRef.current.moved) {
+      dragRef.current.moved = false
+      return
+    }
+    if (index === targetIndex && activeView === view) return
 
-    const from = slider.current
     prevTargetRef.current = index
-
-    setSlider({
-      current: index,
-      from,
-      to: index,
-      dist: Math.max(1, Math.abs(index - from)),
-      isAnimating: true,
-      animKey: Date.now(),
-    })
+    animateLensTo(index)
 
     startTransition(() => {
       onViewChange(view)
     })
   }
 
-  const handleAnimationEnd = () => {
-    setSlider((prev) => ({
-      ...prev,
-      isAnimating: false,
-    }))
+  const onTrackPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return
+    cancelAnimationFrame(animRafRef.current)
+    dragRef.current = {
+      active: true,
+      moved: false,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startIndex: floatRef.current,
+      lastX: event.clientX,
+    }
+  }
+
+  const onTrackPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag.active || drag.pointerId !== event.pointerId) return
+    const dx = event.clientX - drag.startX
+    if (!drag.moved && Math.abs(dx) < 6) return
+
+    if (!drag.moved) {
+      drag.moved = true
+      setIsDroplet(true)
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
+
+    const trackW = trackRef.current?.clientWidth || 470
+    const slotW = (trackW - 12) / navigationItems.length
+    const next = Math.max(0, Math.min(navigationItems.length - 1, drag.startIndex + dx / slotW))
+    const vx = Math.abs(event.clientX - drag.lastX)
+    drag.lastX = event.clientX
+
+    floatRef.current = next
+    setFloatIndex(next)
+    setDropletSquish({
+      sx: 0.9 + Math.min(0.14, vx * 0.008),
+      sy: 1.15 - Math.min(0.06, vx * 0.004),
+    })
+  }
+
+  const finishDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current
+    if (!drag.active || drag.pointerId !== event.pointerId) return
+    const wasMoved = drag.moved
+    drag.active = false
+    if (wasMoved) {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+      const nearest = Math.max(0, Math.min(navigationItems.length - 1, Math.round(floatRef.current)))
+      const targetItem = navigationItems[nearest]
+      prevTargetRef.current = nearest
+      animateLensTo(nearest)
+      if (targetItem && targetItem.view !== navigationView) {
+        startTransition(() => {
+          onViewChange(targetItem.view)
+        })
+      }
+      window.setTimeout(() => {
+        dragRef.current.moved = false
+      }, 0)
+    }
+  }
+
+  const onTrackKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const delta = event.key === 'ArrowRight' ? 1 : -1
+    const nextIdx = (targetIndex + delta + navigationItems.length) % navigationItems.length
+    const nextItem = navigationItems[nextIdx]
+    if (!nextItem) return
+    prevTargetRef.current = nextIdx
+    animateLensTo(nextIdx)
+    startTransition(() => {
+      onViewChange(nextItem.view)
+    })
   }
 
   return (
@@ -154,57 +279,52 @@ export function Header({
           </button>
         </div>
 
-        {/* Capsule Navigation Bar - Căn chính giữa trang */}
+        {/* Liquid Glass Capsule Navigation Bar - Căn chính giữa trang */}
         <nav className="hidden justify-center lg:flex" aria-label="Điều hướng chính">
-          <div className="relative flex h-12 w-full max-w-[410px] items-center rounded-full border border-white/10 bg-[#16171a] p-1.5 shadow-[0_10px_35px_rgba(0,0,0,0.35)] sm:h-13 sm:w-[470px]">
-            {/* Sliding translucent gray capsule box with stretch physics */}
+          <div
+            ref={trackRef}
+            onPointerDown={onTrackPointerDown}
+            onPointerMove={onTrackPointerMove}
+            onPointerUp={finishDrag}
+            onPointerCancel={finishDrag}
+            onKeyDown={onTrackKeyDown}
+            className="app-nav-track relative flex h-12 w-full max-w-[410px] touch-none select-none items-center rounded-full p-1.5 sm:h-13 sm:w-[470px]"
+          >
+            {/* Thấu kính thủy tinh lỏng (Liquid Glass Lens) trượt và kéo trực tiếp được */}
             <span
-              key={slider.animKey}
-              className={'app-nav-slider ' + (slider.isAnimating ? 'is-animating' : '')}
-              style={
-                {
-                  '--from-idx': slider.from,
-                  '--to-idx': slider.to,
-                  '--dist': slider.dist,
-                  transform: slider.isAnimating
-                    ? undefined
-                    : `translate3d(${slider.current * 100}%, 0, 0)`,
-                } as CSSProperties
-              }
-              onAnimationEnd={handleAnimationEnd}
+              className={'app-nav-slider z-10 ' + (isDroplet ? 'is-droplet' : '')}
+              style={{
+                transform: `translate3d(${floatIndex * 100}%, 0, 0) scale(${dropletSquish.sx}, ${dropletSquish.sy})`,
+              }}
               aria-hidden="true"
             />
 
-            <div className="relative z-10 grid h-full w-full grid-cols-8">
+            <div className="relative z-20 grid h-full w-full grid-cols-8">
               {navigationItems.map((item, index) => {
                 const Icon = item.icon
-                const isActive = navigationView === item.view || (slider.isAnimating && slider.to === index)
+                const proximity = Math.max(0, 1 - Math.abs(index - floatIndex))
+                const isActive = proximity > 0.55 || (!isDroplet && navigationView === item.view)
                 const count = item.view === 'outfits' ? historyCount : item.view === 'fitting' ? selectedCount : 0
                 return (
                   <a
                     key={item.view}
                     href={appViewPaths[item.view]}
                     onClick={(event) => openView(event, item.view, index)}
+                    draggable={false}
                     title={item.label}
                     aria-label={item.label}
-                    aria-current={isActive ? 'page' : undefined}
+                    aria-current={navigationView === item.view ? 'page' : undefined}
                     className={
-                      'btn-mobile-squish group flex h-full w-full items-center justify-center rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ' +
+                      'group flex h-full w-full items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ' +
                       (isActive
-                        ? 'text-white'
-                        : 'text-white/45 hover:text-white/80')
+                        ? 'text-[#111114] dark:text-white'
+                        : 'text-[#111114]/45 hover:text-[#111114]/80 dark:text-white/45 dark:hover:text-white/80')
                     }
                   >
                     <span className="relative flex items-center justify-center">
                       <Icon
-                        size={20}
-                        strokeWidth={isActive ? 2.4 : 1.8}
-                        className={
-                          'transition-all duration-200 ' +
-                          (isActive
-                            ? 'scale-110 drop-shadow-[0_1px_4px_rgba(255,255,255,0.35)]'
-                            : 'group-hover:scale-105')
-                        }
+                        size={Math.round(20 + proximity * 2)}
+                        strokeWidth={isActive ? 2.35 : 1.75}
                         aria-hidden="true"
                       />
                       {count > 0 && (
@@ -212,8 +332,8 @@ export function Header({
                           className={
                             'absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold shadow-xs transition-transform duration-300 ' +
                             (isActive
-                              ? 'bg-white text-[#16171a] ring-2 ring-[#16171a]'
-                              : 'bg-white/90 text-[#16171a] ring-1 ring-[#16171a]')
+                              ? 'bg-[#111114] text-white ring-2 ring-white/80 dark:bg-white dark:text-[#16171a] dark:ring-[#16171a]'
+                              : 'bg-[#111114]/85 text-white ring-1 ring-white/70 dark:bg-white/90 dark:text-[#16171a] dark:ring-[#16171a]')
                           }
                         >
                           {count}

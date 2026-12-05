@@ -7,7 +7,6 @@ import {
   Images,
   Loader2,
   Maximize2,
-  Sparkles,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { AppView } from '../../navigation'
@@ -338,7 +337,6 @@ export function ProfilePage({
                 onClick={() => onNavigate('fitting')}
                 className="mt-4 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] dark:bg-white px-4 py-2 text-xs font-bold text-white dark:text-black transition hover:bg-black dark:hover:bg-neutral-200"
               >
-                <Sparkles size={13} className="text-white dark:text-black" />
                 <span>Tạo outfit</span>
               </button>
             </div>

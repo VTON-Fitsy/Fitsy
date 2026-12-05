@@ -2,6 +2,7 @@ const PREFIX = 'fitsy:'
 
 export const storageKeys = {
   theme: `${PREFIX}theme`,
+  wardrobePageSize: `${PREFIX}wardrobe-page-size`,
   onboarding: (userId: string) => `${PREFIX}onboarding:${userId}:v1`,
   stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
 }

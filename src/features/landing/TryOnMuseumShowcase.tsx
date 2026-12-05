@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Sparkles, Play, Pause, SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Play, Pause, SlidersHorizontal, ChevronLeft, ChevronRight, Shirt } from 'lucide-react'
 import { useInView } from './useInView'
 import { OutfitComposer } from './OutfitComposer'
 
@@ -201,7 +201,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end mb-10 sm:mb-14">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-[11px] font-semibold tracking-wider text-white uppercase backdrop-blur-md shadow-2xs">
-              <Sparkles size={12} className="text-[#FF5A6E]" />
               <span>CÔNG NGHỆ THỬ ĐỒ AI THẾ HỆ MỚI</span>
             </div>
 
@@ -241,7 +240,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                   : 'text-white/75 hover:text-white hover:bg-white/10'
               }`}
             >
-              <Sparkles size={13} className={activeTab === 'composer' ? 'text-[#111114]' : 'text-[#FF5A6E]'} />
+              <Shirt size={13} className={activeTab === 'composer' ? 'text-[#111114]' : 'text-[#FF5A6E]'} />
               <span>Phối thử</span>
             </button>
             <button

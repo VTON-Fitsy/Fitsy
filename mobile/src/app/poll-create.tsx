@@ -22,8 +22,8 @@ const DURATIONS = [1, 2, 3, 6, 12, 24] as const;
 const durationLabel = (hours: number) => hours === 24 ? '1 ngày' : hours + ' giờ';
 
 type Audience = 'public' | 'friends' | 'friends_except' | 'specific';
-const AUDIENCES: { value: Audience; label: string; hint: string; icon: 'sparkles' | 'people' | 'minus' | 'check' }[] = [
-  { value: 'public', label: 'Công khai', hint: 'Mọi bạn bè và người theo dõi', icon: 'sparkles' },
+const AUDIENCES: { value: Audience; label: string; hint: string; icon: 'explore' | 'people' | 'minus' | 'check' }[] = [
+  { value: 'public', label: 'Công khai', hint: 'Mọi bạn bè và người theo dõi', icon: 'explore' },
   { value: 'friends', label: 'Bạn bè', hint: 'Tất cả bạn bè', icon: 'people' },
   { value: 'friends_except', label: 'Bạn bè ngoại trừ…', hint: 'Bỏ bớt vài người', icon: 'minus' },
   { value: 'specific', label: 'Bạn bè cụ thể', hint: 'Chỉ những người bạn chọn', icon: 'check' },

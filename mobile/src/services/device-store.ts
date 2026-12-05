@@ -1,4 +1,5 @@
 import { authStorage } from '@/services/auth-storage';
+import { parseWardrobePageSize, type WardrobePageSize } from '../../../src/shared/wardrobe/pagination';
 
 /** Lưu nhỏ trên máy (SecureStore trên native, localStorage trên web). */
 
@@ -141,4 +142,15 @@ export async function clearLocalWornLog() {
 
 export async function clearLocalSavedLooks() {
   await authStorage.removeItem(SAVED_LOOKS_KEY).catch(() => undefined);
+}
+
+const WARDROBE_PAGE_SIZE_KEY = 'fitsy.wardrobe-page-size';
+
+/** Số món mỗi trang của Tủ đồ người dùng đã chọn (10/20/50/Tất cả). */
+export async function readWardrobePageSize(): Promise<WardrobePageSize> {
+  return parseWardrobePageSize(await authStorage.getItem(WARDROBE_PAGE_SIZE_KEY).catch(() => null));
+}
+
+export async function writeWardrobePageSize(size: WardrobePageSize) {
+  await authStorage.setItem(WARDROBE_PAGE_SIZE_KEY, String(size)).catch(() => undefined);
 }

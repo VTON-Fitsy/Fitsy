@@ -1,4 +1,4 @@
-import { Camera, LoaderCircle, Shirt, Sparkles } from 'lucide-react'
+import { Camera, LoaderCircle, Shirt } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
 import { BrandMark } from './shared/components/BrandMark'
@@ -276,10 +276,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <button
                 type="button"
                 onClick={() => setIsRecommendationOpen(true)}
-                className="group flex items-center gap-2 self-start rounded-full border border-amber-300/80 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 shadow-xs transition-all hover:bg-amber-100 hover:border-amber-400 hover:shadow-md sm:self-auto"
+                className="group flex items-center gap-2 self-start rounded-full border border-amber-300/80 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 shadow-xs transition-all hover:bg-amber-100 hover:border-amber-400 hover:shadow-md dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 sm:self-auto"
                 title="Gợi ý outfit tự động theo thời tiết & hoàn cảnh"
               >
-                <Sparkles size={15} className="text-amber-600 transition-transform group-hover:scale-110" />
                 <span>Gợi ý phối đồ</span>
               </button>
               <button
@@ -289,7 +288,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               >
                 <Shirt size={15} className="text-ink/60 transition-transform group-hover:scale-110" />
                 <span>Chọn đồ</span>
-                <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-bold text-ink">
+                <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-bold text-ink dark:bg-white/10">
                   {selectedCount}/{MAX_SELECTED_GARMENTS}
                 </span>
               </button>
@@ -303,13 +302,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               />
             )}
 
-            <nav className="mb-5 grid grid-cols-3 overflow-hidden rounded-[22px] border border-black/[0.07] bg-white/75 p-1.5 shadow-xs backdrop-blur-sm" aria-label="Các bước tạo ảnh">
+            <nav className="mb-5 grid grid-cols-3 overflow-hidden rounded-[22px] border border-black/[0.07] bg-white/75 p-1.5 shadow-xs backdrop-blur-sm dark:border-white/10 dark:bg-[#191d1b]/95" aria-label="Các bước tạo ảnh">
               <button
                 type="button"
                 onClick={() => document.getElementById('fitting-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] sm:px-4"
+                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] dark:hover:bg-white/[0.06] sm:px-4"
               >
-                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent ? 'bg-sage-700 text-white' : 'bg-amber-100 text-amber-800')}>
+                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent ? 'bg-sage-700 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200')}>
                   {personImage && privacyConsent ? '✓' : '1'}
                 </span>
                 <span className="min-w-0">
@@ -322,9 +321,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <button
                 type="button"
                 onClick={() => navigate('wardrobe')}
-                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] sm:px-4"
+                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] dark:hover:bg-white/[0.06] sm:px-4"
               >
-                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/55')}>
+                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>
                   {selectedCount > 0 ? '✓' : '2'}
                 </span>
                 <span className="min-w-0">
@@ -335,9 +334,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <button
                 type="button"
                 onClick={() => document.getElementById('generate-try-on')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] sm:px-4"
+                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] dark:hover:bg-white/[0.06] sm:px-4"
               >
-                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white' : 'bg-black/[0.06] text-ink/55')}>3</span>
+                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>3</span>
                 <span className="min-w-0">
                   <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">Tạo ảnh</span>
                   <span className="hidden truncate text-[10px] text-ink/40 sm:block">{personImage && privacyConsent && selectedCount > 0 ? 'Sẵn sàng' : 'Chưa sẵn sàng'}</span>

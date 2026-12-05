@@ -1,5 +1,5 @@
 import type { LandingCopy } from './landing-copy'
-import { ArrowRight, Sparkles } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { Magnetic } from './LandingMotion'
 import { Reveal } from './Reveal'
 
@@ -43,7 +43,6 @@ export function MeshCta({ copy, loggedIn, onPrimary, onSecondary }: ClosingProps
                 onClick={onPrimary}
                 className="btn-shine group relative inline-flex min-h-[48px] items-center gap-2 overflow-hidden rounded-full bg-[#FAF8F4] px-7 py-3 text-sm font-bold text-[#241F1B] shadow-[0_12px_32px_rgba(12,8,4,0.45)] transition-transform duration-200 hover:scale-[1.04] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#241C16]"
               >
-                <Sparkles size={15} className="text-[#8C6239]" />
                 <span>{loggedIn ? copy.fitting : copy.tryNow}</span>
                 <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-1" />
               </button>
@@ -66,7 +65,7 @@ export function MeshCta({ copy, loggedIn, onPrimary, onSecondary }: ClosingProps
 const LETTERS = ['F', 'I', 'T', 'S', 'Y']
 
 /**
- * Chữ FITSY khổng lồ, mờ dần xuống đáy trang; dấu lấp lánh vàng ấm của logo mọc trên chữ "I".
+ * Chữ FITSY khổng lồ, mờ dần xuống đáy trang.
  * Mỗi chữ nhích lên một chút khi rê chuột qua.
  */
 export function GiantWordmark({ night = false }: { night?: boolean }) {
@@ -90,13 +89,6 @@ export function GiantWordmark({ night = false }: { night?: boolean }) {
             }`}
           >
             {letter}
-            {letter === 'I' && (
-              <Sparkles
-                className="wordmark-spark absolute left-1/2 top-[-0.02em] -translate-x-1/2 text-[#E5484D]"
-                style={{ width: '0.2em', height: '0.2em' }}
-                strokeWidth={2}
-              />
-            )}
           </span>
         ))}
       </div>

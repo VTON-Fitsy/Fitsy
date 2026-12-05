@@ -1,7 +1,7 @@
 import type { LandingCopy } from './landing-copy'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { Bookmark, Camera, ChevronLeft, ChevronRight, CloudSun, Heart, Layers, MoveHorizontal, Palette, Shirt } from 'lucide-react'
+import { Bookmark, Camera, ChevronLeft, ChevronRight, CloudSun, Heart, Layers, Palette, Shirt } from 'lucide-react'
 
 type GalleryCard = {
   id: string
@@ -170,9 +170,6 @@ export function FeatureDeck({ night = false, copy }: { night?: boolean; copy: La
             {copy.featureTitle}
           </h2>
         </div>
-        <p className={`text-xs font-light max-w-sm sm:text-right ${night ? 'text-[#F3ECE3]/70' : 'text-[#241F1B]/65'}`}>
-          {current.desc}
-        </p>
       </div>
 
       {/* Sân khấu vòng cung 3D kéo ngang trên nền trong suốt */}
@@ -247,18 +244,6 @@ export function FeatureDeck({ night = false, copy }: { night?: boolean; copy: La
             </div>
           )
         })}
-
-        {/* Nhãn gợi ý kéo góc dưới trái */}
-        <div
-          className={`pointer-events-none absolute bottom-3 left-5 z-40 inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-[11px] font-medium backdrop-blur-md sm:bottom-4 sm:left-8 ${
-            night
-              ? 'border-white/15 bg-white/15 text-white/90'
-              : 'border-black/10 bg-[#241F1B]/80 text-[#FAF8F4]'
-          }`}
-        >
-          <MoveHorizontal size={13} className="text-[#D4A86A]" />
-          <span>{copy.swipe}</span>
-        </div>
       </div>
       <div className="mx-auto mt-2 flex gap-3">
         <button type="button" aria-label={copy.previousFeature} onClick={() => moveBy(-1)} className="grid size-11 place-items-center rounded-full border [border-color:var(--fitsy-line)]"><ChevronLeft size={18} /></button>

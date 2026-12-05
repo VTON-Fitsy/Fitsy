@@ -3,11 +3,12 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import Animated, { Easing, FadeIn, FadeOut, ZoomIn, ZoomOut, cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
+import { DotMatrixRingLoader } from '@/components/dot-matrix-ring-loader';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
 import { PressableScale } from '@/components/pressable-scale';
@@ -34,19 +35,7 @@ import type { Garment, LivePreviewStatus, PageResponse, PersonImage, PersonImage
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 type TryOnNotice = { tone: 'success' | 'info'; text: string };
-/** Thời gian ước tính một lần tạo ảnh, dùng cho thanh tiến độ (chỉ để báo hiệu, không phải tiến độ thật). */
-const EXPECTED_GENERATION_MS = 45_000;
 const GARMENT_PAGE_SIZE = 40;
-
-/** Mẹo hiện luân phiên trong lúc chờ tạo ảnh. */
-const WAITING_TIPS = [
-  'Áo sáng màu + quần tối màu luôn là công thức an toàn.',
-  'Sơ vin nhẹ phía trước giúp chân trông dài hơn.',
-  'Một món phụ kiện nổi bật là đủ, đừng để tất cả cùng "nói".',
-  'Đồ oversize hợp nhất khi phần còn lại gọn gàng.',
-  'Giày cùng tông với quần giúp dáng liền mạch.',
-  'Ảnh rõ người, đủ sáng thì AI phối càng chuẩn.',
-];
 
 export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?: () => void; active?: boolean } = {}) {
   const brand = useBrandColors();
@@ -373,7 +362,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
               back={latestFront ? latestBack?.imageUrl : null}
               onPressImage={(uri, angle) => router.push({ pathname: '/image-viewer', params: { uri, title: !latestFront ? 'Ảnh toàn thân' : angle === 'back' ? 'Outfit · góc sau' : 'Outfit · góc trước' } })}
               overlay={generate.isPending
-                ? <GeneratingOverlay key={generate.submittedAt} angle={generate.variables ?? 'front'} garments={selectedItems}/>
+                ? <DotMatrixRingLoader key={generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? 'Đang tạo góc sau' : 'Đang tạo outfit'}/>
                 : revealFrom ? <RevealOverlay key={revealFrom} from={revealFrom} onDone={clearReveal}/> : null}
             />
           : <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh toàn thân" onPress={startUpload} disabled={upload.isPending} style={({ pressed }) => ({ width: '100%', aspectRatio: 3 / 5, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
@@ -420,7 +409,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
         variant="secondary"
         onPress={() => router.push({ pathname: '/live-preview', params: selectedGarmentIds[0] ? { garmentId: selectedGarmentIds[0] } : {} })}/>}
       {latestFront && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        {personItem && <AppButton title="Trước / Sau" icon="sparkles" variant="secondary" style={{ flex: 1 }}
+        {personItem && <AppButton title="Trước / Sau" variant="secondary" style={{ flex: 1 }}
           onPress={() => router.push({ pathname: '/compare', params: { before: personItem.imageUrl, after: latestFront.imageUrl } })}/>}
         <AppButton title="Chia sẻ" icon="link" variant="secondary" style={{ flex: 1 }}
           onPress={() => router.push({ pathname: '/share-card', params: { uri: latestFront.imageUrl } })}/>
@@ -546,7 +535,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 54, borderRadius: radius.full, borderCurve: 'continuous', backgroundColor: brand.primary, opacity: !canGenerate && !generatingFront ? 0.45 : 1, boxShadow: canGenerate ? '0 8px 20px rgba(20, 26, 60, 0.22)' : undefined }}>
         {generatingFront
           ? <><ActivityIndicator color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand }}>Đang tạo outfit…</AppText></>
-          : <><AppIcon name="sparkles" size={22} color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>Tạo outfit ngay</AppText></>}
+          : <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>Tạo outfit ngay</AppText>}
       </PressableScale>
       {generateHint && <AppText variant="caption" style={{ textAlign: 'center' }}>{generateHint}</AppText>}
       {outfitsFull && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.lg }}>
@@ -561,86 +550,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   </View>;
 }
 
-/**
- * Lớp phủ trên ảnh trong lúc AI đang tạo outfit: nền "thở" nhẹ, các món đã chọn lần lượt bay vào
- * giữa ảnh như đang được mặc lên, mẹo phối đồ đổi mỗi vài giây, thanh tiến độ ước tính
- * (chạy chậm dần, dừng ở 92% tới khi có kết quả) và thời gian đã chờ.
- */
-function GeneratingOverlay({ angle, garments }: { angle: 'front' | 'back'; garments: Garment[] }) {
-  const brand = useBrandColors();
-  const reduceMotion = useReducedMotion();
-  const pulse = useSharedValue(0);
-  const progress = useSharedValue(0);
-  const [elapsed, setElapsed] = useState(0);
-  const [tip, setTip] = useState(() => Math.floor(Math.random() * WAITING_TIPS.length));
-  useEffect(() => {
-    if (!reduceMotion) {
-      pulse.set(withRepeat(withSequence(
-        withTiming(1, { duration: 900, easing: Easing.inOut(Easing.quad) }),
-        withTiming(0, { duration: 900, easing: Easing.inOut(Easing.quad) }),
-      ), -1));
-    }
-    progress.set(withTiming(0.92, { duration: EXPECTED_GENERATION_MS * 1.6, easing: Easing.out(Easing.cubic) }));
-    const startedAt = Date.now();
-    const timer = setInterval(() => {
-      const seconds = Math.floor((Date.now() - startedAt) / 1000);
-      setElapsed(seconds);
-      if (seconds > 0 && seconds % 5 === 0) setTip((value) => (value + 1) % WAITING_TIPS.length);
-    }, 1000);
-    return () => { cancelAnimation(pulse); cancelAnimation(progress); clearInterval(timer); };
-  }, [pulse, progress, reduceMotion]);
-  const backdrop = useAnimatedStyle(() => ({ opacity: 0.5 + pulse.get() * 0.2 }));
-  const bar = useAnimatedStyle(() => ({ width: (progress.get() * 100) + '%' }));
-  const flying = garments.slice(0, 4);
-  return <Animated.View
-    entering={FadeIn.duration(220)}
-    exiting={FadeOut.duration(260)}
-    accessibilityRole="progressbar"
-    accessibilityLabel="Đang tạo outfit"
-    style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.xl, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>
-    <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: brand.primary }, backdrop]}/>
-    {!reduceMotion && flying.map((item, index) => <FlyingGarment key={item.id} garment={item} index={index} count={flying.length}/>)}
-    <View style={{ alignItems: 'center', gap: spacing.sm, padding: spacing.md, width: '100%' }}>
-      <AppIcon name="sparkles" size={30} color={colors.onBrand}/>
-      <AppText variant="headline" style={{ color: colors.onBrand, textAlign: 'center' }}>{angle === 'front' ? 'Đang mặc thử…' : 'Đang tạo góc sau…'}</AppText>
-      <View style={{ width: '70%', height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255, 255, 255, 0.25)' }}>
-        <Animated.View style={[{ height: 4, borderRadius: 2, backgroundColor: colors.onBrand }, bar]}/>
-      </View>
-      <AppText variant="caption" style={{ color: colors.onBrand, opacity: 0.85, textAlign: 'center', fontVariant: ['tabular-nums'] }}>{elapsed}s · thường mất 20–60 giây</AppText>
-      <Animated.View key={tip} entering={FadeIn.duration(300)} exiting={FadeOut.duration(200)} style={{ minHeight: 34, paddingHorizontal: spacing.sm }}>
-        <AppText variant="caption" style={{ color: colors.onBrand, textAlign: 'center', fontStyle: 'italic' }}>💡 {WAITING_TIPS[tip]}</AppText>
-      </Animated.View>
-    </View>
-  </Animated.View>;
-}
 
-/** Một món đồ bay từ mép dưới vào giữa ảnh rồi mờ đi, lặp lại lệch nhịp với các món khác. */
-function FlyingGarment({ garment, index, count }: { garment: Garment; index: number; count: number }) {
-  const { session } = useAuth();
-  const value = useSharedValue(0);
-  useEffect(() => {
-    const cycle = 2400;
-    value.set(withDelay(index * (cycle / Math.max(count, 1)), withRepeat(withTiming(1, { duration: cycle, easing: Easing.inOut(Easing.cubic) }), -1)));
-    return () => cancelAnimation(value);
-  }, [count, index, value]);
-  // Mỗi món xuất phát từ một góc khác nhau ở mép dưới.
-  const startX = (index - (count - 1) / 2) * 70;
-  const style = useAnimatedStyle(() => {
-    const t = value.get();
-    return {
-      opacity: t < 0.15 ? t / 0.15 : t > 0.75 ? Math.max(0, (1 - t) / 0.25) : 1,
-      transform: [
-        { translateX: startX * (1 - t) },
-        { translateY: 140 * (1 - t) - 20 },
-        { scale: 0.9 - t * 0.5 },
-        { rotate: (1 - t) * (index % 2 ? 18 : -18) + 'deg' },
-      ],
-    };
-  });
-  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', width: 64, height: 64, borderRadius: 14, padding: 4, backgroundColor: 'rgba(255,255,255,0.92)' }, style]}>
-    <Image source={protectedImageSource(garment.frontProcessedUrl, session?.access_token, 160)} style={{ flex: 1 }} contentFit="contain"/>
-  </Animated.View>;
-}
 
 /** Nút X ở góc ô món đã chọn: bỏ món khỏi bộ đang phối. Vùng chạm mở rộng tới 44pt. */
 /** Một dòng tùy chọn có ô tích, vùng chạm cao tối thiểu 44pt. */

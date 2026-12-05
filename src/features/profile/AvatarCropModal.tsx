@@ -5,7 +5,6 @@ import {
   Move,
   RotateCcw,
   RotateCw,
-  Sparkles,
   X,
   ZoomIn,
   ZoomOut,
@@ -272,7 +271,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
         <div className="flex items-center justify-between pb-1 border-b border-black/[0.06]">
           <div>
             <h3 className="font-display text-base sm:text-lg font-bold text-ink flex items-center gap-2">
-              <Sparkles size={16} className="text-amber-500" />
               <span>Chỉnh kích thước ảnh đại diện</span>
             </h3>
             <p className="text-xs text-ink/45">Kéo để di chuyển, dùng thanh trượt hoặc lăn chuột để phóng to/thu nhỏ</p>

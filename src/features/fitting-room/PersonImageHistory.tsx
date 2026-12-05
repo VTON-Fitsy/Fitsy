@@ -1,4 +1,4 @@
-import { LoaderCircle, Sparkles, X } from 'lucide-react'
+import { LoaderCircle, X } from 'lucide-react'
 import { thumbnailUrl } from '../../services/image-url'
 import type { PersonImageHistoryItem } from '../../types/fitting-room'
 
@@ -30,7 +30,7 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
               aria-pressed={item.active}
               aria-label={item.active ? 'Ảnh đang dùng' : 'Dùng lại ảnh này'}
               className={
-                'relative block aspect-[4/5] w-full overflow-hidden rounded-xl border bg-[#eae7de]/80 transition ' +
+                'relative block aspect-[4/5] w-full overflow-hidden rounded-xl border bg-[#eae7de]/80 dark:bg-[#191d1b] transition ' +
                 (item.active
                   ? 'cursor-default border-ink ring-2 ring-ink/15'
                   : 'border-black/[0.08] hover:border-black/30 disabled:cursor-wait')
@@ -40,11 +40,6 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
               {busyId === item.id && (
                 <span className="absolute inset-0 grid place-items-center bg-black/45">
                   <LoaderCircle size={14} className="animate-spin text-white" aria-hidden="true" />
-                </span>
-              )}
-              {item.hasResults && !item.active && (
-                <span className="absolute bottom-1 left-1 grid size-4 place-items-center rounded-full bg-white/90 text-ink shadow-xs" title="Có kết quả thử đồ sẽ hiện lại">
-                  <Sparkles size={9} aria-hidden="true" />
                 </span>
               )}
             </button>

@@ -1,4 +1,4 @@
-import { Check, Layers, LoaderCircle, Maximize2, Sparkles } from 'lucide-react'
+import { Check, Layers, LoaderCircle, Maximize2 } from 'lucide-react'
 import { garmentCategoryLabels, type GarmentCategory } from '../../../types/fitting-room'
 import type { ExtractedGarmentCard, GarmentZoomImage } from './types'
 
@@ -120,7 +120,6 @@ export function ExtractedGarmentGrid({
                 <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1.5">
                   {isPrimary ? (
                     <span className="flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
-                      <Sparkles size={11} />
                       <span>Đồ chính ở trên</span>
                     </span>
                   ) : (
@@ -176,7 +175,6 @@ export function ExtractedGarmentGrid({
                       onClick={() => onMakePrimary(item)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white py-2 text-[11px] font-bold text-ink/75 shadow-xs transition hover:border-violet-400 hover:bg-violet-600 hover:text-white"
                     >
-                      <Sparkles size={12} />
                       <span>Chọn làm ảnh chính</span>
                     </button>
                   )}

@@ -157,7 +157,6 @@ export function ProfileScreen() {
           accessibilityLabel={`Gói ${plan.planName}. Xem các gói đăng ký`}
           onPress={() => router.push('/plans')}
           style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: spacing.sm + 4, paddingVertical: 5, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
-          <AppIcon name="sparkles" size={12} color={colors.label}/>
           <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>Gói {plan.planName}</AppText>
           <AppIcon name="chevronRight" size={11} color={colors.secondaryLabel}/>
         </Pressable>
@@ -191,14 +190,14 @@ export function ProfileScreen() {
               </View>
             : <View style={{ paddingHorizontal: spacing.md, gap: spacing.sm }}>
                 <GridEmpty
-                  icon="sparkles"
+                  icon="hanger"
                   title={outfitItems.length ? 'Chưa chia sẻ outfit nào' : 'Chưa có outfit nào'}
                   text={outfitItems.length
                     ? 'Outfit đang ở chế độ riêng tư.'
                     : 'Chưa có outfit được chia sẻ.'}/>
                 {outfitItems.length
                   ? <AppButton title="Mở tab Outfit" variant="secondary" onPress={() => router.push('/favorites')}/>
-                  : <AppButton title="Tạo outfit đầu tiên" icon="sparkles" onPress={openTryOn}/>}
+                  : <AppButton title="Tạo outfit đầu tiên" onPress={openTryOn}/>}
               </View>}
     {tab === 'outfits' && outfits.isFetchingNextPage && <ActivityIndicator style={{ marginVertical: spacing.md }} color={brand.primary as string}/>}
 

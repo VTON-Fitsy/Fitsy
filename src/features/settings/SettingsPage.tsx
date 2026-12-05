@@ -26,6 +26,7 @@ import { socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
 import { Avatar } from '../../shared/components/Avatar'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
+import { BlindsToggle } from '../../shared/components/BlindsToggle'
 import { DestructionCountdownBar } from './DestructionCountdownBar'
 
 type SettingsPageProps = {
@@ -410,7 +411,7 @@ export function SettingsPage({
                 <div className="divide-y divide-black/[0.06]">
                   <div className="flex items-center justify-between gap-4 py-2">
                     <p className="text-sm font-bold text-ink">Chế độ tối</p>
-                    <button type="button" role="switch" aria-checked={darkMode} onClick={() => onDarkModeChange(!darkMode)} className={`relative inline-flex items-center justify-center min-h-[44px] min-w-[48px] focus-visible:outline-none`}><span className={`relative h-7 w-12 rounded-full transition ${darkMode ? 'bg-[#111114] dark:bg-white' : 'bg-black/15'}`}><span className={`absolute top-1 size-5 rounded-full bg-white dark:bg-black shadow transition-transform ${darkMode ? 'translate-x-6' : 'translate-x-1'}`} /></span></button>
+                    <BlindsToggle night={darkMode} onToggle={() => onDarkModeChange(!darkMode)} />
                   </div>
                   <div className="flex items-center justify-between gap-4 py-4">
                     <p className="text-sm font-bold text-ink">Hướng dẫn ban đầu</p>

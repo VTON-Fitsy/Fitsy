@@ -6,7 +6,6 @@ import {
   Maximize2,
   ShieldCheck,
   Shirt,
-  Sparkles,
   Trash2,
   Upload,
   UserRound,
@@ -189,7 +188,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
         <div className="p-5">
           <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void uploadPersonImage(event)} />
           {personImage ? (
-            <div className="group relative overflow-hidden rounded-[24px] border border-black/[0.08] bg-[#eae7de]/80 shadow-xs">
+            <div className="group relative overflow-hidden rounded-[24px] border border-black/[0.08] bg-[#eae7de]/80 shadow-xs dark:bg-[#191d1b]">
               {/* Studio viewfinder marks */}
               <span className="viewfinder-corner-tl" />
               <span className="viewfinder-corner-tr" />
@@ -263,7 +262,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                   if (!garment) return null
                   return (
                     <div key={garment.id} className="flex h-11 items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white/70 px-2.5 transition-all">
-                      <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5" />
+                      <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5 dark:bg-white/[0.08]" />
                       <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{garment.name}</span>
                       <span className="grid size-5 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                         <Check size={11} strokeWidth={3} />
@@ -277,7 +276,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 <div key={category} className="flex h-11 items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white/70 px-2.5 transition-all">
                   {garment ? (
                     <>
-                      <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5" />
+                      <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5 dark:bg-white/[0.08]" />
                       <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{garment.name}</span>
                       <span className="grid size-5 place-items-center rounded-full bg-emerald-100 text-emerald-700">
                         <Check size={11} strokeWidth={3} />
@@ -373,10 +372,8 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
           {canGenerate && !isGenerating && (
             <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/15 to-transparent animate-shimmer-slow" />
           )}
-          {isGenerating ? (
+          {isGenerating && (
             <LoaderCircle size={18} className="animate-spin text-white" />
-          ) : (
-            <Sparkles size={17} className={canGenerate ? 'text-amber-300 animate-pulse' : 'text-white/40'} />
           )}
           <span className="tracking-wide">
             {isGenerating ? 'Đang tạo ảnh…' : 'Tạo ảnh thử đồ'}

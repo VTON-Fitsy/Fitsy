@@ -77,7 +77,7 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
               }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.separator, backgroundColor: pressed ? colors.groupedBackground : 'transparent' })}>
               <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: item.read ? colors.groupedBackground : brand.secondary }}>
-                <AppIcon name={item.kind === 'request' ? 'people' : 'sparkles'} size={20} color={item.read ? colors.secondaryLabel : brand.accent}/>
+                <AppIcon name={item.kind === 'request' ? 'people' : 'bell'} size={20} color={item.read ? colors.secondaryLabel : brand.accent}/>
               </View>
               <View style={{ flex: 1, gap: 2 }}>
                 <AppText variant="body" style={{ fontWeight: item.read ? '400' : '700' }}>{item.text}</AppText>

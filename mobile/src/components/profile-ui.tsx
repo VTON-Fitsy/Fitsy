@@ -153,7 +153,7 @@ export function ImageGrid({ items, fit = 'contain', aspectRatio = 1, columns = 3
   </View>;
 }
 
-export function GridEmpty({ icon = 'grid', title, text }: { icon?: 'grid' | 'hanger' | 'sparkles' | 'people'; title: string; text?: string }) {
+export function GridEmpty({ icon = 'grid', title, text }: { icon?: 'grid' | 'hanger' | 'people'; title: string; text?: string }) {
   return <View style={{ alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg }}>
     <AppIcon name={icon} size={30} color={colors.secondaryLabel}/>
     <AppText variant="headline" style={{ marginTop: spacing.xs, textAlign: 'center' }}>{title}</AppText>

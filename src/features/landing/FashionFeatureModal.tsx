@@ -1,4 +1,4 @@
-import { ArrowRight, Sparkles, X } from 'lucide-react'
+import { ArrowRight, X } from 'lucide-react'
 import type { FashionFrame } from './types'
 
 type FashionFeatureModalProps = {
@@ -77,7 +77,6 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
             onClick={() => onAction(frame)}
             className="flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-ink transition hover:scale-105 active:scale-95"
           >
-            <Sparkles size={14} className="text-amber-500" />
             <span>Trải nghiệm tính năng này</span>
             <ArrowRight size={14} />
           </button>
