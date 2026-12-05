@@ -1,5 +1,5 @@
 import { AccountStarterCloset } from './AccountStarterCloset'
-import { ArrowRight, Check, ImagePlus, LoaderCircle, Maximize2, Pencil, Plus, Shirt, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ImagePlus, LayoutGrid, LoaderCircle, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'
@@ -9,6 +9,9 @@ import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, MAX_WARDROBE_GARMENTS, ty
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditGarmentModal } from './EditGarmentModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { WardrobePagination } from './WardrobePagination'
+import { clampWardrobePage, parseWardrobePageSize, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../shared/wardrobe/pagination'
+import { readStoredValue, storageKeys, writeStoredValue } from '../../services/local-storage-keys'
 import { thumbnailProps } from '../../services/image-url'
 import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
 import { OutfitExtractModal } from './OutfitExtractModal'
@@ -211,7 +214,10 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const [isDeleting, setIsDeleting] = useState(false)
   const [zoomImage, setZoomImage] = useState<{ url: string; title: string } | null>(null)
   const [selectionNotice, setSelectionNotice] = useState<string | null>(null)
-  const [visibleLimit, setVisibleLimit] = useState(mode === 'page' ? 40 : 20)
+  // Phân trang trong từng tab: 10/20/50/Tất cả món mỗi trang, nhớ lựa chọn trên máy.
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState<WardrobePageSize>(() => parseWardrobePageSize(readStoredValue(storageKeys.wardrobePageSize)))
+  const gridTopRef = useRef<HTMLDivElement>(null)
   const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
   const [isOutfitExtractOpen, setIsOutfitExtractOpen] = useState(false)
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
@@ -248,7 +254,17 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const currentTab = searching ? searchCategory : activeCategory
   const groupedGarments = currentTab === 'all' ? garments : garments.filter(garment => garment.category === currentTab)
   const visibleGarments = searching ? matchGarments(groupedGarments, query) : groupedGarments
-  const renderedGarments = visibleGarments.slice(0, visibleLimit)
+  const currentPage = clampWardrobePage(page, visibleGarments.length, pageSize)
+  const renderedGarments = wardrobePageSlice(visibleGarments, currentPage, pageSize)
+  const goToPage = (next: number) => {
+    setPage(clampWardrobePage(next, visibleGarments.length, pageSize))
+    gridTopRef.current?.scrollIntoView({ block: 'nearest' })
+  }
+  const changePageSize = (size: WardrobePageSize) => {
+    setPageSize(size)
+    setPage(1)
+    writeStoredValue(storageKeys.wardrobePageSize, String(size))
+  }
   const isWardrobeFull = garments.length >= maxGarments
   const selectedCount = [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes]
     .filter(Boolean).length + outfit.accessories.length
@@ -269,7 +285,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   }
 
   useEffect(() => {
-    setVisibleLimit(mode === 'page' ? 40 : 20)
+    setPage(1)
   }, [activeCategory, mode, searching])
 
   useLayoutEffect(() => {
@@ -344,7 +360,6 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
             title="Gợi ý outfit tự động"
           >
-            <Sparkles size={13} className="text-amber-500" />
             <span>Gợi ý phối đồ</span>
           </button>
           {onGoToFitting && (
@@ -386,7 +401,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           <SearchField label="Tìm trong tủ đồ" placeholder="Tìm trang phục hoặc phụ kiện…" value={query} onChange={value => {
             if (!value.trim()) setSearchCategory('all')
             setQuery(value)
-            setVisibleLimit(mode === 'page' ? 40 : 20)
+            setPage(1)
           }} />
           {searching && !isLoading && !error && (
             <p role="status" className="mt-2 text-xs text-ink/70">{visibleGarments.length} món phù hợp</p>
@@ -414,7 +429,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               onClick={() => {
                 if (searching) setSearchCategory(category)
                 if (category !== 'all') setActiveCategory(category)
-                setVisibleLimit(mode === 'page' ? 40 : 20)
+                setPage(1)
               }}
               className={'wardrobe-tab-button relative z-[1] whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' + (
                 currentTab === category ? 'wardrobe-tab-button-active font-bold text-white' : 'text-ink/55 hover:text-ink'
@@ -459,7 +474,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               </div>
             </div>
           ) : (
-            <div className={'grid grid-cols-2 gap-3 sm:grid-cols-3 ' + (mode === 'page' ? 'lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6' : 'lg:grid-cols-2')}>
+            <div ref={gridTopRef} className={'grid scroll-mt-24 grid-cols-2 gap-3 sm:grid-cols-3 ' + (mode === 'page' ? 'lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6' : 'lg:grid-cols-2')}>
               {renderedGarments.map((garment) => (
                 <WardrobeGarmentCard
                   key={garment.id}
@@ -471,14 +486,14 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                   onZoom={(url, title) => setZoomImage({ url, title })}
                 />
               ))}
-              {renderedGarments.length < visibleGarments.length && (
-                <button
-                  type="button"
-                  onClick={() => setVisibleLimit((current) => current + (mode === 'page' ? 40 : 20))}
-                  className="col-span-full mx-auto mt-2 min-h-[44px] sm:min-h-0 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm transition hover:border-black/20 hover:bg-black/[0.03]"
-                >
-                  Hiện thêm {Math.min(mode === 'page' ? 40 : 20, visibleGarments.length - renderedGarments.length)} món
-                </button>
+              {visibleGarments.length > WARDROBE_PAGE_SIZES[0] && (
+                <WardrobePagination
+                  total={visibleGarments.length}
+                  page={currentPage}
+                  pageSize={pageSize}
+                  onPageChange={goToPage}
+                  onPageSizeChange={changePageSize}
+                />
               )}
             </div>
           )}

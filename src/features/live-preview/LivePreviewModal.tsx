@@ -1,4 +1,4 @@
-import { Camera, Crown, ImagePlus, LoaderCircle, RotateCcw, Sparkles, X, Zap } from 'lucide-react'
+import { Camera, Crown, ImagePlus, LoaderCircle, RotateCcw, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { RealTimeClient } from '@decartai/sdk'
@@ -365,7 +365,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                 {phase === 'ended' && (
                   <div className="absolute inset-0 grid place-items-center bg-black/70 text-center text-white">
                     <div className="px-6">
-                      <Sparkles className="mx-auto" size={26} />
+                      <Camera className="mx-auto" size={26} />
                       <p className="mt-2 text-sm font-bold">Hết phiên xem trước</p>
                       <p className="mt-1 text-xs text-white/70">Ưng món này? Đóng cửa sổ và bấm “Tạo ảnh” để có ảnh chất lượng cao.</p>
                     </div>

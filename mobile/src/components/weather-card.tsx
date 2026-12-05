@@ -819,7 +819,6 @@ export function WeatherCard({
                   borderRadius: radius.md,
                   backgroundColor: colors.surface,
                 }}>
-                <AppIcon name="sparkles" size={13} color={brand.accent} />
                 <AppText variant="caption" style={{ flex: 1, color: colors.secondaryLabel, fontSize: 11 }}>
                   {gapInsights[0].title}: {gapInsights[0].suggestedItem}
                 </AppText>

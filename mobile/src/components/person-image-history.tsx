@@ -1,7 +1,6 @@
 import { Image } from 'expo-image';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
 
-import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
@@ -62,9 +61,6 @@ export function PersonImageHistoryStrip({ items, max, busyId, disabled, onSelect
         <Image source={protectedImageSource(item.imageUrl, session?.access_token, 160)} style={{ flex: 1 }} contentFit="cover" transition={150}/>
         {busyId === item.id && <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' }}>
           <ActivityIndicator color="#fff"/>
-        </View>}
-        {item.hasResults && !item.active && <View style={{ position: 'absolute', bottom: 4, left: 4, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
-          <AppIcon name="sparkles" size={11} color={brand.primary}/>
         </View>}
       </Pressable>)}
     </ScrollView>

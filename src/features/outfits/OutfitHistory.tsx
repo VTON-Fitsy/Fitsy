@@ -2,7 +2,7 @@ import { matchOutfits } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'
 import { tryOnApi } from '../../services/try-on-api'
 import { ShareOutfitPoll } from '../social/ShareOutfitPoll'
-import { ArrowLeft, CalendarDays, Images, LoaderCircle, Maximize2, Pencil, Sparkles, Trash2, X } from 'lucide-react'
+import { ArrowLeft, CalendarDays, Images, LoaderCircle, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SocialSnapshot } from '../../../server/social/types'
@@ -211,7 +211,6 @@ export function OutfitHistory({
                   onClick={onBack}
                   className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-ink px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-black"
                 >
-                  <Sparkles size={14} className="text-amber-300" />
                   <span>Đến phòng thử ngay</span>
                 </button>
               </div>

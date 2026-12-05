@@ -14,7 +14,6 @@ import {
   Search,
   Shirt,
   ShoppingBag,
-  Sparkles,
   Sun,
   Thermometer,
   X,
@@ -335,9 +334,6 @@ export function OutfitRecommendationModal({
         {/* Header */}
         <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/10 px-4 py-3.5 sm:px-6 sm:py-4 bg-[#faf9f6] dark:bg-stone-950">
           <div className="flex items-center gap-3">
-            <div className="flex size-9 sm:size-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-amber-500 to-rose-400 text-white shadow-sm shrink-0">
-              <Sparkles size={18} className="sm:size-5" />
-            </div>
             <div>
               <h2 id="recommendation-modal-title" className="text-base font-bold tracking-tight text-ink dark:text-stone-100 sm:text-xl">
                 Gợi ý phối đồ
@@ -377,7 +373,6 @@ export function OutfitRecommendationModal({
                 : 'border-transparent text-ink/45 dark:text-stone-400 hover:text-ink/80 dark:hover:text-stone-200'
             }`}
           >
-            <Sparkles size={14} />
             <span>Gợi ý trang phục</span>
           </button>
           <button
@@ -534,7 +529,6 @@ export function OutfitRecommendationModal({
                       onClick={() => setUseSampleWardrobe(true)}
                       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-semibold text-ink hover:bg-black/[0.04] transition focus-visible:outline-none dark:border-white/15 dark:bg-stone-850 dark:text-stone-200 dark:hover:bg-stone-800"
                     >
-                      <Sparkles size={13} className="text-amber-600" />
                       <span>Thử bằng tủ đồ mẫu</span>
                     </button>
                   </div>
@@ -755,7 +749,6 @@ export function OutfitRecommendationModal({
                           onClick={() => handleApply(outfitList[0])}
                           className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#111114] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-black active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] shadow-sm dark:bg-white dark:text-black dark:hover:bg-stone-200 dark:focus-visible:ring-white"
                         >
-                          <Sparkles size={14} className="text-amber-400" />
                           <span>Thử ngay</span>
                           <ArrowRight size={14} />
                         </button>

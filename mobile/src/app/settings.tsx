@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, View } from 'react-native';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { DestructionCountdownBar } from '@/components/destruction-countdown-bar';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
@@ -57,6 +58,7 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
   const [passwordFeedback, setPasswordFeedback] = useState<Feedback>(null);
   const [privacyFeedback, setPrivacyFeedback] = useState<Feedback>(null);
   const [showPasswords, setShowPasswords] = useState(false);
+  const [destructionActive, setDestructionActive] = useState(false);
   const syncSocialFields = (next: SocialSnapshot) => {
     setUsername(next.me.username);
     setBirthDate(next.me.birthDate ?? '');
@@ -326,16 +328,36 @@ function SettingsContent({ snapshot }: { snapshot: SocialSnapshot }) {
           title="Xóa vĩnh viễn tài khoản"
           variant="destructive"
           loading={deleteAccount.isPending}
+          disabled={destructionActive}
           onPress={() => Alert.alert(
             'Xóa vĩnh viễn tài khoản?',
             'Dữ liệu cá nhân và nội dung đã đăng sẽ bị xóa. Giao dịch bắt buộc lưu sẽ được ẩn danh.',
             [
               { text: 'Hủy', style: 'cancel' },
-              { text: 'Xóa tài khoản', style: 'destructive', onPress: () => deleteAccount.mutate() },
+              {
+                text: 'Xóa tài khoản',
+                style: 'destructive',
+                onPress: () => {
+                  setAccountFeedback(null);
+                  setDestructionActive(true);
+                },
+              },
             ],
           )}
         />
       </SettingsCard>
+
+      <DestructionCountdownBar
+        open={destructionActive}
+        onCancel={() => {
+          setDestructionActive(false);
+          setAccountFeedback({ tone: 'success', text: 'Đã hủy yêu cầu xóa tài khoản.' });
+        }}
+        onComplete={() => {
+          setDestructionActive(false);
+          deleteAccount.mutate();
+        }}
+      />
     </KeyboardScrollView>
   );
 }

@@ -138,7 +138,7 @@ export default function UserProfileRoute() {
               ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id} emptyText={person.creator && !following && !isMe ? 'Theo dõi để không bỏ lỡ outfit mới.' : undefined}/>
               : view.outfits.length
                 ? <ImageGrid fit="cover" aspectRatio={3 / 4} items={view.outfits.map((outfit) => ({ key: outfit.id, path: outfit.frontImageUrl, title: 'Outfit' }))}/>
-                : <GridEmpty icon="sparkles" title="Chưa có outfit được chia sẻ"/>}
+                : <GridEmpty icon="hanger" title="Chưa có outfit được chia sẻ"/>}
           </>}
     </ScrollView>
   </>;

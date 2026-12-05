@@ -30,6 +30,7 @@ const icons = {
   link: { ios: 'link', android: 'link', web: 'link' },
   qr: { ios: 'qrcode', android: 'qr_code_2', web: 'qr_code_2' },
   cloudOff: { ios: 'wifi.exclamationmark', android: 'cloud_off', web: 'cloud_off' },
+  chevronLeft: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   minus: { ios: 'minus', android: 'remove', web: 'remove' },
   verified: { ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' },

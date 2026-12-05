@@ -120,3 +120,10 @@ export const extractPhotoCopy = {
     categories: { tops: '上衣', outerwear: '外套', bottoms: '褲裝或裙裝', onepiece: '連身服裝', shoes: '鞋履', accessories: '配件' },
   },
 } satisfies Record<WardrobeLanguage, typeof viExtract>
+
+
+export const wardrobePagingCopy = {
+  vi: { pages: 'Phân trang', perPage: 'Số món mỗi trang', all: 'Tất cả', previous: 'Trang trước', next: 'Trang sau', page: (page: number) => `Trang ${page}` },
+  en: { pages: 'Pagination', perPage: 'Items per page', all: 'All', previous: 'Previous page', next: 'Next page', page: (page: number) => `Page ${page}` },
+  'zh-Hant': { pages: '分頁', perPage: '每頁件數', all: '全部', previous: '上一頁', next: '下一頁', page: (page: number) => `第 ${page} 頁` },
+} satisfies Record<WardrobeLanguage, { pages: string; perPage: string; all: string; previous: string; next: string; page: (page: number) => string }>

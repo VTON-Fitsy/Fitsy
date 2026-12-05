@@ -1,9 +1,10 @@
-import { Camera, Maximize2, RefreshCw, Sparkles, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Camera, Maximize2, RefreshCw, X } from 'lucide-react'
+import { useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { MAX_SELECTED_GARMENTS, type AngleGenerationState, type Garment, type TryOnAngle } from '../../types/fitting-room'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailUrl } from '../../services/image-url'
+import { DotMatrixRingLoader } from './DotMatrixRingLoader'
 
 const angles: Array<{ key: TryOnAngle; label: string; number: string; subLabel: string }> = [
   { key: 'front', label: 'GÓC TRƯỚC', number: '01', subLabel: 'FRONT VIEW' },
@@ -17,39 +18,7 @@ type ResultStageProps = {
 }
 
 function GenerationPlaceholder({ label }: { label: string }) {
-  const [elapsedSeconds, setElapsedSeconds] = useState(0)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setElapsedSeconds((current) => current + 1), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-
-  const visualProgress = Math.min(92, 14 + elapsedSeconds * 2.2)
-
-  return (
-    <div className="generation-loading absolute inset-0 grid place-items-center overflow-hidden px-6" role="status" aria-live="polite">
-      <span className="generation-scan-line" aria-hidden="true" />
-      <div className="generation-loading-content relative z-[2] w-full max-w-[260px] text-center text-ink">
-        <span className="generation-orbit mx-auto mb-4 grid size-14 place-items-center rounded-2xl border border-black/[0.08] bg-white/80 shadow-[0_12px_36px_rgba(22,23,27,0.12)] backdrop-blur-md">
-          <Sparkles size={22} className="text-amber-500 animate-pulse" aria-hidden="true" />
-        </span>
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/70 px-3 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-ink/70 backdrop-blur-sm">
-          <span className="size-1.5 rounded-full bg-emerald-500 animate-ping" />
-          Studio Render · {label}
-        </div>
-        <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-black/[0.07]">
-          <span className="generation-progress block h-full rounded-full bg-gradient-to-r from-ink via-sage-700 to-amber-500" style={{ width: `${visualProgress}%` }} />
-        </div>
-        <div className="mt-3 flex items-center justify-center gap-2 text-[10px] font-semibold text-ink/40">
-          <span>Đang tạo ảnh</span>
-          <span className="generation-dot" />
-          <span className="generation-dot" />
-          <span className="generation-dot" />
-          <span className="ml-1 tabular-nums font-mono">{elapsedSeconds}s</span>
-        </div>
-      </div>
-    </div>
-  )
+  return <DotMatrixRingLoader label={label} />
 }
 
 export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStageProps) {
@@ -70,8 +39,8 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
     .filter((garment): garment is Garment => garment !== undefined)
 
   return (
-    <section className="flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] border border-black/[0.06] bg-[#eae7de]/70 shadow-[0_20px_50px_rgba(23,33,29,0.06)] backdrop-blur-md lg:h-full lg:min-h-0">
-      <div className="flex flex-col gap-2 border-b border-black/[0.05] px-6 pb-3.5 pt-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] border border-black/[0.06] bg-[#eae7de]/70 shadow-[0_20px_50px_rgba(23,33,29,0.06)] backdrop-blur-md dark:border-white/10 dark:bg-panel/95 lg:h-full lg:min-h-0">
+      <div className="flex flex-col gap-2 border-b border-black/[0.05] px-6 pb-3.5 pt-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-base font-bold text-ink">Kết quả thử đồ</h2>
           <p className="mt-0.5 text-[11px] text-ink/45">Góc trước và góc sau</p>
@@ -79,13 +48,13 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
       </div>
 
       <div className="flex-1 p-4 sm:p-5">
-        <div className="grid min-h-[460px] grid-cols-1 gap-4 rounded-[28px] border border-white/80 bg-white/40 p-3 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:min-h-[540px]">
+        <div className="grid min-h-[460px] grid-cols-1 gap-4 rounded-[28px] border border-white/80 bg-white/40 p-3 dark:border-white/10 dark:bg-[#141716]/85 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:min-h-[540px]">
           {angles.map((angle) => {
             const state = states[angle.key]
             return (
               <div
                 key={angle.key}
-                className="group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] border border-white/85 bg-gradient-to-b from-white/80 to-[#f3f0ea]/70 shadow-xs lg:min-h-0"
+                className="group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] border border-white/85 bg-gradient-to-b from-white/80 to-[#f3f0ea]/70 shadow-xs dark:border-white/10 dark:from-[#1d2220] dark:to-[#161a18] lg:min-h-0"
               >
                 {/* Viewfinder corner crop marks */}
                 <span className="viewfinder-corner-tl" />
@@ -94,9 +63,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                 <span className="viewfinder-corner-br" />
 
                 {/* Top Angle Badge */}
-                <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white/85 px-3 py-1 shadow-xs backdrop-blur-md">
+                <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white/85 px-3 py-1 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-[#232826]/90">
                   <span className="font-mono text-[9px] font-bold text-ink/40">{angle.number}</span>
-                  <span className="h-2.5 w-px bg-black/[0.1]" />
+                  <span className="h-2.5 w-px bg-black/[0.1] dark:bg-white/15" />
                   <span className="text-[9.5px] font-bold tracking-[0.14em] text-ink/75">{angle.label}</span>
                 </div>
 
@@ -156,7 +125,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                     <button
                       type="button"
                       onClick={onSelectImage}
-                      className="mx-auto mb-3 grid size-14 place-items-center rounded-3xl border border-black/[0.07] bg-white/60 text-ink/25 shadow-xs backdrop-blur-xs transition hover:border-sage-300 hover:bg-white hover:text-sage-700 hover:shadow-sm"
+                      className="mx-auto mb-3 grid size-14 place-items-center rounded-3xl border border-black/[0.07] bg-white/60 text-ink/25 shadow-xs backdrop-blur-xs transition hover:border-sage-300 hover:bg-white hover:text-sage-700 hover:shadow-sm dark:border-white/10 dark:bg-white/[0.06] dark:text-ink/45 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:text-ink"
                       aria-label={`Chọn ảnh toàn thân cho ${angle.label.toLowerCase()}`}
                       title="Chọn ảnh toàn thân"
                     >
@@ -171,7 +140,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                           onClick={() => void onRegenerate('back')}
                           className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-black hover:scale-105"
                         >
-                          <Sparkles size={13} className="text-amber-300" /> Tạo góc sau
+                          Tạo góc sau
                         </button>
                       </div>
                     ) : (
@@ -191,7 +160,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
       </div>
 
       {/* Lookbook ribbon */}
-      <div className="shrink-0 border-t border-black/[0.05] bg-white/40 px-6 py-3.5 backdrop-blur-sm">
+      <div className="shrink-0 border-t border-black/[0.05] bg-white/40 px-6 py-3.5 backdrop-blur-sm dark:border-white/10 dark:bg-[#171b1a]/85">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-bold text-ink/55">
             Bộ đồ đã chọn · {selected.length}/{MAX_SELECTED_GARMENTS} món
@@ -203,9 +172,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
             {selected.map((garment, idx) => (
               <div
                 key={garment.id}
-                className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-black/[0.06] bg-white/85 p-1.5 pr-3 text-xs font-bold text-ink shadow-2xs backdrop-blur-sm transition-transform hover:-translate-y-0.5"
+                className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-black/[0.06] bg-white/85 p-1.5 pr-3 text-xs font-bold text-ink shadow-2xs backdrop-blur-sm transition-transform hover:-translate-y-0.5 dark:border-white/10 dark:bg-white/[0.06]"
               >
-                <div className="relative size-9 overflow-hidden rounded-xl bg-[#f4f2ec] p-0.5">
+                <div className="relative size-9 overflow-hidden rounded-xl bg-[#f4f2ec] p-0.5 dark:bg-white/[0.08]">
                   <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
                   <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/60 px-1 font-mono text-[7.5px] font-bold text-white">
                     {idx + 1}

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Shirt, Sparkles, Users } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Shirt, Users } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -116,7 +116,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
   if (loading) {
     return (
       <div className="fixed inset-0 z-[100] grid place-items-center bg-canvas">
-        <Sparkles className="animate-pulse text-sage-600" />
+        <Shirt className="animate-pulse text-sage-600" />
         <span className="sr-only">Đang chuẩn bị hồ sơ</span>
       </div>
     )

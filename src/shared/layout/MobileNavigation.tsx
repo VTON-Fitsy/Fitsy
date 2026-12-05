@@ -1,11 +1,11 @@
-import { BadgeDollarSign, Camera, Home, MessageSquare, Plus, Shirt, ShoppingBag, Sparkles, Users, X } from 'lucide-react'
+import { BadgeDollarSign, Camera, Home, MessageSquare, Plus, Shirt, ShoppingBag, Users, WandSparkles, X } from 'lucide-react'
 import type { AppView } from '../../navigation'
 
 export function MobileNavigation({ activeView, onNavigate, onQuickAction }: { activeView: AppView; onNavigate: (view: AppView) => void; onQuickAction: () => void }) {
   const items: Array<{ view: AppView; label: string; icon: typeof Home }> = [
     { view: 'feed', label: 'Bảng tin', icon: Home },
     { view: 'wardrobe', label: 'Tủ đồ', icon: Shirt },
-    { view: 'fitting', label: 'Phòng thử', icon: Sparkles },
+    { view: 'fitting', label: 'Phòng thử', icon: WandSparkles },
     { view: 'friends', label: 'Bạn bè', icon: Users },
   ]
   return (
@@ -27,7 +27,7 @@ export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onPoll, on
   if (!open) return null
   const actions = [
     { title: 'Thêm món đồ', description: 'Chụp hoặc chọn ảnh trang phục', icon: Camera, action: onUpload },
-    { title: 'Tạo outfit', description: 'Phối đồ trong phòng thử', icon: Sparkles, action: onOutfit },
+    { title: 'Tạo outfit', description: 'Phối đồ trong phòng thử', icon: WandSparkles, action: onOutfit },
     { title: 'Tải outfit', description: 'Đăng ảnh hoặc tạo bình chọn', icon: MessageSquare, action: onPoll },
     { title: 'KOL/KOC', description: 'Xem người sáng tạo bạn theo dõi', icon: BadgeDollarSign, action: onKoc },
     ...(onShop ? [{ title: 'Cửa hàng', description: 'Món đồ tuyển chọn trên Shopee', icon: ShoppingBag, action: onShop }] : []),

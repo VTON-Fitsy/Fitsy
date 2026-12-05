@@ -13,6 +13,7 @@ import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
 import { OutfitExtractCard } from '@/components/outfit-extract-card';
+import { WardrobePagination } from '@/components/wardrobe-pagination';
 import { ImageViewerModal } from '@/components/image-zoom-viewer';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
@@ -22,7 +23,7 @@ import { useSheetItem } from '@/hooks/use-sheet-item';
 import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
-import { clearPendingExtract, markPendingExtract, readPendingExtract, removeOutfitTitle } from '@/services/device-store';
+import { clearPendingExtract, markPendingExtract, readPendingExtract, readWardrobePageSize, removeOutfitTitle, writeWardrobePageSize } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
 import { imageUploadFile } from '@/services/image-upload';
 import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardrobePhoto, type ExtractPhotoKind, type WardrobePhotoDraft } from '@/services/wardrobe-photo-drafts';
@@ -31,6 +32,7 @@ import { colors, radius, spacing, useBrandColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/intake-copy';
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
+import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
@@ -73,6 +75,9 @@ const visibilityOptions: { value: OutfitVisibility; label: string }[] = [
   { value: 'friends', label: 'Bạn bè' },
   { value: 'groups', label: 'Nhóm' },
 ];
+
+/** Tủ đồ phân trang theo tab ngay trên máy, nên tải hết món theo lô lớn (máy chủ cho tối đa 100). */
+const GARMENT_FETCH_SIZE = 100;
 
 const PAGE_SIZE = 40;
 /** Số món tách mỗi ảnh khi máy chủ cũ chưa gửi entitlements.extractItemsPerPhoto. */
@@ -154,7 +159,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     queryKey: ['garments', 'catalog', userId],
     enabled: Boolean(userId),
     initialPageParam: 0,
-    queryFn: ({ pageParam }) => apiRequest<PageResponse<Garment>>(`/api/garments?limit=${PAGE_SIZE}&offset=${pageParam}`),
+    queryFn: ({ pageParam }) => apiRequest<PageResponse<Garment>>(`/api/garments?limit=${GARMENT_FETCH_SIZE}&offset=${pageParam}`),
     getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
     refetchInterval: awaitingServer ? 8_000 : false,
   });
@@ -185,6 +190,28 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
       return { ...page, items: page.items.map(outfitEntry) };
     },
   });
+
+  // Phân trang Tủ đồ (10/20/50/Tất cả món mỗi trang). Lọc theo tab làm trên máy nên tải hết món về trước.
+  // Trang gắn với tab + từ khoá + chế độ: đổi một trong ba thì tự về trang 1 (không cần effect).
+  const pageScope = mode + '|' + category + '|' + queryText;
+  const [pageState, setPageState] = useState({ scope: pageScope, page: 1 });
+  const page = pageState.scope === pageScope ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({ scope: pageScope, page: next });
+  const [pageSize, setPageSize] = useState<WardrobePageSize>(DEFAULT_WARDROBE_PAGE_SIZE);
+  const listRef = useRef<FlatList<CatalogEntry>>(null);
+  useEffect(() => {
+    let active = true;
+    void readWardrobePageSize().then((saved) => { if (active) setPageSize(saved); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (mode !== 'garments') return;
+    if (garments.hasNextPage && !garments.isFetchingNextPage && !garments.isError) void garments.fetchNextPage();
+  }, [garments, mode]);
+  useEffect(() => {
+    if (mode !== 'garments' || !searchReady) return;
+    if (search.hasNextPage && !search.isFetchingNextPage && !search.isError) void search.fetchNextPage();
+  }, [mode, search, searchReady]);
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   const credits = useQuery({
     queryKey: ['credits'],
@@ -381,6 +408,19 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   }, [category, garmentItems, mode, outfitFilter, outfitItems]);
 
   const resultEntries = searchReady ? search.data?.pages.flatMap(page => page.items) ?? [] : [];
+  const allEntries = searchActive ? resultEntries : entries;
+  const paged = mode === 'garments';
+  const currentPage = clampWardrobePage(page, allEntries.length, pageSize);
+  const listData = paged ? wardrobePageSlice(allEntries, currentPage, pageSize) : allEntries;
+  const goToPage = (next: number) => {
+    setPage(clampWardrobePage(next, allEntries.length, pageSize));
+    if (listData.length > 0) listRef.current?.scrollToIndex({ index: 0, animated: true, viewPosition: 0, viewOffset: spacing.md });
+  };
+  const changePageSize = (size: WardrobePageSize) => {
+    setPageSize(size);
+    setPage(1);
+    void writeWardrobePageSize(size);
+  };
   const resultCount = searchReady ? search.data?.pages[0]?.total : undefined;
   const searchPending = searchActive && (!searchReady || search.isPending);
   const searchError = searchReady ? search.error : null;
@@ -406,8 +446,10 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   return (
     <View collapsable={false} style={{ flex: 1, backgroundColor: colors.background }}>
       <FlatList
+        ref={listRef}
         key={mode + '-' + columns}
-        data={searchActive ? resultEntries : entries}
+        data={listData}
+        onScrollToIndexFailed={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}
         keyboardShouldPersistTaps="handled"
         numColumns={columns}
         keyExtractor={(entry) => entry.key}
@@ -419,12 +461,13 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         columnWrapperStyle={{ gap: spacing.md }}
         onEndReachedThreshold={0.45}
         onEndReached={() => {
+          // Tủ đồ đã tải hết món để phân trang; chỉ Outfit còn tải thêm khi cuộn.
+          if (paged) return;
           if (searchActive) {
             if (searchReady && search.hasNextPage && !search.isFetching) void search.fetchNextPage();
             return;
           }
-          if (mode === 'garments' && garments.hasNextPage && !garments.isFetchingNextPage) void garments.fetchNextPage();
-          if (mode === 'outfits' && outfits.hasNextPage && !outfits.isFetchingNextPage) void outfits.fetchNextPage();
+          if (outfits.hasNextPage && !outfits.isFetchingNextPage) void outfits.fetchNextPage();
         }}
         refreshControl={<RefreshControl
           refreshing={searchActive ? searchReady && search.isRefetching
@@ -519,8 +562,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
             {!!photoNotice && <AppText accessibilityLiveRegion="polite" variant="caption">{photoNotice}</AppText>}
             {photoStorageUnavailable && <AppText accessibilityLiveRegion="polite" variant="caption">{photoCopy.cacheFailed}</AppText>}
           </View>}
-          {!searchActive && mode === 'garments' && <InsightTeaser icon="sparkles" title="Tủ đồ mẫu" text="Thử phối và lưu các món vào tài khoản" onPress={() => router.push('/starter-closet')}/>}
-          {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="sparkles" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
+          {!searchActive && mode === 'garments' && <InsightTeaser icon="wardrobe" title="Tủ đồ mẫu" text="Thử phối và lưu các món vào tài khoản" onPress={() => router.push('/starter-closet')}/>}
+          {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="grid" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
           {!searchActive && mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
@@ -543,7 +586,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         </View>}
         ListEmptyComponent={searchPending || searchError ? undefined : <Animated.View entering={FadeIn.duration(220)} style={{ flex: 1, minHeight: 300, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.xl }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}>
-            <AppIcon name={mode === 'garments' ? 'hanger' : 'sparkles'} size={30} color={brand.primary}/>
+            <AppIcon name="hanger" size={30} color={brand.primary}/>
           </View>
           <AppText variant="headline">{searchActive ? 'Chưa tìm thấy kết quả'
             : mode === 'garments' ? 'Chưa có món đồ nào' : 'Chưa có bộ đồ nào'}</AppText>
@@ -553,9 +596,17 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
               : outfitTotal === 0 ? 'Tạo outfit trong mục Thử đồ AI.' : 'Thử chọn bộ lọc khác.'}
           </AppText>
         </Animated.View>}
-        ListFooterComponent={isFetchingMore
-          ? <View style={{ paddingVertical: spacing.lg }}><ActivityIndicator color={brand.primary as string}/></View>
-          : undefined}
+        ListFooterComponent={<>
+          {paged && allEntries.length > WARDROBE_PAGE_SIZES[0] && <WardrobePagination
+            total={allEntries.length}
+            page={currentPage}
+            pageSize={pageSize}
+            language={language}
+            onPageChange={goToPage}
+            onPageSizeChange={changePageSize}
+          />}
+          {isFetchingMore && <View style={{ paddingVertical: spacing.lg }}><ActivityIndicator color={brand.primary as string}/></View>}
+        </>}
         renderItem={({ item: entry, index }) => <Animated.View entering={index < 12 ? FadeIn.duration(240).delay(index * 30) : FadeIn.duration(200)}>
           {entry.type === 'garment'
           ? <PressableScale
@@ -972,7 +1023,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
   </BottomSheet>;
 }
 
-function InsightTeaser({ icon, title, text, onPress }: { icon: 'sparkles' | 'people'; title: string; text?: string; onPress: () => void }) {
+function InsightTeaser({ icon, title, text, onPress }: { icon: 'wardrobe' | 'grid' | 'people'; title: string; text?: string; onPress: () => void }) {
   const brand = useBrandColors();
   return <PressableScale accessibilityRole="button" accessibilityLabel={title} onPress={onPress} scaleTo={0.98}
     style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>

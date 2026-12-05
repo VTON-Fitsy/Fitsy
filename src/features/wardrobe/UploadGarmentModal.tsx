@@ -2,7 +2,6 @@ import {
   Check,
   ImagePlus,
   LoaderCircle,
-  Sparkles,
   Upload,
   X,
 } from 'lucide-react'
@@ -642,7 +641,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     </div>
                   ) : (
                     <>
-                      <Sparkles size={16} />
                       <span>{frontProcessed ? 'Tách nền lại' : 'Tách nền'}</span>
                     </>
                   )}
