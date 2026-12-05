@@ -11,7 +11,8 @@ const projectRoot = path.resolve(__dirname, '..')
 config.watchFolders = [
   path.resolve(projectRoot, 'src/features/outfits/recommendation'),
   path.resolve(projectRoot, 'src/types'),
-  path.resolve(projectRoot, 'src/shared/wardrobe'),
+  // Mã dùng chung với web (wardrobe, dot-matrix-loader…).
+  path.resolve(projectRoot, 'src/shared'),
 ]
 
 config.resolver.extraNodeModules = {
