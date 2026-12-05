@@ -81,15 +81,17 @@ export const garmentApi = {
   async aiExtract(
     file: File,
     defaultCategory: GarmentCategory,
-    options?: { single?: boolean; persist?: boolean; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string },
+    options?: { single?: boolean; persist?: boolean; maxItems?: number; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
     form.set('file', file)
     form.set('category', defaultCategory)
     // Chỉ tách 1 món đúng loại đã chọn, kể cả khi ảnh lộ các món khác.
     if (options?.single) form.set('mode', 'single')
-    // Lưu thẳng các món tạo được vào tủ (luồng "Tách đồ từ outfit").
+    // Lưu thẳng các món tạo được vào tủ (luồng "Thêm nhiều món từ 1 ảnh").
     if (options?.persist) form.set('persist', 'true')
+    // Tách cả bộ: số món người dùng chọn (máy chủ giới hạn lại theo gói).
+    if (!options?.single && options?.maxItems !== undefined) form.set('maxItems', String(options.maxItems))
     if (options?.extractOutfit) {
       form.set('extractOutfit', 'true')
     }

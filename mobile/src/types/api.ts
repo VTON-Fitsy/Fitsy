@@ -140,6 +140,8 @@ export type PlanEntitlements = {
   livePreviewSeconds: number;
   /** Gói được chọn chế độ Nhanh (Pro, Max). */
   livePreviewFastMode: boolean;
+  /** Số món tối đa AI tách từ một ảnh bộ đồ; 0 = gói không có. Máy chủ cũ chưa gửi trường này. */
+  extractItemsPerPhoto?: number;
 };
 
 export type Plan = {

@@ -1,4 +1,4 @@
-import { CheckCircle2, ImagePlus, Loader2, Shirt, Sparkles, Upload, X } from 'lucide-react'
+import { CheckCircle2, ImagePlus, Loader2, Minus, Plus, Upload, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { garmentApi } from '../../services/garment-api'
@@ -9,8 +9,10 @@ import { garmentCategoryLabels, type Garment } from '../../types/fitting-room'
 
 type OutfitExtractModalProps = {
   onClose: () => void
-  /** Số món tối đa còn lưu được theo gói (AI tách tối đa 5 món mỗi ảnh). */
+  /** Số món tối đa còn lưu được trong tủ theo gói. */
   remainingSlots: number
+  /** Số món tối đa AI tách từ một ảnh theo gói (Plus 5, Pro 10, Max 20); 0 = gói không có. */
+  planLimit: number
 }
 
 type ExtractResult = {
@@ -18,14 +20,13 @@ type ExtractResult = {
   failed: Array<{ name: string; reason: 'moderated' | 'failed' | 'not_detected' }>
 }
 
-const MAX_EXTRACT_ITEMS = 5
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 
 /**
- * Tách đồ từ ảnh outfit: tải một ảnh bộ đang mặc, AI nhận ra từng món (áo, quần, giày, phụ kiện…),
+ * Thêm nhiều món từ 1 ảnh: ảnh bộ đang mặc, đồ trải phẳng hay cả tủ đồ; AI nhận ra từng món (áo, quần, giày, phụ kiện…),
  * tạo ảnh sản phẩm và lưu thẳng vào tủ. Khác hộp "Thêm món đồ" (chỉ tách 1 món theo loại).
  */
-export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractModalProps) {
+export function OutfitExtractModal({ onClose, remainingSlots, planLimit }: OutfitExtractModalProps) {
   const addGarment = useFittingRoomStore((state) => state.addGarment)
   const [file, setFile] = useState<File | null>(null)
   const [isExtracting, setIsExtracting] = useState(false)
@@ -33,7 +34,13 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
   const [result, setResult] = useState<ExtractResult | null>(null)
   const previewUrl = useObjectUrl(file)
   const inputRef = useRef<HTMLInputElement>(null)
-  const maxItems = Math.max(0, Math.min(MAX_EXTRACT_ITEMS, remainingSlots))
+  const maxItems = Math.max(0, Math.min(planLimit, remainingSlots))
+  const notInPlan = planLimit <= 0
+  // Số món muốn tách; null = mặc định lấy hết hạn mức. AI chỉ nhận diện và tạo chừng ấy món nổi bật nhất.
+  const [chosenCount, setChosenCount] = useState<number | null>(null)
+  // Chữ đang gõ trong ô số (cho phép xoá trống tạm thời); rời ô thì về số hợp lệ.
+  const [countDraft, setCountDraft] = useState<string | null>(null)
+  const count = Math.max(1, Math.min(chosenCount ?? maxItems, maxItems))
 
   const close = () => {
     if (!isExtracting) onClose()
@@ -69,7 +76,7 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
     setIsExtracting(true)
     setError(null)
     try {
-      const response = await garmentApi.aiExtract(file, 'tops', { persist: true })
+      const response = await garmentApi.aiExtract(file, 'tops', { persist: true, maxItems: count })
       const saved = response.garments ?? []
       garmentApi.clearCache()
       saved.forEach(addGarment)
@@ -102,12 +109,8 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-black/[0.06] px-5 py-4 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-sage-100 text-sage-800">
-              <Sparkles size={19} />
-            </span>
             <div className="min-w-0">
-              <h2 id="outfit-extract-title" className="font-display text-xl font-bold leading-tight text-ink">Tách đồ từ outfit</h2>
-              <p className="mt-0.5 text-xs text-ink/50">Tải ảnh bộ bạn đang mặc, AI tách từng món (tối đa {maxItems}) vào tủ.</p>
+              <h2 id="outfit-extract-title" className="font-display text-xl font-bold leading-tight text-ink">Thêm nhiều món từ 1 ảnh</h2>
             </div>
           </div>
           <button
@@ -133,12 +136,11 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
               style={{ minHeight: 280 }}
             >
               {previewUrl
-                ? <img src={previewUrl} alt="Ảnh outfit đã chọn" className="max-h-[420px] w-full object-contain" />
+                ? <img src={previewUrl} alt="Ảnh đã chọn" className="max-h-[420px] w-full object-contain" />
                 : (
                   <span className="flex flex-col items-center gap-2 px-6 py-10 text-center">
                     <ImagePlus size={30} className="text-sage-800" />
-                    <span className="text-sm font-bold text-ink">Chọn ảnh outfit</span>
-                    <span className="text-xs text-ink/50">Ảnh rõ người, đủ sáng, thấy hết bộ đồ sẽ tách chính xác hơn.</span>
+                    <span className="text-sm font-bold text-ink">Chọn ảnh</span>
                   </span>
                 )}
               {isExtracting && (
@@ -186,7 +188,55 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
           )}
 
           {error && <p className="rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-700" role="alert">{error}</p>}
-          {!result && <p className="flex items-center gap-1.5 text-xs text-ink/50"><Shirt size={13} /> Mỗi món dùng một lượt tạo ảnh. Món không tạo được sẽ được hoàn lượt.</p>}
+          {!result && maxItems > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-[#faf9f6] px-4 py-3">
+              <p className="min-w-0 text-sm font-bold text-ink">Số món muốn tách</p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setChosenCount(count - 1)}
+                  disabled={isExtracting || count <= 1}
+                  className="grid size-11 place-items-center rounded-full border border-black/15 text-ink transition hover:bg-black/[0.04] disabled:opacity-30"
+                  aria-label="Giảm số món"
+                >
+                  <Minus size={16} />
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={maxItems}
+                  step={1}
+                  value={countDraft ?? String(count)}
+                  disabled={isExtracting}
+                  onChange={(event) => {
+                    const text = event.target.value
+                    setCountDraft(text)
+                    const typed = Number(text)
+                    if (text !== '' && Number.isInteger(typed)) setChosenCount(Math.max(1, Math.min(typed, maxItems)))
+                  }}
+                  onBlur={() => setCountDraft(null)}
+                  onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur() }}
+                  aria-label={`Số món muốn tách, từ 1 đến ${maxItems}`}
+                  className="h-11 w-16 rounded-xl border border-black/15 bg-white text-center font-display text-lg font-bold tabular-nums text-ink outline-none transition [appearance:textfield] focus:border-ink/40 disabled:opacity-40 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setChosenCount(count + 1)}
+                  disabled={isExtracting || count >= maxItems}
+                  className="grid size-11 place-items-center rounded-full border border-black/15 text-ink transition hover:bg-black/[0.04] disabled:opacity-30"
+                  aria-label="Tăng số món"
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+            </div>
+          )}
+          {!result && notInPlan && (
+            <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+              Gói Free chưa có thêm nhiều món từ 1 ảnh. Dùng nút “Thêm” theo loại để thêm từng món, hoặc nâng lên gói Plus.
+            </p>
+          )}
         </div>
 
         <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-black/[0.06] px-5 py-4 sm:px-7">
@@ -212,7 +262,7 @@ export function OutfitExtractModal({ onClose, remainingSlots }: OutfitExtractMod
                 disabled={!file || isExtracting || maxItems === 0}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[#111114] px-6 text-sm font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {isExtracting ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+                {isExtracting && <Loader2 size={15} className="animate-spin" />}
                 {isExtracting ? 'Đang tách…' : 'Tách đồ bằng AI'}
               </button>
             </>

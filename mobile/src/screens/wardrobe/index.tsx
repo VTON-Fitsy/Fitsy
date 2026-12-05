@@ -75,8 +75,8 @@ const visibilityOptions: { value: OutfitVisibility; label: string }[] = [
 ];
 
 const PAGE_SIZE = 40;
-/** Số món tối đa AI tách từ một ảnh (khớp MAX_DETECTED_TARGETS ở máy chủ). */
-const MAX_EXTRACT_ITEMS = 5;
+/** Số món tách mỗi ảnh khi máy chủ cũ chưa gửi entitlements.extractItemsPerPhoto. */
+const LEGACY_EXTRACT_ITEMS = 5;
 const EXTRACT_KEY = ['ai-extract'];
 const EXTRACT_TIMEOUT_MS = 300_000;
 // Bổ sung thuộc tính AI cho đồ cũ: mỗi lần mở app chỉ chạy một lần, tối đa vài lô.
@@ -118,7 +118,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const [pickingPhotos, setPickingPhotos] = useState(false);
   const pickingGuard = useRef(false);
   const confirmGuard = useRef(false);
-  // Các món của lần tách gần nhất, hiện ngay trong mục "Tách đồ từ outfit" để sửa tên/loại nhanh.
+  // Các món của lần tách gần nhất, hiện ngay trong mục "Thêm nhiều món từ 1 ảnh" để sửa tên/loại nhanh.
   const [recentExtracted, setRecentExtracted] = useState<Garment[]>([]);
   // Giữ mục đang sửa trong lúc tấm trượt chạy hiệu ứng đóng, nội dung không biến mất giữa chừng.
   const extractSheet = useSheetItem<WardrobePhotoDraft>();
@@ -198,6 +198,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   });
 
   const maxItems = plans.data?.current.entitlements.wardrobeItems ?? 0;
+  // Hạn mức tách cả bộ theo gói (Plus 5, Pro 10, Max 20; Free = 0, chỉ được thêm từng món).
+  const extractLimit = plans.data?.current.entitlements.extractItemsPerPhoto ?? LEGACY_EXTRACT_ITEMS;
   const unlimited = plans.data?.current.unlimited ?? false;
   const garmentItems = useMemo(() => garments.data?.pages.flatMap((page) => page.items) ?? [], [garments.data?.pages]);
   const outfitItems = useMemo(() => outfits.data?.pages.flatMap((page) => page.items) ?? [], [outfits.data?.pages]);
@@ -248,13 +250,15 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
 
   const extract = useMutation({
     mutationKey: [...EXTRACT_KEY, userId],
-    mutationFn: async ({ draft, baseTotal, category: singleCategory }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null }) => {
+    mutationFn: async ({ draft, baseTotal, category: singleCategory, count }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null; count: number }) => {
       if (!userId) throw new ApiError('Bạn cần đăng nhập lại.', 401);
       const form = new FormData();
       form.append('file', imageUploadFile(draft.asset, 'garment.jpg'));
       form.append('category', singleCategory ?? 'tops');
       // Thêm 1 món: chỉ tách đúng món thuộc loại đã chọn, kể cả khi ảnh lộ các món khác.
       if (singleCategory) form.append('mode', 'single');
+      // Tách cả bộ: số món người dùng chọn; AI chỉ nhận diện và tạo chừng ấy món nổi bật nhất.
+      else form.append('maxItems', String(count));
       form.append('persist', 'true');
       await markPendingExtract(userId, baseTotal);
       void queryClient.invalidateQueries({ queryKey: pendingExtractKey });
@@ -483,7 +487,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
             extracting={extracting}
             sourceBusy={!photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
             full={remainingSlots === 0}
-            maxItems={Math.min(MAX_EXTRACT_ITEMS, Math.max(remainingSlots, 0))}
+            maxItems={Math.min(extractLimit, Math.max(remainingSlots, 0))}
             // Món đã xoá hoặc đổi tên sau đó: lấy bản mới nhất từ danh sách tủ đồ.
             recent={recentExtracted
               .map((item) => garmentItems.find((garment) => garment.id === item.id))
@@ -545,7 +549,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
             : mode === 'garments' ? 'Chưa có món đồ nào' : 'Chưa có bộ đồ nào'}</AppText>
           <AppText variant="subhead" style={{ textAlign: 'center' }}>
             {searchActive ? 'Đổi từ khóa hoặc chọn bộ lọc khác.' : mode === 'garments'
-              ? garmentTotal === 0 ? 'Chụp hoặc chọn ảnh outfit ở trên để tách đồ vào tủ.' : 'Thử chọn bộ lọc khác.'
+              ? garmentTotal === 0 ? 'Chụp hoặc chọn ảnh ở trên để thêm đồ vào tủ.' : 'Thử chọn bộ lọc khác.'
               : outfitTotal === 0 ? 'Tạo outfit trong mục Thử đồ AI.' : 'Thử chọn bộ lọc khác.'}
           </AppText>
         </Animated.View>}
@@ -600,7 +604,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         asset={extractSheet.item?.asset ?? null}
         visible={extractSheet.visible}
         credits={credits.data}
-        maxItems={Math.min(MAX_EXTRACT_ITEMS, remainingSlots)}
+        maxItems={Math.min(extractLimit, remainingSlots)}
         onClose={extractSheet.hide}
         onClosed={extractSheet.clear}
         onSkip={extractSheet.item ? () => {
@@ -609,13 +613,13 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
           extractSheet.hide();
         } : undefined}
         language={language}
-        onConfirm={singleCategory => {
+        onConfirm={(singleCategory, count) => {
           const draft = extractSheet.item;
           if (!draft || confirmGuard.current || extracting) return;
           confirmGuard.current = true;
           extractSheet.hide();
           setMessage(null);
-          extract.mutate({ draft, baseTotal: garmentTotal, category: singleCategory });
+          extract.mutate({ draft, baseTotal: garmentTotal, category: singleCategory, count });
         }}
       />
       {garmentSheet.item && <GarmentEditor
@@ -670,7 +674,7 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
   maxItems: number;
   onClose: () => void;
   onClosed: () => void;
-  onConfirm: (singleCategory: GarmentCategory | null) => void;
+  onConfirm: (singleCategory: GarmentCategory | null, count: number) => void;
   onSkip?: () => void;
   language: WardrobeLanguage;
 }) {
@@ -678,8 +682,14 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
   const single = kind === 'single';
   // Loại đồ của món cần thêm (chỉ ở chế độ thêm 1 món).
   const [singleCategory, setSingleCategory] = useState<GarmentCategory>('tops');
+  // Số món muốn tách (chế độ cả bộ); null = mặc định lấy hết hạn mức.
+  const [chosenCount, setChosenCount] = useState<number | null>(null);
+  // Chữ đang gõ trong ô số (cho phép xoá trống tạm thời); rời ô thì về số hợp lệ.
+  const [countDraft, setCountDraft] = useState<string | null>(null);
   const noCredits = Boolean(credits && !credits.unlimited && (credits.remaining ?? 0) <= 0);
   const limit = Math.min(single ? 1 : maxItems, maxItems, credits && !credits.unlimited ? credits.remaining ?? 0 : Number.MAX_SAFE_INTEGER);
+  const notInPlan = !single && maxItems <= 0;
+  const count = Math.max(1, Math.min(chosenCount ?? limit, limit));
   return <BottomSheet visible={visible} title={single ? copy.reviewSingle : copy.reviewOutfit} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
     {single && <View style={{ gap: spacing.xs }}>
@@ -689,16 +699,53 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
       </View>
     </View>}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="body">{single ? copy.singleLimit : copy.outfitLimit(Math.max(limit, 0))}</AppText>
+      {!single && limit > 1 && <View style={{ gap: spacing.xs }}>
+        <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{copy.countLabel}</AppText>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
+          <CountStepButton icon="minus" label={copy.decrease} disabled={count <= 1} onPress={() => { setCountDraft(null); setChosenCount(count - 1); }}/>
+          <TextInput
+            value={countDraft ?? String(count)}
+            onChangeText={(text) => {
+              const digits = text.replace(/[^0-9]/g, '');
+              setCountDraft(digits);
+              if (digits !== '') setChosenCount(Math.max(1, Math.min(Number(digits), limit)));
+            }}
+            onBlur={() => setCountDraft(null)}
+            onSubmitEditing={() => setCountDraft(null)}
+            keyboardType="number-pad"
+            returnKeyType="done"
+            maxLength={2}
+            selectTextOnFocus
+            accessibilityLabel={copy.countLabel}
+            accessibilityHint={copy.countRange(limit)}
+            style={{ width: 64, height: 44, borderRadius: radius.md, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 18, fontWeight: '700', textAlign: 'center', fontVariant: ['tabular-nums'], padding: 0 }}
+          />
+          <CountStepButton icon="plus" label={copy.increase} disabled={count >= limit} onPress={() => { setCountDraft(null); setChosenCount(count + 1); }}/>
+        </View>
+      </View>}
+      {notInPlan && <AppText variant="body">{copy.notInPlan}</AppText>}
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>
         {credits === undefined ? copy.checking : credits.unlimited ? copy.unlimited : copy.credits(credits.remaining ?? 0)}
       </AppText>
     </View>
     {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>{copy.noCredits}</AppText>}
-    <AppButton title={single ? copy.confirmSingle : copy.confirmOutfit} icon="sparkles" disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => onConfirm(single ? singleCategory : null)}/>
+    <AppButton title={single ? copy.confirmSingle : copy.confirmOutfit} disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => onConfirm(single ? singleCategory : null, single ? 1 : count)}/>
     {!!onSkip && <AppButton title={intakeCopy[language].skip} variant="secondary" onPress={onSkip}/>}
     <AppButton title={copy.cancel} variant="secondary" onPress={onClose}/>
   </BottomSheet>;
+}
+
+/** Nút tròn tăng/giảm số món muốn tách (vùng chạm 44pt). */
+function CountStepButton({ icon, label, disabled, onPress }: { icon: 'plus' | 'minus'; label: string; disabled: boolean; onPress: () => void }) {
+  return <PressableScale
+    accessibilityRole="button"
+    accessibilityLabel={label}
+    accessibilityState={{ disabled }}
+    disabled={disabled}
+    onPress={onPress}
+    style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.separator, opacity: disabled ? 0.4 : 1 }}>
+    <AppIcon name={icon} size={18} color={colors.label}/>
+  </PressableScale>;
 }
 
 /** Tên tiếng Việt của phong cách AI nhận ra (thuộc tính món đồ). */

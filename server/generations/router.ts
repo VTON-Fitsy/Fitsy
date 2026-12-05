@@ -175,8 +175,9 @@ export function createGenerationRouter(
         response.status(400).json({ message: 'Cần chọn ít nhất một món đồ.' })
         return
       }
-      if (garmentIds.length > MAX_GARMENTS_PER_GENERATION) {
-        response.status(400).json({ message: `Chỉ được chọn tối đa ${MAX_GARMENTS_PER_GENERATION} món đồ.` })
+      const maxGarments = plans ? (await plans.status(request.authUser)).entitlements.selectedGarments : MAX_GARMENTS_PER_GENERATION
+      if (garmentIds.length > maxGarments) {
+        response.status(400).json({ message: `Chỉ được chọn tối đa ${maxGarments} món đồ.` })
         return
       }
       const person = await userData.getPersonImage(userId)

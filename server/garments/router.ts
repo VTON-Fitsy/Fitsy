@@ -22,6 +22,8 @@ import { ImageProviderError } from '../providers/image-provider-error.js'
 
 const upload = createImageUpload(4)
 const MAX_GARMENTS_PER_USER = 20
+/** Số món tách mỗi ảnh khi máy chủ chạy không có dịch vụ gói (dev/test). */
+const DEFAULT_EXTRACT_ITEMS_PER_PHOTO = 5
 
 const uploadFields = upload.fields([
   { name: 'frontOriginal', maxCount: 1 },
@@ -133,7 +135,23 @@ export function createGarmentRouter(
     let reservation: CreditReservation | null = null
     let outstandingCredits = 0
     try {
-      const maxItems = await wardrobeLimit(request.authUser)
+      const planStatus = plans ? await plans.status(request.authUser) : null
+      const maxItems = planStatus?.entitlements.wardrobeItems ?? MAX_GARMENTS_PER_USER
+      // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
+      const single = request.body.mode === 'single'
+      // Tách cả bộ: hạn mức theo gói (Plus 5, Pro 10, Max 20; Free không có), người dùng chọn 1..hạn mức.
+      const planExtractLimit = Math.min(
+        MAX_DETECTED_TARGETS,
+        planStatus?.entitlements.extractItemsPerPhoto ?? DEFAULT_EXTRACT_ITEMS_PER_PHOTO,
+      )
+      if (!single && planExtractLimit <= 0) {
+        response.status(403).json({ message: 'Gói hiện tại chưa hỗ trợ tách nhiều món từ một ảnh. Hãy dùng “Thêm một món” hoặc nâng lên gói Plus.' })
+        return
+      }
+      const requestedCount = Number(request.body.maxItems)
+      const extractCount = Number.isInteger(requestedCount) && requestedCount >= 1
+        ? Math.min(requestedCount, planExtractLimit)
+        : planExtractLimit
       const existingCount = await repository.count(request.authUser.id)
       const remainingSlots = Math.max(0, maxItems - existingCount)
       if (remainingSlots === 0) {
@@ -154,9 +172,7 @@ export function createGarmentRouter(
         .webp({ quality: 88, effort: 3 })
         .toBuffer()
 
-      // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
-      const single = request.body.mode === 'single'
-      let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : MAX_DETECTED_TARGETS)
+      let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : extractCount)
       if (credits) {
         const status = await credits.status(request.authUser)
         if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)

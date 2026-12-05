@@ -9,7 +9,7 @@ export class SqliteCreditRepository implements CreditRepository {
     this.database.pragma('journal_mode = WAL')
     const columns = this.database.pragma('table_info(users)') as Array<{ name: string }>
     if (!columns.some((column) => column.name === 'credit_balance')) {
-      this.database.exec('ALTER TABLE users ADD COLUMN credit_balance INTEGER NOT NULL DEFAULT 10')
+      this.database.exec('ALTER TABLE users ADD COLUMN credit_balance INTEGER NOT NULL DEFAULT 5')
     }
     this.database.exec("CREATE TABLE IF NOT EXISTS credit_ledger (id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,delta INTEGER NOT NULL,balance_after INTEGER NOT NULL,event_type TEXT NOT NULL,payment_order_id TEXT,created_at TEXT NOT NULL)")
   }
