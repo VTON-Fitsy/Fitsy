@@ -16,12 +16,14 @@ export async function landingBrowserSmoke(browser, base) {
     assert.match(await page.title(), /Fitsy/)
     await page.getByRole('heading', { name: /Phòng thử đồ ảo/i }).waitFor()
 
-    // Sàn diễn: nút "Bộ sau" chuyển sang bộ thứ 2.
+    // Sàn diễn: trên desktop (chuột) không có nút Bộ trước/Bộ sau; phím → trên sân khấu chuyển sang bộ thứ 2.
+    // Giảm chuyển động thì sàn diễn không tự chuyển bộ, nên số thứ tự ổn định.
     const stage = page.getByRole('group', { name: /^Sàn diễn · / })
     await stage.waitFor()
     assert.match(await stage.getAttribute('aria-label'), / 1\/\d+$/)
-    await page.getByRole('button', { name: 'Bộ sau', exact: true }).click()
-    assert.match(await page.getByRole('group', { name: /^Sàn diễn · / }).getAttribute('aria-label'), / 2\/\d+$/)
+    await stage.focus()
+    await page.keyboard.press('ArrowRight')
+    await page.getByRole('group', { name: / 2\/\d+$/ }).waitFor()
 
     // Xấp thẻ tính năng: phím mũi tên chuyển thẻ (giảm chuyển động nên đổi ngay).
     const deck = page.getByRole('region', { name: 'Thẻ tính năng' })
@@ -65,8 +67,9 @@ export async function landingBrowserSmoke(browser, base) {
     await page.getByRole('heading', { name: /Phòng thử đồ ảo/i }).waitFor()
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       'Landing must not scroll horizontally on a phone.')
+    // Màn cảm ứng có nút Bộ trước/Bộ sau dưới sân khấu.
     await page.getByRole('button', { name: 'Bộ sau', exact: true }).tap()
-    assert.match(await page.getByRole('group', { name: /^Sàn diễn · / }).getAttribute('aria-label'), / 2\/\d+$/)
+    await page.getByRole('group', { name: /^Sàn diễn · .* 2\/\d+$/ }).waitFor()
     await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true })
   } finally { await touch.close() }
 }
