@@ -12,7 +12,8 @@ import {
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius } from '@/theme';
+import { radius, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 type Angle = 'front' | 'back';
 /** Tỉ lệ ảnh máy chủ tạo mặc định (4:5); ảnh thật tự đo lại khi tải xong. */
@@ -38,6 +39,7 @@ export function OutfitAngles({
   overlay?: ReactNode;
   compact?: boolean;
 }) {
+  const colors = useColors();
   const { session } = useAuth();
   const { width: winWidth } = useWindowDimensions();
   const [angleIndex, setAngleIndex] = useState<0 | 1>(0);
@@ -129,7 +131,7 @@ export function OutfitAngles({
         {onPressImage ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={currentAngle === 'back' ? 'Xem góc sau' : 'Xem góc trước'}
+            accessibilityLabel={currentAngle === 'back' ? t('Xem góc sau') : t('Xem góc trước')}
             onPress={() => handlePress(imageUri, currentAngle)}
             style={{ width: '100%', alignItems: 'center' }}
           >
@@ -229,7 +231,7 @@ export function OutfitAngles({
             <Pressable
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Xem góc trước"
+              accessibilityLabel={t('Xem góc trước')}
               onPress={() => scrollToAngle(0)}
               style={{ height: '100%', justifyContent: 'center', alignItems: 'center' }}
             >
@@ -246,7 +248,7 @@ export function OutfitAngles({
             <Pressable
               hitSlop={10}
               accessibilityRole="button"
-              accessibilityLabel="Xem góc sau"
+              accessibilityLabel={t('Xem góc sau')}
               onPress={() => scrollToAngle(1)}
               style={{ height: '100%', justifyContent: 'center', alignItems: 'center' }}
             >

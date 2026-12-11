@@ -1,3 +1,4 @@
+import { featureEnabled } from './lib/features'
 import { Camera, LoaderCircle, Shirt } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
@@ -6,7 +7,7 @@ import { MobileNavigation, QuickActionSheet } from './shared/layout/MobileNaviga
 import type { PersonPanelHandle } from './features/fitting-room/PersonPanel'
 import { useTryOnGeneration } from './features/fitting-room/useTryOnGeneration'
 import { usePlanStatus } from './features/plans/usePlanStatus'
-import { appViewPaths, resolveAppView, type AppView } from './navigation'
+import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailable, type AppView } from './navigation'
 import { authApi } from './services/auth-api'
 import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
 import { garmentApi } from './services/garment-api'
@@ -14,10 +15,11 @@ import { personApi } from './services/person-api'
 import { socialApi } from './services/social-api'
 import { tryOnApi } from './services/try-on-api'
 import { livePreviewApi } from './services/live-preview-api'
-import { useFittingRoomStore } from './store/useFittingRoomStore'
+import { selectedItemCount, useFittingRoomStore } from './store/useFittingRoomStore'
+import type { KocFeedPost } from '../server/koc/types'
 import type { AuthUser } from './types/auth'
-import { MAX_SELECTED_GARMENTS } from './types/fitting-room'
 import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
+import { t } from './i18n'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
@@ -35,6 +37,7 @@ const SocialPage = lazy(() => import('./features/social/SocialPage').then((modul
 const UserProfilePage = lazy(() => import('./features/social/UserProfilePage').then((module) => ({ default: module.UserProfilePage })))
 const ResultStage = lazy(() => import('./features/fitting-room/ResultStage').then((module) => ({ default: module.ResultStage })))
 const UploadGarmentModal = lazy(() => import('./features/wardrobe/UploadGarmentModal').then((module) => ({ default: module.UploadGarmentModal })))
+const KocRemixTray = lazy(() => import('./features/fitting-room/KocRemixTray').then((module) => ({ default: module.KocRemixTray })))
 const WardrobePanel = lazy(() => import('./features/wardrobe/WardrobePanel').then((module) => ({ default: module.WardrobePanel })))
 const OutfitRecommendationModal = lazy(() =>
   import('./features/outfits/recommendation/OutfitRecommendationModal').then((module) => ({
@@ -58,7 +61,7 @@ function PageFallback() {
     <div className="grid min-h-[45dvh] place-items-center" role="status" aria-live="polite">
       <div className="text-center text-ink/45">
         <LoaderCircle size={22} className="mx-auto animate-spin" />
-        <p className="mt-3 text-xs font-semibold">Đang tải…</p>
+        <p className="mt-3 text-xs font-semibold">{t('Đang tải…')}</p>
       </div>
     </div>
   )
@@ -71,7 +74,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [composeSignal, setComposeSignal] = useState(0)
   const [showOnboarding, setShowOnboarding] = useState(() => readStoredValue(storageKeys.onboarding(user.id)) !== 'complete')
   const [darkMode, setDarkMode] = useState(() => readStoredValue(storageKeys.theme) === 'dark')
-  const [activeView, setActiveView] = useState<AppView>(() => resolveAppView(window.location.pathname) ?? 'feed')
+  const [activeView, setActiveView] = useState<AppView>(() => resolveAppView(window.location.pathname) ?? defaultAppView())
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [profileUserId, setProfileUserId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id'))
@@ -80,6 +83,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
+  const kocSelected = useFittingRoomStore((state) => state.kocSelected)
+  const hasKocTray = useFittingRoomStore((state) => state.kocTray !== null)
   const personImage = useFittingRoomStore((state) => state.personImage)
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const setGarments = useFittingRoomStore((state) => state.setGarments)
@@ -95,14 +100,24 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [livePreviewEnabled, setLivePreviewEnabled] = useState(false)
   const entitlements = plan.snapshot?.current.entitlements ?? FREE_ENTITLEMENTS
   const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits', entitlements.savedOutfits)
-  const selectedCount = [
-    outfit.tops,
-    outfit.outerwear,
-    outfit.bottoms,
-    outfit.onepiece,
-    outfit.shoes,
-    ...outfit.accessories,
-  ].filter(Boolean).length
+  // Đồ trong tủ cộng món tạm từ bài KOC (khay "Từ bài KOC").
+  const selectedCount = selectedItemCount({ outfit, kocSelected })
+  const selectionLimit = useFittingRoomStore((state) => state.selectionLimit)
+
+  useEffect(() => {
+    useFittingRoomStore.getState().setSelectionLimit(entitlements.selectedGarments)
+  }, [entitlements.selectedGarments])
+
+  // Mở Tủ đồ / Phòng thử thì tải lại gói: gói có thể vừa đổi ở trang khác (admin, nâng cấp) trong cùng tab.
+  const reloadPlan = plan.reload
+  useEffect(() => {
+    if (activeView === 'wardrobe' || activeView === 'fitting') void reloadPlan()
+  }, [activeView, reloadPlan])
+
+  // Tiêu đề tab đổi theo trang đang xem, ví dụ "Tủ đồ".
+  useEffect(() => {
+    document.title = appViewTitle(activeView)
+  }, [activeView])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode)
@@ -132,7 +147,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     return () => { current = false }
   }, [user.id])
 
-  const navigate = useCallback((view: AppView) => {
+  const navigate = useCallback((requested: AppView) => {
+    // Tính năng đang tắt (trang admin → Tính năng): mở trang mặc định thay vì trang trống.
+    const view = viewAvailable(requested) ? requested : defaultAppView()
     const nextPath = appViewPaths[view]
     if (window.location.pathname !== nextPath) window.history.pushState(null, '', nextPath)
     setActiveView(view)
@@ -140,6 +157,12 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }, [])
+
+  // "Phối lại" từ bài KOC: mở khay món tạm trong phòng thử (không ghi vào tủ đồ).
+  const startRemix = useCallback((post: KocFeedPost) => {
+    useFittingRoomStore.getState().startRemix(post)
+    navigate('fitting')
+  }, [navigate])
 
   const openUserProfile = useCallback((id: string) => {
     setProfileUserId(id)
@@ -155,7 +178,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
   const openGarmentUpload = () => {
     if (garments.length >= entitlements.wardrobeItems) {
-      setError(`Gói hiện tại lưu tối đa ${entitlements.wardrobeItems} món trong tủ đồ.`)
+      setError(t('Gói hiện tại lưu tối đa {0} món trong tủ đồ.', entitlements.wardrobeItems))
       navigate('wardrobe')
       return
     }
@@ -165,9 +188,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
   useEffect(() => {
     const initialView = resolveAppView(window.location.pathname)
-    if (!initialView && window.location.pathname !== '/') window.history.replaceState(null, '', appViewPaths.feed)
+    if (!initialView && window.location.pathname !== '/') window.history.replaceState(null, '', appViewPaths[defaultAppView()])
     const handlePopState = () => {
-      const currentView = resolveAppView(window.location.pathname) ?? 'feed'
+      const currentView = resolveAppView(window.location.pathname) ?? defaultAppView()
       setActiveView(currentView)
       if (currentView === 'user-profile') {
         setProfileUserId(new URLSearchParams(window.location.search).get('id'))
@@ -190,13 +213,15 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       resetWorkspace()
       onLoggedOut()
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Không thể đăng xuất.')
+      setError(error instanceof Error ? error.message : t('Không thể đăng xuất.'))
     } finally {
       setIsLoggingOut(false)
     }
   }
 
   const openPollComposer = () => {
+    // KOC không đăng trực tiếp lên bảng tin: bài đi qua KOC Studio để được duyệt.
+    if (user.role === 'koc') { navigate('koc'); return }
     navigate('feed')
     setComposeSignal(value => value + 1)
   }
@@ -219,7 +244,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         }
       } catch (error) {
         workspaceLoadedRef.current = false
-        if (mountedRef.current) setError(error instanceof Error ? error.message : 'Không thể tải tủ đồ.')
+        if (mountedRef.current) setError(error instanceof Error ? error.message : t('Không thể tải tủ đồ.'))
       } finally {
         if (mountedRef.current) setLoading(false)
       }
@@ -243,7 +268,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
       <Suspense fallback={<PageFallback />}>
       <div key={activeView} className="app-page-transition">
-        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={openUserProfile} />}
+        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={openUserProfile} onOpenKocStudio={() => navigate('koc')} onRemix={startRemix} koc={user.role === 'koc'} />}
         {activeView === 'wardrobe' && (
           <main className="mx-auto w-full max-w-[1680px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
             <WardrobePanel
@@ -260,37 +285,37 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
           <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
             <section className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">Tạo ảnh thử đồ</h2>
-                <p className="mt-1 text-xs text-ink/45 sm:text-sm">Hoàn thành lần lượt ba bước dưới đây.</p>
+                <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Tạo ảnh thử đồ')}</h2>
+                <p className="mt-1 text-xs text-ink/45 sm:text-sm">{t('Hoàn thành lần lượt ba bước dưới đây.')}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-              {livePreviewEnabled && (
+              {livePreviewEnabled && featureEnabled('live_preview') && (
                 <button
                   type="button"
                   onClick={() => setIsLivePreviewOpen(true)}
                   className="group flex items-center gap-2 rounded-full bg-[#16171b] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:bg-black hover:shadow-md sm:text-sm"
                 >
                   <Camera size={15} className="transition-transform group-hover:scale-110" />
-                  <span>Thử trực tiếp</span>
+                  <span>{t('Thử trực tiếp')}</span>
                 </button>
               )}
-              <button
+              {featureEnabled('recommendations') && <button
                 type="button"
                 onClick={() => setIsRecommendationOpen(true)}
                 className="group flex items-center gap-2 self-start rounded-full border border-amber-300/80 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 shadow-xs transition-all hover:bg-amber-100 hover:border-amber-400 hover:shadow-md dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 sm:self-auto"
-                title="Gợi ý outfit tự động theo thời tiết & hoàn cảnh"
+                title={t('Gợi ý outfit tự động theo thời tiết & hoàn cảnh')}
               >
-                <span>Gợi ý phối đồ</span>
-              </button>
+                <span>{t('Gợi ý phối đồ')}</span>
+              </button>}
               <button
                 type="button"
                 onClick={() => navigate('wardrobe')}
                 className="group flex items-center gap-2.5 self-start rounded-full border border-black/[0.08] bg-white/85 px-4 py-2 text-xs sm:text-sm font-semibold text-ink shadow-xs backdrop-blur-md transition-all hover:border-black/20 hover:bg-white hover:shadow-md sm:self-auto"
               >
                 <Shirt size={15} className="text-ink/60 transition-transform group-hover:scale-110" />
-                <span>Chọn đồ</span>
+                <span>{t('Chọn đồ')}</span>
                 <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-bold text-ink dark:bg-white/10">
-                  {selectedCount}/{MAX_SELECTED_GARMENTS}
+                  {selectedCount}/{selectionLimit}
                 </span>
               </button>
               </div>
@@ -303,7 +328,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               />
             )}
 
-            <nav className="mb-5 grid grid-cols-3 overflow-hidden rounded-[22px] border border-black/[0.07] bg-white/75 p-1.5 shadow-xs backdrop-blur-sm dark:border-white/10 dark:bg-[#191d1b]/95" aria-label="Các bước tạo ảnh">
+            <nav className="mb-5 grid grid-cols-3 overflow-hidden rounded-[22px] border border-black/[0.07] bg-white/75 p-1.5 shadow-xs backdrop-blur-sm dark:border-white/10 dark:bg-[#191d1b]/95" aria-label={t('Các bước tạo ảnh')}>
               <button
                 type="button"
                 onClick={() => document.getElementById('fitting-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
@@ -313,9 +338,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   {personImage && privacyConsent ? '✓' : '1'}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">Ảnh của bạn</span>
+                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Ảnh của bạn')}</span>
                   <span className="hidden truncate text-[10px] text-ink/40 sm:block">
-                    {!personImage ? 'Chưa tải ảnh' : !privacyConsent ? 'Cần xác nhận' : 'Đã sẵn sàng'}
+                    {!personImage ? t('Chưa tải ảnh') : !privacyConsent ? t('Cần xác nhận') : t('Đã sẵn sàng')}
                   </span>
                 </span>
               </button>
@@ -328,8 +353,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   {selectedCount > 0 ? '✓' : '2'}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">Chọn đồ</span>
-                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">{selectedCount}/{MAX_SELECTED_GARMENTS} món</span>
+                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Chọn đồ')}</span>
+                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">{selectedCount}/{selectionLimit}{' '}{t('món')}</span>
                 </span>
               </button>
               <button
@@ -339,11 +364,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               >
                 <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>3</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">Tạo ảnh</span>
-                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">{personImage && privacyConsent && selectedCount > 0 ? 'Sẵn sàng' : 'Chưa sẵn sàng'}</span>
+                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Tạo ảnh')}</span>
+                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">{personImage && privacyConsent && selectedCount > 0 ? t('Sẵn sàng') : t('Chưa sẵn sàng')}</span>
                 </span>
               </button>
             </nav>
+
+            {hasKocTray && <KocRemixTray />}
 
             <div className="grid grid-cols-1 gap-5 lg:h-[calc(100dvh-250px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
               <div className="order-2 min-h-0 lg:order-1">
@@ -377,11 +404,18 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             onDelete={generation.deleteOutfit}
             onUpdateOutfit={generation.updateOutfit}
             onBack={() => navigate('fitting')}
-            onEditInFitting={(outfit) => {
-              useFittingRoomStore.getState().loadOutfitGarments(outfit.garmentIds)
+            onEditInFitting={(outfit, remixPost) => {
+              const store = useFittingRoomStore.getState()
+              store.clearKocTray()
+              store.loadOutfitGarments(outfit.garmentIds)
+              if (remixPost) {
+                store.startRemix(remixPost, (outfit.kocItems ?? []).map((item) => item.position))
+                store.setInspirationCredit(outfit.inspiration?.credit ?? true)
+              }
               navigate('fitting')
             }}
             maxSavedOutfits={entitlements.savedOutfits}
+            allowSharedPolls={user.role !== 'koc'}
           />
         )}
 
@@ -396,14 +430,17 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             onNavigate={navigate}
             avatarUrl={avatarUrl}
             onAvatarChange={setAvatarUrl}
+            onRemix={startRemix}
           />
         )}
         {activeView === 'user-profile' && (
           <UserProfilePage
             id={profileUserId || (new URLSearchParams(window.location.search).get('id') ?? '')}
+            koc={user.role === 'koc'}
+            onRemix={startRemix}
             onBack={() => {
               window.history.back()
-              setActiveView(resolveAppView(window.location.pathname) ?? 'feed')
+              setActiveView(resolveAppView(window.location.pathname) ?? defaultAppView())
             }}
           />
         )}
@@ -455,6 +492,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         onUpload={openGarmentUpload}
         onOutfit={() => navigate('fitting')}
         onPoll={openPollComposer}
+        kocStudio={user.role === 'koc'}
         onKoc={() => navigate('koc')}
         onShop={() => navigate('shop')}
         onGoToLanding={onGoToLanding}
@@ -517,7 +555,7 @@ function AccountApp() {
     authApi.me()
       .then(setUser)
       .catch((error: unknown) => {
-        setStartupError(error instanceof Error ? error.message : 'Không thể kiểm tra phiên đăng nhập.')
+        setStartupError(error instanceof Error ? error.message : t('Không thể kiểm tra phiên đăng nhập.'))
         setUser(null)
       })
   }, [])
@@ -550,7 +588,7 @@ function AccountApp() {
   }
 
   const handleGoToApp = (view: AppView = 'fitting') => {
-    const targetPath = appViewPaths[view] || appViewPaths.feed
+    const targetPath = appViewPaths[view] || appViewPaths[defaultAppView()]
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath)
     }
@@ -558,7 +596,7 @@ function AccountApp() {
   }
 
   if (user === undefined) {
-    return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/40"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">Đang mở phòng thử…</p></div></div>
+    return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/40"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
   }
 
   // If user navigated to landing page (either as guest or logged-in)
@@ -594,7 +632,7 @@ function AccountApp() {
                   window.location.pathname === '/register' ||
                   window.location.pathname === '/reset-password'
                 ) {
-                  window.history.replaceState(null, '', appViewPaths.feed)
+                  window.history.replaceState(null, '', appViewPaths[defaultAppView()])
                 }
                 setIsLandingView(false)
               }}

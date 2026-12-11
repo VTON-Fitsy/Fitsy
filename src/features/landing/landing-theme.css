@@ -13,14 +13,14 @@
 }
 
 .fitsy-landing[data-night='true'] {
-  --fitsy-base: #2b221c;
-  --fitsy-surface: #312820;
-  --fitsy-raised: #3d3229;
-  --fitsy-pill: #4b3c30;
-  --fitsy-muted: #d5c7b9;
-  --fitsy-line: #8e7a68;
-  --fitsy-accent: #edc88d;
-  --fitsy-accent-bg: #584333;
+  --fitsy-base: #000000;
+  --fitsy-surface: #0d0d0d;
+  --fitsy-raised: #161616;
+  --fitsy-pill: #1f1f1f;
+  --fitsy-muted: #b8b8b8;
+  --fitsy-line: #3a3a3a;
+  --fitsy-accent: #ededed;
+  --fitsy-accent-bg: #1f1f1f;
 }
 
 .fitsy-landing .fitsy-piece-pill {

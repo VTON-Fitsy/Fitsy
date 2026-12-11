@@ -1,18 +1,51 @@
-import { useCallback, useEffect, useState } from 'react'
+import { featureEnabled } from '../../lib/features'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ImageIcon, Loader2, AlertCircle, Upload } from 'lucide-react'
+import type { KocFeedPost } from '../../../server/koc/types'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import { FriendsPanel } from './FriendsPanel'
+import { InspirationFeed, type InspirationOverrides } from './InspirationFeed'
+import { KocPostDetailDialog } from './KocPostDetailDialog'
 import { UserProfileModal } from './UserProfileModal'
 import { PollCard } from './Voting'
 import { PostComposer } from './PostComposer'
 import { PostCard } from './PostCard'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import './social.css'
+import { t } from '../../i18n'
 
 export type Act = (action: string, body: Record<string, unknown>) => Promise<boolean>
 
-export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mode: 'feed' | 'friends'; onCreateOutfit: () => void; composeSignal?: number; onOpenUserProfile?: (id: string) => void }) {
+type FeedTab = 'feed' | 'cam-hung'
+// Tab "Cảm hứng" (bài KOC) chỉ có khi luồng KOC đã bật.
+const feedTabs = (): Array<{ id: FeedTab; label: string }> => [
+  { id: 'feed', label: t('Bảng tin') },
+  ...(featureEnabled('koc') ? [{ id: 'cam-hung' as const, label: t('Cảm hứng') }] : []),
+]
+const readFeedTab = (): FeedTab => featureEnabled('koc') && new URLSearchParams(location.search).get('tab') === 'cam-hung' ? 'cam-hung' : 'feed'
+const readKocParam = () => (featureEnabled('koc') ? new URLSearchParams(location.search).get('koc') : null)
+/** Đường dẫn hiện tại với vài tham số query được đặt lại (null = bỏ). */
+const urlWith = (changes: Record<string, string | null>) => {
+  const params = new URLSearchParams(location.search)
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === null) params.delete(key)
+    else params.set(key, value)
+  }
+  const search = params.toString()
+  return `${location.pathname}${search ? `?${search}` : ''}${location.hash}`
+}
+type HistoryState = Record<string, unknown> | null
+const historyState = () => (history.state && typeof history.state === 'object' ? history.state as HistoryState : null)
+
+/**
+ * koc: tài khoản KOL/KOC (không gồm admin), ẩn kết bạn, tạo bình chọn, bỏ phiếu, theo dõi.
+ * KOC đăng bài qua KOC Studio (có duyệt) nên nút tải outfit mở onOpenKocStudio thay cho khung đăng bài.
+ * Chế độ feed có hai tab: "Bảng tin" (bạn bè) và "Cảm hứng" (?tab=cam-hung, bài KOC).
+ * Chi tiết bài KOC mở bằng ?koc=<id>; nút Back đóng hộp thoại.
+ * onRemix: "Phối lại" một bài KOC (App đưa món vào phòng thử).
+ */
+export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenKocStudio, onRemix, koc = false }: { mode: 'feed' | 'friends'; onCreateOutfit: () => void; composeSignal?: number; onOpenUserProfile?: (id: string) => void; onOpenKocStudio?: () => void; onRemix?: (post: KocFeedPost) => void; koc?: boolean }) {
   const [data, setData] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -20,17 +53,125 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
     const requested = new URLSearchParams(location.search).get('tab')
     return requested === 'requests' || requested === 'groups' ? requested : 'friends'
   })
-  const [compose, setCompose] = useState(() => new URLSearchParams(location.search).get('compose') === '1')
+  const [compose, setCompose] = useState(() => !koc && new URLSearchParams(location.search).get('compose') === '1')
   const pollId = new URLSearchParams(location.search).get('poll')
   const [profileTarget, setProfileTarget] = useState<{ id: string; inviteCode?: string } | null>(null)
   const [zoom, setZoom] = useState<string | null>(null)
+  const [feedTab, setFeedTab] = useState<FeedTab>(() => mode === 'feed' ? readFeedTab() : 'feed')
+  const [kocPostId, setKocPostId] = useState<string | null>(readKocParam)
+  const [overrides, setOverrides] = useState<InspirationOverrides>({})
+  // Vị trí cuộn lúc mở hộp thoại: Back đóng hộp thoại thì trả lại (App cuộn lên đầu khi có popstate).
+  const kocScroll = useRef<number | null>(null)
+  const kocOpen = useRef(kocPostId !== null)
+  kocOpen.current = kocPostId !== null
 
   useEffect(() => {
-    if (composeSignal > 0 && mode === 'feed') setCompose(true)
-  }, [composeSignal, mode])
+    const onPop = () => {
+      const next = readKocParam()
+      if (!next && kocScroll.current !== null) {
+        const top = kocScroll.current
+        kocScroll.current = null
+        requestAnimationFrame(() => window.scrollTo({ top }))
+      }
+      if (mode === 'feed') setFeedTab(readFeedTab())
+      setKocPostId(next)
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [mode])
+
+  const selectFeedTab = (next: FeedTab) => {
+    if (next === feedTab) return
+    history.pushState(historyState(), '', urlWith({ tab: next === 'cam-hung' ? 'cam-hung' : null, poll: null }))
+    setFeedTab(next)
+  }
+  const onFeedTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const tabs = feedTabs()
+    const index = tabs.findIndex(item => item.id === feedTab)
+    const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length
+      : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+        : event.key === 'Home' ? 0
+          : event.key === 'End' ? tabs.length - 1
+            : -1
+    if (target < 0) return
+    event.preventDefault()
+    const next = tabs[target]!.id
+    selectFeedTab(next)
+    document.getElementById(`feed-tab-${next}`)?.focus()
+  }
+
+  const openKocPost = (id: string) => {
+    if (!kocOpen.current) kocScroll.current = window.scrollY
+    if (kocOpen.current) history.replaceState(historyState(), '', urlWith({ koc: id }))
+    else history.pushState({ ...historyState(), kocDialog: true }, '', urlWith({ koc: id }))
+    setKocPostId(id)
+  }
+  /** replace = true khi rời đi chỗ khác (hồ sơ, phòng thử): bỏ ?koc khỏi URL mà không lùi lịch sử. */
+  const closeKocPost = (replace = false) => {
+    const state = historyState()
+    if (!replace && state?.kocDialog) {
+      history.back()
+    } else {
+      const { kocDialog: _ignored, ...rest } = state ?? {}
+      history.replaceState(Object.keys(rest).length ? rest : null, '', urlWith({ koc: null }))
+      if (replace) kocScroll.current = null
+    }
+    setKocPostId(null)
+  }
+  /**
+   * Rời hộp thoại sang chỗ khác (hồ sơ, phòng thử). Hộp thoại mở từ bảng tin có mục lịch sử riêng:
+   * lùi mục đó trước rồi mới đi tiếp, để Back sau đó không gặp một bản sao của bảng tin.
+   */
+  const leaveKocPost = (then: () => void) => {
+    if (!historyState()?.kocDialog) {
+      closeKocPost(true)
+      then()
+      return
+    }
+    kocScroll.current = null
+    setKocPostId(null)
+    let done = false
+    const finish = () => {
+      if (done) return
+      done = true
+      window.removeEventListener('popstate', finish)
+      window.clearTimeout(fallback)
+      then()
+    }
+    window.addEventListener('popstate', finish)
+    // Trình duyệt không phát popstate (hiếm): vẫn đi tiếp.
+    const fallback = window.setTimeout(finish, 400)
+    history.back()
+  }
+
+  // KOC đăng bài qua KOC Studio: lối tắt "Tải outfit" (?compose=1 hay nút tạo nhanh) đưa thẳng sang đó.
+  const kocRedirected = useRef(false)
+  useEffect(() => {
+    if (!koc || !onOpenKocStudio || kocRedirected.current) return
+    if (new URLSearchParams(location.search).get('compose') === '1' || (composeSignal > 0 && mode === 'feed')) {
+      kocRedirected.current = true
+      onOpenKocStudio()
+    }
+  }, [composeSignal, mode, koc, onOpenKocStudio])
+  useEffect(() => {
+    if (composeSignal > 0 && mode === 'feed' && !koc) {
+      setCompose(true)
+      setFeedTab(current => {
+        if (current === 'cam-hung') history.replaceState(historyState(), '', urlWith({ tab: null }))
+        return 'feed'
+      })
+    }
+  }, [composeSignal, mode, koc])
+  const openComposer = (toggle = false) => {
+    if (koc && onOpenKocStudio) onOpenKocStudio()
+    else {
+      if (feedTab === 'cam-hung') { selectFeedTab('feed'); setCompose(true); return }
+      setCompose(value => toggle ? !value : true)
+    }
+  }
 
   const refresh = useCallback(async () => {
-    try { setData(await socialApi.snapshot()); setError('') } catch (e) { setError(e instanceof Error ? e.message : 'Không thể tải dữ liệu.') }
+    try { setData(await socialApi.snapshot()); setError('') } catch (e) { setError(e instanceof Error ? e.message : t('Không thể tải dữ liệu.')) }
   }, [])
 
   useEffect(() => {
@@ -68,23 +209,23 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
   const act: Act = async (action, body) => {
     if (busy) return false
     setBusy(true); setError('')
-    try { setData(await socialApi.act(action, body)); return true } catch (e) { setError(e instanceof Error ? e.message : 'Thao tác thất bại.'); return false } finally { setBusy(false) }
+    try { setData(await socialApi.act(action, body)); return true } catch (e) { setError(e instanceof Error ? e.message : t('Thao tác thất bại.')); return false } finally { setBusy(false) }
   }
 
   const openProfile = (id: string, inviteCode?: string) => {
-    // Trên desktop (≥ md): chuyển hẳn sang trang hồ sơ đầy đủ
+    // Trên desktop (≥ md): chuyển hẳn sang trang hồ sơ đầy đủ. Chưa có dữ liệu bạn bè thì cũng mở trang đầy đủ.
     const isDesktop = typeof window !== 'undefined' && (window.innerWidth >= 768 || window.matchMedia('(min-width: 768px)').matches)
-    if (onOpenUserProfile && isDesktop) {
+    if (onOpenUserProfile && (isDesktop || !data)) {
       onOpenUserProfile(id)
-    } else {
+    } else if (data) {
       setProfileTarget({ id, inviteCode })
     }
   }
 
   const friendsTabs = [
-    { id: 'friends', label: 'Bạn bè', badge: 0 },
-    { id: 'requests', label: 'Lời mời', badge: data?.incoming.length ?? 0 },
-    { id: 'groups', label: 'Nhóm', badge: 0 },
+    { id: 'friends', label: t('Bạn bè'), badge: 0 },
+    { id: 'requests', label: t('Lời mời'), badge: data?.incoming.length ?? 0 },
+    { id: 'groups', label: t('Nhóm'), badge: 0 },
   ]
 
   return (
@@ -93,20 +234,45 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
       <header className="mb-5 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            {mode === 'feed' ? 'Bảng tin' : 'Bạn bè'}
+            {mode === 'feed' ? t('Bảng tin') : t('Bạn bè')}
           </h1>
         </div>
         {mode === 'feed' && (
           <button
-            onClick={() => setCompose(!compose)}
+            onClick={() => openComposer(true)}
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black hover:scale-[1.02]"
           >
-            <Upload size={16} />
-            Tải outfit
-          </button>
+            <Upload size={16} />{t('Tải outfit')}</button>
         )}
       </header>
 
+      {mode === 'feed' && feedTabs().length > 1 && (
+        <div role="tablist" aria-label={t('Bảng tin')} className="mb-5 inline-flex rounded-full border border-black/[0.08] bg-white/70 p-1 shadow-sm">
+          {feedTabs().map(item => (
+            <button
+              key={item.id}
+              id={`feed-tab-${item.id}`}
+              type="button"
+              role="tab"
+              aria-selected={feedTab === item.id}
+              aria-controls={`feed-panel-${item.id}`}
+              tabIndex={feedTab === item.id ? 0 : -1}
+              onClick={() => selectFeedTab(item.id)}
+              onKeyDown={onFeedTabKey}
+              className={`rounded-full px-4 py-2 text-xs font-bold transition ${feedTab === item.id ? 'bg-[#16171b] text-white shadow-md' : 'text-ink/60 hover:text-ink'}`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {mode === 'feed' && feedTab === 'cam-hung' ? (
+        <div id="feed-panel-cam-hung" role="tabpanel" aria-labelledby="feed-tab-cam-hung">
+          <InspirationFeed koc={koc} onOpenPost={openKocPost} onOpenProfile={id => openProfile(id)} overrides={overrides} />
+        </div>
+      ) : (
+      <div id={mode === 'feed' ? 'feed-panel-feed' : undefined} role={mode === 'feed' ? 'tabpanel' : undefined} aria-labelledby={mode === 'feed' ? 'feed-tab-feed' : undefined}>
       {error && data && (
         <div role="alert" className="mb-5 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <AlertCircle size={16} className="shrink-0" />
@@ -118,18 +284,16 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
         <div className="flex min-h-64 flex-col items-center justify-center gap-4 rounded-[22px] border border-red-200 bg-white/70 p-8 text-center" role="status">
           <AlertCircle size={28} className="text-red-500" />
           <div>
-            <p className="font-bold text-ink">Chưa tải được bảng tin</p>
-            <p className="mt-1 text-sm text-ink/50">Kết nối hoặc dữ liệu tài khoản đang có vấn đề.</p>
+            <p className="font-bold text-ink">{t('Chưa tải được bảng tin')}</p>
+            <p className="mt-1 text-sm text-ink/50">{t('Kết nối hoặc dữ liệu tài khoản đang có vấn đề.')}</p>
           </div>
-          <button onClick={() => { setError(''); void refresh() }} className="rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-black">
-            Thử lại
-          </button>
+          <button onClick={() => { setError(''); void refresh() }} className="rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-black">{t('Thử lại')}</button>
         </div>
       ) : !data ? (
         <div className="flex min-h-64 items-center justify-center text-ink/35" role="status">
           <div className="text-center">
             <Loader2 size={28} className="mx-auto mb-3 animate-spin" />
-            <p className="text-sm font-medium">Đang tải vòng kết nối…</p>
+            <p className="text-sm font-medium">{t('Đang tải vòng kết nối…')}</p>
           </div>
         </div>
       ) : (
@@ -138,7 +302,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
             {mode === 'friends' ? (
               <>
                 {/* Tab bar */}
-                <nav className="mb-5 flex flex-wrap gap-2" aria-label="Bạn bè">
+                <nav className="mb-5 flex flex-wrap gap-2" aria-label={t('Bạn bè')}>
                   {friendsTabs.map(({ id, label, badge }) => (
                     <button
                       key={id}
@@ -151,11 +315,11 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
                     </button>
                   ))}
                 </nav>
-                <FriendsPanel data={data} tab={tab} act={act} onProfile={openProfile} />
+                <FriendsPanel data={data} tab={tab} act={act} onProfile={openProfile} koc={koc} />
               </>
             ) : (
               <>
-                {compose && <PostComposer data={data} onPublished={snapshot => { setData(snapshot); setCompose(false) }} onCancel={() => setCompose(false)} />}
+                {compose && <PostComposer data={data} allowPoll={!koc} onPublished={snapshot => { setData(snapshot); setCompose(false) }} onCancel={() => setCompose(false)} />}
 
                 {data.posts.length === 0 && data.polls.length === 0 && (
                   <div className="flex flex-col items-center gap-4 rounded-[22px] border border-black/[0.07] bg-white/70 p-8 text-center backdrop-blur-sm sm:p-12">
@@ -163,15 +327,14 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
                       <ImageIcon size={26} strokeWidth={1.5} />
                     </span>
                     <div>
-                      <h2 className="font-bold text-ink">Chưa có outfit nào</h2>
-                      <p className="mt-1 text-xs leading-5 text-ink/45">Tải ảnh để chia sẻ với bạn bè hoặc tạo bình chọn.</p>
+                      <h2 className="font-bold text-ink">{t('Chưa có outfit nào')}</h2>
+                      <p className="mt-1 text-xs leading-5 text-ink/45">{t('Tải ảnh để chia sẻ với bạn bè hoặc tạo bình chọn.')}</p>
                     </div>
                     <button
-                      onClick={() => setCompose(true)}
+                      onClick={() => openComposer()}
                       className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black"
                     >
-                      <Upload size={15} /> Tải outfit đầu tiên
-                    </button>
+                      <Upload size={15} />{' '}{t('Tải outfit đầu tiên')}</button>
                   </div>
                 )}
 
@@ -179,34 +342,44 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile }: { mod
 
                 {pollId && (
                   <p className="mb-4">
-                    <a href="/bang-tin" className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 underline underline-offset-4">
-                      ← Tất cả bình chọn
-                    </a>
+                    <a href="/bang-tin" className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 underline underline-offset-4">{t('← Tất cả bình chọn')}</a>
                   </p>
                 )}
                 {pollId && !data.polls.some(p => p.id === pollId) && (
-                  <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/50">
-                    Bình chọn đã bị xoá hoặc bạn không còn quyền xem.
-                  </div>
+                  <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/50">{t('Bình chọn đã bị xoá hoặc bạn không còn quyền xem.')}</div>
                 )}
 
                 {data.polls.filter(p => !pollId || p.id === pollId).map(p => (
-                  <PollCard key={p.id} poll={p} me={data.me.id} act={act} onZoom={setZoom} friends={data.friends} onProfile={id => openProfile(id)} />
+                  <PollCard key={p.id} poll={p} me={data.me.id} act={act} onZoom={setZoom} friends={data.friends} onProfile={id => openProfile(id)} canVote={!koc} onOpenKocPost={openKocPost} />
                 ))}
               </>
             )}
           </div>
         </fieldset>
       )}
+      </div>
+      )}
 
       {profileTarget && data && (
-        <UserProfileModal key={profileTarget.id} id={profileTarget.id} inviteCode={profileTarget.inviteCode} data={data} act={act} onClose={() => setProfileTarget(null)} onZoom={setZoom} />
+        <UserProfileModal key={profileTarget.id} id={profileTarget.id} inviteCode={profileTarget.inviteCode} data={data} act={act} koc={koc} onClose={() => setProfileTarget(null)} onZoom={setZoom} onOpenKocPost={openKocPost} />
+      )}
+
+      {kocPostId && (
+        <KocPostDetailDialog
+          key={kocPostId}
+          postId={kocPostId}
+          onClose={() => closeKocPost()}
+          onRemix={onRemix ? post => leaveKocPost(() => { setProfileTarget(null); onRemix(post) }) : undefined}
+          onOpenProfile={id => leaveKocPost(() => openProfile(id))}
+          onSavedChange={(id, saved) => setOverrides(current => ({ ...current, [id]: { ...current[id], saved } }))}
+          onHidden={id => setOverrides(current => ({ ...current, [id]: { ...current[id], hidden: true } }))}
+        />
       )}
 
       <ImageLightbox
         open={Boolean(zoom)}
         src={zoom ?? ''}
-        alt="Chi tiết outfit"
+        alt={t('Chi tiết outfit')}
         onClose={() => setZoom(null)}
       />
     </main>

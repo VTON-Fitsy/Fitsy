@@ -62,7 +62,7 @@ describe('UploadGarmentModal', () => {
     const page = render(<UploadGarmentModal open defaultCategory="tops" onClose={vi.fn()} onSaved={onSaved} />)
     try {
       const png = (name: string) => new File(['image'], name, { type: 'image/png' })
-      fireEvent.paste(screen.getByRole('button', { name: 'Chọn nhiều ảnh' }), {
+      fireEvent.paste(screen.getByRole('button', { name: /Chọn tối đa \d+ ảnh/ }), {
         clipboardData: { files: [png('a.png')] },
       })
       expect(screen.getByText('a.png')).toBeInTheDocument()

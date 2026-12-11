@@ -27,7 +27,7 @@ describe('NotificationBell', () => {
 
   it('opens a list below the bell and closes on outside click', async () => {
     render(<NotificationBell />)
-    const bell = await screen.findByRole('button', { name: 'Thông báo bạn bè, 1 chưa đọc' })
+    const bell = await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' })
     fireEvent.click(bell)
     expect(await screen.findByRole('dialog', { name: 'Danh sách thông báo' })).toBeInTheDocument()
     expect(screen.getByText('Bình gửi lời mời kết bạn')).toBeInTheDocument()
@@ -36,9 +36,44 @@ describe('NotificationBell', () => {
     expect(screen.queryByRole('dialog', { name: 'Danh sách thông báo' })).not.toBeInTheDocument()
   })
 
+  it('labels KOC review notifications and opens the right page', async () => {
+    const assign = vi.fn()
+    const originalLocation = window.location
+    Object.defineProperty(window, 'location', { configurable: true, value: { ...originalLocation, assign } })
+    try {
+      vi.mocked(socialApi.snapshot).mockResolvedValue({
+        ...snapshot,
+        notifications: [
+          { id: 'post-ok', kind: 'koc-post-approved' as const, text: 'Bài đăng KOC của bạn đã được duyệt.', targetId: 'post-1', read: false, createdAt: 1_700_000_200_000 },
+          { id: 'post-no', kind: 'koc-post-rejected' as const, text: 'Bài đăng KOC của bạn bị từ chối. Xem lý do trong KOC Studio.', targetId: 'post-2', read: true, createdAt: 1_700_000_300_000 },
+          { id: 'post-hidden', kind: 'koc-post-report-hidden' as const, text: 'Bài đăng KOC của bạn tạm ẩn vì nhiều người báo sai sản phẩm. Bài đang chờ duyệt lại.', targetId: 'post-3', read: true, createdAt: 1_700_000_350_000 },
+          { id: 'product-ok', kind: 'product-approved' as const, text: 'Sản phẩm bạn đề xuất đã được duyệt.', targetId: 'product-1', read: true, createdAt: 1_700_000_400_000 },
+          { id: 'product-no', kind: 'product-rejected' as const, text: 'Sản phẩm bạn đề xuất bị từ chối.', targetId: 'product-2', read: true, createdAt: 1_700_000_500_000 },
+        ],
+      })
+      render(<NotificationBell />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' }))
+      await screen.findByRole('dialog', { name: 'Danh sách thông báo' })
+      expect(screen.getAllByText('Bài KOC')).toHaveLength(3)
+      expect(screen.getAllByText('Sản phẩm')).toHaveLength(2)
+
+      fireEvent.click(screen.getByText('Bài đăng KOC của bạn đã được duyệt.'))
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/koc?post=post-1'))
+      expect(socialApi.act).toHaveBeenCalledWith('notification-read', { id: 'post-ok' })
+
+      fireEvent.click(screen.getByText(/tạm ẩn vì nhiều người báo sai sản phẩm/))
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/koc?post=post-3'))
+
+      fireEvent.click(screen.getByText('Sản phẩm bạn đề xuất bị từ chối.'))
+      await waitFor(() => expect(assign).toHaveBeenCalledWith('/cua-hang'))
+    } finally {
+      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
+    }
+  })
+
   it('marks every notification as read from the dropdown', async () => {
     render(<NotificationBell />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Thông báo bạn bè, 1 chưa đọc' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Đã đọc hết' }))
     await waitFor(() => expect(socialApi.act).toHaveBeenCalledWith('notification-read', {}))
     expect(screen.getByText('0 thông báo chưa đọc')).toBeInTheDocument()

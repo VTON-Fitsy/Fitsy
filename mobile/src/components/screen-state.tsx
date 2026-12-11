@@ -5,7 +5,8 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { GridSkeleton, ListSkeleton, SkeletonBlock } from '@/components/skeleton';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 type LoadingVariant = 'spinner' | 'grid' | 'list' | 'cards';
 
@@ -13,7 +14,8 @@ type LoadingVariant = 'spinner' | 'grid' | 'list' | 'cards';
  * Trạng thái đang tải. Các biến thể khung xương giữ đúng bố cục màn sắp hiện, nên lúc dữ liệu về
  * nội dung không "nhảy"; `label` vẫn được đọc cho trình đọc màn hình.
  */
-export function ScreenLoading({ label = 'Đang tải…', variant = 'spinner' }: { label?: string; variant?: LoadingVariant }) {
+export function ScreenLoading({ label = t('Đang tải…'), variant = 'spinner' }: { label?: string; variant?: LoadingVariant }) {
+  const colors = useColors();
   const brand = useBrandColors();
   if (variant === 'spinner') {
     return <View accessibilityRole="progressbar" accessibilityLabel={label} style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md }}>
@@ -54,8 +56,8 @@ export function ScreenError({ message, onRetry }: { message: string; onRetry: ()
     <View style={{ width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
       <AppIcon name="cloudOff" size={30} color={brand.accent}/>
     </View>
-    <AppText variant="headline" style={{ textAlign: 'center' }}>Chưa thể tải dữ liệu</AppText>
+    <AppText variant="headline" style={{ textAlign: 'center' }}>{t('Chưa thể tải dữ liệu')}</AppText>
     <AppText variant="subhead" style={{ textAlign: 'center', maxWidth: 320 }}>{message}</AppText>
-    <AppButton title="Thử lại" onPress={onRetry} style={{ alignSelf: 'stretch', maxWidth: 320, width: '100%' }}/>
+    <AppButton title={t('Thử lại')} onPress={onRetry} style={{ alignSelf: 'stretch', maxWidth: 320, width: '100%' }}/>
   </Animated.View>;
 }

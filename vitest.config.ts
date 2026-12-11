@@ -15,6 +15,8 @@ export default defineConfig({
           name: 'web',
           environment: 'jsdom',
           setupFiles: './src/test/setup.ts',
+          // Test web chạy với luồng KOC bật để giữ độ phủ cho các màn KOC.
+          env: { VITE_FEATURE_KOC: 'true' },
           include: ['src/**/*.test.{ts,tsx}'],
         },
       },

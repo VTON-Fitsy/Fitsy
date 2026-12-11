@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
@@ -15,7 +15,8 @@ import Animated, {
 
 import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, useColors, type Palette } from '@/theme';
+import { t } from '@/i18n';
 
 type DestructionCountdownBarProps = {
   open: boolean;
@@ -94,6 +95,8 @@ function DestructionCountdownContent({
   onCancel,
   onComplete,
 }: Omit<DestructionCountdownBarProps, 'open'> & { durationSeconds: number }) {
+  const styles = useStyles();
+  const colors = useColors();
   const { width: screenWidth } = useWindowDimensions();
   const barWidth = Math.min(360, Math.max(240, screenWidth - 48));
   const [secondsLeft, setSecondsLeft] = useState(durationSeconds);
@@ -200,8 +203,7 @@ function DestructionCountdownContent({
             {/* Thanh chưa cháy (bên trái mặt lửa) */}
             <Animated.View style={[styles.unburnedClip, unburnedStyle]}>
               <View style={[styles.unburnedBar, { width: barWidth }]}>
-                <AppText variant="headline" style={styles.countdownText}>
-                  Tự hủy tài khoản sau {secondsLeft}s
+                <AppText variant="headline" style={styles.countdownText}>{t('Tự hủy tài khoản sau')}{' '}{secondsLeft}s
                 </AppText>
                 <LinearGradient
                   colors={['transparent', 'rgba(42, 34, 32, 0.55)', 'rgba(255, 115, 35, 0.65)']}
@@ -263,13 +265,11 @@ function DestructionCountdownContent({
           <Pressable
             onPress={onCancel}
             accessibilityRole="button"
-            accessibilityLabel="Hủy yêu cầu xóa tài khoản"
+            accessibilityLabel={t('Hủy yêu cầu xóa tài khoản')}
             style={({ pressed }) => [styles.cancelButton, pressed && styles.cancelButtonPressed]}
           >
             <AppIcon name="close" size={16} color={colors.label} />
-            <AppText variant="subhead" style={styles.cancelText}>
-              Hủy yêu cầu
-            </AppText>
+            <AppText variant="subhead" style={styles.cancelText}>{t('Hủy yêu cầu')}</AppText>
           </Pressable>
         </View>
       </View>
@@ -277,6 +277,7 @@ function DestructionCountdownContent({
 }
 
 function EmberParticle({ spec }: { spec: EmberSpec }) {
+  const styles = useStyles();
   const drift = useSharedValue(0);
 
   useEffect(() => {
@@ -316,7 +317,7 @@ function EmberParticle({ spec }: { spec: EmberSpec }) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(0, 0, 0, 0.56)',
@@ -444,9 +445,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: spacing.xl,
     borderRadius: radius.md,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: 'rgba(0, 0, 0, 0.12)',
+    borderColor: colors.separator,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 16,
@@ -462,3 +463,8 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
+
+function useStyles() {
+  const colors = useColors();
+  return useMemo(() => createStyles(colors), [colors]);
+};

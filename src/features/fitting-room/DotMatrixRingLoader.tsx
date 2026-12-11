@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { buildDotMatrixGrid, MATRIX_COLS } from '../../shared/dot-matrix-loader'
+import { t } from '../../i18n'
 
 type DotMatrixRingLoaderProps = {
   label?: string
@@ -55,7 +56,7 @@ export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
       className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-[#8c95a3]/85 via-[#a6a4a0]/85 to-[#c9b6a4]/85 backdrop-blur-md dark:from-[#161922]/90 dark:via-[#1e222d]/90 dark:to-[#272320]/90"
       role="status"
       aria-live="polite"
-      aria-label={label ? `Đang tạo ảnh ${label}: ${percent}%` : `Đang tạo ảnh: ${percent}%`}
+      aria-label={label ? t('Đang tạo ảnh {0}: {1}%', label, percent) : t('Đang tạo ảnh: {0}%', percent)}
     >
       <div className="relative flex size-48 items-center justify-center sm:size-52">
         <svg viewBox="0 0 220 220" className="h-full w-full overflow-visible" aria-hidden="true">

@@ -1,7 +1,18 @@
 import { ApiError, apiRequest } from './api-client';
-import type { CreditStatus, TryOnResult } from '@/types/api';
+import type { CreditStatus, KocRemixRef, TryOnResult } from '@/types/api';
+import { t } from '@/i18n';
 
-type GenerationBody = { garmentIds: string[]; privacyConfirmed: boolean; preservePose: boolean; keepBackground: boolean };
+/**
+ * `garmentIds` có thể rỗng khi có `kocItems`; tổng hai danh sách từ 1 đến giới hạn món của gói.
+ * `kocItems`: món tạm từ một bài KOC (không vào tủ đồ). `creditInspiration`: ghi tên KOC khi chia sẻ (mặc định true).
+ */
+export type GenerationBody = {
+  garmentIds: string[];
+  privacyConfirmed: boolean;
+  preservePose: boolean;
+  kocItems?: KocRemixRef[];
+  creditInspiration?: boolean;
+};
 type GenerationResult = TryOnResult & { credits: CreditStatus; outfitSaved?: boolean };
 const receipts = new Map<string, { key: string; request?: Promise<GenerationResult> }>();
 type GenerationReceipt = { status: number | null; body?: GenerationResult & { message?: string; code?: string } };
@@ -47,10 +58,10 @@ export async function generateTryOn(
       }
       const recovered = await readGenerationReceipt(entry.key);
       if (recovered?.status == null || !recovered.body) {
-        throw new ApiError('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.', 0, 'generation_unconfirmed');
+        throw new ApiError(t('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.'), 0, 'generation_unconfirmed');
       }
       receipts.delete(fingerprint);
-      if (recovered.status >= 300) throw new ApiError(recovered.body.message ?? 'Không thể tạo ảnh.', recovered.status, recovered.body.code);
+      if (recovered.status >= 300) throw new ApiError(recovered.body.message ?? t('Không thể tạo ảnh.'), recovered.status, recovered.body.code);
       return recovered.body;
     }
   };
@@ -58,3 +69,11 @@ export async function generateTryOn(
   try { return await entry.request; }
   finally { entry.request = undefined; }
 }
+
+/** Bật/tắt ghi tên KOC (nguồn cảm hứng) khi chia sẻ bộ đồ. Chỉ chủ bộ đồ; 404 khi bộ không phối từ bài KOC. */
+export const setOutfitInspirationCredit = (outfitId: string, credit: boolean) =>
+  apiRequest<{ credit: boolean }>('/api/generations/outfits/' + encodeURIComponent(outfitId) + '/inspiration', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ credit }),
+  });

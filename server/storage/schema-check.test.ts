@@ -20,4 +20,9 @@ describe('findMissingMigrations', () => {
     await database.db.exec('drop table outfit_worn_log')
     expect(await findMissingMigrations(database.pool)).toEqual(['015_poll_audience.sql', '020_saved_looks_worn_log.sql'])
   })
+
+  it('names the KOC review migration when its profile column is missing', async () => {
+    await database.db.exec('alter table profiles drop column koc_trusted')
+    expect(await findMissingMigrations(database.pool)).toEqual(['015_poll_audience.sql', '020_saved_looks_worn_log.sql', '029_koc_review.sql'])
+  })
 })

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
+import { t as tx } from '../../i18n'
 
 type DestructionCountdownBarProps = {
   open: boolean
@@ -405,7 +406,7 @@ export function DestructionCountdownBar({
           ctx.fillStyle = '#FFFFFF'
           ctx.font = '600 15px "Plus Jakarta Sans", system-ui, sans-serif'
           ctx.textBaseline = 'middle'
-          ctx.fillText(`Tự hủy tài khoản sau ${left}s`, barX + 20, barY + barH / 2)
+          ctx.fillText(tx('Tự hủy tài khoản sau {0}s', left), barX + 20, barY + barH / 2)
 
           // Vệt ám khói tối sát bên trái mặt lửa
           if (isBurning) {
@@ -576,7 +577,7 @@ export function DestructionCountdownBar({
       role="alertdialog"
       aria-modal="true"
       aria-live="assertive"
-      aria-label={`Tài khoản sẽ bị xóa sau ${secondsLeft} giây`}
+      aria-label={tx('Tài khoản sẽ bị xóa sau {0} giây', secondsLeft)}
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[3px]"
     >
       <div className="flex flex-col items-center gap-2">
@@ -592,7 +593,7 @@ export function DestructionCountdownBar({
           className="inline-flex h-[44px] items-center gap-1.5 rounded-xl border border-black/15 bg-white px-5 text-xs font-bold text-ink shadow-[0_12px_32px_rgba(0,0,0,0.25)] transition hover:bg-stone-100 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
         >
           <X size={14} />
-          <span>Hủy yêu cầu</span>
+          <span>{tx('Hủy yêu cầu')}</span>
         </button>
       </div>
     </div>

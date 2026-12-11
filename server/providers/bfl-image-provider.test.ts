@@ -188,4 +188,23 @@ describe('BflImageProvider', () => {
     const provider = createProvider(vi.fn() as unknown as typeof fetch, r2Storage(), { apiKey: ' ' })
     await expect(provider.generate(input)).rejects.toMatchObject({ code: 'provider_unavailable', statusCode: 503 })
   })
+
+  it('gửi ảnh món KOC dạng buffer thành base64 webp', async () => {
+    const storage = r2Storage()
+    const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+      const target = String(url)
+      if (target === SUBMIT_URL) {
+        const body = JSON.parse(String(init?.body)) as { images: string[] }
+        expect(body.images).toHaveLength(2)
+        expect(body.images[0]).toContain('r2.cloudflarestorage.com/person.png')
+        expect(Buffer.from(body.images[1]!, 'base64').subarray(8, 12).toString('ascii')).toBe('WEBP')
+        return json({ id: 'task-1', polling_url: POLL_URL })
+      }
+      if (target === POLL_URL) return json({ status: 'Ready', result: { sample: SAMPLE_URL } })
+      return new Response(jpegBytes, { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    }) as unknown as typeof fetch
+
+    await createProvider(fetchImpl, storage).generate({ ...input, garmentImageUrls: [{ buffer: pngBytes, mimeType: 'image/png' }] })
+    expect(fetchImpl).toHaveBeenCalledTimes(3)
+  })
 })

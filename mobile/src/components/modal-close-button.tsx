@@ -4,6 +4,7 @@ import { Pressable } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { useBrandColors } from '@/theme';
+import { t } from '@/i18n';
 
 /**
  * Nút đóng cho màn mở dạng modal/fullScreenModal. Trên iOS, màn modal là gốc của
@@ -14,7 +15,7 @@ export function ModalCloseButton({ label }: { label?: string }) {
   const close = () => { if (router.canGoBack()) router.back(); else router.replace('/'); };
   return <Pressable
     accessibilityRole="button"
-    accessibilityLabel={label ?? 'Đóng'}
+    accessibilityLabel={label ?? t('Đóng')}
     hitSlop={10}
     onPress={close}
     style={{ minWidth: 40, height: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: label ? 4 : 0 }}>

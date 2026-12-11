@@ -22,6 +22,8 @@ import {
   MAX_FEEDBACK_EVENTS,
   type FeedbackKind,
 } from './outfit-feedback.js'
+import { sanitizeStyleProfile } from '../recommendations/style-profile.js'
+import { DEFAULT_STYLE_PROFILE } from '../recommendations/types.js'
 
 const upload = createImageUpload(1)
 
@@ -354,6 +356,28 @@ export function createUserDataRouter(
     try {
       const events = await repository.listFeedbackSince(request.authUser.id, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
       response.json(computeAffinity(events))
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Hồ sơ gu phối đồ (bộ máy gợi ý trên máy chủ đọc từ đây). */
+  router.get('/style-profile', async (request, response, next) => {
+    try {
+      response.json(await repository.getStyleProfile(request.authUser.id) ?? DEFAULT_STYLE_PROFILE)
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.put('/style-profile', async (request, response, next) => {
+    try {
+      const result = sanitizeStyleProfile(request.body)
+      if ('error' in result) {
+        response.status(400).json({ message: result.error })
+        return
+      }
+      response.json(await repository.saveStyleProfile(request.authUser.id, result.profile))
     } catch (error) {
       next(error)
     }

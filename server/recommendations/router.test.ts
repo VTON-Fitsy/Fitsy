@@ -1,0 +1,107 @@
+// @vitest-environment node
+import express from 'express'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { PublicUser } from '../auth/auth-store.js'
+import { sanitizeGarmentAttributes } from '../garments/garment-attributes.js'
+import type { GarmentRecord } from '../garments/garment.js'
+import { SqliteGarmentRepository } from '../garments/sqlite-garment-repository.js'
+import type { ImageStorage } from '../storage/image-storage.js'
+import { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
+import { createRecommendationRouter } from './router.js'
+
+const user: PublicUser = { id: 'user-1', email: 'u@example.com', displayName: 'User', createdAt: new Date().toISOString(), role: 'user', status: 'active' }
+const images = { publicUrl: (key: string) => `/uploads/${encodeURIComponent(key)}` } as unknown as ImageStorage
+
+const record = (id: string, category: GarmentRecord['category'], attributes: Record<string, unknown>, userId = 'user-1'): GarmentRecord => ({
+  id, userId, name: id, category,
+  frontOriginalKey: `${id}.png`, frontProcessedKey: `${id}.webp`, backOriginalKey: null, backProcessedKey: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  attributes: sanitizeGarmentAttributes(attributes, category, 'vision'),
+})
+
+describe('outfit recommendation routes', () => {
+  let server: Server
+  let baseUrl: string
+  let garments: SqliteGarmentRepository
+  let userData: SqliteUserDataRepository
+
+  beforeEach(async () => {
+    garments = new SqliteGarmentRepository(':memory:')
+    userData = new SqliteUserDataRepository(':memory:')
+    const app = express()
+    app.use(express.json())
+    app.use((request, _response, next) => { request.authUser = user; next() })
+    app.use('/api/outfit-recommendations', createRecommendationRouter(garments, userData, images))
+    server = app.listen(0)
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/outfit-recommendations`
+  })
+  afterEach(async () => {
+    await new Promise((resolve) => server.close(resolve))
+    garments.close()
+    userData.close()
+  })
+
+  const post = (path: string, body: unknown) => fetch(baseUrl + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  const weather = { temperatureC: 24, condition: 'cloudy' }
+
+  const seed = () => {
+    garments.create(record('tee', 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 1, colors: ['white'] }))
+    garments.create(record('tee-2', 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 1, colors: ['black'] }))
+    garments.create(record('jeans', 'bottoms', { subType: 'jeans', styles: ['casual'], formality: 2, warmth: 2, colors: ['blue'] }))
+    garments.create(record('sneakers', 'shoes', { subType: 'sneakers', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }))
+  }
+
+  it('từ chối request rác với 400', async () => {
+    expect((await post('', { vibe: 'party', weather })).status).toBe(400)
+    expect((await post('', { vibe: 'everyday', weather: { temperatureC: 'hot', condition: 'cloudy' } })).status).toBe(400)
+    expect((await post('', { vibe: 'everyday', weather: { temperatureC: 24, condition: 'stormy' } })).status).toBe(400)
+    expect((await post('', { vibe: 'everyday', weather, limit: 0 })).status).toBe(400)
+    expect((await post('', { vibe: 'everyday', weather, limit: 99 })).status).toBe(400)
+    expect((await post('/swap', { vibe: 'everyday', weather, slot: 'hat', garmentIds: [] })).status).toBe(400)
+  })
+
+  it('tủ rỗng trả 200, không có bộ và nêu ô còn thiếu', async () => {
+    const response = await post('', { vibe: 'everyday', weather })
+    expect(response.status).toBe(200)
+    const body = await response.json() as { outfits: unknown[]; gaps: Array<{ slot: string }>; missingShoes: boolean }
+    expect(body.outfits).toEqual([])
+    expect(body.gaps.map((gap) => gap.slot).sort()).toEqual(['bottoms', 'shoes', 'tops'])
+    expect(body.missingShoes).toBe(true)
+  })
+
+  it('trả bộ kèm ảnh món đồ của người dùng', async () => {
+    seed()
+    const response = await post('', { vibe: 'everyday', weather, limit: 3 })
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toContain('no-store')
+    const body = await response.json() as { outfits: Array<{ tier: string; slots: { tops?: { frontProcessedUrl: string }; shoes?: unknown; accessories: unknown[] } }> }
+    expect(body.outfits.length).toBeGreaterThan(0)
+    expect(body.outfits[0]!.slots.tops?.frontProcessedUrl.startsWith('/uploads/')).toBe(true)
+    expect(body.outfits[0]!.slots.accessories).toEqual([])
+  })
+
+  it('tủ mẫu trả ít nhất một bộ dù tủ người dùng trống', async () => {
+    const body = await (await post('', { vibe: 'everyday', weather, sample: true })).json() as { outfits: unknown[] }
+    expect(body.outfits.length).toBeGreaterThan(0)
+  })
+
+  it('bỏ màu người dùng đã cấm', async () => {
+    seed()
+    userData.saveStyleProfile('user-1', { favoriteStyles: [], favoriteColors: [], bannedStyles: [], bannedColors: ['black'], comfortPriority: 3 })
+    const body = await (await post('', { vibe: 'everyday', weather, limit: 6 })).json() as { outfits: Array<{ slots: { tops?: { id: string } } }> }
+    expect(body.outfits.some((item) => item.slots.tops?.id === 'tee-2')).toBe(false)
+  })
+
+  it('đổi món: bỏ qua id của người khác, không lỗi 500', async () => {
+    seed()
+    garments.create(record('stranger-tee', 'tops', { styles: ['casual'], formality: 2, warmth: 1 }, 'user-2'))
+    const response = await post('/swap', { vibe: 'everyday', weather, slot: 'tops', garmentIds: ['stranger-tee', 'jeans', 'sneakers'] })
+    expect(response.status).toBe(200)
+    const body = await response.json() as { outfit: { slots: { tops?: { id: string }; bottoms?: { id: string } } } | null }
+    expect(body.outfit?.slots.tops?.id).not.toBe('stranger-tee')
+    expect(body.outfit?.slots.bottoms?.id).toBe('jeans')
+  })
+})

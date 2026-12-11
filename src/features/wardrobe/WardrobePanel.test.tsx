@@ -112,7 +112,7 @@ describe('WardrobePanel - Trước / Sau swap', () => {
       })),
     })
     render(<WardrobePanel onAddGarment={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Thêm áo trong' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Thêm 1 món' })).toBeDisabled()
     expect(screen.getByText('Tủ đồ đã đầy')).toBeInTheDocument()
   })
 })

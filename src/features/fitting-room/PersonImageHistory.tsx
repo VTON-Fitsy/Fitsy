@@ -1,6 +1,7 @@
 import { LoaderCircle, X } from 'lucide-react'
 import { thumbnailUrl } from '../../services/image-url'
 import type { PersonImageHistoryItem } from '../../types/fitting-room'
+import { t } from '../../i18n'
 
 type PersonImageHistoryProps = {
   items: PersonImageHistoryItem[]
@@ -15,9 +16,9 @@ type PersonImageHistoryProps = {
 export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onDelete }: PersonImageHistoryProps) {
   if (items.length < 2) return null
   return (
-    <section className="mt-4" aria-label="Ảnh toàn thân đã dùng">
+    <section className="mt-4" aria-label={t('Ảnh toàn thân đã dùng')}>
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-[11px] font-bold text-ink/60">Ảnh đã dùng</p>
+        <p className="text-[11px] font-bold text-ink/60">{t('Ảnh đã dùng')}</p>
         <span className="font-mono text-[10px] text-ink/35">{items.length}/{max}</span>
       </div>
       <ul className="grid grid-cols-5 gap-2">
@@ -28,7 +29,7 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
               onClick={() => onSelect(item)}
               disabled={item.active || disabled}
               aria-pressed={item.active}
-              aria-label={item.active ? 'Ảnh đang dùng' : 'Dùng lại ảnh này'}
+              aria-label={item.active ? t('Ảnh đang dùng') : t('Dùng lại ảnh này')}
               className={
                 'relative block aspect-[4/5] w-full overflow-hidden rounded-xl border bg-[#eae7de]/80 dark:bg-[#191d1b] transition ' +
                 (item.active
@@ -48,7 +49,7 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
                 type="button"
                 onClick={() => onDelete(item)}
                 disabled={disabled}
-                aria-label="Xoá ảnh này khỏi lịch sử"
+                aria-label={t('Xoá ảnh này khỏi lịch sử')}
                 className="absolute -right-1 -top-1 grid size-5 place-items-center rounded-full border border-black/[0.06] bg-white text-ink/60 shadow-xs transition hover:text-red-600 sm:opacity-0 sm:group-hover/item:opacity-100 sm:focus-visible:opacity-100"
               >
                 <X size={10} aria-hidden="true" />
@@ -57,7 +58,7 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-[10px] leading-4 text-ink/40">Chọn ảnh cũ để dùng lại, kèm kết quả thử đồ trước đó của ảnh.</p>
+      <p className="mt-1.5 text-[10px] leading-4 text-ink/40">{t('Chọn ảnh cũ để dùng lại, kèm kết quả thử đồ trước đó của ảnh.')}</p>
     </section>
   )
 }

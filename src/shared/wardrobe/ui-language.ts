@@ -1,4 +1,4 @@
-export const wardrobeLanguages = { vi: 'Tiếng Việt', en: 'English', 'zh-Hant': '繁體中文' } as const
+export const wardrobeLanguages = { vi: 'Tiếng Việt', en: 'English' } as const
 export type WardrobeLanguage = keyof typeof wardrobeLanguages
 export const webWardrobeLanguageKey = 'fitsy:landing-language'
 

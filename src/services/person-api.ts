@@ -1,6 +1,7 @@
 import type { PersonImage, PersonImageHistoryItem } from '../types/fitting-room'
 import { apiFetch } from './api-client'
 import { tryOnApi } from './try-on-api'
+import { t, tServer } from '../i18n'
 
 type PersonImageResponse = { item: PersonImage | null }
 type PersonImageHistoryResponse = { items: PersonImageHistoryItem[]; max: number }
@@ -8,9 +9,9 @@ type PersonImageHistoryResponse = { items: PersonImageHistoryItem[]; max: number
 const parseError = async (response: Response) => {
   try {
     const data = await response.json() as { message?: string }
-    return data.message ?? 'Yêu cầu không thành công.'
+    return tServer(data.message) ?? t('Yêu cầu không thành công.')
   } catch {
-    return 'Yêu cầu không thành công.'
+    return t('Yêu cầu không thành công.')
   }
 }
 

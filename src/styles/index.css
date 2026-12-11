@@ -402,8 +402,8 @@ img { display: block; }
   top: 0.3125rem;
   bottom: 0.3125rem;
   left: 0.375rem;
-  /* Một ô của thanh nav header: chia theo số mục trong navigationItems (Header.tsx). */
-  width: calc((100% - 0.75rem) / 8);
+  /* Một ô của thanh nav header: chia theo số mục đang hiện (Header.tsx đặt --nav-count; mục của tính năng đã tắt bị ẩn). */
+  width: calc((100% - 0.75rem) / var(--nav-count, 8));
   border-radius: 9999px;
   background: radial-gradient(
     ellipse at 50% 50%,
@@ -907,4 +907,16 @@ a,
     transition: none !important;
     transform: none !important;
   }
+}
+
+/* Nhãn dưới xấp thẻ tính năng: tên mới hiện ra từ mờ nhoè (kiểu clutch), mỗi lần đổi thẻ chạy lại một lần */
+@keyframes deck-label-in {
+  from { opacity: 0; filter: blur(6px); transform: translateY(4px); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+.deck-label {
+  animation: deck-label-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-label { animation: none; }
 }

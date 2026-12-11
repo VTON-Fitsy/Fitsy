@@ -65,6 +65,36 @@ describe('AdminService authorization',()=>{
     const audit=await service.audit(admin)
     expect(audit[0]).toMatchObject({action:'user.plan_changed',targetId:'member',details:{from:'free',to:'plus'}})
   })
+  it('lets only an admin mark a KOC as trusted, audits it and reports it through isKocTrusted',async()=>{
+    expect(member).not.toHaveProperty('kocTrusted')
+    expect(repository.getUser(member.id)).toMatchObject({kocTrusted:false})
+    // Chỉ tài khoản KOC mới được đánh dấu; giá trị phải là boolean.
+    await expect(service.updateUser(admin,member.id,{kocTrusted:true})).rejects.toMatchObject({statusCode:400})
+    await expect(service.updateUser(admin,member.id,{kocTrusted:'yes'})).rejects.toMatchObject({statusCode:400})
+    await service.updateUser(admin,member.id,{role:'koc'})
+    const moderator=auth.createUser({id:'mod',email:'mod@example.com',displayName:'Mod',passwordHash:'hash',passwordSalt:'salt',createdAt:new Date().toISOString(),role:'moderator'})
+    await expect(service.updateUser(await service.resolveAuthenticatedUser(moderator),member.id,{kocTrusted:true})).rejects.toMatchObject({statusCode:403})
+    expect(await service.isKocTrusted(member.id)).toBe(false)
+    await expect(service.updateUser(admin,member.id,{kocTrusted:true})).resolves.toMatchObject({role:'koc',kocTrusted:true})
+    expect(await service.isKocTrusted(member.id)).toBe(true)
+    expect((await service.audit(admin)).find(entry=>entry.action==='user.koc_trust_changed')).toMatchObject({targetId:'member',details:{from:'false',to:'true'}})
+    // Không đổi gì thì không ghi nhật ký.
+    await service.updateUser(admin,member.id,{kocTrusted:true})
+    expect((await service.audit(admin)).filter(entry=>entry.action==='user.koc_trust_changed')).toHaveLength(1)
+    // Hết là KOC thì không còn được tin cậy, dù cờ vẫn lưu.
+    await service.updateUser(admin,member.id,{role:'user'})
+    expect(await service.isKocTrusted(member.id)).toBe(false)
+    await service.updateUser(admin,member.id,{kocTrusted:false})
+    // Nhật ký sắp theo thời điểm (mili giây), nên tìm theo nội dung thay vì vị trí.
+    expect((await service.audit(admin)).filter(entry=>entry.action==='user.koc_trust_changed').map(entry=>entry.details)).toEqual(expect.arrayContaining([{from:'false',to:'true'},{from:'true',to:'false'}]))
+    expect(await service.isKocTrusted('missing')).toBe(false)
+  })
+
+  it('records audit entries for other modules',async()=>{
+    await service.recordAudit(admin,'shop_product.approved','product-1',{from:'pending',to:'active'})
+    expect((await service.audit(admin))[0]).toMatchObject({action:'shop_product.approved',actorId:'admin',actorEmail:'owner@example.com',targetId:'product-1',details:{from:'pending',to:'active'}})
+  })
+
   it('shares one profile sync between concurrent requests of the same user',async()=>{
     const fresh=new AdminService(repository,['owner@example.com'])
     const sync=vi.spyOn(repository,'syncUser')

@@ -3,12 +3,13 @@ import { Globe2, Lock, UserMinus, UserCheck, Users } from 'lucide-react'
 import type { PollAudience, SocialPerson, SocialPoll } from '../../../server/social/types'
 import { Avatar } from '../../shared/components/Avatar'
 import type { Act } from './SocialPage'
+import { t } from '../../i18n'
 
 export const AUDIENCE_OPTIONS: { id: PollAudience; label: string; hint: string; Icon: typeof Users }[] = [
-  { id: 'public', label: 'Công khai', hint: 'Bạn bè và người theo dõi bạn', Icon: Globe2 },
-  { id: 'friends', label: 'Bạn bè', hint: 'Tất cả bạn bè', Icon: Users },
-  { id: 'friends_except', label: 'Bạn bè ngoại trừ…', hint: 'Ẩn với vài người bạn chọn', Icon: UserMinus },
-  { id: 'specific', label: 'Bạn bè cụ thể', hint: 'Chỉ những người bạn chọn', Icon: UserCheck },
+  { id: 'public', label: t('Công khai'), hint: t('Bạn bè và người theo dõi bạn'), Icon: Globe2 },
+  { id: 'friends', label: t('Bạn bè'), hint: t('Tất cả bạn bè'), Icon: Users },
+  { id: 'friends_except', label: t('Bạn bè ngoại trừ…'), hint: t('Ẩn với vài người bạn chọn'), Icon: UserMinus },
+  { id: 'specific', label: t('Bạn bè cụ thể'), hint: t('Chỉ những người bạn chọn'), Icon: UserCheck },
 ]
 
 export const audienceOption = (audience: PollAudience | undefined) => AUDIENCE_OPTIONS.find(option => option.id === audience) ?? AUDIENCE_OPTIONS[3]
@@ -38,7 +39,7 @@ export function AudiencePicker({ value, onChange, friends }: { value: AudienceVa
   }
   return (
     <div className="space-y-2">
-      <div role="radiogroup" aria-label="Ai được xem bình chọn" className="grid gap-1.5 sm:grid-cols-2">
+      <div role="radiogroup" aria-label={t('Ai được xem bình chọn')} className="grid gap-1.5 sm:grid-cols-2">
         {AUDIENCE_OPTIONS.map(({ id, label, hint, Icon }) => {
           const active = value.audience === id
           return (
@@ -61,9 +62,9 @@ export function AudiencePicker({ value, onChange, friends }: { value: AudienceVa
       </div>
       {picking && (
         <div className="rounded-xl border border-black/[0.07] bg-black/[0.015] p-2">
-          <p className="mb-1.5 px-1 text-[10px] font-semibold text-ink/45">{picking === 'excludedIds' ? 'Không gửi cho:' : 'Chỉ gửi cho:'}</p>
+          <p className="mb-1.5 px-1 text-[10px] font-semibold text-ink/45">{picking === 'excludedIds' ? t('Không gửi cho:') : t('Chỉ gửi cho:')}</p>
           {friends.length === 0
-            ? <p className="px-1 text-xs text-ink/40">Bạn cần <a href="/ban-be" className="font-semibold underline underline-offset-2">kết bạn</a> trước.</p>
+            ? <p className="px-1 text-xs text-ink/40">{t('Bạn cần')}{' '}<a href="/ban-be" className="font-semibold underline underline-offset-2">{t('kết bạn')}</a>{' '}{t('trước.')}</p>
             : <div className="flex max-h-40 flex-wrap gap-1.5 overflow-auto">
                 {friends.map(friend => {
                   const on = value[picking].includes(friend.id)
@@ -91,35 +92,33 @@ const initialValue = (poll: SocialPoll, friends: SocialPerson[]): AudienceValue 
   }
 }
 
-/** Quyền riêng tư của bình chọn: chỉ người tạo thấy nhãn và đổi được khi bình chọn còn mở. */
-export function PollPrivacy({ poll, owner, friends, act }: { poll: SocialPoll; owner: boolean; friends: SocialPerson[]; act: Act }) {
+/** Quyền riêng tư của bình chọn: chỉ người tạo thấy nhãn và đổi được khi bình chọn còn mở. editable=false: KOL/KOC chỉ xem nhãn. */
+export function PollPrivacy({ poll, owner, friends, act, editable = true }: { poll: SocialPoll; owner: boolean; friends: SocialPerson[]; act: Act; editable?: boolean }) {
   if (!owner) return null
-  return <OwnerPollPrivacy poll={poll} friends={friends} act={act} />
+  return <OwnerPollPrivacy poll={poll} friends={friends} act={act} editable={editable} />
 }
 
-function OwnerPollPrivacy({ poll, friends, act }: { poll: SocialPoll; friends: SocialPerson[]; act: Act }) {
+function OwnerPollPrivacy({ poll, friends, act, editable }: { poll: SocialPoll; friends: SocialPerson[]; act: Act; editable: boolean }) {
   const [editing, setEditing] = useState(false)
   const [value, setValue] = useState<AudienceValue>(() => initialValue(poll, friends))
   const { label, Icon } = audienceOption(poll.audience)
   const count = audienceCount(value, friends)
-  const canEdit = !poll.closed
+  const canEdit = editable && !poll.closed
   if (!editing) {
     return (
       <div className="flex items-center gap-2 text-xs">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-1 font-semibold text-ink/55" title="Quyền riêng tư">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-1 font-semibold text-ink/55" title={t('Quyền riêng tư')}>
           {poll.audience === 'public' ? <Icon size={12} /> : <Lock size={11} />} {label.replace('…', '')}
         </span>
         {canEdit && (
-          <button type="button" onClick={() => { setValue(initialValue(poll, friends)); setEditing(true) }} className="font-semibold text-ink/45 underline-offset-2 transition hover:text-ink hover:underline">
-            Đổi quyền riêng tư
-          </button>
+          <button type="button" onClick={() => { setValue(initialValue(poll, friends)); setEditing(true) }} className="font-semibold text-ink/45 underline-offset-2 transition hover:text-ink hover:underline">{t('Đổi quyền riêng tư')}</button>
         )}
       </div>
     )
   }
   return (
     <div className="w-full space-y-2.5">
-      <p className="text-xs font-bold text-ink">Ai được xem bình chọn này?</p>
+      <p className="text-xs font-bold text-ink">{t('Ai được xem bình chọn này?')}</p>
       <AudiencePicker value={value} onChange={setValue} friends={friends} />
       <div className="flex flex-wrap items-center gap-2">
         <button
@@ -127,11 +126,9 @@ function OwnerPollPrivacy({ poll, friends, act }: { poll: SocialPoll; friends: S
           disabled={count === 0}
           onClick={() => void act('poll-audience', { id: poll.id, ...audienceBody(value) }).then(ok => { if (ok) setEditing(false) })}
           className="inline-flex items-center gap-1.5 rounded-full bg-[#16171b] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-black disabled:opacity-40"
-        >
-          Lưu
-        </button>
-        <button type="button" onClick={() => setEditing(false)} className="rounded-full border border-black/[0.09] bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-ink/60 transition hover:bg-white hover:text-ink">Huỷ</button>
-        <span className="text-[10px] text-ink/40">{count === null ? 'Bạn bè và người theo dõi' : `${count} người nhận`} · Người mới được thêm sẽ nhận thông báo.</span>
+        >{t('Lưu')}</button>
+        <button type="button" onClick={() => setEditing(false)} className="rounded-full border border-black/[0.09] bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-ink/60 transition hover:bg-white hover:text-ink">{t('Huỷ')}</button>
+        <span className="text-[10px] text-ink/40">{count === null ? t('Bạn bè và người theo dõi') : t('{0} người nhận', count)}{' '}{t('· Người mới được thêm sẽ nhận thông báo.')}</span>
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { featureEnabled } from '../../lib/features'
 import {
   AlertCircle,
   ArrowRight,
@@ -19,31 +20,38 @@ import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { Avatar } from '../../shared/components/Avatar'
 import { thumbnailProps } from '../../services/image-url'
 import type { OutfitPolicy, SocialPerson, SocialPoll, SocialPost } from '../../../server/social/types'
+import type { KocFeedPost } from '../../../server/koc/types'
 import { ProfileFeed } from '../social/ProfileFeed'
+import { KocPostDetailDialog } from '../social/KocPostDetailDialog'
+import { WishlistSection } from '../social/WishlistSection'
 import { FollowListModal } from '../social/FollowListModal'
+import { usernameHandle } from '../../shared/social/username'
+import { appLocale, t } from '../../i18n'
 
 type ProfilePageProps = {
   user: AuthUser
   avatarUrl: string | null
   onAvatarChange: (avatarUrl: string | null) => void
   onNavigate: (view: AppView) => void
+  /** "Phối lại" từ chi tiết bài KOC (bài của mình hoặc bài đã lưu món vào "Muốn mua"). */
+  onRemix?: (post: KocFeedPost) => void
 }
 
 const roleLabels: Record<AuthUser['role'], { label: string; className: string }> = {
-  admin: { label: 'Quản trị viên', className: 'bg-red-500/10 text-red-700 border-red-200/80' },
-  moderator: { label: 'Kiểm duyệt viên', className: 'bg-purple-500/10 text-purple-700 border-purple-200/80' },
+  admin: { label: t('Quản trị viên'), className: 'bg-red-500/10 text-red-700 border-red-200/80' },
+  moderator: { label: t('Kiểm duyệt viên'), className: 'bg-purple-500/10 text-purple-700 border-purple-200/80' },
   koc: { label: 'KOC', className: 'bg-amber-500/10 text-amber-700 border-amber-200/80' },
-  user: { label: 'Thành viên', className: 'bg-sage-600/10 text-sage-800 border-sage-200/80' },
+  user: { label: t('Thành viên'), className: 'bg-sage-600/10 text-sage-800 border-sage-200/80' },
 }
 
 const formatJoinDate = (value: string) =>
-  new Intl.DateTimeFormat('vi-VN', {
+  new Intl.DateTimeFormat(appLocale(), {
     month: 'long',
     year: 'numeric',
   }).format(new Date(value))
 
 const formatOutfitDate = (value: string) =>
-  new Intl.DateTimeFormat('vi-VN', {
+  new Intl.DateTimeFormat(appLocale(), {
     dateStyle: 'short',
     timeStyle: 'short',
   }).format(new Date(value))
@@ -53,6 +61,7 @@ export function ProfilePage({
   avatarUrl,
   onAvatarChange,
   onNavigate,
+  onRemix,
 }: ProfilePageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [username, setUsername] = useState('')
@@ -73,7 +82,9 @@ export function ProfilePage({
   const [policies, setPolicies] = useState<OutfitPolicy[]>([])
   const [defaultVisibility, setDefaultVisibility] = useState<'private' | 'friends'>('private')
   const [tab, setTab] = useState<'posts' | 'outfits'>('posts')
-  const [followList, setFollowList] = useState<'followers' | 'following' | null>(null)
+  const [followList, setFollowList] = useState(false)
+  const [kocPostId, setKocPostId] = useState<string | null>(null)
+  const [wishlistKey, setWishlistKey] = useState(0)
 
   // Trạng thái cho modal chỉnh sửa kích thước avatar
   const [cropFile, setCropFile] = useState<File | null>(null)
@@ -103,11 +114,11 @@ export function ProfilePage({
           setSavedOutfits(outfitsRes.value)
         }
         if (outfitsRes.status === 'rejected') {
-          setMessage({ type: 'error', text: 'Không thể tải danh sách outfit.' })
+          setMessage({ type: 'error', text: t('Không thể tải danh sách outfit.') })
         }
       })
       .catch((cause: unknown) => {
-        if (current) setMessage({ type: 'error', text: cause instanceof Error ? cause.message : 'Không thể tải hồ sơ.' })
+        if (current) setMessage({ type: 'error', text: cause instanceof Error ? cause.message : t('Không thể tải hồ sơ.') })
       })
       .finally(() => {
         if (current) setLoading(false)
@@ -125,11 +136,11 @@ export function ProfilePage({
     if (!file) return
     const allowed = ['image/jpeg', 'image/png', 'image/webp']
     if (!allowed.includes(file.type)) {
-      setMessage({ type: 'error', text: 'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.' })
+      setMessage({ type: 'error', text: t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.') })
       return
     }
     if (file.size > 10 * 1024 * 1024) {
-      setMessage({ type: 'error', text: 'Ảnh đại diện phải nhỏ hơn hoặc bằng 10MB.' })
+      setMessage({ type: 'error', text: t('Ảnh đại diện phải nhỏ hơn hoặc bằng 10MB.') })
       return
     }
 
@@ -150,11 +161,11 @@ export function ProfilePage({
       onAvatarChange(snapshot.me.avatar.startsWith('/uploads/') ? snapshot.me.avatar : null)
       setUsername(snapshot.me.username)
       setFriendsCount(snapshot.friends.length)
-      setMessage({ type: 'success', text: 'Đã cập nhật ảnh đại diện mới thành công.' })
+      setMessage({ type: 'success', text: t('Đã cập nhật ảnh đại diện mới thành công.') })
       URL.revokeObjectURL(localPreview)
       setPreviewUrl(null)
     } catch (cause) {
-      setMessage({ type: 'error', text: cause instanceof Error ? cause.message : 'Không thể cập nhật ảnh đại diện.' })
+      setMessage({ type: 'error', text: cause instanceof Error ? cause.message : t('Không thể cập nhật ảnh đại diện.') })
       URL.revokeObjectURL(localPreview)
       setPreviewUrl(null)
       throw cause
@@ -170,6 +181,8 @@ export function ProfilePage({
   const roleInfo = user.role === 'user' ? null : (roleLabels[user.role] ?? null)
   // Chỉ KOL/KOC (và admin) mới có người theo dõi; moderator là tài khoản thường về mặt mạng xã hội.
   const isSpecialRole = user.role === 'admin' || user.role === 'koc' || isCreator
+  // KOL/KOC không theo dõi ai.
+  const isKoc = user.role === 'koc'
 
   return (
     <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
@@ -216,8 +229,8 @@ export function ProfilePage({
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
                   className="absolute bottom-1 right-1 grid min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 sm:size-9 place-items-center rounded-full border-[3px] border-panel bg-ink text-white shadow-md transition hover:scale-105 hover:bg-black active:scale-95 disabled:opacity-60"
-                  aria-label="Đổi ảnh đại diện"
-                  title="Đổi ảnh đại diện (JPG, PNG, WebP)"
+                  aria-label={t('Đổi ảnh đại diện')}
+                  title={t('Đổi ảnh đại diện (JPG, PNG, WebP)')}
                 >
                   {uploading ? <Loader2 size={14} className="animate-spin" /> : <Camera size={14} />}
                 </button>
@@ -237,12 +250,14 @@ export function ProfilePage({
                 </div>
 
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink/50">
-                  <span className="font-semibold text-ink/70 dark:text-ink/70">
-                    @{username || user.displayName.toLowerCase().replace(/\s+/g, '')}
-                  </span>
-                  <span className="text-black/20">•</span>
+                  {usernameHandle(username) && (
+                    <>
+                      <span className="font-semibold text-ink/70 dark:text-ink/70">{usernameHandle(username)}</span>
+                      <span className="text-black/20">•</span>
+                    </>
+                  )}
                   <span className="flex items-center gap-1 text-ink/45">
-                    <CalendarDays size={12} /> Tham gia {formatJoinDate(user.createdAt)}
+                    <CalendarDays size={12} /> {t('Tham gia {0}', formatJoinDate(user.createdAt))}
                   </span>
                 </div>
 
@@ -250,23 +265,27 @@ export function ProfilePage({
                 <div className="mt-3.5 flex flex-wrap items-center gap-3 sm:gap-5">
                   <div className="inline-flex items-baseline gap-1.5 text-ink">
                     <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{polls.length + posts.length}</strong>
-                    <span className="text-xs font-medium text-ink/50">bài đăng</span>
+                    <span className="text-xs font-medium text-ink/50">{t('bài đăng')}</span>
                   </div>
                   {isSpecialRole ? (
-                    <button type="button" onClick={() => setFollowList('followers')} className="group inline-flex items-baseline gap-1.5 text-ink transition hover:opacity-80">
+                    // Chỉ tổng số, không có danh sách người theo dõi.
+                    <div className="inline-flex items-baseline gap-1.5 text-ink">
                       <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{followersCount}</strong>
-                      <span className="text-xs font-medium text-ink/50 group-hover:text-ink">người theo dõi</span>
-                    </button>
+                      <span className="text-xs font-medium text-ink/50">{t('người theo dõi')}</span>
+                    </div>
                   ) : (
                     <button type="button" onClick={() => onNavigate('friends')} className="group inline-flex items-baseline gap-1.5 text-ink transition hover:opacity-80">
                       <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{friendsCount}</strong>
-                      <span className="text-xs font-medium text-ink/50 group-hover:text-ink">bạn bè</span>
+                      <span className="text-xs font-medium text-ink/50 group-hover:text-ink">{t('bạn bè')}</span>
                     </button>
                   )}
-                  <button type="button" onClick={() => setFollowList('following')} className="group inline-flex items-baseline gap-1.5 text-ink transition hover:opacity-80">
-                    <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{followingCount}</strong>
-                    <span className="text-xs font-medium text-ink/50 group-hover:text-ink">đang theo dõi</span>
-                  </button>
+                  {/* KOL/KOC chỉ thấy khi còn theo dõi ai đó từ trước, để bỏ theo dõi. */}
+                  {(!isKoc || followingCount > 0) && (
+                    <button type="button" onClick={() => setFollowList(true)} className="group inline-flex items-baseline gap-1.5 text-ink transition hover:opacity-80">
+                      <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{followingCount}</strong>
+                      <span className="text-xs font-medium text-ink/50 group-hover:text-ink">{t('đang theo dõi')}</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -296,13 +315,13 @@ export function ProfilePage({
       {loading ? (
         <div className="grid min-h-72 place-items-center">
           <Loader2 className="animate-spin text-ink" size={28} />
-          <span className="sr-only">Đang tải dữ liệu hồ sơ</span>
+          <span className="sr-only">{t('Đang tải dữ liệu hồ sơ')}</span>
         </div>
       ) : (
         <section className="mt-7">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-black/[0.08]">
-            <nav className="flex" aria-label="Nội dung trang cá nhân">
-              {([['posts', 'Bài đăng'], ['outfits', 'Outfits']] as const).map(([key, label]) => (
+            <nav className="flex" aria-label={t('Nội dung trang cá nhân')}>
+              {([['posts', t('Bài đăng')], ['outfits', 'Outfits']] as const).map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
                   className={`-mb-px border-b-2 px-4 sm:px-5 py-2.5 min-h-[44px] inline-flex items-center font-display text-sm font-bold transition sm:text-base ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}>
                   {label}
@@ -315,29 +334,27 @@ export function ProfilePage({
                 onClick={() => onNavigate('outfits')}
                 className="mb-1.5 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/[0.08] bg-panel px-3.5 py-1.5 text-xs font-bold text-ink transition hover:border-black/20 hover:shadow-xs active:scale-95"
               >
-                <span>Tất cả outfit</span>
+                <span>{t('Tất cả outfit')}</span>
                 <ArrowRight size={13} />
               </button>
             )}
           </div>
 
           {tab === 'posts' ? (
-            <ProfileFeed polls={polls} posts={posts} onZoom={src => setLightboxImage({ src, alt: 'Bài đăng' })} empty="Chưa có bài đăng nào." />
+            <ProfileFeed polls={polls} posts={posts} onZoom={src => setLightboxImage({ src, alt: t('Bài đăng') })} onOpenKocPost={setKocPostId} empty={t('Chưa có bài đăng nào.')} />
           ) : sharedOutfits.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/10 bg-panel/60 p-8 text-center sm:p-12">
               <span className="grid size-12 place-items-center rounded-xl bg-stone-100 text-ink/60">
                 <Images size={22} strokeWidth={1.8} />
               </span>
-              <h3 className="mt-3 font-display text-sm font-bold text-ink">Chưa chia sẻ outfit nào</h3>
-              <p className="mt-1 max-w-sm text-xs text-ink/45">
-                Outfit riêng tư không hiển thị tại đây.
-              </p>
+              <h3 className="mt-3 font-display text-sm font-bold text-ink">{t('Chưa chia sẻ outfit nào')}</h3>
+              <p className="mt-1 max-w-sm text-xs text-ink/45">{t('Outfit riêng tư không hiển thị tại đây.')}</p>
               <button
                 type="button"
                 onClick={() => onNavigate('fitting')}
                 className="mt-4 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] dark:bg-white px-4 py-2 text-xs font-bold text-white dark:text-black transition hover:bg-black dark:hover:bg-neutral-200"
               >
-                <span>Tạo outfit</span>
+                <span>{t('Tạo outfit')}</span>
               </button>
             </div>
           ) : (
@@ -349,7 +366,7 @@ export function ProfilePage({
                 >
                   <img
                     {...thumbnailProps(outfit.frontImageUrl)}
-                    alt={`Bộ ảnh lookbook ${index + 1}`}
+                    alt={t('Bộ ảnh lookbook {0}', index + 1)}
                     loading="lazy"
                     decoding="async"
                     className="h-full w-full object-contain p-2.5 transition-transform duration-300 group-hover:scale-105"
@@ -357,9 +374,7 @@ export function ProfilePage({
 
                   {/* 2-Góc Badge */}
                   {outfit.backImageUrl && (
-                    <span className="absolute left-2.5 top-2.5 rounded-full border border-black/10 bg-black/60 px-2 py-0.5 text-[9px] font-bold text-white backdrop-blur-md">
-                      2 góc nhìn
-                    </span>
+                    <span className="absolute left-2.5 top-2.5 rounded-full border border-black/10 bg-black/60 px-2 py-0.5 text-[9px] font-bold text-white backdrop-blur-md">{t('2 góc nhìn')}</span>
                   )}
 
                   {/* Hover Overlay phong cách Instagram */}
@@ -370,11 +385,11 @@ export function ProfilePage({
                         onClick={() =>
                           setLightboxImage({
                             src: outfit.frontImageUrl,
-                            alt: `Bộ ảnh lookbook ${index + 1}`,
+                            alt: t('Bộ ảnh lookbook {0}', index + 1),
                           })
                         }
                         className="grid min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:size-8 place-items-center rounded-xl bg-white/90 text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:scale-105"
-                        title="Phóng to ảnh"
+                        title={t('Phóng to ảnh')}
                       >
                         <Maximize2 size={13} />
                       </button>
@@ -382,22 +397,32 @@ export function ProfilePage({
 
                     <div className="text-white">
                       <p className="text-[10px] text-white/70">{formatOutfitDate(outfit.createdAt)}</p>
-                      <p className="text-xs font-bold">Bộ đồ {index + 1}</p>
+                      <p className="text-xs font-bold">{t('Bộ đồ')}{' '}{index + 1}</p>
                     </div>
                   </div>
                 </article>
               ))}
               {renderedOutfits.length < sharedOutfits.length && (
-                <button type="button" onClick={() => setOutfitLimit((current) => current + 24)} className="col-span-full mx-auto min-h-[44px] sm:min-h-0 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm">
-                  Hiện thêm {Math.min(24, sharedOutfits.length - renderedOutfits.length)} bộ
-                </button>
+                <button type="button" onClick={() => setOutfitLimit((current) => current + 24)} className="col-span-full mx-auto min-h-[44px] sm:min-h-0 rounded-full border border-black/10 bg-white px-5 py-2.5 text-xs font-bold text-ink shadow-sm">{t('Hiện thêm')}{' '}{Math.min(24, sharedOutfits.length - renderedOutfits.length)}{' '}{t('bộ')}</button>
               )}
             </div>
           )}
         </section>
       )}
 
-      {followList && <FollowListModal kind={followList} following={following} onClose={() => setFollowList(null)} />}
+      {!loading && featureEnabled('koc') && <WishlistSection reloadKey={wishlistKey} onOpenPost={setKocPostId} />}
+
+      {followList && <FollowListModal following={following} onClose={() => setFollowList(false)} />}
+
+      {kocPostId && (
+        <KocPostDetailDialog
+          key={kocPostId}
+          postId={kocPostId}
+          onClose={() => setKocPostId(null)}
+          onRemix={onRemix ? post => { setKocPostId(null); onRemix(post) } : undefined}
+          onWishlistChange={() => setWishlistKey(key => key + 1)}
+        />
+      )}
 
       {/* Lightbox phóng to ảnh sắc nét khi click */}
       <ImageLightbox

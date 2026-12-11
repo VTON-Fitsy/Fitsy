@@ -39,28 +39,13 @@ export const intakeCopy = {
     pasteFallback: 'Use your paste shortcut or choose a photo file.',
     pickerError: 'Could not open the photo. Try again.',
   },
-  'zh-Hant': {
-    group: '新增多張照片', files: '待處理的照片檔案', choose: '選擇多張照片', paste: '貼上照片',
-    webHint: '將照片拖到此處或直接貼上。儲存前可逐張查看。',
-    deviceHint: '待處理的照片可在 24 小時內於此裝置重新開啟。',
-    sessionHint: '待處理的照片會在此次使用期間保留。',
-    pending: (count, name) => `還有 ${count} 張待處理照片。下一張是 ${name}。`,
-    nativePending: count => `有 ${count} 張照片待確認。`,
-    skip: '略過這張照片', review: '查看下一張照片', discard: '清除待處理的照片',
-    added: count => `已新增 ${count} 張照片。`,
-    rejected: count => `已略過 ${count} 張照片。請選擇每張不超過 10 MB 的 JPG、PNG 或 WebP 檔案。`,
-    limit: count => `每次最多保留 ${count} 張照片。`,
-    restored: '已重新開啟此裝置上的待處理照片。',
-    cacheFailed: '無法在此裝置儲存待處理的照片。你仍可在此次使用期間繼續操作。',
-    emptyClipboard: '無法從剪貼簿讀取照片。',
-    pasteFallback: '請使用貼上快捷鍵或選擇照片檔案。',
-    pickerError: '無法開啟照片，請再試一次。',
-  },
 } satisfies Record<WardrobeLanguage, IntakeCopy>
 
 const viExtract = {
   heading: 'Thêm nhiều món từ 1 ảnh',
   camera: 'Chụp ảnh', cameraPermission: 'Cho phép Fitsy dùng máy ảnh để chụp ảnh.',
+  choosePhoto: 'Chọn ảnh',
+  chooseUpTo: (max: number) => `Chọn tối đa ${max} ảnh`,
   working: 'Đang tách món bằng AI…',
   wait: 'Bạn có thể tiếp tục dùng app. Món đã tách sẽ xuất hiện trong Tủ đồ.',
   full: 'Tủ đồ đã đạt giới hạn của gói hiện tại.',
@@ -75,7 +60,7 @@ const viExtract = {
   notInPlan: 'Gói Free chưa có thêm nhiều món từ 1 ảnh. Dùng “Thêm một món mỗi ảnh” hoặc nâng lên gói Plus.',
   checking: 'Đang kiểm tra lượt còn lại…', unlimited: 'Gói của bạn không giới hạn lượt.',
   credits: (count: number) => `Bạn còn ${count} lượt.`, noCredits: 'Bạn đã hết lượt tạo ảnh.',
-  confirmSingle: 'Thêm món này', confirmOutfit: 'Tách món bằng AI', cancel: 'Hủy',
+  confirmSingle: 'Thêm món này', confirmOutfit: 'Tách', cancel: 'Hủy',
   categories: { tops: 'Áo', outerwear: 'Áo khoác', bottoms: 'Quần hoặc váy', onepiece: 'Đồ một mảnh', shoes: 'Giày', accessories: 'Phụ kiện' },
 }
 
@@ -84,6 +69,8 @@ export const extractPhotoCopy = {
   en: {
     heading: 'Add many items from one photo',
     camera: 'Take a photo', cameraPermission: 'Allow Fitsy to use your camera to take a photo.',
+    choosePhoto: 'Choose a photo',
+    chooseUpTo: max => `Choose up to ${max} photos`,
     working: 'Extracting items…',
     wait: 'You can keep using the app. Extracted items will appear in your wardrobe.',
     full: 'Your wardrobe has reached the limit of your current plan.',
@@ -97,27 +84,8 @@ export const extractPhotoCopy = {
     notInPlan: 'The Free plan does not include adding many items from one photo. Use “Add one item per photo” or upgrade to Plus.',
     checking: 'Checking remaining credits…', unlimited: 'Your plan has unlimited credits.',
     credits: count => `You have ${count} ${count === 1 ? 'credit' : 'credits'} left.`, noCredits: 'You have no image credits left.',
-    confirmSingle: 'Add this item', confirmOutfit: 'Extract items with AI', cancel: 'Cancel',
+    confirmSingle: 'Add this item', confirmOutfit: 'Extract', cancel: 'Cancel',
     categories: { tops: 'Tops', outerwear: 'Outerwear', bottoms: 'Trousers or skirts', onepiece: 'One-piece clothing', shoes: 'Shoes', accessories: 'Accessories' },
-  },
-  'zh-Hant': {
-    heading: '從一張照片新增多件單品',
-    camera: '拍攝照片', cameraPermission: '請允許 Fitsy 使用相機拍照。',
-    working: '正在擷取單品…',
-    wait: '你可以繼續使用應用程式。擷取的單品會出現在衣櫃中。',
-    full: '衣櫃已達目前方案的上限。',
-    single: '每張照片新增一件單品', singleHint: '逐張查看照片時，可選擇單品類別。',
-    recent: '最近新增至衣櫃',
-    reviewSingle: '查看單品照片', reviewOutfit: '查看照片',
-    chooseCategory: '單品類別',
-    countLabel: '要擷取的單品數',
-    countRange: max => `依你的方案可選 1 到 ${max} 件。`,
-    decrease: '減少件數', increase: '增加件數',
-    notInPlan: 'Free 方案不含從一張照片新增多件單品。請使用「每張照片新增一件單品」或升級至 Plus。',
-    checking: '正在查詢剩餘額度…', unlimited: '你的方案不限制使用次數。',
-    credits: count => `你還有 ${count} 次額度。`, noCredits: '圖片生成額度已用完。',
-    confirmSingle: '新增此單品', confirmOutfit: '使用 AI 擷取單品', cancel: '取消',
-    categories: { tops: '上衣', outerwear: '外套', bottoms: '褲裝或裙裝', onepiece: '連身服裝', shoes: '鞋履', accessories: '配件' },
   },
 } satisfies Record<WardrobeLanguage, typeof viExtract>
 
@@ -125,5 +93,4 @@ export const extractPhotoCopy = {
 export const wardrobePagingCopy = {
   vi: { pages: 'Phân trang', perPage: 'Số món mỗi trang', all: 'Tất cả', previous: 'Trang trước', next: 'Trang sau', page: (page: number) => `Trang ${page}` },
   en: { pages: 'Pagination', perPage: 'Items per page', all: 'All', previous: 'Previous page', next: 'Next page', page: (page: number) => `Page ${page}` },
-  'zh-Hant': { pages: '分頁', perPage: '每頁件數', all: '全部', previous: '上一頁', next: '下一頁', page: (page: number) => `第 ${page} 頁` },
 } satisfies Record<WardrobeLanguage, { pages: string; perPage: string; all: string; previous: string; next: string; page: (page: number) => string }>

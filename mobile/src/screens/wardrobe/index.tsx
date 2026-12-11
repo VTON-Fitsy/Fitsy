@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
@@ -12,7 +12,8 @@ import { BottomSheet } from '@/components/bottom-sheet';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
-import { OutfitExtractCard } from '@/components/outfit-extract-card';
+import { OutfitExtractCard, RecentExtractedStrip, SingleItemCard } from '@/components/outfit-extract-card';
+import { OutfitGarmentList, OutfitInspirationRow } from '@/components/outfit-garment-list';
 import { WardrobePagination } from '@/components/wardrobe-pagination';
 import { ImageViewerModal } from '@/components/image-zoom-viewer';
 import { PressableScale } from '@/components/pressable-scale';
@@ -26,14 +27,18 @@ import { ApiError, apiRequest, protectedImageSource } from '@/services/api-clien
 import { clearPendingExtract, markPendingExtract, readPendingExtract, readWardrobePageSize, removeOutfitTitle, writeWardrobePageSize } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
 import { imageUploadFile } from '@/services/image-upload';
+import { kocPostHref } from '@/services/koc-api';
 import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardrobePhoto, type ExtractPhotoKind, type WardrobePhotoDraft } from '@/services/wardrobe-photo-drafts';
 import { useChromeScroll } from '@/providers/chrome-provider';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/intake-copy';
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
+import { needsAttributeAnalysis } from '../../../../src/shared/wardrobe/attribute-version';
+import { useFeature } from '@/hooks/use-feature-flags';
+import { appLocale, t } from '@/i18n';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
 type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' };
@@ -50,30 +55,30 @@ const outfitEntry = (item: SavedOutfit): CatalogEntry => ({ key: 'outfit-' + ite
 const searchTarget = Platform.OS === 'android' ? 48 : 44;
 
 export const categoryNames: Record<GarmentCategory, string> = {
-  tops: 'Áo',
-  outerwear: 'Áo khoác',
-  bottoms: 'Quần / váy',
-  onepiece: 'Đồ một mảnh',
-  shoes: 'Giày',
-  accessories: 'Phụ kiện',
+  tops: t('Áo'),
+  outerwear: t('Áo khoác'),
+  bottoms: t('Quần / váy'),
+  onepiece: t('Đồ một mảnh'),
+  shoes: t('Giày'),
+  accessories: t('Phụ kiện'),
 };
 const categoryValues = Object.keys(categoryNames) as GarmentCategory[];
 
 const categories: { value: CategoryFilter; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
+  { value: 'all', label: t('Tất cả') },
   ...categoryValues.map((value) => ({ value, label: categoryNames[value] })),
 ];
 
 const outfitFilters: { value: OutfitFilter; label: string }[] = [
-  { value: 'all', label: 'Tất cả' },
-  { value: 'complete', label: 'Đủ hai góc' },
-  { value: 'front-only', label: 'Chỉ góc trước' },
+  { value: 'all', label: t('Tất cả') },
+  { value: 'complete', label: t('Đủ hai góc') },
+  { value: 'front-only', label: t('Chỉ góc trước') },
 ];
 
 const visibilityOptions: { value: OutfitVisibility; label: string }[] = [
-  { value: 'private', label: 'Chỉ mình tôi' },
-  { value: 'friends', label: 'Bạn bè' },
-  { value: 'groups', label: 'Nhóm' },
+  { value: 'private', label: t('Chỉ mình tôi') },
+  { value: 'friends', label: t('Bạn bè') },
+  { value: 'groups', label: t('Nhóm') },
 ];
 
 /** Tủ đồ phân trang theo tab ngay trên máy, nên tải hết món theo lô lớn (máy chủ cho tối đa 100). */
@@ -95,6 +100,7 @@ export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) 
 }
 
 function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
+  const colors = useColors();
   const brand = useBrandColors();
   // Cuộn xuống thu header và thanh tab, cuộn lên thì hiện lại.
   const onChromeScroll = useChromeScroll();
@@ -116,6 +122,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const { language } = useWardrobeLanguage();
   const photoCopy = intakeCopy[language];
   const extractCopy = extractPhotoCopy[language];
+  const aiExtractEnabled = useFeature('ai_extract');
+  const socialOn = useFeature('social');
   const [photoQueue, setPhotoQueue] = useState<WardrobePhotoDraft[]>([]);
   const [photoNotice, setPhotoNotice] = useState('');
   const [photoStorageUnavailable, setPhotoStorageUnavailable] = useState(false);
@@ -147,6 +155,11 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
 
   const pendingExtractKey = ['pending-extract', userId];
   const extractRunning = useIsMutating({ mutationKey: [...EXTRACT_KEY, userId] }) > 0;
+  // Luồng của lượt đang tách, để tiến trình hiện ở đúng thẻ (tách nhiều món / một món mỗi ảnh).
+  const runningKinds = useMutationState({
+    filters: { mutationKey: [...EXTRACT_KEY, userId], status: 'pending' },
+    select: (mutation) => (mutation.state.variables as { draft?: WardrobePhotoDraft } | undefined)?.draft?.kind,
+  });
   const pendingExtract = useQuery({
     queryKey: pendingExtractKey,
     queryFn: () => userId ? readPendingExtract(userId) : null,
@@ -204,10 +217,10 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     void readWardrobePageSize().then((saved) => { if (active) setPageSize(saved); });
     return () => { active = false; };
   }, []);
+  // Tải hết món cả ở mục Outfit: danh sách đồ đã phối của từng outfit cần tra được mọi món trong tủ.
   useEffect(() => {
-    if (mode !== 'garments') return;
     if (garments.hasNextPage && !garments.isFetchingNextPage && !garments.isError) void garments.fetchNextPage();
-  }, [garments, mode]);
+  }, [garments]);
   useEffect(() => {
     if (mode !== 'garments' || !searchReady) return;
     if (search.hasNextPage && !search.isFetchingNextPage && !search.isError) void search.fetchNextPage();
@@ -236,7 +249,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const localTitles = useLegacyOutfitTitles(mode === 'outfits' ? session?.user.id : undefined, outfitItems);
 
   // Đồ thêm trước khi có thuộc tính AI: nhờ máy chủ phân tích lại (không tốn lượt), xong thì tải lại tủ.
-  const needsAttributes = garmentItems.some((item) => !item.attributes);
+  const needsAttributes = garmentItems.some((item) => needsAttributeAnalysis(item.attributes));
   useEffect(() => {
     if (!needsAttributes || attributeBackfillStarted) return;
     attributeBackfillStarted = true;
@@ -262,7 +275,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     void clearPendingExtract(userId).then(() => {
       void queryClient.invalidateQueries({ queryKey: ['pending-extract', userId] });
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
-      setMessage('Món đồ vừa tách đã có trong tủ.');
+      setMessage(t('Món đồ vừa tách đã có trong tủ.'));
     });
   }, [extractRunning, garmentTotal, pendingBase, queryClient, userId]);
 
@@ -278,7 +291,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const extract = useMutation({
     mutationKey: [...EXTRACT_KEY, userId],
     mutationFn: async ({ draft, baseTotal, category: singleCategory, count }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null; count: number }) => {
-      if (!userId) throw new ApiError('Bạn cần đăng nhập lại.', 401);
+      if (!userId) throw new ApiError(t('Bạn cần đăng nhập lại.'), 401);
       const form = new FormData();
       form.append('file', imageUploadFile(draft.asset, 'garment.jpg'));
       form.append('category', singleCategory ?? 'tops');
@@ -287,7 +300,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
       // Tách cả bộ: số món người dùng chọn; AI chỉ nhận diện và tạo chừng ấy món nổi bật nhất.
       else form.append('maxItems', String(count));
       form.append('persist', 'true');
-      await markPendingExtract(userId, baseTotal);
+      await markPendingExtract(userId, baseTotal, draft.kind);
       void queryClient.invalidateQueries({ queryKey: pendingExtractKey });
       const result = await apiRequest<{ items: AiExtractedGarment[]; garments: Garment[]; failed?: FailedExtraction[] }>('/api/garments/ai-extract', {
         method: 'POST',
@@ -302,17 +315,24 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
       removePhoto(draft);
       setRecentExtracted(items);
       if (items.length === 0 && failed.some((item) => item.reason === 'not_detected')) {
-        setMessage('AI chưa nhận ra món đồ nào trong ảnh (đã hoàn lượt). Thử ảnh rõ hơn, thấy hết bộ đồ, hoặc dùng "Chỉ thêm 1 món".');
+        setMessage(draft.kind === 'single'
+          ? t('AI chưa thấy món đồ thuộc loại này trong ảnh (đã hoàn lượt). Thử ảnh rõ hơn hoặc chọn đúng loại món.')
+          : t('AI chưa nhận ra món đồ nào trong ảnh (đã hoàn lượt). Thử ảnh rõ hơn, thấy hết bộ đồ, hoặc dùng "Thêm một món mỗi ảnh".'));
         return;
       }
       const added = items.length === 0
-        ? (failed.length > 0 ? 'Chưa thêm được món nào.' : 'Không nhận diện được món đồ nào trong ảnh. Lượt chưa dùng đã được hoàn lại.')
-        : items.length === 1 ? 'Đã thêm 1 món đồ vào tủ.' : 'Đã thêm ' + items.length + ' món đồ vào tủ.';
-      // Món AI nhận ra nhưng không tạo được ảnh sản phẩm: nói rõ để người dùng chụp lại riêng món đó.
-      const skipped = failed.length > 0
-        ? ' Chưa tách được: ' + failed.map((item) => item.name).join(', ') + ' (đã hoàn lượt). Thử chụp riêng món này.'
+        ? (failed.length > 0 ? t('Chưa thêm được món nào.') : t('Không nhận diện được món đồ nào trong ảnh. Lượt chưa dùng đã được hoàn lại.'))
+        : items.length === 1 ? t('Đã thêm 1 món đồ vào tủ.') : t('Đã thêm ') + items.length + t(' món đồ vào tủ.');
+      // Món AI nhận ra nhưng không tạo được ảnh sản phẩm: nói rõ lý do để người dùng biết cách chụp lại.
+      const moderated = failed.filter((item) => item.reason === 'moderated');
+      const otherFailed = failed.filter((item) => item.reason === 'failed');
+      const blockedText = moderated.length > 0
+        ? t(' Bộ lọc nội dung đã chặn ảnh của: ') + moderated.map((item) => item.name).join(', ') + t(' (đã hoàn lượt). Thử ảnh chỉ có món đồ, không lộ người.')
         : '';
-      setMessage(added + skipped);
+      const skipped = otherFailed.length > 0
+        ? t(' Chưa tách được: ') + otherFailed.map((item) => item.name).join(', ') + t(' (đã hoàn lượt). Thử chụp riêng món này.')
+        : '';
+      setMessage(added + blockedText + skipped);
     },
     onError: async (error, { draft }) => {
       if (error instanceof ApiError && error.status === 0) {
@@ -328,7 +348,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     },
   });
 
-  const pickImage = async (source: 'camera' | 'library' | 'clipboard', kind: ExtractPhotoKind) => {
+  /** `maxPick`: số ảnh tối đa chọn một lần từ thư viện (tách nhiều món: 1 ảnh; một món mỗi ảnh: tối đa 5). */
+  const pickImage = async (source: 'camera' | 'library' | 'clipboard', kind: ExtractPhotoKind, maxPick = wardrobePhotoBatchLimit) => {
     if (!userId || !photoQueueReady || extractRunning || awaitingServer || pickingGuard.current) return;
     const available = wardrobePhotoBatchLimit - photoQueue.length;
     if (available <= 0) {
@@ -355,7 +376,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
         const selection = source === 'camera' ? await ImagePicker.launchCameraAsync(options)
           : await ImagePicker.launchImageLibraryAsync({
-            ...options, allowsMultipleSelection: available > 1, selectionLimit: available,
+            ...options, allowsMultipleSelection: Math.min(available, maxPick) > 1, selectionLimit: Math.min(available, maxPick),
           });
         if (selection.canceled) return;
         const { accepted, rejected, overflow } = collectWardrobePhotos(selection.assets, photoQueue.length, asset => {
@@ -381,15 +402,6 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
       pickingGuard.current = false;
       setPickingPhotos(false);
     }
-  };
-  // Thêm 1 món: hỏi nguồn ảnh bằng hộp thoại hệ thống, loại đồ chọn ở bước xác nhận.
-  const addSingleItem = () => {
-    if (!photoQueueReady || pickingGuard.current) return;
-    Alert.alert(extractCopy.single, extractCopy.singleHint, [
-      { text: extractCopy.camera, onPress: () => void pickImage('camera', 'single') },
-      { text: photoCopy.choose, onPress: () => void pickImage('library', 'single') },
-      { text: extractCopy.cancel, style: 'cancel' },
-    ]);
   };
 
   const entries = useMemo<CatalogEntry[]>(() => {
@@ -429,17 +441,18 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const loadError = garments.error ?? outfits.error ?? plans.error;
   if (loadError) {
     return <ScreenError
-      message={loadError instanceof Error ? loadError.message : 'Không thể tải kho đồ.'}
+      message={loadError instanceof Error ? loadError.message : t('Không thể tải kho đồ.')}
       onRetry={() => { void garments.refetch(); void outfits.refetch(); void plans.refetch(); }}
     />;
   }
   if (garments.data === undefined || outfits.data === undefined || plans.data === undefined) {
-    return <ScreenLoading variant="grid" label={mode === 'garments' ? 'Đang mở tủ đồ…' : 'Đang tải outfit…'}/>;
+    return <ScreenLoading variant="grid" label={mode === 'garments' ? t('Đang mở tủ đồ…') : t('Đang tải outfit…')}/>;
   }
 
   const currentCount = mode === 'garments' ? garmentTotal : outfitTotal;
   const currentLimit = mode === 'garments' ? plans.data.current.entitlements.wardrobeItems : plans.data.current.entitlements.savedOutfits;
   const extracting = extractRunning || awaitingServer;
+  const extractingKind = runningKinds.find(Boolean) ?? pendingExtract.data?.kind ?? 'outfit';
   const extractError = extract.error;
   const policies = social.data?.policies ?? [];
 
@@ -483,7 +496,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         ListHeaderComponent={<View style={{ gap: spacing.md, marginBottom: spacing.sm }}>
           {!fixedMode && <View accessibilityRole="tablist" style={{ flexDirection: 'row', minHeight: 44, padding: 2, borderWidth: 1, borderColor: colors.separator, borderRadius: radius.full, backgroundColor: colors.surface }}>
             {([
-              { value: 'garments' as const, label: 'Món đồ' },
+              { value: 'garments' as const, label: t('Món đồ') },
               { value: 'outfits' as const, label: 'Outfit' },
             ]).map((option) => {
               const selected = mode === option.value;
@@ -499,7 +512,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
           </View>}
 
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-            <AppText variant="headline">{mode === 'garments' ? 'Món đồ đã thêm' : 'Outfit đã lưu'}</AppText>
+            <AppText variant="headline">{mode === 'garments' ? t('Món đồ đã thêm') : t('Outfit đã lưu')}</AppText>
             <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{currentCount}/{unlimited ? '∞' : currentLimit}</AppText>
           </View>
 
@@ -508,41 +521,54 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
               gap: spacing.sm, backgroundColor: colors.surface, borderColor: colors.separator, borderWidth: 1, borderRadius: radius.md }}>
               <AppIcon name="search" size={18} color={colors.secondaryLabel} />
               <TextInput value={query} onChangeText={setQuery}
-                accessibilityLabel={mode === 'garments' ? 'Tìm trong tủ đồ' : 'Tìm bộ đồ đã lưu'}
-                placeholder={mode === 'garments' ? 'Tìm trang phục hoặc phụ kiện…' : 'Tìm theo tên bộ hoặc món trong bộ…'}
+                accessibilityLabel={mode === 'garments' ? t('Tìm trong tủ đồ') : t('Tìm bộ đồ đã lưu')}
+                placeholder={mode === 'garments' ? t('Tìm trang phục hoặc phụ kiện…') : t('Tìm theo tên bộ hoặc món trong bộ…')}
                 placeholderTextColor={colors.secondaryLabel} autoCorrect={false} returnKeyType="search" maxLength={96}
                 style={{ flex: 1, minHeight: searchTarget, fontSize: 16, color: colors.label, paddingRight: query ? 0 : spacing.sm }} />
-              {!!query && <Pressable accessibilityRole="button" accessibilityLabel="Xóa từ khóa"
+              {!!query && <Pressable accessibilityRole="button" accessibilityLabel={t('Xóa từ khóa')}
                 onPress={() => setQuery('')} style={{ width: searchTarget, height: searchTarget, alignItems: 'center', justifyContent: 'center' }}>
                 <AppIcon name="close" size={18} color={colors.label} />
               </Pressable>}
             </View>
-            {searchPending && <AppText variant="caption" accessibilityLiveRegion="polite">Đang tìm…</AppText>}
+            {searchPending && <AppText variant="caption" accessibilityLiveRegion="polite">{t('Đang tìm…')}</AppText>}
             {!searchError && resultCount !== undefined && <AppText variant="caption" accessibilityLiveRegion="polite">
-              {resultCount} {mode === 'garments' ? 'món' : 'bộ'} phù hợp
-            </AppText>}
+              {resultCount} {mode === 'garments' ? t('món') : t('bộ')}{' '}{t('phù hợp')}</AppText>}
             {searchError && <View style={{ gap: spacing.xs }}>
-              <AppText accessibilityLiveRegion="polite">Chưa tải được kết quả.</AppText>
-              <AppButton title="Thử lại" variant="secondary" onPress={() => void search.refetch()} />
+              <AppText accessibilityLiveRegion="polite">{t('Chưa tải được kết quả.')}</AppText>
+              <AppButton title={t('Thử lại')} variant="secondary" onPress={() => void search.refetch()} />
             </View>}
           </View>
-          {!searchActive && mode === 'garments' && <OutfitExtractCard
-            extracting={extracting}
-            sourceBusy={!photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
+          {!searchActive && mode === 'garments' && aiExtractEnabled && <OutfitExtractCard
+            extracting={extracting && extractingKind === 'outfit'}
+            sourceBusy={extracting || !photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
             full={remainingSlots === 0}
             maxItems={Math.min(extractLimit, Math.max(remainingSlots, 0))}
+            onCapture={() => void pickImage('camera', 'outfit')}
+            onPick={() => void pickImage('library', 'outfit', 1)}
+            onPaste={() => void pickImage('clipboard', 'outfit')}
+            language={language}
+          />}
+          {!searchActive && mode === 'garments' && aiExtractEnabled && <SingleItemCard
+            full={remainingSlots === 0}
+            maxPhotos={Math.max(0, wardrobePhotoBatchLimit - photoQueue.length)}
+            language={language}
+            extracting={extracting && extractingKind === 'single'}
+            sourceBusy={extracting || !photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
+            onCapture={() => void pickImage('camera', 'single')}
+            onPick={() => void pickImage('library', 'single', wardrobePhotoBatchLimit)}
+            onPaste={() => void pickImage('clipboard', 'single')}
+          />}
+          {!searchActive && mode === 'garments' && aiExtractEnabled && <RecentExtractedStrip
             // Món đã xoá hoặc đổi tên sau đó: lấy bản mới nhất từ danh sách tủ đồ.
             recent={recentExtracted
               .map((item) => garmentItems.find((garment) => garment.id === item.id))
               .filter((item): item is Garment => Boolean(item))}
             accessToken={session?.access_token}
-            onCapture={() => void pickImage('camera', 'outfit')}
-            onPick={() => void pickImage('library', 'outfit')}
             language={language}
-            onAddSingle={addSingleItem}
             onOpenGarment={(garment) => garmentSheet.show(garment)}
           />}
-          {!searchActive && mode === 'garments' && <View style={{
+          {/* Ảnh đang chờ xem lại và thông báo khi chọn/dán ảnh: chỉ hiện khi có. */}
+          {!searchActive && mode === 'garments' && (photoQueue.length > 0 || !!photoNotice || photoStorageUnavailable) && <View style={{
             gap: spacing.xs, padding: spacing.sm, borderRadius: radius.md,
             backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.separator,
           }}>
@@ -556,15 +582,12 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
                 disabled={extracting || pickingPhotos || Boolean(extractSheet.item)}
                 onPress={() => { setPhotoNotice(''); photoQueue.forEach(removePhoto); }} />
             </>}
-            <AppButton title={photoCopy.paste} variant="secondary"
-              disabled={extracting || !photoQueueReady || pickingPhotos || Boolean(extractSheet.item) || remainingSlots === 0}
-              onPress={() => void pickImage('clipboard', 'outfit')} />
             {!!photoNotice && <AppText accessibilityLiveRegion="polite" variant="caption">{photoNotice}</AppText>}
             {photoStorageUnavailable && <AppText accessibilityLiveRegion="polite" variant="caption">{photoCopy.cacheFailed}</AppText>}
           </View>}
-          {!searchActive && mode === 'garments' && <InsightTeaser icon="wardrobe" title="Tủ đồ mẫu" text="Thử phối và lưu các món vào tài khoản" onPress={() => router.push('/starter-closet')}/>}
-          {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="grid" title="Thống kê tủ đồ" text="Màu sắc và tần suất sử dụng" onPress={() => router.push('/wardrobe-insights')}/>}
-          {!searchActive && mode === 'outfits' && currentCount >= 2 && <InsightTeaser icon="people" title="Tạo bình chọn" onPress={() => router.push('/poll-create')}/>}
+          {!searchActive && mode === 'garments' && <InsightTeaser icon="wardrobe" title={t('Tủ đồ mẫu')} text={t('Thử phối và lưu các món vào tài khoản')} onPress={() => router.push('/starter-closet')}/>}
+          {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="grid" title={t('Thống kê tủ đồ')} text={t('Màu sắc và tần suất sử dụng')} onPress={() => router.push('/wardrobe-insights')}/>}
+          {!searchActive && mode === 'outfits' && currentCount >= 2 && socialOn && <InsightTeaser icon="people" title={t('Tạo bình chọn')} onPress={() => router.push('/poll-create')}/>}
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
             {(mode === 'garments' ? categories : outfitFilters).map((filter) => {
@@ -579,8 +602,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
           {mode === 'garments' && extractError && <Notice
             tone="error"
             text={extractError instanceof ApiError && extractError.status === 0
-              ? 'Mất kết nối sau khi gửi ảnh. Kiểm tra Tủ đồ trước khi gửi lại.'
-              : extractError instanceof Error ? extractError.message : 'Không thể tách đồ từ ảnh này.'}
+              ? t('Mất kết nối sau khi gửi ảnh. Kiểm tra Tủ đồ trước khi gửi lại.')
+              : extractError instanceof Error ? extractError.message : t('Không thể tách đồ từ ảnh này.')}
           />}
           {message && <Notice key={message} tone="success" text={message} onDismiss={() => setMessage(null)} autoHideMs={4500}/>}
         </View>}
@@ -588,12 +611,12 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
           <View style={{ width: 64, height: 64, borderRadius: 32, marginBottom: spacing.xs, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}>
             <AppIcon name="hanger" size={30} color={brand.primary}/>
           </View>
-          <AppText variant="headline">{searchActive ? 'Chưa tìm thấy kết quả'
-            : mode === 'garments' ? 'Chưa có món đồ nào' : 'Chưa có bộ đồ nào'}</AppText>
+          <AppText variant="headline">{searchActive ? t('Chưa tìm thấy kết quả')
+            : mode === 'garments' ? t('Chưa có món đồ nào') : t('Chưa có bộ đồ nào')}</AppText>
           <AppText variant="subhead" style={{ textAlign: 'center' }}>
-            {searchActive ? 'Đổi từ khóa hoặc chọn bộ lọc khác.' : mode === 'garments'
-              ? garmentTotal === 0 ? 'Chụp hoặc chọn ảnh ở trên để thêm đồ vào tủ.' : 'Thử chọn bộ lọc khác.'
-              : outfitTotal === 0 ? 'Tạo outfit trong mục Thử đồ AI.' : 'Thử chọn bộ lọc khác.'}
+            {searchActive ? t('Đổi từ khóa hoặc chọn bộ lọc khác.') : mode === 'garments'
+              ? garmentTotal === 0 ? t('Chụp hoặc chọn ảnh ở trên để thêm đồ vào tủ.') : t('Thử chọn bộ lọc khác.')
+              : outfitTotal === 0 ? t('Tạo outfit trong mục Thử đồ AI.') : t('Thử chọn bộ lọc khác.')}
           </AppText>
         </Animated.View>}
         ListFooterComponent={<>
@@ -611,7 +634,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
           {entry.type === 'garment'
           ? <PressableScale
               accessibilityRole="button"
-              accessibilityLabel={'Sửa ' + entry.item.name}
+              accessibilityLabel={t('Sửa ') + entry.item.name}
               onPress={() => garmentSheet.show(entry.item)}
               style={{ width: itemWidth, gap: spacing.xs, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
               <Image
@@ -626,24 +649,16 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
                   <AppText variant="headline" numberOfLines={1}>{entry.item.name}</AppText>
                   <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{categoryNames[entry.item.category]}</AppText>
                 </View>
-                <AppIcon name="edit" size={18} color={colors.secondaryLabel}/>
               </View>
             </PressableScale>
           : <PressableScale
               accessibilityRole="button"
-              accessibilityLabel="Sửa outfit"
+              accessibilityLabel={t('Sửa outfit')}
               onPress={() => outfitSheet.show(entry.item)}
               style={{ width: itemWidth, gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
               <OutfitAngles compact front={entry.item.frontImageUrl} back={entry.item.backImageUrl}/>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <AppText variant="headline" numberOfLines={1}>{(entry.item.title ?? localTitles?.[entry.item.id]) || (entry.item.backImageUrl ? 'Bộ đồ hai góc' : 'Bộ đồ góc trước')}</AppText>
-                  <AppText variant="caption" numberOfLines={1}>
-                    {entry.item.garmentIds.length} món · {new Date(entry.item.createdAt).toLocaleDateString('vi-VN')}
-                    {social.data ? ' · ' + visibilityLabel(policies.find((policy) => policy.outfitId === entry.item.id)?.visibility ?? social.data.me.defaultVisibility) : ''}
-                  </AppText>
-                </View>
-                <AppIcon name="edit" size={18} color={colors.secondaryLabel}/>
+              <View style={{ paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
+                <AppText variant="headline" numberOfLines={1}>{(entry.item.title ?? localTitles?.[entry.item.id]) || (entry.item.backImageUrl ? t('Bộ đồ hai góc') : t('Bộ đồ góc trước'))}</AppText>
               </View>
             </PressableScale>}
         </Animated.View>}
@@ -691,6 +706,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         visible={outfitSheet.visible}
         title={outfitItems.find(item => item.id === outfitSheet.item?.id)?.title ?? outfitSheet.item.title ?? localTitles?.[outfitSheet.item.id] ?? ''}
         policy={policies.find((policy) => policy.outfitId === outfitSheet.item?.id)}
+        garments={garmentItems}
         social={social.data}
         onClose={outfitSheet.hide}
         onClosed={outfitSheet.clear}
@@ -700,11 +716,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   );
 }
 
-function visibilityLabel(value: OutfitVisibility) {
-  return visibilityOptions.find((option) => option.value === value)?.label ?? 'Chỉ mình tôi';
-}
-
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <PressableScale
     accessibilityRole="button"
@@ -729,6 +742,7 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
   onSkip?: () => void;
   language: WardrobeLanguage;
 }) {
+  const colors = useColors();
   const copy = extractPhotoCopy[language];
   const single = kind === 'single';
   // Loại đồ của món cần thêm (chỉ ở chế độ thêm 1 món).
@@ -788,6 +802,7 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
 
 /** Nút tròn tăng/giảm số món muốn tách (vùng chạm 44pt). */
 function CountStepButton({ icon, label, disabled, onPress }: { icon: 'plus' | 'minus'; label: string; disabled: boolean; onPress: () => void }) {
+  const colors = useColors();
   return <PressableScale
     accessibilityRole="button"
     accessibilityLabel={label}
@@ -799,20 +814,6 @@ function CountStepButton({ icon, label, disabled, onPress }: { icon: 'plus' | 'm
   </PressableScale>;
 }
 
-/** Tên tiếng Việt của phong cách AI nhận ra (thuộc tính món đồ). */
-const STYLE_NAMES: Record<NonNullable<Garment['attributes']>['styles'][number], string> = {
-  casual: 'Thường ngày',
-  street: 'Đường phố',
-  sport: 'Thể thao',
-  office: 'Công sở',
-  formal: 'Trang trọng',
-  party: 'Dự tiệc',
-  traditional: 'Truyền thống',
-  cosplay: 'Hóa trang',
-  loungewear: 'Mặc nhà',
-};
-const WARMTH_NAMES = ['', 'Rất mát', 'Mát', 'Vừa', 'Ấm', 'Rất ấm'];
-
 function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, onOpenGarment }: {
   garment: Garment;
   /** Các món khác tách từ cùng một ảnh outfit (cùng bộ gốc). */
@@ -823,6 +824,7 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
   onDone: (message: string) => void;
   onOpenGarment: (garment: Garment) => void;
 }) {
+  const colors = useColors();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [name, setName] = useState(garment.name);
@@ -838,7 +840,7 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
     }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['garments'] });
-      onDone('Đã lưu thay đổi cho món đồ.');
+      onDone(t('Đã lưu thay đổi cho món đồ.'));
       onClose();
     },
   });
@@ -846,53 +848,42 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
     mutationFn: () => apiRequest<void>('/api/garments/' + encodeURIComponent(garment.id), { method: 'DELETE' }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['garments'] });
-      onDone('Đã xoá món đồ.');
+      onDone(t('Đã xoá món đồ.'));
       onClose();
     },
   });
   const busy = save.isPending || remove.isPending;
   const error = save.error ?? remove.error;
-  return <BottomSheet visible={visible} title="Sửa món đồ" onClose={onClose} onClosed={onClosed} dismissable={!busy}>
+  return <BottomSheet visible={visible} title={t('Sửa món đồ')} onClose={onClose} onClosed={onClosed} dismissable={!busy}>
     <ImageViewerModal uri={viewing} title={garment.name} onClose={() => setViewing(null)}/>
-    <Pressable accessibilityRole="imagebutton" accessibilityLabel="Xem ảnh toàn màn hình" onPress={() => setViewing(garment.frontProcessedUrl || garment.frontOriginalUrl)}>
+    <Pressable accessibilityRole="imagebutton" accessibilityLabel={t('Xem ảnh toàn màn hình')} onPress={() => setViewing(garment.frontProcessedUrl || garment.frontOriginalUrl)}>
       <Image source={protectedImageSource(garment.frontProcessedUrl || garment.frontOriginalUrl, session?.access_token, 320)} style={{ width: '100%', height: 220, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>
     </Pressable>
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption">Tên món đồ</AppText>
+      <AppText variant="caption">{t('Tên món đồ')}</AppText>
       <TextInput
         value={name}
         onChangeText={setName}
         maxLength={80}
-        placeholder="Ví dụ: Áo sơ mi trắng"
+        placeholder={t('Ví dụ: Áo sơ mi trắng')}
         placeholderTextColor={colors.secondaryLabel}
         returnKeyType="done"
         style={{ minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 16 }}
       />
     </View>
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption">Loại đồ</AppText>
+      <AppText variant="caption">{t('Loại đồ')}</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={category === value} onPress={() => setCategory(value)}/>)}
       </View>
     </View>
-    {/* Thuộc tính AI đọc từ ảnh: chỉ để xem, bộ máy gợi ý dùng để phối đúng phong cách. */}
-    {garment.attributes && garment.attributes.source !== 'inferred' && <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption">AI nhận ra</AppText>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-        {[...garment.attributes.styles.map((style) => STYLE_NAMES[style]), WARMTH_NAMES[garment.attributes.warmth]].filter(Boolean).map((label) => <View
-          key={label}
-          style={{ paddingHorizontal: spacing.sm, paddingVertical: 4, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
-          <AppText variant="caption" style={{ color: colors.label, fontWeight: '600' }}>{label}</AppText>
-        </View>)}
-      </View>
-    </View>}
     {setItems.length > 0 && <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption">Cùng bộ gốc ({setItems.length + 1} món), gợi ý sẽ ưu tiên mặc lại nguyên bộ</AppText>
+      <AppText variant="caption">{t('Cùng bộ gốc ({0} món)', setItems.length + 1)}</AppText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
         {setItems.map((item) => <PressableScale
           key={item.id}
           accessibilityRole="button"
-          accessibilityLabel={'Mở ' + item.name}
+          accessibilityLabel={t('Mở ') + item.name}
           disabled={busy}
           onPress={() => onOpenGarment(item)}
           style={{ width: 72, gap: 4 }}>
@@ -901,24 +892,26 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
         </PressableScale>)}
       </ScrollView>
     </View>}
-    {error && <Notice tone="error" text={error instanceof Error ? error.message : 'Không thể cập nhật món đồ.'}/>}
-    <AppButton title="Lưu thay đổi" loading={save.isPending} disabled={!changed || !trimmed || busy} onPress={() => save.mutate()}/>
+    {error && <Notice tone="error" text={error instanceof Error ? error.message : t('Không thể cập nhật món đồ.')}/>}
+    <AppButton title={t('Lưu thay đổi')} loading={save.isPending} disabled={!changed || !trimmed || busy} onPress={() => save.mutate()}/>
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert('Xoá món đồ?', 'Món đồ sẽ bị xoá khỏi tủ.', [
-        { text: 'Huỷ', style: 'cancel' },
-        { text: 'Xoá', style: 'destructive', onPress: () => remove.mutate() },
+      onPress={() => Alert.alert(t('Xoá món đồ?'), t('Món đồ sẽ bị xoá khỏi tủ.'), [
+        { text: t('Huỷ'), style: 'cancel' },
+        { text: t('Xoá'), style: 'destructive', onPress: () => remove.mutate() },
       ])}
       style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, minHeight: 44 }}>
       {remove.isPending ? <ActivityIndicator color={colors.destructive}/> : <AppIcon name="trash" size={18} color={colors.destructive}/>}
-      <AppText variant="headline" style={{ color: colors.destructive }}>Xoá món đồ</AppText>
+      <AppText variant="headline" style={{ color: colors.destructive }}>{t('Xoá món đồ')}</AppText>
     </Pressable>
   </BottomSheet>;
 }
 
-function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, onClose, onClosed, onDone }: {
+function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, garments, onClose, onClosed, onDone }: {
   outfit: SavedOutfit;
+  /** Tủ đồ đang có, để hiện danh sách đồ đã phối trong outfit. */
+  garments: Garment[];
   visible: boolean;
   onClosed: () => void;
   title: string;
@@ -927,7 +920,9 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
   onClose: () => void;
   onDone: (message: string) => void;
 }) {
+  const colors = useColors();
   const queryClient = useQueryClient();
+  const { session } = useAuth();
   const { height: windowHeight } = useWindowDimensions();
   const groups = social?.groups ?? [];
   const initialVisibility: OutfitVisibility = policy?.visibility ?? social?.me.defaultVisibility ?? 'private';
@@ -936,6 +931,8 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
   const [visibility, setVisibility] = useState<OutfitVisibility>(initialVisibility);
   const [groupIds, setGroupIds] = useState<string[]>(policy?.groupIds ?? []);
   const [viewing, setViewing] = useState<string | null>(null);
+  // Bài KOC cần mở sau khi sheet đóng xong (sheet là Modal nên màn mới sẽ bị che nếu mở ngay).
+  const openAfterClose = useRef<string | null>(null);
   const policyChanged = Boolean(social) && (visibility !== initialVisibility || groupIds.slice().sort().join(',') !== (policy?.groupIds ?? []).slice().sort().join(','));
   const titleChanged = title.trim() !== originalTitle.trim();
   const changed = titleChanged || policyChanged;
@@ -962,7 +959,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['saved-outfits'] });
-      onDone('Đã lưu thay đổi cho outfit.');
+      onDone(t('Đã lưu thay đổi cho outfit.'));
       onClose();
     },
   });
@@ -971,25 +968,39 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
     onSuccess: async () => {
       await removeOutfitTitle(outfit.id);
       void queryClient.invalidateQueries({ queryKey: ['saved-outfits'] });
-      onDone('Đã xoá outfit.');
+      onDone(t('Đã xoá outfit.'));
       onClose();
     },
   });
   const busy = save.isPending || remove.isPending;
   const error = save.error ?? remove.error;
 
-  return <BottomSheet visible={visible} title="Sửa outfit" onClose={onClose} onClosed={onClosed} dismissable={!busy}>
+  const kocEnabled = useFeature('koc');
+  const handleClosed = () => {
+    const postId = openAfterClose.current;
+    openAfterClose.current = null;
+    onClosed();
+    if (postId) router.push(kocPostHref(postId));
+  };
+
+  return <BottomSheet visible={visible} title={t('Sửa outfit')} onClose={onClose} onClosed={handleClosed} dismissable={!busy}>
     <ImageViewerModal uri={viewing} title="Outfit" onClose={() => setViewing(null)}/>
     <View style={{ width: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xs }}>
       <OutfitAngles front={outfit.frontImageUrl} back={outfit.backImageUrl} maxHeight={Math.round(windowHeight * 0.45)} onPressImage={(uri) => setViewing(uri)}/>
     </View>
+    <AppText variant="caption">{outfit.garmentIds.length + (outfit.kocItems?.length ?? 0)}{' '}{t('món ·')}{' '}{new Date(outfit.createdAt).toLocaleDateString(appLocale())}</AppText>
+    <OutfitGarmentList garmentIds={outfit.garmentIds} kocItems={outfit.kocItems} garments={garments} accessToken={session?.access_token}/>
+    {kocEnabled && outfit.inspiration && <OutfitInspirationRow
+      outfitId={outfit.id}
+      inspiration={outfit.inspiration}
+      onOpenPost={(postId) => { openAfterClose.current = postId; onClose(); }}/>}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption">Tên bộ đồ</AppText>
+      <AppText variant="caption">{t('Tên bộ đồ')}</AppText>
       <TextInput
         value={title}
         onChangeText={setTitle}
         maxLength={60}
-        placeholder={outfit.backImageUrl ? 'Outfit hai góc' : 'Outfit góc trước'}
+        placeholder={outfit.backImageUrl ? t('Outfit hai góc') : t('Outfit góc trước')}
         placeholderTextColor={colors.secondaryLabel}
         returnKeyType="done"
         style={{ minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 16 }}
@@ -997,33 +1008,34 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, on
     </View>
     {social
       ? <View style={{ gap: spacing.xs }}>
-          <AppText variant="caption">Ai được xem outfit này</AppText>
+          <AppText variant="caption">{t('Ai được xem outfit này')}</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
             {visibilityOptions.filter((option) => option.value !== 'groups' || groups.length > 0).map((option) => <Chip key={option.value} label={option.label} active={visibility === option.value} onPress={() => setVisibility(option.value)}/>)}
           </View>
           {visibility === 'groups' && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs }}>
             {groups.map((group) => <Chip key={group.id} label={group.name} active={groupIds.includes(group.id)} onPress={() => setGroupIds((current) => current.includes(group.id) ? current.filter((id) => id !== group.id) : [...current, group.id])}/>)}
           </View>}
-          {needsGroup && <AppText variant="caption" style={{ color: colors.destructive }}>Chọn ít nhất một nhóm.</AppText>}
+          {needsGroup && <AppText variant="caption" style={{ color: colors.destructive }}>{t('Chọn ít nhất một nhóm.')}</AppText>}
         </View>
-      : <AppText variant="caption">Chưa tải được quyền xem outfit này.</AppText>}
-    {error && <Notice tone="error" text={error instanceof Error ? error.message : 'Không thể cập nhật outfit.'}/>}
-    <AppButton title="Lưu thay đổi" loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => save.mutate()}/>
+      : <AppText variant="caption">{t('Chưa tải được quyền xem outfit này.')}</AppText>}
+    {error && <Notice tone="error" text={error instanceof Error ? error.message : t('Không thể cập nhật outfit.')}/>}
+    <AppButton title={t('Lưu thay đổi')} loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => save.mutate()}/>
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert('Xoá outfit?', 'Outfit sẽ bị xoá khỏi danh sách.', [
-        { text: 'Huỷ', style: 'cancel' },
-        { text: 'Xoá', style: 'destructive', onPress: () => remove.mutate() },
+      onPress={() => Alert.alert(t('Xoá outfit?'), t('Outfit sẽ bị xoá khỏi danh sách.'), [
+        { text: t('Huỷ'), style: 'cancel' },
+        { text: t('Xoá'), style: 'destructive', onPress: () => remove.mutate() },
       ])}
       style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, minHeight: 44 }}>
       {remove.isPending ? <ActivityIndicator color={colors.destructive}/> : <AppIcon name="trash" size={18} color={colors.destructive}/>}
-      <AppText variant="headline" style={{ color: colors.destructive }}>Xoá outfit</AppText>
+      <AppText variant="headline" style={{ color: colors.destructive }}>{t('Xoá outfit')}</AppText>
     </Pressable>
   </BottomSheet>;
 }
 
 function InsightTeaser({ icon, title, text, onPress }: { icon: 'wardrobe' | 'grid' | 'people'; title: string; text?: string; onPress: () => void }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <PressableScale accessibilityRole="button" accessibilityLabel={title} onPress={onPress} scaleTo={0.98}
     style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 44, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>

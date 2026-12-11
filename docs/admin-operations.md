@@ -14,6 +14,7 @@ Module admin được tách khỏi auth, social và giao diện người dùng:
 - supabase/migrations/007_credit_ledger_and_performance.sql: sổ `credit_ledger` ghi mọi thay đổi credit.
 - supabase/migrations/008_account_deletion_retention.sql: giữ đơn thanh toán ẩn danh khi tài khoản bị xoá.
 - supabase/migrations/009_social_normalized.sql: bảng báo cáo `user_reports` có trạng thái và các loại audit moderation.
+- supabase/migrations/029_koc_review.sql: duyệt bài KOC (`koc_posts`, `koc_post_items`), cờ KOC tin cậy (`profiles.koc_trusted`), duyệt sản phẩm KOC đề xuất (`shop_products` trạng thái `pending`/`rejected`, `review_note`, `reviewed_by`, `reviewed_at`) và các loại audit duyệt. Chi tiết luồng: `docs/koc-review.md`.
 
 Trang quản trị có URL /admin.
 
@@ -49,6 +50,9 @@ Không đưa ADMIN_EMAILS vào biến VITE_* hoặc frontend.
 | Đánh dấu đã xử lý / bỏ qua báo cáo | Không | Có | Có |
 | Ẩn toàn bộ bài đăng của người bị báo cáo | Không | Có | Có |
 | Khoá tài khoản từ báo cáo | Không | Không | Có |
+| Duyệt / từ chối bài KOC, duyệt mẫu | Không | Có | Có |
+| Duyệt / từ chối sản phẩm KOC đề xuất | Không | Có | Có |
+| Bật/tắt KOC tin cậy | Không | Không | Có |
 
 Backend kiểm tra lại quyền cho mọi endpoint. Ẩn nút trên frontend chỉ là hỗ trợ giao diện.
 
@@ -78,6 +82,18 @@ Backend kiểm tra lại quyền cho mọi endpoint. Ẩn nút trên frontend ch
 - Người dùng báo cáo một tài khoản trong mục Bạn bè; báo cáo vào bảng `user_reports` với trạng thái `open`, không báo cho người bị báo cáo.
 - Tab **Báo cáo** trong /admin liệt kê báo cáo đang mở. Các nút: **Đã xử lý**, **Ẩn bài đăng** (ẩn mọi bài của người bị báo cáo khỏi feed và khỏi đường dẫn ảnh), **Khoá tài khoản** (chỉ admin), **Bỏ qua**.
 - API: `GET /api/admin/moderation/reports`, `POST /api/admin/moderation/reports/:id` với body `{status: 'resolved' | 'dismissed', note?, hidePosts?, suspend?}`.
+
+## Duyệt bài KOC và sản phẩm
+
+Chạy `029_koc_review.sql` trước khi deploy. Luồng đầy đủ, trạng thái và payload API ở `docs/koc-review.md`.
+
+- Tab **Duyệt bài KOC (n)** có hai mục:
+  - **Chờ duyệt**: bài KOC gửi duyệt, cũ nhất trước. Mỗi món hiện ảnh KOC và ảnh sản phẩm trong catalog cạnh nhau. Phải tick đủ 4 mục đối chiếu (Màu sắc, Kiểu dáng, Chất liệu, Thương hiệu) mới **Duyệt** được, và mọi sản phẩm gắn trong bài phải đã được duyệt. **Từ chối** cần lý do (5–500 ký tự); KOC thấy lý do trong KOC Studio và sửa gửi lại.
+  - **Duyệt mẫu**: bài của KOC tin cậy đã tự đăng và được lấy mẫu ngẫu nhiên (mặc định 25%, biến `KOC_SAMPLE_RATE`). **Đạt** đánh dấu đã kiểm tra; **Từ chối** gỡ bài khỏi feed và báo KOC.
+- Tab **Duyệt sản phẩm (n)**: sản phẩm KOC đề xuất ở trạng thái `pending`, chưa hiện trong cửa hàng và không mua được qua `/go/:id`. **Duyệt** chuyển sang `active`; **Từ chối** cần ghi chú (5–500 ký tự). KOC đổi ảnh sản phẩm đã duyệt thì sản phẩm quay về chờ duyệt; sửa tên, giá thì giữ trạng thái. Sản phẩm admin tạo được bán ngay.
+- Tab **Người dùng**: admin bật/tắt **KOC tin cậy** cho tài khoản role `koc`. Bài của KOC tin cậy tự đăng nếu mọi sản phẩm gắn trong bài đã được duyệt; nếu không, bài vào hàng chờ duyệt như thường.
+- KOC và chủ sản phẩm nhận thông báo khi bài/sản phẩm được duyệt hoặc bị từ chối.
+- Audit log ghi: `koc_post.approved`, `koc_post.rejected`, `koc_post.unpublished`, `koc_post.sample_passed`, `shop_product.approved`, `shop_product.rejected`, `user.koc_trust_changed`.
 
 ## Mở rộng sau
 

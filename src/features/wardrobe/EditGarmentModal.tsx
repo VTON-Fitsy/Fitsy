@@ -3,25 +3,13 @@ import { FormEvent, useEffect, useState } from 'react'
 import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { Garment, GarmentCategory, garmentCategoryLabels } from '../../types/fitting-room'
+import { t } from '../../i18n'
 
 type EditGarmentModalProps = {
   garment: Garment | null
   onClose: () => void
   onSaved?: (updated: Garment) => void
 }
-
-const STYLE_NAMES: Record<NonNullable<Garment['attributes']>['styles'][number], string> = {
-  casual: 'Thường ngày',
-  street: 'Đường phố',
-  sport: 'Thể thao',
-  office: 'Công sở',
-  formal: 'Trang trọng',
-  party: 'Dự tiệc',
-  traditional: 'Truyền thống',
-  cosplay: 'Hóa trang',
-  loungewear: 'Mặc nhà',
-}
-const WARMTH_NAMES = ['', 'Rất mát', 'Mát', 'Vừa', 'Ấm', 'Rất ấm']
 
 export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModalProps) {
   const [name, setName] = useState('')
@@ -60,7 +48,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
     e.preventDefault()
     const trimmed = name.trim()
     if (!trimmed) {
-      setError('Vui lòng nhập tên món đồ.')
+      setError(t('Vui lòng nhập tên món đồ.'))
       return
     }
 
@@ -75,7 +63,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
       onSaved?.(updated)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể cập nhật món đồ.')
+      setError(err instanceof Error ? err.message : t('Không thể cập nhật món đồ.'))
     } finally {
       setIsSaving(false)
     }
@@ -100,17 +88,15 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                 <Pencil size={15} />
               </span>
               <div>
-                <h3 id="edit-garment-title" className="text-sm font-bold text-ink">
-                  Chỉnh sửa món đồ
-                </h3>
-                <p className="text-[11px] text-ink/45">Cập nhật tên và phân loại tủ đồ</p>
+                <h3 id="edit-garment-title" className="text-sm font-bold text-ink">{t('Chỉnh sửa món đồ')}</h3>
+                <p className="text-[11px] text-ink/45">{t('Cập nhật tên và phân loại tủ đồ')}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
               className="grid size-8 place-items-center rounded-full text-ink/40 transition hover:bg-black/5 hover:text-ink"
-              aria-label="Đóng"
+              aria-label={t('Đóng')}
             >
               <X size={16} />
             </button>
@@ -142,9 +128,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                         ? 'bg-white font-bold text-ink shadow-xs border border-black/[0.06]'
                         : 'font-medium text-ink/50 hover:text-ink')
                     }
-                  >
-                    Mặt trước
-                  </button>
+                  >{t('Mặt trước')}</button>
                   <button
                     type="button"
                     onClick={() => setViewSide('back')}
@@ -154,18 +138,14 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                         ? 'bg-white font-bold text-ink shadow-xs border border-black/[0.06]'
                         : 'font-medium text-ink/50 hover:text-ink')
                     }
-                  >
-                    Mặt sau
-                  </button>
+                  >{t('Mặt sau')}</button>
                 </div>
               )}
             </div>
 
             {/* Input Name */}
             <div>
-              <label htmlFor="edit-name" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">
-                Tên món đồ
-              </label>
+              <label htmlFor="edit-name" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">{t('Tên món đồ')}</label>
               <input
                 id="edit-name"
                 type="text"
@@ -174,15 +154,13 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                 maxLength={80}
                 required
                 className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2.5 text-xs font-bold text-ink outline-none transition focus:border-ink focus:ring-2 focus:ring-black/5"
-                placeholder="Nhập tên món đồ…"
+                placeholder={t('Nhập tên món đồ…')}
               />
             </div>
 
             {/* Select Category */}
             <div>
-              <label htmlFor="edit-category" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">
-                Phân loại tủ đồ
-              </label>
+              <label htmlFor="edit-category" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">{t('Phân loại tủ đồ')}</label>
               <select
                 id="edit-category"
                 value={category}
@@ -197,23 +175,6 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               </select>
             </div>
 
-            {/* Thuộc tính AI đọc từ ảnh: chỉ để xem, bộ máy gợi ý dùng để phối đúng phong cách. */}
-            {garment.attributes && garment.attributes.source !== 'inferred' && (
-              <div>
-                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-ink/50">AI nhận ra</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {[...garment.attributes.styles.map((style) => STYLE_NAMES[style]), WARMTH_NAMES[garment.attributes.warmth]]
-                    .filter(Boolean)
-                    .map((label) => (
-                      <span key={label} className="rounded-full bg-black/[0.05] px-2.5 py-1 text-[11px] font-semibold text-ink/75">{label}</span>
-                    ))}
-                  {garment.attributes.setId && (
-                    <span className="rounded-full bg-[#111114] px-2.5 py-1 text-[11px] font-semibold text-white" title="Món tách từ cùng một ảnh outfit; gợi ý ưu tiên mặc lại nguyên bộ">Thuộc bộ gốc</span>
-                  )}
-                </div>
-              </div>
-            )}
-
             {error && (
               <div className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-5 text-red-700" role="alert">
                 {error}
@@ -227,9 +188,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               onClick={onClose}
               disabled={isSaving}
               className="rounded-xl border border-black/10 bg-white px-4 py-2 text-xs font-semibold text-ink/75 transition hover:bg-black/5"
-            >
-              Hủy
-            </button>
+            >{t('Hủy')}</button>
             <button
               type="submit"
               disabled={isSaving || !name.trim()}
@@ -238,12 +197,12 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               {isSaving ? (
                 <>
                   <LoaderCircle size={13} className="animate-spin" />
-                  <span>Đang lưu…</span>
+                  <span>{t('Đang lưu…')}</span>
                 </>
               ) : (
                 <>
                   <Check size={13} strokeWidth={2.5} />
-                  <span>Lưu thay đổi</span>
+                  <span>{t('Lưu thay đổi')}</span>
                 </>
               )}
             </button>

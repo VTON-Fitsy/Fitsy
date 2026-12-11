@@ -1,5 +1,6 @@
 import type { Garment, GarmentCategory } from '@/types/api';
 import type { WeatherNow } from '@/services/weather';
+import { t as tx } from '@/i18n';
 
 /** Bộ sinh số ngẫu nhiên có hạt giống: cùng ngày, cùng thành phố thì gợi ý giữ nguyên. */
 export function seededRandom(seed: string) {
@@ -170,26 +171,26 @@ export function explain(weather: WeatherNow, { band, rainy }: Conditions, chosen
   const parts: string[] = [];
   if (band === 'hot' || band === 'warm') {
     const light = matched((t) => t.light || t.open);
-    parts.push(`Nóng nhất cảm giác ${max}°C`
-      + (light.length ? ` — ${list(light)} cho thoáng.` : ' — nên mặc đồ mỏng, thoáng.'));
+    parts.push(tx('Nóng nhất cảm giác {0}°C', max)
+      + (light.length ? tx(' — {0} cho thoáng.', list(light)) : tx(' — nên mặc đồ mỏng, thoáng.')));
   } else if (band === 'cold' || band === 'cool') {
-    parts.push(band === 'cold' ? `Lạnh, cảm giác ${min}–${max}°C` : `Sáng/tối xuống ${min}°C`);
-    if (outer) parts[0] += ` — khoác ${outer.name}.`;
-    else if (wantOuterwear) parts[0] += ' — nhớ mang áo khoác (tủ đồ chưa có).';
+    parts.push(band === 'cold' ? tx('Lạnh, cảm giác {0}–{1}°C', min, max) : tx('Sáng/tối xuống {0}°C', min));
+    if (outer) parts[0] += tx(' — khoác {0}.', outer.name);
+    else if (wantOuterwear) parts[0] += tx(' — nhớ mang áo khoác (tủ đồ chưa có).');
     else parts[0] += '.';
     const warm = matched((t) => t.warm || t.coldAccessory);
-    if (warm.length) parts.push(`${list(warm)} giữ ấm.`);
+    if (warm.length) parts.push(tx('{0} giữ ấm.', list(warm)));
   } else {
-    parts.push(`Dễ chịu, ${min}–${max}°C` + (outer ? ` — mang ${outer.name} phòng khi trở gió.` : ' — mặc gì cũng hợp.'));
+    parts.push(tx('Dễ chịu, {0}–{1}°C', min, max) + (outer ? tx(' — mang {0} phòng khi trở gió.', outer.name) : tx(' — mặc gì cũng hợp.')));
   }
   if (rainy) {
     const umbrella = chosen.find((item) => item.category === 'accessories' && garmentTraits(item).umbrella);
     const rainCoat = outer && garmentTraits(outer).rain;
-    parts.push(`Có thể mưa (${weather.rainChance}%)` + (umbrella ? ` — mang ${umbrella.name}.` : rainCoat ? '.' : ' — mang theo áo mưa hoặc ô.'));
+    parts.push(tx('Có thể mưa ({0}%)', weather.rainChance) + (umbrella ? ` — mang ${umbrella.name}.` : rainCoat ? '.' : tx(' — mang theo áo mưa hoặc ô.')));
   }
   const unknown = chosen.filter((item) => item.category !== 'accessories' && weatherScore(item, { band, rainy }) === 0 && !Object.values(garmentTraits(item)).some(Boolean));
   if (unknown.length && unknown.length === chosen.filter((item) => item.category !== 'accessories').length && band !== 'mild') {
-    parts.push('Tên món đồ chưa cho biết dày hay mỏng; đặt tên rõ hơn (vd. "Áo thun", "Áo len") để gợi ý chuẩn hơn.');
+    parts.push(tx('Tên món đồ chưa cho biết dày hay mỏng; đặt tên rõ hơn (vd. "Áo thun", "Áo len") để gợi ý chuẩn hơn.'));
   }
   return parts.join(' ');
 }

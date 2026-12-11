@@ -3,7 +3,8 @@ import { Pressable, TextInput, View } from 'react-native';
 import Animated, { interpolateColor, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 type TextFieldProps = ComponentProps<typeof TextInput> & {
   label: string;
@@ -15,6 +16,7 @@ type TextFieldProps = ComponentProps<typeof TextInput> & {
 
 /** Ô nhập có nhãn, viền đổi màu khi đang gõ; dùng chung cho đăng nhập và cài đặt. */
 export function TextField({ label, passwordVisible, onTogglePasswordVisible, error = false, onFocus, onBlur, editable, ref, ...props }: TextFieldProps) {
+  const colors = useColors();
   const brand = useBrandColors();
   const [focused, setFocused] = useState(false);
   const isPassword = passwordVisible !== undefined;
@@ -57,16 +59,16 @@ export function TextField({ label, passwordVisible, onTogglePasswordVisible, err
           placeholderTextColor={colors.secondaryLabel}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
           onBlur={(event) => { setFocused(false); onBlur?.(event); }}
-          style={{ flex: 1, minHeight: 50, paddingHorizontal: spacing.md, color: editable === false ? colors.secondaryLabel : colors.label, fontSize: 16 }}
+          style={[{ flex: 1, minHeight: 50, paddingHorizontal: spacing.md, color: editable === false ? colors.secondaryLabel : colors.label, fontSize: 16 }, props.multiline && { paddingVertical: spacing.sm }, props.style]}
         />
         {isPassword && onTogglePasswordVisible && <Pressable
           accessibilityRole="button"
-          accessibilityLabel={passwordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          accessibilityLabel={passwordVisible ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}
           onPress={onTogglePasswordVisible}
           hitSlop={8}
           style={({ pressed }) => ({ paddingHorizontal: spacing.md, opacity: pressed ? 0.55 : 1 })}>
           <AppText selectable={false} variant="caption" style={{ color: brand.accent, fontWeight: '800' }}>
-            {passwordVisible ? 'Ẩn' : 'Hiện'}
+            {passwordVisible ? t('Ẩn') : t('Hiện')}
           </AppText>
         </Pressable>}
       </Animated.View>

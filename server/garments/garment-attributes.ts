@@ -25,6 +25,34 @@ export type GarmentSeason = (typeof GARMENT_SEASONS)[number]
 export const ATTRIBUTE_SOURCES = ['vision', 'inferred', 'user'] as const
 export type AttributeSource = (typeof ATTRIBUTE_SOURCES)[number]
 
+/** Kiểu món cụ thể (phiên bản 2): luật cấm của bộ máy gợi ý dựa vào đây (cà vạt, giày tây, đồ bơi…). */
+export const GARMENT_SUBTYPES = [
+  'dress', 'jumpsuit', 'romper', 'ao_dai', 'slip_dress', 'overalls', 'kimono', 'hanbok', 'swimsuit', 'bodysuit',
+  'shirt', 'polo', 't_shirt', 'tank_top', 'sweater', 'hoodie', 'turtleneck',
+  'blazer', 'suit_jacket', 'puffer', 'leather_jacket', 'coat', 'trench', 'windbreaker', 'cardigan', 'denim_jacket',
+  'jeans', 'trousers', 'shorts', 'sport_shorts', 'skirt', 'joggers', 'leggings', 'hakama',
+  'sneakers', 'running_shoes', 'loafers', 'oxfords', 'derby', 'heels', 'boots', 'sandals', 'flip_flops', 'slippers',
+  'suede_shoes', 'canvas_shoes', 'geta',
+  'belt', 'suspenders', 'tie', 'socks', 'bag', 'backpack', 'hat', 'scarf', 'gloves', 'watch', 'jewelry', 'sunglasses', 'umbrella',
+  'other',
+] as const
+export type GarmentSubType = (typeof GARMENT_SUBTYPES)[number]
+
+export const GARMENT_FITS = ['tight', 'regular', 'loose'] as const
+export type GarmentFit = (typeof GARMENT_FITS)[number]
+
+export const GARMENT_LENGTHS = ['crop', 'regular', 'long'] as const
+export type GarmentLength = (typeof GARMENT_LENGTHS)[number]
+
+export const GARMENT_MATERIALS = ['linen', 'cotton', 'denim', 'wool', 'leather', 'silk', 'synthetic', 'knit', 'fleece', 'other'] as const
+export type GarmentMaterial = (typeof GARMENT_MATERIALS)[number]
+
+export const PATTERN_SCALES = ['solid', 'small', 'large'] as const
+export type PatternScale = (typeof PATTERN_SCALES)[number]
+
+/** Phiên bản 2 thêm các trường cho bộ luật gợi ý; món còn phiên bản cũ được phân tích lại ở nền. */
+export const CURRENT_ATTRIBUTES_VERSION = 2
+
 export type GarmentAttributes = {
   styles: GarmentStyle[]
   /** 1 = rất thoải mái (đồ tập), 5 = rất trang trọng (vest, dạ hội). */
@@ -40,6 +68,15 @@ export type GarmentAttributes = {
   layer: GarmentLayer | null
   setId: string | null
   source: AttributeSource
+  /** Phiên bản 2: các trường dưới đây có thể có (chỉ có mặt khi model trả giá trị hợp lệ). */
+  version: 1 | 2
+  subType?: GarmentSubType
+  fit?: GarmentFit
+  /** Độ dài thân với áo/áo khoác; với quần: long = chạm/quét đất. */
+  length?: GarmentLength
+  material?: GarmentMaterial
+  waterproof?: boolean
+  patternScale?: PatternScale
 }
 
 const pickAll = <T extends string>(allowed: readonly T[], value: unknown, max: number): T[] => {
@@ -77,6 +114,7 @@ export const defaultAttributesFor = (category: string): GarmentAttributes => {
     seasons: [] as GarmentSeason[],
     setId: null,
     source: 'inferred' as const,
+    version: CURRENT_ATTRIBUTES_VERSION as 1 | 2,
   }
   switch (category) {
     case 'outerwear': return { ...base, warmth: 3, coverage: ['torso', 'arms'], layer: 'outer' }
@@ -110,6 +148,19 @@ export const sanitizeGarmentAttributes = (
     : []
   const layer = pickOne(GARMENT_LAYERS, value.layer)
   const coversTorso = (coverage.length ? coverage : fallback.coverage).includes('torso')
+  // Trường phiên bản 2: chỉ thêm key khi giá trị hợp lệ, để "không có" khác hẳn "có nhưng sai".
+  const extras: Partial<GarmentAttributes> = {}
+  const subType = pickOne(GARMENT_SUBTYPES, typeof value.subType === 'string' ? value.subType.replace(/[\s-]+/g, '_') : value.subType)
+  if (subType) extras.subType = subType
+  const fit = pickOne(GARMENT_FITS, value.fit)
+  if (fit) extras.fit = fit
+  const length = pickOne(GARMENT_LENGTHS, value.length)
+  if (length) extras.length = length
+  const material = pickOne(GARMENT_MATERIALS, value.material)
+  if (material) extras.material = material
+  if (typeof value.waterproof === 'boolean') extras.waterproof = value.waterproof
+  const patternScale = pickOne(PATTERN_SCALES, value.patternScale)
+  if (patternScale) extras.patternScale = patternScale
   return {
     styles: styles.length ? styles : fallback.styles,
     formality: level(value.formality, fallback.formality),
@@ -122,6 +173,8 @@ export const sanitizeGarmentAttributes = (
     layer: coversTorso ? layer ?? fallback.layer ?? 'base' : null,
     setId: typeof setId === 'string' && setId ? setId : null,
     source,
+    version: CURRENT_ATTRIBUTES_VERSION,
+    ...extras,
   }
 }
 
@@ -139,5 +192,23 @@ export const parseStoredAttributes = (raw: unknown, category: string): GarmentAt
   if (!value || typeof value !== 'object') return null
   const record = value as Record<string, unknown>
   const source = pickOne(ATTRIBUTE_SOURCES, record.source) ?? 'inferred'
-  return sanitizeGarmentAttributes(record, category, source, typeof record.setId === 'string' ? record.setId : null)
+  const parsed = sanitizeGarmentAttributes(record, category, source, typeof record.setId === 'string' ? record.setId : null)
+  // Bản lưu trước phiên bản 2 không có trường version: giữ nhãn 1 để backfill phân tích lại.
+  return record.version === CURRENT_ATTRIBUTES_VERSION ? parsed : { ...parsed, version: 1 }
+}
+
+/**
+ * Gộp kết quả phân tích lại (backfill) vào thuộc tính đang có: luôn giữ liên kết bộ gốc (setId);
+ * thuộc tính người dùng tự chỉnh (source 'user') chỉ được bổ sung các trường phiên bản 2 còn thiếu.
+ */
+export function mergeReanalyzedAttributes(previous: GarmentAttributes | null, fresh: GarmentAttributes): GarmentAttributes {
+  if (!previous) return fresh
+  if (previous.source === 'user') {
+    const extras: Partial<GarmentAttributes> = {}
+    for (const key of ['subType', 'fit', 'length', 'material', 'waterproof', 'patternScale'] as const) {
+      if (previous[key] === undefined && fresh[key] !== undefined) (extras as Record<string, unknown>)[key] = fresh[key]
+    }
+    return { ...previous, ...extras, version: CURRENT_ATTRIBUTES_VERSION }
+  }
+  return { ...fresh, setId: previous.setId ?? fresh.setId }
 }

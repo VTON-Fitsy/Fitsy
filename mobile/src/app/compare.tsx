@@ -11,7 +11,8 @@ import { HeaderInsetView } from '@/components/header-inset-view';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 const clamp01 = (value: number) => {
   'worklet';
@@ -20,6 +21,7 @@ const clamp01 = (value: number) => {
 
 /** So sánh ảnh gốc và outfit mới: kéo thanh dọc sang trái/phải, hoặc chạm vào một điểm để nhảy tới đó. */
 export default function CompareRoute() {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
   const params = useLocalSearchParams<{ before?: string; after?: string }>();
@@ -60,12 +62,12 @@ export default function CompareRoute() {
   />;
 
   return <>
-    <Stack.Screen options={{ title: 'Trước / Sau' }}/>
+    <Stack.Screen options={{ title: t('Trước / Sau') }}/>
     <HeaderInsetView style={{ flex: 1, backgroundColor: colors.background, padding: spacing.md, gap: spacing.md }}>
       {before && after
         ? <GestureDetector gesture={gesture}>
             <View
-              accessibilityLabel="So sánh ảnh trước và sau. Kéo sang trái hoặc phải."
+              accessibilityLabel={t('So sánh ảnh trước và sau. Kéo sang trái hoặc phải.')}
               style={{ flex: 1, borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.groupedBackground }}
               onLayout={(event) => {
                 const layout = event.nativeEvent.layout;
@@ -83,20 +85,21 @@ export default function CompareRoute() {
                     <AppText style={{ color: colors.onBrand, fontWeight: '800', fontSize: 16 }}>‹›</AppText>
                   </View>
                 </Animated.View>
-                <Label text="Trước" side="left"/>
+                <Label text={t('Trước')} side="left"/>
                 <Label text="Sau" side="right"/>
               </>}
             </View>
           </GestureDetector>
-        : <AppText variant="subhead" style={{ textAlign: 'center' }}>Chưa có đủ hai ảnh để so sánh.</AppText>}
+        : <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Chưa có đủ hai ảnh để so sánh.')}</AppText>}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs }}>
-        <AppText variant="caption">Kéo thanh giữa hoặc chạm vào ảnh để so sánh</AppText>
+        <AppText variant="caption">{t('Kéo thanh giữa hoặc chạm vào ảnh để so sánh')}</AppText>
       </View>
     </HeaderInsetView>
   </>;
 }
 
 function Label({ text, side }: { text: string; side: 'left' | 'right' }) {
+  const colors = useColors();
   return <View pointerEvents="none" style={{ position: 'absolute', top: spacing.sm, [side]: spacing.sm, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, backgroundColor: 'rgba(20, 26, 60, 0.7)' }}>
     <AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700' }}>{text}</AppText>
   </View>;

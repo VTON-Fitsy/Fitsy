@@ -43,9 +43,18 @@ describe('Voting UI',()=>{
   const act=vi.fn().mockResolvedValue(true)
   render(<PollCard poll={{...poll,myVote:'one',votes:[{user:friend,outfitId:'one'}]}} me="b" act={act} onZoom={()=>{}}/>)
   expect(screen.getByRole('button',{name:'✓ Đang chọn'})).toHaveAttribute('aria-pressed','true')
-  expect(screen.getByTitle('binh_test')).toHaveTextContent('Bình')
+  expect(screen.getByTitle('@binh_test')).toHaveTextContent('Bình')
   fireEvent.click(screen.getByRole('button',{name:'Chọn bộ này'}))
   expect(act).toHaveBeenCalledWith('vote',{id:'poll',outfitId:'two'})
+ })
+ it('hides vote buttons when the viewer cannot vote (KOL/KOC)',()=>{
+  render(<PollCard poll={poll} me="b" act={vi.fn()} onZoom={()=>{}} canVote={false}/>)
+  expect(screen.queryByRole('button',{name:'Chọn bộ này'})).not.toBeInTheDocument()
+ })
+ it('does not let a KOL/KOC owner change poll privacy',()=>{
+  render(<PollCard poll={poll} me="a" act={vi.fn()} onZoom={()=>{}} friends={[friend]} canVote={false}/>)
+  expect(screen.getByTitle('Quyền riêng tư')).toHaveTextContent('Bạn bè')
+  expect(screen.queryByRole('button',{name:'Đổi quyền riêng tư'})).not.toBeInTheDocument()
  })
  it('closed polls do not allow voting',()=>{
   render(<PollCard poll={{...poll,closed:true}} me="b" act={vi.fn()} onZoom={()=>{}}/>)

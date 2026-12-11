@@ -1,9 +1,10 @@
 import { BadgeDollarSign, Crown, Home, Images, LogOut, Settings, ShieldCheck, Shirt, ShoppingBag, UserRound, Users, WandSparkles } from 'lucide-react'
-import { startTransition, useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
-import { appViewPaths, type AppView } from '../../navigation'
+import { startTransition, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { appViewPaths, viewAvailable, type AppView } from '../../navigation'
 import type { AuthUser } from '../../types/auth'
 import { NotificationBell } from '../../features/social/NotificationBell'
 import { Avatar } from '../components/Avatar'
+import { t as tx } from '../../i18n'
 
 type HeaderProps = {
   activeView: AppView
@@ -17,19 +18,21 @@ type HeaderProps = {
   onGoToLanding?: () => void
 }
 
-const navigationItems: Array<{
+type NavigationItem = {
   view: AppView
   label: string
   icon: typeof Home
-}> = [
-    { view: 'feed', label: 'Bảng tin', icon: Home },
-    { view: 'wardrobe', label: 'Tủ đồ', icon: Shirt },
-    { view: 'fitting', label: 'Phòng thử', icon: WandSparkles },
-    { view: 'outfits', label: 'Bộ sưu tập', icon: Images },
-    { view: 'friends', label: 'Bạn bè', icon: Users },
+}
+
+const allNavigationItems: NavigationItem[] = [
+    { view: 'feed', label: tx('Bảng tin'), icon: Home },
+    { view: 'wardrobe', label: tx('Tủ đồ'), icon: Shirt },
+    { view: 'fitting', label: tx('Phòng thử'), icon: WandSparkles },
+    { view: 'outfits', label: tx('Bộ sưu tập'), icon: Images },
+    { view: 'friends', label: tx('Bạn bè'), icon: Users },
     { view: 'koc', label: 'KOL/KOC', icon: BadgeDollarSign },
-    { view: 'shop', label: 'Cửa hàng', icon: ShoppingBag },
-    { view: 'profile', label: 'Hồ sơ', icon: UserRound },
+    { view: 'shop', label: tx('Cửa hàng'), icon: ShoppingBag },
+    { view: 'profile', label: tx('Hồ sơ'), icon: UserRound },
   ]
 
 export function Header({
@@ -43,6 +46,8 @@ export function Header({
   avatarUrl,
   onGoToLanding,
 }: HeaderProps) {
+  // Mục của tính năng đang tắt (trang admin → Tính năng) không hiện trên menu.
+  const navigationItems = allNavigationItems.filter((item) => viewAvailable(item.view))
   const navigationView = activeView === 'settings' || activeView === 'plans' ? 'profile' : activeView
   const targetIndex = Math.max(0, navigationItems.findIndex((item) => item.view === navigationView))
 
@@ -246,7 +251,7 @@ export function Header({
               }
             }}
             className="btn-mobile-glass group relative inline-flex h-11 items-center gap-3 rounded-full border border-black/15 bg-white/40 p-1.5 pr-5 text-ink shadow-[0_6px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:border-black/25 hover:bg-white/65 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
-            title="Quay lại trang chủ Fitsy"
+            title={tx('Quay lại trang chủ Fitsy')}
           >
             {/* Vòng sáng đa sắc xoay quanh biểu tượng Home (glow-ring-button trong suốt) */}
             <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full">
@@ -273,14 +278,12 @@ export function Header({
               <Home size={14} className="relative z-10 text-ink transition-transform duration-300 group-hover:scale-110" />
             </span>
 
-            <span className="text-xs font-semibold tracking-wide text-ink sm:text-[13px]">
-              Trang chủ
-            </span>
+            <span className="text-xs font-semibold tracking-wide text-ink sm:text-[13px]">{tx('Trang chủ')}</span>
           </button>
         </div>
 
         {/* Liquid Glass Capsule Navigation Bar - Căn chính giữa trang */}
-        <nav className="hidden justify-center lg:flex" aria-label="Điều hướng chính">
+        <nav className="hidden justify-center lg:flex" aria-label={tx('Điều hướng chính')}>
           <div
             ref={trackRef}
             onPointerDown={onTrackPointerDown}
@@ -288,6 +291,7 @@ export function Header({
             onPointerUp={finishDrag}
             onPointerCancel={finishDrag}
             onKeyDown={onTrackKeyDown}
+            style={{ '--nav-count': navigationItems.length } as CSSProperties}
             className="app-nav-track relative flex h-12 w-full max-w-[410px] touch-none select-none items-center rounded-full p-1.5 sm:h-13 sm:w-[470px]"
           >
             {/* Thấu kính thủy tinh lỏng (Liquid Glass Lens) trượt và kéo trực tiếp được */}
@@ -299,7 +303,7 @@ export function Header({
               aria-hidden="true"
             />
 
-            <div className="relative z-20 grid h-full w-full grid-cols-8">
+            <div className="relative z-20 grid h-full w-full" style={{ gridTemplateColumns: `repeat(${navigationItems.length}, minmax(0, 1fr))` }}>
               {navigationItems.map((item, index) => {
                 const Icon = item.icon
                 const proximity = Math.max(0, 1 - Math.abs(index - floatIndex))
@@ -352,11 +356,11 @@ export function Header({
           <div className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-white/80 py-1 pl-1 pr-1.5 shadow-sm backdrop-blur-md sm:gap-2.5 sm:pl-1.5 sm:pr-2">
             <NotificationBell />
             {(user.role === 'admin' || user.role === 'moderator') && (
-              <button type="button" onClick={() => onViewChange('admin')} className="grid size-8 place-items-center rounded-full bg-amber-50 text-amber-800 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label="Mở trang quản trị" title="Quản trị">
+              <button type="button" onClick={() => onViewChange('admin')} className="grid size-8 place-items-center rounded-full bg-amber-50 text-amber-800 transition hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Mở trang quản trị')} title={tx('Quản trị')}>
                 <ShieldCheck size={15} />
               </button>
             )}
-            <button type="button" onClick={() => onViewChange('profile')} className="relative shrink-0 rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label="Mở hồ sơ">
+            <button type="button" onClick={() => onViewChange('profile')} className="relative shrink-0 rounded-full transition hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Mở hồ sơ')}>
               <Avatar name={user.displayName} src={avatarUrl} className="size-8 text-[10px] shadow-xs" />
               <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-white bg-emerald-500" />
             </button>
@@ -364,9 +368,9 @@ export function Header({
               <p className="max-w-28 truncate text-[11px] font-bold text-ink leading-tight">{user.displayName}</p>
               <p className="max-w-28 truncate text-[8.5px] font-medium text-ink/40">{user.email}</p>
             </div>
-            <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/35 hover:bg-amber-50 hover:text-amber-700'}`} aria-label="Xem gói đăng ký" title="Gói đăng ký"><Crown size={13} /></button>
-            <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'settings' ? 'bg-black/10 text-ink' : 'text-ink/35 hover:bg-black/5 hover:text-ink/70'}`} aria-label="Mở cài đặt" title="Cài đặt"><Settings size={13} /></button>
-            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label="Đăng xuất" title="Đăng xuất"><LogOut size={13} /></button>
+            <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/35 hover:bg-amber-50 hover:text-amber-700'}`} aria-label={tx('Xem gói đăng ký')} title={tx('Gói đăng ký')}><Crown size={13} /></button>
+            <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'settings' ? 'bg-black/10 text-ink' : 'text-ink/35 hover:bg-black/5 hover:text-ink/70'}`} aria-label={tx('Mở cài đặt')} title={tx('Cài đặt')}><Settings size={13} /></button>
+            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Đăng xuất')} title={tx('Đăng xuất')}><LogOut size={13} /></button>
           </div>
         </div>
       </div>

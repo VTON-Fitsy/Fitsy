@@ -22,7 +22,9 @@ describe('useTryOnGeneration', () => {
       privacyConsent: true,
       preservePoseFront: true,
       preservePoseBack: true,
-      keepBackground: false,
+      kocTray: null,
+      kocSelected: [],
+      inspirationCredit: true,
     })
     vi.mocked(tryOnApi.listResults).mockResolvedValue([])
     vi.mocked(tryOnApi.listOutfits).mockResolvedValue([])
@@ -41,13 +43,13 @@ describe('useTryOnGeneration', () => {
 
     await act(async () => result.current.generateAll())
     expect(tryOnApi.generateAngle).toHaveBeenCalledTimes(1)
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, false)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true)
     expect(result.current.states.back.status).toBe('idle')
     expect(result.current.creditStatus?.remaining).toBe(9)
 
     await act(async () => result.current.regenerate('back'))
     expect(tryOnApi.generateAngle).toHaveBeenCalledTimes(2)
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, false)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true)
   })
 
   it('gửi cờ preservePose độc lập cho ảnh trước và ảnh sau', async () => {
@@ -59,19 +61,58 @@ describe('useTryOnGeneration', () => {
     await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
 
     await act(async () => result.current.generateAll())
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], false, true, false)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], false, true)
 
     await act(async () => result.current.regenerate('back'))
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, false)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true)
   })
 
-  it('gửi cờ keepBackground khi người dùng chọn giữ nền ảnh gốc', async () => {
-    useFittingRoomStore.setState({ keepBackground: true })
+  it('gửi kèm món từ bài KOC (sắp theo vị trí) và cờ ghi nguồn cảm hứng', async () => {
+    const product = (position: number) => ({ id: `p-${position}`, title: `Sản phẩm ${position}`, priceVnd: null, imageUrl: `https://cf.shopee.vn/file/${position}`, buyUrl: `/go/p-${position}`, wishlisted: false })
+    const item = (position: number) => ({ position, imageIndex: 0, label: `Món ${position}`, category: null, matchLevel: 'exact' as const, reportedByMe: false, product: product(position) })
+    useFittingRoomStore.setState({
+      kocTray: { postId: 'post-1', kocName: 'Linh KOC', items: [item(1), item(4)], unavailableCount: 0 },
+      kocSelected: [4, 1],
+      inspirationCredit: false,
+    })
+    const { result } = renderHook(() => useTryOnGeneration())
+    await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+
+    const remix = { kocItems: [{ postId: 'post-1', position: 1 }, { postId: 'post-1', position: 4 }], creditInspiration: false }
+    await act(async () => result.current.generateAll())
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, remix)
+
+    await act(async () => result.current.regenerate('back'))
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, remix)
+  })
+
+  it('tạo được ảnh chỉ với món từ bài KOC khi chưa chọn đồ trong tủ', async () => {
+    useFittingRoomStore.setState({
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
+      kocTray: {
+        postId: 'post-1',
+        kocName: 'Linh KOC',
+        items: [{ position: 0, imageIndex: 0, label: 'Áo len', category: 'tops', matchLevel: 'similar', reportedByMe: false, product: { id: 'p-0', title: 'Áo len', priceVnd: 1, imageUrl: 'https://cf.shopee.vn/file/0', buyUrl: '/go/p-0', wishlisted: false } }],
+        unavailableCount: 0,
+      },
+      kocSelected: [0],
+    })
     const { result } = renderHook(() => useTryOnGeneration())
     await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
 
     await act(async () => result.current.generateAll())
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', [], true, true, {
+      kocItems: [{ postId: 'post-1', position: 0 }],
+      creditInspiration: true,
+    })
+  })
+
+  it('không gửi gì khi không có món nào', async () => {
+    useFittingRoomStore.setState({ outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] } })
+    const { result } = renderHook(() => useTryOnGeneration())
+    await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+    await act(async () => result.current.generateAll())
+    expect(tryOnApi.generateAngle).not.toHaveBeenCalled()
   })
 
   it('chỉ tải lịch sử khi tab cần dữ liệu tạo ảnh được mở', async () => {

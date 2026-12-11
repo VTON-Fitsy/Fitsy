@@ -3,9 +3,11 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { useAuth } from '@/providers/auth-provider';
-import { colors, spacing } from '@/theme';
+import { spacing, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 export default function AuthCallbackRoute() {
+  const colors = useColors();
   const { linkError, session } = useAuth();
 
   if (session) return <Redirect href="/(tabs)/home" />;
@@ -14,7 +16,7 @@ export default function AuthCallbackRoute() {
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, backgroundColor: colors.background }}>
       <ActivityIndicator color={colors.label} />
-      <AppText variant="subhead">Đang xác minh tài khoản…</AppText>
+      <AppText variant="subhead">{t('Đang xác minh tài khoản…')}</AppText>
     </View>
   );
 }

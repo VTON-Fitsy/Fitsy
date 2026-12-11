@@ -19,32 +19,81 @@ import { useShake } from '@/hooks/use-shake';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { haptic } from '@/services/haptics';
 import { pickOutfit } from '@/services/outfit-picker';
-import { getDefaultOccasion, recommendOutfits, type Occasion, type RecommendedOutfit } from '@/services/recommendation';
+import { fetchOutfitSuggestions, getDefaultVibe, type RecommendedOutfit, type Vibe } from '@/services/recommendation';
 import type { WeatherNow } from '@/services/weather';
 import { router, useFocusEffect } from 'expo-router';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { generateTryOn } from '@/services/generation-api';
+import { fetchKocPost, kocKeys, kocPostHref } from '@/services/koc-api';
 import { imageUploadFile } from '@/services/image-upload';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
-import type { Garment, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
+import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
+import { useFeatureFlags } from '@/hooks/use-feature-flags';
+import { t } from '@/i18n';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 type TryOnNotice = { tone: 'success' | 'info'; text: string };
 const GARMENT_PAGE_SIZE = 40;
 
-export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?: () => void; active?: boolean } = {}) {
+/** Món KOC thử được: còn bán và có ảnh sản phẩm. */
+type KocTrayItem = KocFeedItem & { product: KocFeedProduct & { imageUrl: string } };
+const isKocTrayItem = (item: KocFeedItem): item is KocTrayItem => Boolean(item.product?.imageUrl);
+/** Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia. Món KOC chưa có loại thì không vướng. */
+const conflictsOf = (category: GarmentCategory | null | undefined): GarmentCategory[] =>
+  category === 'onepiece' ? ['tops', 'bottoms'] : category === 'tops' || category === 'bottoms' ? ['onepiece'] : [];
+const clashes = (category: GarmentCategory | null | undefined, others: readonly (GarmentCategory | null | undefined)[]) =>
+  conflictsOf(category).some((conflict) => others.includes(conflict));
+const inConflicts = (conflicts: readonly GarmentCategory[], category: GarmentCategory | null | undefined) =>
+  Boolean(category && conflicts.includes(category));
+/** Món trong tủ đi cùng món KOC được không: không trùng ô (trừ phụ kiện) và không vướng đồ một mảnh. */
+const fitsWithKoc = (category: GarmentCategory | null | undefined, kocCategories: readonly (GarmentCategory | null | undefined)[]) =>
+  !(category && category !== 'accessories' && kocCategories.includes(category)) && !clashes(category, kocCategories);
+const conflictNotice = (category: GarmentCategory | null | undefined) =>
+  category === 'onepiece' ? t('Đồ một mảnh thay cho áo trong và quần đã chọn.') : t('Đã bỏ đồ một mảnh để mặc áo và quần riêng.');
+
+/**
+ * `kocPostId`: id bài KOC từ nút "Phối lại" (tham số của tab). Màn mở khay "Từ bài KOC" rồi gọi
+ * `onKocPostConsumed` để xoá tham số, quay lại tab sau không thêm lại món.
+ */
+export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPostConsumed }: {
+  onOpenWardrobe?: () => void;
+  active?: boolean;
+  kocPostId?: string;
+  onKocPostConsumed?: () => void;
+} = {}) {
+  const colors = useColors();
   const brand = useBrandColors();
+  // Admin tắt "Thử đồ trực tiếp" / "Gợi ý outfit" (trang admin → Tính năng) thì ẩn lối vào.
+  const features = useFeatureFlags();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [selected, setSelected] = useState<string[]>([]);
+  // Khay "Từ bài KOC": món tạm, chọn riêng với tủ đồ, không lưu vào tủ và không tính vào giới hạn tủ đồ.
+  // kocSelected null = bài vừa mở, chờ tải xong thì tự chọn các món thử được.
+  const [kocParamSeen, setKocParamSeen] = useState<string | undefined>(undefined);
+  const [kocTrayId, setKocTrayId] = useState<string | null>(null);
+  const [kocSelected, setKocSelected] = useState<number[] | null>(null);
+  const [creditInspiration, setCreditInspiration] = useState(true);
+  if (kocPostId !== kocParamSeen) {
+    setKocParamSeen(kocPostId);
+    if (kocPostId && kocPostId !== kocTrayId) {
+      setKocTrayId(kocPostId);
+      setKocSelected(null);
+      setCreditInspiration(true);
+    }
+  }
+  useEffect(() => { if (kocPostId) onKocPostConsumed?.(); }, [kocPostId, onKocPostConsumed]);
+  // Lựa chọn mới nhất cho lần lắc máy đang chờ máy chủ (không ghi đè nếu người dùng đã chọn lại).
+  const selectedRef = useRef(selected);
+  useEffect(() => { selectedRef.current = selected; }, [selected]);
   const [notice, setNotice] = useState<TryOnNotice | null>(null);
   // Nâng state dịp và thời tiết để lắc máy dùng đúng dữ liệu hiển thị trên thẻ
-  const [occasion, setOccasion] = useState<Occasion>(getDefaultOccasion);
+  const [occasion, setOccasion] = useState<Vibe>(getDefaultVibe);
   const [currentWeather, setCurrentWeather] = useState<WeatherNow | null>(null);
   const lastShakeIndexRef = useRef<number>(-1);
   // Cuộn xuống thu header và thanh tab, cuộn lên thì hiện lại.
@@ -54,7 +103,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   // Phải tích lại mỗi khi đổi ảnh toàn thân, giống bản web.
   const [privacyConsent, setPrivacyConsent] = useState(false);
   // Tắt: nền studio xám trơn. Bật: giữ nguyên bối cảnh trong ảnh gốc.
-  const [keepBackground, setKeepBackground] = useState(false);
   // Giữ dáng của ảnh gốc, chỉnh riêng cho góc trước và góc sau (giống web).
   const [preservePoseFront, setPreservePoseFront] = useState(true);
   const [preservePoseBack, setPreservePoseBack] = useState(true);
@@ -85,8 +133,51 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   });
   // Lỗi ở đây không chặn phòng thử: chỉ ẩn nút thử trực tiếp.
   const livePreview = useQuery({ queryKey: ['live-preview-status'], queryFn: () => apiRequest<LivePreviewStatus>('/api/live-preview/status') });
+  const livePreviewOn = features.live_preview && Boolean(livePreview.data?.enabled);
+  // Cùng khoá với màn chi tiết bài KOC: vừa xem bài xong thì khay hiện ngay.
+  const kocPost = useQuery({
+    queryKey: kocKeys.post(kocTrayId ?? ''),
+    queryFn: () => fetchKocPost(kocTrayId ?? ''),
+    enabled: Boolean(kocTrayId),
+  });
   const garmentItems = useMemo(() => garments.data?.pages.flatMap((page) => page.items) ?? [], [garments.data?.pages]);
   const selectedGarmentIds = selected.filter((id) => garmentItems.some((item) => item.id === id));
+  const kocTrayPost = kocTrayId ? kocPost.data ?? null : null;
+  const kocTrayItems = kocTrayPost?.items.filter(isKocTrayItem) ?? [];
+  const kocUnavailableCount = (kocTrayPost?.items.length ?? 0) - kocTrayItems.length;
+  const kocSelectedItems = kocTrayItems.filter((item) => kocSelected?.includes(item.position));
+  const kocSelectedCategories = kocSelectedItems.map((item) => item.category);
+  const categoryOfGarment = (id: string) => garmentItems.find((item) => item.id === id)?.category;
+  const kocCount = kocSelectedItems.length;
+  // Món KOC tính chung vào giới hạn món mỗi lần phối của gói (không tính vào giới hạn tủ đồ).
+  const totalSelected = selectedGarmentIds.length + kocCount;
+  // Bộ từ lắc máy hoặc gợi ý thời tiết: giữ nguyên món KOC đang chọn, chỉ lấy món trong tủ khác loại và còn chỗ.
+  const fitAroundKoc = (ids: readonly string[], cap: number) => {
+    if (kocCount === 0) return ids.slice(0, cap);
+    return ids.filter((id) => fitsWithKoc(categoryOfGarment(id), kocSelectedCategories)).slice(0, Math.max(0, cap - kocCount));
+  };
+  // Bài vừa tải xong: chọn sẵn các món thử được, ưu tiên món KOC; món trong tủ vướng loại hoặc vượt giới hạn thì bỏ bớt và báo rõ.
+  if (kocTrayId && kocSelected === null && kocTrayPost && plans.data && garments.data) {
+    const cap = plans.data.current.entitlements.selectedGarments;
+    const picked: KocTrayItem[] = [];
+    for (const item of kocTrayItems) {
+      if (picked.length >= cap) break;
+      if (!clashes(item.category, picked.map((entry) => entry.category))) picked.push(item);
+    }
+    const pickedCategories = picked.map((item) => item.category);
+    const kept = selectedGarmentIds
+      .filter((id) => fitsWithKoc(categoryOfGarment(id), pickedCategories))
+      .slice(0, Math.max(0, cap - picked.length));
+    setKocSelected(picked.map((item) => item.position));
+    if (kept.length !== selectedGarmentIds.length) setSelected(kept);
+    if (picked.length > 0) {
+      setNotice({
+        tone: 'info',
+        text: t('Đã thêm ') + picked.length + t(' món từ bài KOC.')
+          + (kept.length !== selectedGarmentIds.length ? t(' Một số món trong tủ đã được bỏ bớt cho vừa bộ.') : ''),
+      });
+    }
+  }
   const searchTerm = normalize(deferredSearch);
   const visibleGarments = useMemo(() => garmentItems.filter((item) =>
     (categoryFilter === 'all' || item.category === categoryFilter)
@@ -97,13 +188,15 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     .filter((category) => garmentItems.some((item) => item.category === category)), [garmentItems]);
   // Đang tìm thì tải nốt các trang còn lại để không bỏ sót món ở cuối tủ.
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = garments;
+  // Bộ được gợi ý/áp dụng có thể chứa món ở trang chưa tải: tải nốt để không bỏ rơi món đó.
+  const selectionUnloaded = selected.some((id) => !garmentItems.some((item) => item.id === id));
   useEffect(() => {
-    if (searchTerm && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [searchTerm, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if ((searchTerm || selectionUnloaded) && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [searchTerm, selectionUnloaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const upload = useMutation({
     mutationFn: async () => {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) throw new Error('Cần quyền truy cập thư viện ảnh để chọn ảnh toàn thân.');
+      if (!permission.granted) throw new Error(t('Cần quyền truy cập thư viện ảnh để chọn ảnh toàn thân.'));
       // Không bật khung cắt: trên iOS khung cắt của hệ thống luôn vuông (bỏ qua `aspect`),
       // nên ảnh toàn thân bị mất đầu/chân và mất một phần outfit. Gửi nguyên ảnh lên máy chủ.
       const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: false, quality: 0.9 });
@@ -120,7 +213,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       setPrivacyConsent(false);
       void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
       void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
-      setNotice({ tone: 'success', text: 'Ảnh toàn thân đã sẵn sàng.' });
+      setNotice({ tone: 'success', text: t('Ảnh toàn thân đã sẵn sàng.') });
     },
   });
   const deletePerson = useMutation({
@@ -129,7 +222,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       queryClient.setQueryData(['person-image'], { item: null });
       setPrivacyConsent(false);
       void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
-      setNotice({ tone: 'success', text: 'Đã gỡ ảnh tải lên. Các outfit đã tạo vẫn được giữ nguyên.' });
+      setNotice({ tone: 'success', text: t('Đã gỡ ảnh tải lên. Các outfit đã tạo vẫn được giữ nguyên.') });
     },
   });
   // Lịch sử ảnh toàn thân chỉ là tiện ích: lỗi tải thì ẩn đi, không chặn phòng thử.
@@ -143,7 +236,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
       setPrivacyConsent(false);
       haptic.success();
-      setNotice({ tone: 'success', text: chosen.hasResults ? 'Đã dùng lại ảnh này, kèm kết quả thử đồ trước đó.' : 'Đã dùng lại ảnh này.' });
+      setNotice({ tone: 'success', text: chosen.hasResults ? t('Đã dùng lại ảnh này, kèm kết quả thử đồ trước đó.') : t('Đã dùng lại ảnh này.') });
     },
   });
   const deleteHistory = useMutation({
@@ -154,24 +247,37 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
         queryClient.setQueryData(['person-image'], { item: null });
         setPrivacyConsent(false);
       }
-      setNotice({ tone: 'success', text: 'Đã xoá ảnh khỏi lịch sử.' });
+      setNotice({ tone: 'success', text: t('Đã xoá ảnh khỏi lịch sử.') });
     },
   });
   const generate = useMutation({
     // Không tự gửi lại ở tầng react-query: mỗi lần thử lại phải dùng đúng Idempotency-Key của generateTryOn.
     retry: false,
     mutationFn: (angle: 'front' | 'back') => generateTryOn(angle,
-      { garmentIds: selectedGarmentIds, privacyConfirmed: privacyConsent, preservePose: angle === 'front' ? preservePoseFront : preservePoseBack, keepBackground },
+      {
+        garmentIds: selectedGarmentIds,
+        privacyConfirmed: privacyConsent,
+        preservePose: angle === 'front' ? preservePoseFront : preservePoseBack,
+        // Món tạm từ bài KOC: chỉ gửi khi có chọn, cùng một bài, theo thứ tự trong bài.
+        ...(kocTrayId && kocCount > 0 ? {
+          kocItems: kocSelectedItems.map((item) => ({ postId: kocTrayId, position: item.position })).sort((a, b) => a.position - b.position),
+          creditInspiration,
+        } : {}),
+      },
       {
         // Khóa theo người dùng + ảnh gốc + ảnh góc trước: đổi một trong số đó thì là yêu cầu mới.
         userId: session?.user.id ?? '',
         personImage: person.data?.item?.imageUrl ?? '',
         frontReference: angle === 'back' ? results.data?.items.find((item) => item.angle === 'front')?.imageUrl ?? '' : '',
       }),
-    onError: () => {
+    onError: (error) => {
+      // Gói đã đổi (vd. hạ gói) mà app còn giữ giới hạn cũ: tải lại gói để bộ đếm và bước chọn đồ đúng giới hạn mới.
+      if (error instanceof ApiError && error.code === 'selection_limit') void queryClient.invalidateQueries({ queryKey: ['plans'] });
       // Lỗi mạng vẫn có thể là ảnh đã tạo xong trên server: làm mới danh sách và lượt còn lại.
       void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
+      // Món KOC có thể vừa ngừng bán: tải lại bài để khay chỉ còn món thử được.
+      if (kocTrayId && kocCount > 0) void queryClient.invalidateQueries({ queryKey: kocKeys.post(kocTrayId) });
     },
     onSuccess: (item) => {
       if (item.angle === 'front') {
@@ -189,29 +295,42 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
       if (item.outfitSaved === false) {
         // Ảnh đã tạo (và đã trừ lượt) nhưng mục Outfit đã đầy theo gói.
-        setNotice({ tone: 'info', text: 'Mục Outfit đã đầy, không thể lưu thêm.' });
+        setNotice({ tone: 'info', text: t('Mục Outfit đã đầy, không thể lưu thêm.') });
         return;
       }
-      setNotice({ tone: 'success', text: item.angle === 'front' ? 'Đã tạo và lưu góc trước outfit.' : 'Đã bổ sung góc sau cho outfit.' });
+      setNotice({ tone: 'success', text: item.angle === 'front' ? t('Đã tạo và lưu góc trước outfit.') : t('Đã bổ sung góc sau cho outfit.') });
     },
   });
   // Lắc máy để phối ngẫu nhiên từ tủ đồ (chỉ khi phòng thử đang hiện).
   const shakeMax = plans.data?.current.entitlements.selectedGarments ?? 8;
-  useShake(active && focused && garmentItems.length >= 2 && !generate.isPending, () => {
-    // Id của một bộ, đã khử trùng và cắt theo giới hạn của gói.
-    const idsOf = (outfit: RecommendedOutfit) => Array.from(new Set([
+  useShake(active && focused && garmentItems.length >= 2 && !generate.isPending, () => void (async () => {
+    // Đang có món từ bài KOC: giữ nguyên khay, chỉ phối thêm món trong tủ cho phần còn trống.
+    if (kocCount > 0 && shakeMax - kocCount <= 0) {
+      haptic.light();
+      setNotice({ tone: 'info', text: t('Bộ đã đủ món từ bài KOC. Bỏ bớt một món KOC để lắc phối thêm.') });
+      return;
+    }
+    const minPick = kocCount > 0 ? 1 : 2;
+    // Id của một bộ, đã khử trùng và cắt theo giới hạn của gói (chừa chỗ cho món KOC).
+    const idsOf = (outfit: RecommendedOutfit) => fitAroundKoc(Array.from(new Set([
       outfit.slots.tops?.id,
       outfit.slots.onepiece?.id,
       outfit.slots.bottoms?.id,
       outfit.slots.outerwear?.id,
       outfit.slots.shoes?.id,
       ...(outfit.slots.accessories ?? []).map((item) => item.id),
-    ].filter((id): id is string => typeof id === 'string'))).slice(0, shakeMax);
+    ].filter((id): id is string => typeof id === 'string'))), shakeMax);
     const sameAsCurrent = (ids: string[]) =>
       ids.length === selectedGarmentIds.length && ids.every((id) => selectedGarmentIds.includes(id));
 
-    // Dùng đúng dịp và thời tiết đang hiện trên thẻ.
-    const result = recommendOutfits(garmentItems, occasion, currentWeather, undefined, { random: Math.random });
+    // Dùng đúng tính chất và thời tiết đang hiện trên thẻ; máy chủ không trả được thì ghép trên máy.
+    const selectionBefore = selectedRef.current;
+    // Admin tắt "Gợi ý outfit": không gọi API (máy chủ sẽ trả 503), ghép ngẫu nhiên trên máy như khi lỗi.
+    const result = { outfits: features.recommendations
+      ? await fetchOutfitSuggestions(session?.user.id ?? null, occasion, currentWeather).catch((): RecommendedOutfit[] => [])
+      : [] };
+    // Người dùng đã tự chọn món khác trong lúc chờ: không ghi đè lựa chọn của họ.
+    if (selectedRef.current !== selectionBefore) return;
     const listKey = result.outfits.map((outfit) => outfit.id).join('|');
     if (listKey !== lastShakeListRef.current) {
       lastShakeListRef.current = listKey;
@@ -223,26 +342,26 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     for (let step = 1; step <= result.outfits.length; step += 1) {
       const index = (lastShakeIndexRef.current + step) % result.outfits.length;
       const ids = idsOf(result.outfits[index]);
-      if (ids.length >= 2 && !sameAsCurrent(ids)) {
+      if (ids.length >= minPick && !sameAsCurrent(ids)) {
         pickedIndex = index;
         pickedIds = ids;
         break;
       }
     }
-    // Không còn bộ nào khác trong danh sách (bộ dự phòng, hoặc bộ máy chỉ ra được một bộ):
+    // Không còn bộ nào khác trong danh sách (máy chủ lỗi, hoặc chỉ ra được một bộ):
     // ghép ngẫu nhiên từ tủ đồ theo thời tiết vài lần cho tới khi ra bộ khác bộ đang chọn.
     if (pickedIndex === -1) {
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const picked = pickOutfit(garmentItems, { random: Math.random, maxItems: shakeMax, weather: currentWeather });
-        const ids = Array.from(new Set(picked.ids)).slice(0, shakeMax);
-        if (ids.length >= 2 && !sameAsCurrent(ids)) {
+        const ids = fitAroundKoc(Array.from(new Set(picked.ids)), shakeMax);
+        if (ids.length >= minPick && !sameAsCurrent(ids)) {
           pickedIds = ids;
           break;
         }
       }
       if (pickedIds.length === 0) {
         haptic.light();
-        setNotice({ tone: 'info', text: 'Tủ đồ chưa đủ món để phối bộ khác.' });
+        setNotice({ tone: 'info', text: t('Tủ đồ chưa đủ món để phối bộ khác.') });
         return;
       }
     } else {
@@ -250,12 +369,14 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     }
     haptic.medium();
     setSelected(pickedIds);
-    setNotice({ tone: 'info', text: 'Đã phối ngẫu nhiên ' + pickedIds.length + ' món đồ.' });
-  });
+    setNotice({ tone: 'info', text: kocCount > 0
+      ? t('Đã phối thêm ') + pickedIds.length + t(' món trong tủ, giữ món từ bài KOC.')
+      : t('Đã phối ngẫu nhiên ') + pickedIds.length + t(' món đồ.') });
+  })());
   const loading = person.data === undefined || garments.data === undefined || results.data === undefined || plans.data === undefined;
   const loadError = person.error ?? garments.error ?? results.error ?? plans.error;
-  if (loadError) return <ScreenError message={loadError instanceof Error ? loadError.message : 'Không thể mở phòng thử.'} onRetry={() => { void person.refetch(); void garments.refetch(); void results.refetch(); void plans.refetch(); }}/>;
-  if (loading) return <ScreenLoading variant="cards" label="Đang chuẩn bị phòng thử…"/>;
+  if (loadError) return <ScreenError message={loadError instanceof Error ? loadError.message : t('Không thể mở phòng thử.')} onRetry={() => { void person.refetch(); void garments.refetch(); void results.refetch(); void plans.refetch(); }}/>;
+  if (loading) return <ScreenLoading variant="cards" label={t('Đang chuẩn bị phòng thử…')}/>;
 
   const maxSelected = plans.data!.current.entitlements.selectedGarments;
   const latestFront = results.data!.items.find((item) => item.angle === 'front');
@@ -263,16 +384,22 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   const mutationError = upload.error ?? deletePerson.error ?? activatePerson.error ?? deleteHistory.error ?? generate.error;
   const exhausted = mutationError instanceof ApiError && mutationError.status === 402;
   const mutationTitle = exhausted
-    ? 'Bạn đã dùng hết lượt tạo ảnh.'
+    ? t('Bạn đã dùng hết lượt tạo ảnh.')
     : upload.error
-      ? 'Chưa thể tải ảnh'
+      ? t('Chưa thể tải ảnh')
       : deletePerson.error
-        ? 'Chưa thể gỡ ảnh'
+        ? t('Chưa thể gỡ ảnh')
         : activatePerson.error
-          ? 'Chưa thể dùng lại ảnh'
+          ? t('Chưa thể dùng lại ảnh')
           : deleteHistory.error
-            ? 'Chưa thể xoá ảnh'
-            : 'Chưa thể tạo ảnh';
+            ? t('Chưa thể xoá ảnh')
+            // Nói rõ góc nào lỗi (giống web: lỗi góc trước không hiện như lỗi góc sau).
+            : generate.variables === 'back' ? t('Chưa tạo được góc sau') : t('Chưa tạo được góc trước');
+  const capNotice = () => {
+    // Không im lặng bỏ qua lần chạm: nói rõ vì sao chưa chọn được.
+    haptic.warning();
+    setNotice({ tone: 'info', text: t('Tối đa ') + maxSelected + t(' món mỗi lần phối') + (kocCount > 0 ? t(', tính cả món từ bài KOC.') : '.') });
+  };
   const toggle = (id: string) => {
     let available = selected.filter((itemId) => garmentItems.some((item) => item.id === itemId));
     if (available.includes(id)) {
@@ -281,22 +408,47 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       setSelected(available.filter((item) => item !== id));
       return;
     }
-    // Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia.
-    const category = garmentItems.find((item) => item.id === id)?.category;
-    const conflicts: Garment['category'][] = category === 'onepiece' ? ['tops', 'bottoms'] : category === 'tops' || category === 'bottoms' ? ['onepiece'] : [];
-    const replaced = available.filter((itemId) => conflicts.includes(garmentItems.find((item) => item.id === itemId)?.category as Garment['category']));
+    // Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia (kể cả món KOC).
+    const category = categoryOfGarment(id);
+    const conflicts = conflictsOf(category);
+    const replaced = available.filter((itemId) => inConflicts(conflicts, categoryOfGarment(itemId)));
+    const replacedKoc = kocSelectedItems.filter((item) => inConflicts(conflicts, item.category));
     available = available.filter((itemId) => !replaced.includes(itemId));
-    if (available.length >= maxSelected) {
-      // Không im lặng bỏ qua lần chạm: nói rõ vì sao chưa chọn được.
-      haptic.warning();
-      setNotice({ tone: 'info', text: 'Tối đa ' + maxSelected + ' món mỗi lần phối.' });
+    if (available.length + kocCount - replacedKoc.length >= maxSelected) {
+      capNotice();
       return;
     }
     haptic.select();
-    setNotice(replaced.length > 0
-      ? { tone: 'info', text: category === 'onepiece' ? 'Đồ một mảnh thay cho áo trong và quần đã chọn.' : 'Đã bỏ đồ một mảnh để mặc áo và quần riêng.' }
-      : null);
+    setNotice(replaced.length + replacedKoc.length > 0 ? { tone: 'info', text: conflictNotice(category) } : null);
+    if (replacedKoc.length > 0) {
+      setKocSelected(kocSelectedItems.filter((item) => !replacedKoc.includes(item)).map((item) => item.position));
+    }
     setSelected([...available, id]);
+  };
+  const toggleKoc = (item: KocTrayItem) => {
+    if (kocSelectedItems.includes(item)) {
+      setNotice(null);
+      haptic.select();
+      setKocSelected(kocSelectedItems.filter((entry) => entry !== item).map((entry) => entry.position));
+      return;
+    }
+    const conflicts = conflictsOf(item.category);
+    const replaced = selectedGarmentIds.filter((id) => inConflicts(conflicts, categoryOfGarment(id)));
+    const keptKoc = kocSelectedItems.filter((entry) => !inConflicts(conflicts, entry.category));
+    if (selectedGarmentIds.length - replaced.length + keptKoc.length >= maxSelected) {
+      capNotice();
+      return;
+    }
+    haptic.select();
+    setNotice(replaced.length + kocCount - keptKoc.length > 0 ? { tone: 'info', text: conflictNotice(item.category) } : null);
+    if (replaced.length > 0) setSelected(selectedGarmentIds.filter((id) => !replaced.includes(id)));
+    setKocSelected([...keptKoc.map((entry) => entry.position), item.position]);
+  };
+  const dismissKocTray = () => {
+    haptic.select();
+    setNotice(null);
+    setKocTrayId(null);
+    setKocSelected(null);
   };
   // Bắt đầu thao tác mới thì bỏ lỗi cũ của thao tác khác, tránh lỗi "treo" mãi trên màn.
   const resetPersonHistory = () => { activatePerson.reset(); deleteHistory.reset(); };
@@ -312,7 +464,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     // Góc sau chỉ bổ sung cho outfit đã có nên không bị chặn; góc trước tạo outfit mới.
     if (angle === 'front' && outfitsFull) {
       haptic.warning();
-      setNotice({ tone: 'info', text: `Mục Outfit đã đầy (${outfitLimit} bộ theo gói). Xoá bớt outfit cũ hoặc nâng gói để tạo thêm.` });
+      setNotice({ tone: 'info', text: t('Mục Outfit đã đầy ({0} bộ theo gói). Xoá bớt outfit cũ hoặc nâng gói để tạo thêm.', outfitLimit) });
       return;
     }
     setNotice(null); upload.reset(); deletePerson.reset(); resetPersonHistory(); generate.mutate(angle);
@@ -322,19 +474,36 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
   const selectedItems = selectedGarmentIds
     .map((id) => garmentItems.find((item) => item.id === id))
     .filter((item): item is Garment => Boolean(item));
-  const visibleSelected = selectedItems.slice(0, 3);
-  const hiddenCount = selectedItems.length - visibleSelected.length;
+  // Ô xem nhanh bộ đang phối: món trong tủ rồi tới món từ bài KOC.
+  const previewEntries: { key: string; name: string; imageUrl: string; koc: boolean; onRemove: () => void }[] = [
+    ...selectedItems.map((item) => ({
+      key: item.id,
+      name: item.name,
+      imageUrl: item.frontProcessedUrl,
+      koc: false,
+      onRemove: () => { haptic.select(); setNotice(null); setSelected((current) => current.filter((id) => id !== item.id)); },
+    })),
+    ...kocSelectedItems.map((item) => ({
+      key: 'koc-' + item.position,
+      name: item.label || item.product.title,
+      imageUrl: item.product.imageUrl,
+      koc: true,
+      onRemove: () => toggleKoc(item),
+    })),
+  ];
+  const visibleSelected = previewEntries.slice(0, 3);
+  const hiddenCount = previewEntries.length - visibleSelected.length;
   const preview = latestFront?.imageUrl ?? personItem?.imageUrl ?? null;
   const generatingFront = generate.isPending && generate.variables === 'front';
-  const canGenerate = !generate.isPending && Boolean(personItem) && selectedGarmentIds.length > 0 && privacyConsent && !outfitsFull;
+  const canGenerate = !generate.isPending && Boolean(personItem) && totalSelected > 0 && privacyConsent && !outfitsFull;
   const generateHint = outfitsFull
-    ? `Mục Outfit đã đầy (${outfitLimit} bộ). Xoá bớt hoặc nâng gói để tạo thêm.`
+    ? t('Mục Outfit đã đầy ({0} bộ). Xoá bớt hoặc nâng gói để tạo thêm.', outfitLimit)
     : !personItem
-    ? 'Thêm ảnh toàn thân để bắt đầu.'
-    : selectedGarmentIds.length === 0
-      ? 'Chọn món đồ bên dưới để phối.'
+    ? t('Thêm ảnh toàn thân để bắt đầu.')
+    : totalSelected === 0
+      ? t('Chọn món đồ bên dưới để phối.')
       : !privacyConsent
-        ? 'Tích ô đồng ý ở trên để tạo outfit.'
+        ? t('Tích ô đồng ý ở trên để tạo outfit.')
         : null;
 
   // Thứ tự theo đúng các bước: ảnh + món đã chọn, (có kết quả thì) thao tác với kết quả, chọn đồ, tạo.
@@ -344,13 +513,14 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View style={{ width: '36%', gap: spacing.sm }}>
         {visibleSelected.length === 0
-          ? <Pressable accessibilityRole="button" accessibilityLabel="Chọn món đồ" onPress={onOpenWardrobe} style={({ pressed }) => ({ aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+          ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn món đồ')} onPress={onOpenWardrobe} style={({ pressed }) => ({ aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="plus" size={22} color={brand.primary}/>
-              <AppText variant="caption" style={{ textAlign: 'center' }}>Chọn đồ bên dưới</AppText>
+              <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Chọn đồ bên dưới')}</AppText>
             </Pressable>
-          : visibleSelected.map((item, index) => <Animated.View key={item.id} entering={ZoomIn.duration(220)} style={{ aspectRatio: 1, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
-              <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ flex: 1, margin: spacing.sm }} contentFit="contain"/>
-              <RemoveBadge name={item.name} onPress={() => { haptic.select(); setNotice(null); setSelected((current) => current.filter((id) => id !== item.id)); }}/>
+          : visibleSelected.map((item, index) => <Animated.View key={item.key} entering={ZoomIn.duration(220)} style={{ aspectRatio: 1, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
+              <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} accessibilityLabel={item.koc ? item.name + t(', từ bài KOC') : item.name} style={{ flex: 1, margin: spacing.sm }} contentFit="contain"/>
+              <RemoveBadge name={item.name} onPress={item.onRemove}/>
+              {item.koc && <View style={{ position: 'absolute', bottom: 6, left: 6, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}><AppText variant="caption" style={{ fontSize: 11, fontWeight: '700', color: brand.primary }}>KOC</AppText></View>}
               {index === visibleSelected.length - 1 && hiddenCount > 0 && <View style={{ position: 'absolute', bottom: 6, right: 6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, backgroundColor: brand.primary }}><AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700' }}>+{hiddenCount}</AppText></View>}
             </Animated.View>)}
       </View>
@@ -360,15 +530,15 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
           ? <OutfitAngles
               front={preview}
               back={latestFront ? latestBack?.imageUrl : null}
-              onPressImage={(uri, angle) => router.push({ pathname: '/image-viewer', params: { uri, title: !latestFront ? 'Ảnh toàn thân' : angle === 'back' ? 'Outfit · góc sau' : 'Outfit · góc trước' } })}
+              onPressImage={(uri, angle) => router.push({ pathname: '/image-viewer', params: { uri, title: !latestFront ? t('Ảnh toàn thân') : angle === 'back' ? t('Outfit · góc sau') : t('Outfit · góc trước') } })}
               overlay={generate.isPending
-                ? <DotMatrixRingLoader key={generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? 'Đang tạo góc sau' : 'Đang tạo outfit'}/>
+                ? <DotMatrixRingLoader key={generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? t('Đang tạo góc sau') : t('Đang tạo outfit')}/>
                 : revealFrom ? <RevealOverlay key={revealFrom} from={revealFrom} onDone={clearReveal}/> : null}
             />
-          : <Pressable accessibilityRole="button" accessibilityLabel="Thêm ảnh toàn thân" onPress={startUpload} disabled={upload.isPending} style={({ pressed }) => ({ width: '100%', aspectRatio: 3 / 5, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+          : <Pressable accessibilityRole="button" accessibilityLabel={t('Thêm ảnh toàn thân')} onPress={startUpload} disabled={upload.isPending} style={({ pressed }) => ({ width: '100%', aspectRatio: 3 / 5, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="photo" size={32} color={brand.primary}/>
-              <AppText variant="headline" style={{ textAlign: 'center' }}>{upload.isPending ? 'Đang tải ảnh…' : 'Thêm ảnh toàn thân'}</AppText>
-              <AppText variant="caption" style={{ textAlign: 'center' }}>Ảnh rõ người, đủ sáng</AppText>
+              <AppText variant="headline" style={{ textAlign: 'center' }}>{upload.isPending ? t('Đang tải ảnh…') : t('Thêm ảnh toàn thân')}</AppText>
+              <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Ảnh rõ người, đủ sáng')}</AppText>
             </Pressable>}
       </View>
     </View>
@@ -376,21 +546,21 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         {personItem
-          ? <PreviewableImage uri={personItem.imageUrl} title="Ảnh toàn thân" style={{ width: 56, height: 72, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+          ? <PreviewableImage uri={personItem.imageUrl} title={t('Ảnh toàn thân')} style={{ width: 56, height: 72, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
           : <View style={{ width: 56, height: 72, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}><AppIcon name="photo" size={24} color={brand.primary}/></View>}
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="headline">Ảnh của bạn</AppText>
-          <AppText variant="caption">{personItem ? 'Dùng cho mọi lần thử đồ.' : 'Chọn ảnh toàn thân, rõ người và đủ sáng.'}</AppText>
+          <AppText variant="headline">{t('Ảnh của bạn')}</AppText>
+          <AppText variant="caption">{personItem ? t('Dùng cho mọi lần thử đồ.') : t('Chọn ảnh toàn thân, rõ người và đủ sáng.')}</AppText>
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        <AppButton title={personItem ? 'Đổi ảnh' : 'Chọn ảnh toàn thân'} variant="secondary" loading={upload.isPending} onPress={startUpload} style={{ flex: 1 }}/>
-        {personItem && <AppButton title="Gỡ ảnh" variant="destructive" loading={deletePerson.isPending} disabled={upload.isPending} onPress={() => Alert.alert(
-          'Gỡ ảnh đã tải lên?',
-          'Chỉ ảnh toàn thân sẽ bị gỡ.',
+        <AppButton title={personItem ? t('Đổi ảnh') : t('Chọn ảnh toàn thân')} variant="secondary" loading={upload.isPending} onPress={startUpload} style={{ flex: 1 }}/>
+        {personItem && <AppButton title={t('Gỡ ảnh')} variant="destructive" loading={deletePerson.isPending} disabled={upload.isPending} onPress={() => Alert.alert(
+          t('Gỡ ảnh đã tải lên?'),
+          t('Chỉ ảnh toàn thân sẽ bị gỡ.'),
           [
-            { text: 'Huỷ', style: 'cancel' },
-            { text: 'Gỡ ảnh', style: 'destructive', onPress: startDelete },
+            { text: t('Huỷ'), style: 'cancel' },
+            { text: t('Gỡ ảnh'), style: 'destructive', onPress: startDelete },
           ],
         )} style={{ flex: 1 }}/>}
       </View>
@@ -402,24 +572,40 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
         onSelect={(item) => startHistoryAction(() => activatePerson.mutate(item))}
         onDelete={(item) => startHistoryAction(() => deleteHistory.mutate(item))}/>}
     </View>
-    {(latestFront || livePreview.data?.enabled) && <View style={{ gap: spacing.sm }}>
-      {livePreview.data?.enabled && <AppButton
-        title={`Thử trực tiếp ${livePreview.data.sessionSeconds} giây bằng camera`}
+    {(latestFront || livePreviewOn) && <View style={{ gap: spacing.sm }}>
+      {livePreviewOn && livePreview.data && <AppButton
+        title={t('Thử trực tiếp {0} giây bằng camera', livePreview.data.sessionSeconds)}
         icon="camera"
         variant="secondary"
         onPress={() => router.push({ pathname: '/live-preview', params: selectedGarmentIds[0] ? { garmentId: selectedGarmentIds[0] } : {} })}/>}
       {latestFront && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        {personItem && <AppButton title="Trước / Sau" variant="secondary" style={{ flex: 1 }}
+        {personItem && <AppButton title={t('Trước / Sau')} variant="secondary" style={{ flex: 1 }}
           onPress={() => router.push({ pathname: '/compare', params: { before: personItem.imageUrl, after: latestFront.imageUrl } })}/>}
-        <AppButton title="Chia sẻ" icon="link" variant="secondary" style={{ flex: 1 }}
+        <AppButton title={t('Chia sẻ')} icon="link" variant="secondary" style={{ flex: 1 }}
           onPress={() => router.push({ pathname: '/share-card', params: { uri: latestFront.imageUrl } })}/>
       </View>}
-      {latestFront && <AppButton title="Thêm góc sau" variant="secondary" loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || selectedGarmentIds.length === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
+      {/* Góc sau chỉ tạo sau khi góc trước của lần này thành công: góc trước vừa lỗi thì ẩn,
+          không tạo góc sau dựa trên ảnh góc trước của bộ cũ. */}
+      {latestFront && !(generate.isError && generate.variables === 'front') && <AppButton title={t('Thêm góc sau')} variant="secondary" loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || totalSelected === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
     </View>}
-    {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? 'Hãy đăng ký thêm để tiếp tục tạo ảnh.' : mutationError instanceof Error ? mutationError.message : 'Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.'}/>}
-    {exhausted && <AppButton title="Xem các gói đăng ký" variant="secondary" onPress={() => router.push('/plans')}/>}
+    {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? t('Hãy đăng ký thêm để tiếp tục tạo ảnh.') : mutationError instanceof Error ? mutationError.message : t('Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.')}/>}
+    {exhausted && <AppButton title={t('Xem các gói đăng ký')} variant="secondary" onPress={() => router.push('/plans')}/>}
     {notice && <Notice key={notice.text} tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} autoHideMs={notice.tone === 'success' ? 4000 : 7000}/>}
-    <WeatherCard
+    {kocTrayId && <KocTray
+      kocName={kocTrayPost?.owner.name ?? null}
+      loading={kocPost.isPending}
+      error={kocPost.error ? (kocPost.error instanceof Error ? kocPost.error.message : t('Chưa tải được bài KOC.')) : null}
+      items={kocTrayItems}
+      unavailableCount={kocUnavailableCount}
+      selected={kocSelectedItems}
+      credit={creditInspiration}
+      accessToken={session?.access_token}
+      onToggle={toggleKoc}
+      onCredit={() => setCreditInspiration((value) => !value)}
+      onDismiss={dismissKocTray}
+      onRetry={() => void kocPost.refetch()}
+      onOpenPost={() => router.push(kocPostHref(kocTrayId))}/>}
+    {features.recommendations && <WeatherCard
       garments={garmentItems}
       maxItems={maxSelected}
       occasion={occasion}
@@ -427,19 +613,25 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
       onWeatherChange={setCurrentWeather}
       onOpenWardrobe={onOpenWardrobe}
       onApply={(ids) => {
-        setSelected(ids);
-        setNotice({ tone: 'success', text: 'Đã chọn bộ gợi ý thời tiết.' });
-      }}/>
+        // Có món từ bài KOC: giữ khay, chỉ thay phần món trong tủ cho vừa bộ.
+        const fitted = fitAroundKoc(ids, maxSelected);
+        if (kocCount > 0 && fitted.length === 0) {
+          setNotice({ tone: 'info', text: t('Bộ đã đủ món từ bài KOC. Bỏ bớt một món KOC để dùng bộ gợi ý.') });
+          return;
+        }
+        setSelected(fitted);
+        setNotice({ tone: 'success', text: kocCount > 0 ? t('Đã chọn bộ gợi ý thời tiết, giữ món từ bài KOC.') : t('Đã chọn bộ gợi ý thời tiết.') });
+      }}/>}
     <View style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <View style={{ flex: 1 }}>
-          <AppText variant="headline">Chọn món đồ</AppText>
-          {garmentItems.length >= 2 && <AppText variant="caption">Lắc máy để phối ngẫu nhiên</AppText>}
+          <AppText variant="headline">{t('Chọn món đồ')}</AppText>
+          {garmentItems.length >= 2 && <AppText variant="caption">{t('Lắc máy để phối ngẫu nhiên')}</AppText>}
         </View>
-        <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{selectedGarmentIds.length}/{maxSelected}</AppText>
+        <AppText variant="caption" accessibilityLabel={t('Đã chọn ') + totalSelected + t(' trên ') + maxSelected + t(' món')} style={{ fontVariant: ['tabular-nums'], ...(totalSelected > maxSelected ? { color: colors.destructive, fontWeight: '700' } : null) }}>{totalSelected}/{maxSelected}</AppText>
         {garmentItems.length > 0 && <Pressable
           accessibilityRole="button"
-          accessibilityLabel={searchOpen ? 'Đóng tìm kiếm' : 'Tìm món đồ'}
+          accessibilityLabel={searchOpen ? t('Đóng tìm kiếm') : t('Tìm món đồ')}
           hitSlop={8}
           onPress={() => { if (searchOpen) setSearch(''); setSearchOpen((value) => !value); }}
           style={{ minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: searchOpen ? colors.groupedBackground : colors.surface }}>
@@ -452,12 +644,12 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
           autoFocus
           value={search}
           onChangeText={setSearch}
-          placeholder="Tìm theo tên hoặc loại đồ"
+          placeholder={t('Tìm theo tên hoặc loại đồ')}
           placeholderTextColor={colors.secondaryLabel}
           returnKeyType="search"
           style={{ flex: 1, minHeight: 44, color: colors.label, fontSize: 16 }}
         />
-        {search.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel="Xoá từ khoá" hitSlop={8} onPress={() => setSearch('')}><AppIcon name="close" size={18} color={colors.secondaryLabel}/></Pressable>}
+        {search.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={t('Xoá từ khoá')} hitSlop={8} onPress={() => setSearch('')}><AppIcon name="close" size={18} color={colors.secondaryLabel}/></Pressable>}
       </Animated.View>}
       {presentCategories.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs, paddingVertical: 2 }}>
         {(['all', ...presentCategories] as const).map((category) => {
@@ -470,19 +662,19 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
             onPress={() => { if (!activeChip) { haptic.select(); setCategoryFilter(category); } }}
             style={{ minHeight: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: activeChip ? brand.primary : colors.surface, borderWidth: activeChip ? 0 : 1, borderColor: colors.separator }}>
             <AppText variant="caption" numberOfLines={1} style={{ fontWeight: activeChip ? '700' : '500', color: activeChip ? colors.onBrand : colors.label }}>
-              {category === 'all' ? 'Tất cả' : categoryNames[category]}
+              {category === 'all' ? t('Tất cả') : categoryNames[category]}
             </AppText>
           </Pressable>;
         })}
       </ScrollView>}
       {garmentItems.length === 0
         ? <View style={{ paddingVertical: spacing.xl, alignItems: 'center', gap: spacing.sm, borderRadius: radius.xl, backgroundColor: colors.surface }}>
-            <AppText variant="headline">Tủ đồ đang trống</AppText>
-            <AppText variant="subhead" style={{ textAlign: 'center' }}>Thêm món đầu tiên trong mục Tủ đồ.</AppText>
-            {onOpenWardrobe && <AppButton title="Mở Tủ đồ" variant="secondary" onPress={onOpenWardrobe}/>}
+            <AppText variant="headline">{t('Tủ đồ đang trống')}</AppText>
+            <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Thêm món đầu tiên trong mục Tủ đồ.')}</AppText>
+            {onOpenWardrobe && <AppButton title={t('Mở Tủ đồ')} variant="secondary" onPress={onOpenWardrobe}/>}
           </View>
         : visibleGarments.length === 0 && (!searchTerm || !hasNextPage)
-          ? <AppText variant="subhead" style={{ paddingVertical: spacing.lg, textAlign: 'center' }}>{searchTerm ? 'Không tìm thấy món nào khớp “' + search.trim() + '”.' : 'Chưa có món nào thuộc loại này.'}</AppText>
+          ? <AppText variant="subhead" style={{ paddingVertical: spacing.lg, textAlign: 'center' }}>{searchTerm ? t('Không tìm thấy món nào khớp “') + search.trim() + '”.' : t('Chưa có món nào thuộc loại này.')}</AppText>
           : <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
             {visibleGarments.map((item) => {
               const active = selected.includes(item.id);
@@ -492,24 +684,18 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
                 {active && <CheckBadge animated/>}
               </PressableScale>;
             })}
-            {!searchTerm && garments.hasNextPage && <Pressable accessibilityRole="button" onPress={() => void garments.fetchNextPage()} disabled={garments.isFetchingNextPage} style={{ width: 112, alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}><AppText variant="headline" style={{ textAlign: 'center', color: brand.primary }}>{garments.isFetchingNextPage ? 'Đang tải…' : 'Tải thêm'}</AppText></Pressable>}
+            {!searchTerm && garments.hasNextPage && <Pressable accessibilityRole="button" onPress={() => void garments.fetchNextPage()} disabled={garments.isFetchingNextPage} style={{ width: 112, alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}><AppText variant="headline" style={{ textAlign: 'center', color: brand.primary }}>{garments.isFetchingNextPage ? t('Đang tải…') : t('Tải thêm')}</AppText></Pressable>}
           </ScrollView>}
     </View>
-    {/* Tùy chọn ảnh, giống web: giữ dáng riêng cho góc trước/sau và giữ nền ảnh gốc. */}
+    {/* Tùy chọn ảnh, giống web: giữ dáng riêng cho góc trước/sau. */}
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption" style={{ fontWeight: '700', letterSpacing: 0.6, color: colors.secondaryLabel }}>TÙY CHỌN ẢNH</AppText>
+      <AppText variant="caption" style={{ fontWeight: '700', letterSpacing: 0.6, color: colors.secondaryLabel }}>{t('TÙY CHỌN ẢNH')}</AppText>
       <View style={{ borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row' }}>
-          <OptionToggle label="Giữ dáng trước" checked={preservePoseFront} onToggle={() => setPreservePoseFront((value) => !value)} style={{ flex: 1 }}/>
+          <OptionToggle label={t('Giữ dáng trước')} checked={preservePoseFront} onToggle={() => setPreservePoseFront((value) => !value)} style={{ flex: 1 }}/>
           <View style={{ width: 1, marginVertical: spacing.sm, backgroundColor: colors.separator }}/>
-          <OptionToggle label="Giữ dáng sau" checked={preservePoseBack} onToggle={() => setPreservePoseBack((value) => !value)} style={{ flex: 1 }}/>
+          <OptionToggle label={t('Giữ dáng sau')} checked={preservePoseBack} onToggle={() => setPreservePoseBack((value) => !value)} style={{ flex: 1 }}/>
         </View>
-        <View style={{ height: 1, backgroundColor: colors.separator }}/>
-        <OptionToggle
-          label="Giữ background ảnh gốc"
-          detail={keepBackground ? 'Giữ nguyên bối cảnh ảnh gốc.' : 'Dùng nền studio trơn.'}
-          checked={keepBackground}
-          onToggle={() => setKeepBackground((value) => !value)}/>
       </View>
     </View>
   </ScrollView>
@@ -517,33 +703,33 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
     {personItem && <Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: privacyConsent }}
-      accessibilityLabel="Đồng ý dùng ảnh để tạo outfit AI"
+      accessibilityLabel={t('Đồng ý dùng ảnh để tạo outfit AI')}
       hitSlop={{ top: 6, bottom: 6 }}
       onPress={() => { haptic.select(); setPrivacyConsent((value) => !value); }}
       style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 36 }}>
       <Animated.View key={privacyConsent ? 'on' : 'off'} entering={privacyConsent ? ZoomIn.duration(180) : FadeIn.duration(120)}>
         <AppIcon name={privacyConsent ? 'checkboxOn' : 'checkboxOff'} size={22} color={privacyConsent ? brand.primary : colors.secondaryLabel}/>
       </Animated.View>
-      <AppText variant="caption" style={{ flex: 1, color: colors.label }}>Đồng ý dùng ảnh để tạo outfit AI</AppText>
+      <AppText variant="caption" style={{ flex: 1, color: colors.label }}>{t('Đồng ý dùng ảnh để tạo outfit AI')}</AppText>
     </Pressable>}
       <PressableScale
         accessibilityRole="button"
-        accessibilityLabel="Tạo outfit ngay"
+        accessibilityLabel={t('Tạo outfit ngay')}
         accessibilityState={{ disabled: !canGenerate, busy: generatingFront }}
         disabled={!canGenerate}
         onPress={() => startGenerate('front')}
         style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, minHeight: 54, borderRadius: radius.full, borderCurve: 'continuous', backgroundColor: brand.primary, opacity: !canGenerate && !generatingFront ? 0.45 : 1, boxShadow: canGenerate ? '0 8px 20px rgba(20, 26, 60, 0.22)' : undefined }}>
         {generatingFront
-          ? <><ActivityIndicator color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand }}>Đang tạo outfit…</AppText></>
-          : <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>Tạo outfit ngay</AppText>}
+          ? <><ActivityIndicator color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand }}>{t('Đang tạo outfit…')}</AppText></>
+          : <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>{t('Tạo outfit ngay')}</AppText>}
       </PressableScale>
       {generateHint && <AppText variant="caption" style={{ textAlign: 'center' }}>{generateHint}</AppText>}
       {outfitsFull && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.lg }}>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.navigate('/(tabs)/favorites')}>
-          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>Mở mục Outfit</AppText>
+          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Mở mục Outfit')}</AppText>
         </Pressable>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.push('/plans')}>
-          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>Xem các gói</AppText>
+          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Xem các gói')}</AppText>
         </Pressable>
       </View>}
   </View>
@@ -552,9 +738,90 @@ export function TryOnScreen({ onOpenWardrobe, active = true }: { onOpenWardrobe?
 
 
 
-/** Nút X ở góc ô món đã chọn: bỏ món khỏi bộ đang phối. Vùng chạm mở rộng tới 44pt. */
+/**
+ * Khay "Từ bài KOC": món của bài KOC vừa bấm "Phối lại". Món tạm, chọn riêng với tủ đồ,
+ * không lưu vào tủ; vẫn tính vào giới hạn món mỗi lần phối và tốn 1 lượt như thường.
+ */
+function KocTray({ kocName, loading, error, items, unavailableCount, selected, credit, accessToken, onToggle, onCredit, onDismiss, onRetry, onOpenPost }: {
+  kocName: string | null;
+  loading: boolean;
+  error: string | null;
+  items: KocTrayItem[];
+  unavailableCount: number;
+  selected: KocTrayItem[];
+  credit: boolean;
+  accessToken?: string;
+  onToggle: (item: KocTrayItem) => void;
+  onCredit: () => void;
+  onDismiss: () => void;
+  onRetry: () => void;
+  onOpenPost: () => void;
+}) {
+  const colors = useColors();
+  const brand = useBrandColors();
+  return <Animated.View entering={FadeIn.duration(200)} style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+      <AppIcon name="sparkles" size={20} color={brand.primary}/>
+      <View style={{ flex: 1, gap: 2 }}>
+        <AppText variant="headline">{t('Từ bài KOC')}</AppText>
+        <AppText variant="caption" numberOfLines={2}>{kocName ? t('Bài của ') + kocName + '. ' : ''}{t('Chỉ để thử, không lưu vào tủ đồ.')}</AppText>
+      </View>
+      {!error && !loading && <Pressable accessibilityRole="link" accessibilityLabel={t('Xem bài KOC')} hitSlop={8} onPress={onOpenPost} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.xs }}>
+        <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Xem bài')}</AppText>
+      </Pressable>}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('Bỏ các món từ bài KOC')}
+        hitSlop={8}
+        onPress={onDismiss}
+        style={({ pressed }) => ({ minWidth: 44, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground, opacity: pressed ? 0.7 : 1 })}>
+        <AppIcon name="close" size={18} color={colors.secondaryLabel}/>
+      </Pressable>
+    </View>
+    {loading
+      ? <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44 }}>
+          <ActivityIndicator color={brand.primary}/>
+          <AppText variant="caption">{t('Đang tải bài KOC…')}</AppText>
+        </View>
+      : error
+        ? <View style={{ gap: spacing.sm }}>
+            <AppText variant="subhead">{error}</AppText>
+            <AppButton title={t('Thử lại')} variant="secondary" onPress={onRetry}/>
+          </View>
+        : items.length === 0
+          ? <AppText variant="subhead">{t('Các món trong bài này hiện không còn bán nên chưa thử được.')}</AppText>
+          : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
+              {items.map((item) => {
+                const active = selected.includes(item);
+                const similar = item.matchLevel === 'similar';
+                return <PressableScale
+                  key={item.position}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={(item.label || item.product.title) + (similar ? t(', món tương tự') : '')}
+                  accessibilityState={{ checked: active }}
+                  onPress={() => onToggle(item)}
+                  scaleTo={0.94}
+                  style={{ width: 112, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.primary : 'transparent', backgroundColor: colors.groupedBackground }}>
+                  <Image source={protectedImageSource(item.product.imageUrl, accessToken, 320)} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: colors.surface }} contentFit="cover" transition={180}/>
+                  <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, color: active ? brand.primary : colors.label, fontWeight: active ? '700' : '500' }}>{item.label || item.product.title}</AppText>
+                  {similar && <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, fontSize: 11, color: colors.secondaryLabel }}>{t('Món tương tự')}</AppText>}
+                  {active && <CheckBadge animated/>}
+                </PressableScale>;
+              })}
+            </ScrollView>}
+    {unavailableCount > 0 && items.length > 0 && <AppText variant="caption">{unavailableCount}{' '}{t('món không còn bán nên chưa thử được.')}</AppText>}
+    {items.length > 0 && <OptionToggle
+      label={t('Ghi nguồn cảm hứng')}
+      detail={credit ? t('Hiện tên KOC khi bạn chia sẻ hoặc xin ý kiến bộ này.') : t('Không hiện tên KOC khi chia sẻ.')}
+      checked={credit}
+      onToggle={onCredit}
+      style={{ paddingHorizontal: 0 }}/>}
+  </Animated.View>;
+}
+
 /** Một dòng tùy chọn có ô tích, vùng chạm cao tối thiểu 44pt. */
 function OptionToggle({ label, detail, checked, onToggle, style }: { label: string; detail?: string; checked: boolean; onToggle: () => void; style?: ViewStyle }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <Pressable
     accessibilityRole="checkbox"
@@ -572,11 +839,13 @@ function OptionToggle({ label, detail, checked, onToggle, style }: { label: stri
   </Pressable>;
 }
 
+/** Nút X ở góc ô món đã chọn: bỏ món khỏi bộ đang phối. Vùng chạm mở rộng tới 44pt. */
 function RemoveBadge({ name, onPress }: { name: string; onPress: () => void }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <Pressable
     accessibilityRole="button"
-    accessibilityLabel={'Bỏ ' + name + ' khỏi bộ đang phối'}
+    accessibilityLabel={t('Bỏ ') + name + t(' khỏi bộ đang phối')}
     hitSlop={10}
     onPress={onPress}
     style={({ pressed }) => ({ position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary, borderWidth: 2, borderColor: colors.surface, opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
@@ -585,6 +854,7 @@ function RemoveBadge({ name, onPress }: { name: string; onPress: () => void }) {
 }
 
 function CheckBadge({ animated = false }: { animated?: boolean }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <Animated.View
     entering={animated ? ZoomIn.duration(180) : undefined}

@@ -10,17 +10,29 @@ import { PostCard } from '../social/PostCard'
 import { PostComposer } from '../social/PostComposer'
 import { PollCard } from '../social/Voting'
 import { UserProfileModal } from '../social/UserProfileModal'
+import { usernameHandle } from '../../shared/social/username'
+import { KocWorkspace } from './KocWorkspace'
+import { t } from '../../i18n'
 
-export function KocStudioPage({
-  user,
-  onNavigate,
-  onOpenUserProfile,
-}: {
+type KocStudioProps = {
   user: AuthUser
   onNavigate: (view: AppView) => void
   onOpenUserProfile?: (id: string) => void
-}) {
+}
+
+/** KOL/KOC dùng KOC Studio (soạn bài, gửi duyệt); người khác xem danh sách KOL/KOC, admin đăng qua trình soạn cũ. */
+export function KocStudioPage(props: KocStudioProps) {
+  return props.user.role === 'koc' ? <KocWorkspace user={props.user} onNavigate={props.onNavigate} /> : <CreatorDirectory {...props} />
+}
+
+function CreatorDirectory({
+  user,
+  onNavigate,
+  onOpenUserProfile,
+}: KocStudioProps) {
   const isCreator = user.role === 'koc' || user.role === 'admin'
+  // KOL/KOC (không gồm admin) không tạo bình chọn, bỏ phiếu, theo dõi hay kết bạn.
+  const isKoc = user.role === 'koc'
   const [data, setData] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [compose, setCompose] = useState(false)
@@ -34,7 +46,7 @@ export function KocStudioPage({
     socialApi.snapshot()
       .then((value) => { if (active) setData(value) })
       .catch((cause) => {
-        if (active) setError(cause instanceof Error ? cause.message : 'Không thể tải KOL/KOC.')
+        if (active) setError(cause instanceof Error ? cause.message : t('Không thể tải KOL/KOC.'))
       })
     return () => { active = false }
   }, [])
@@ -46,7 +58,7 @@ export function KocStudioPage({
       setData(await socialApi.act(action, body))
       return true
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Thao tác thất bại.')
+      setError(cause instanceof Error ? cause.message : t('Thao tác thất bại.'))
       return false
     } finally {
       setBusyId('')
@@ -65,7 +77,8 @@ export function KocStudioPage({
   const creatorPolls = data?.polls.filter(
     (poll) => poll.owner.id === user.id || (poll.owner.creator && data.followingIds.includes(poll.owner.id)),
   ) ?? []
-  const followers = data?.creators.find((item) => item.person.id === user.id)?.followerCount ?? 0
+  // Chỉ chủ tài khoản thấy tổng số người theo dõi của mình.
+  const followers = data?.followerCount ?? 0
 
   return (
     <main className="mx-auto w-full max-w-[1120px] px-3 py-5 sm:px-6 sm:py-8">
@@ -74,14 +87,14 @@ export function KocStudioPage({
           <button
             onClick={() => onNavigate('feed')}
             className="grid size-10 place-items-center rounded-full border border-black/10 bg-white shadow-xs transition hover:bg-black/5 active:scale-95"
-            aria-label="Quay lại"
+            aria-label={t('Quay lại')}
           >
             <ArrowLeft size={18} />
           </button>
           <div>
             <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy creator</p>
             <h1 className="font-display text-2xl font-bold sm:text-3xl">
-              {isCreator ? 'Không gian KOL/KOC' : 'KOL/KOC bạn theo dõi'}
+              {isCreator ? t('Không gian KOL/KOC') : t('KOL/KOC bạn theo dõi')}
             </h1>
           </div>
         </div>
@@ -90,8 +103,7 @@ export function KocStudioPage({
             onClick={() => setCompose((current) => !current)}
             className="flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black active:scale-95"
           >
-            <Plus size={16} /> Tải outfit
-          </button>
+            <Plus size={16} />{' '}{t('Tải outfit')}</button>
         )}
       </header>
 
@@ -113,18 +125,19 @@ export function KocStudioPage({
                 <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-xs">
                   <Users className="mb-5 text-sage-300" />
                   <b className="text-3xl">{followers}</b>
-                  <p className="text-xs text-white/55">Người theo dõi</p>
+                  <p className="text-xs text-white/55">{t('Người theo dõi')}</p>
                 </div>
                 <div className="rounded-3xl bg-sage-100 p-5 shadow-xs">
                   <Images className="mb-5 text-sage-700" />
                   <b className="text-3xl">{creatorPosts.length}</b>
-                  <p className="text-xs text-ink/55">Bài đã đăng</p>
+                  <p className="text-xs text-ink/55">{t('Bài đã đăng')}</p>
                 </div>
               </section>
               {compose && (
                 <PostComposer
                   data={data}
                   initialVisibility="public"
+                  allowPoll={!isKoc}
                   onPublished={(snapshot) => {
                     setData(snapshot)
                     setCompose(false)
@@ -139,10 +152,8 @@ export function KocStudioPage({
             <section className="mb-6">
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
-                  <Users size={16} className="text-sage-700" />
-                  Danh sách KOL/KOC nổi bật
-                </h2>
-                <span className="text-xs text-ink/40">{data.creators.length} tài khoản</span>
+                  <Users size={16} className="text-sage-700" />{t('Danh sách KOL/KOC nổi bật')}</h2>
+                <span className="text-xs text-ink/40">{data.creators.length}{' '}{t('tài khoản')}</span>
               </div>
               <div className="flex gap-4 overflow-x-auto pb-4 pt-1">
                 {data.creators.length ? (
@@ -176,10 +187,10 @@ export function KocStudioPage({
                           </h3>
                           <BadgeCheck size={16} className="shrink-0 text-violet-500" aria-label="KOL/KOC" />
                         </div>
-                        <p className="truncate text-xs text-ink/45">@{item.person.username}</p>
-                        <p className="mt-1 text-[11px] font-semibold text-sage-800">
-                          {item.followerCount} người theo dõi
-                        </p>
+                        {/* w-full để truncate cắt được trong cột căn giữa. */}
+                        {usernameHandle(item.person.username) && (
+                          <p className="w-full truncate text-xs text-ink/45">{usernameHandle(item.person.username)}</p>
+                        )}
                       </div>
 
                       <div className="mt-5 flex flex-col gap-2">
@@ -187,9 +198,7 @@ export function KocStudioPage({
                           type="button"
                           onClick={() => openProfile(item.person.id)}
                           className="w-full rounded-full border border-black/10 bg-white py-2 text-xs font-bold text-ink/80 transition hover:bg-black/5 active:scale-95"
-                        >
-                          Xem hồ sơ
-                        </button>
+                        >{t('Xem hồ sơ')}</button>
                         <button
                           type="button"
                           disabled={busyId === item.person.id}
@@ -206,13 +215,13 @@ export function KocStudioPage({
                               : 'bg-[#16171b] text-white shadow-xs hover:bg-black'
                           }`}
                         >
-                          {item.following ? 'Đang theo dõi' : 'Theo dõi'}
+                          {item.following ? t('Đang theo dõi') : t('Theo dõi')}
                         </button>
                       </div>
                     </article>
                   ))
                 ) : (
-                  <p className="text-sm text-ink/45">Chưa có tài khoản KOL/KOC nào.</p>
+                  <p className="text-sm text-ink/45">{t('Chưa có tài khoản KOL/KOC nào.')}</p>
                 )}
               </div>
             </section>
@@ -220,7 +229,7 @@ export function KocStudioPage({
 
           {isCreator && (
             <section>
-              <h2 className="mb-4 font-display text-xl font-bold">Bài đăng của bạn</h2>
+              <h2 className="mb-4 font-display text-xl font-bold">{t('Bài đăng của bạn')}</h2>
               {creatorPosts.length ? (
                 creatorPosts.map((post) => (
                   <PostCard
@@ -233,9 +242,7 @@ export function KocStudioPage({
                   />
                 ))
               ) : (
-                <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/45">
-                  Tải outfit đầu tiên để bắt đầu.
-                </div>
+                <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/45">{t('Tải outfit đầu tiên để bắt đầu.')}</div>
               )}
               {creatorPolls.map((poll) => (
                 <PollCard
@@ -245,6 +252,7 @@ export function KocStudioPage({
                   act={act}
                   onZoom={setZoom}
                   onProfile={(id) => openProfile(id)}
+                  canVote={!isKoc}
                 />
               ))}
             </section>
@@ -261,26 +269,22 @@ export function KocStudioPage({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Xác nhận bỏ theo dõi"
+            aria-label={t('Xác nhận bỏ theo dõi')}
             className="w-full max-w-sm rounded-[24px] border border-black/[0.08] bg-white p-6 shadow-2xl text-center"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-full bg-amber-50 text-amber-700">
               <UserMinus size={22} />
             </div>
-            <h3 className="font-display text-lg font-bold text-ink">Bỏ theo dõi</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">
-              Bạn có chắc chắn muốn bỏ theo dõi{' '}
-              <strong className="font-semibold text-ink">{unfollowTarget.name}</strong> không?
-            </p>
+            <h3 className="font-display text-lg font-bold text-ink">{t('Bỏ theo dõi')}</h3>
+            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
+              <strong className="font-semibold text-ink">{unfollowTarget.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setUnfollowTarget(null)}
                 className="flex-1 rounded-full border border-black/10 bg-white py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5"
-              >
-                Giữ lại
-              </button>
+              >{t('Giữ lại')}</button>
               <button
                 type="button"
                 onClick={() => {
@@ -289,9 +293,7 @@ export function KocStudioPage({
                   void act('unfollow', { targetId: target.id }, target.id)
                 }}
                 className="flex-1 rounded-full bg-ink py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black active:scale-95"
-              >
-                Bỏ theo dõi
-              </button>
+              >{t('Bỏ theo dõi')}</button>
             </div>
           </div>
         </div>
@@ -302,6 +304,7 @@ export function KocStudioPage({
           id={profileTarget.id}
           data={data}
           act={act}
+          koc={isKoc}
           onClose={() => setProfileTarget(null)}
           onZoom={setZoom}
         />

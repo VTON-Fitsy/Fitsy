@@ -55,6 +55,11 @@ import { SqliteLivePreviewRepository } from './live-preview/sqlite-repository.js
 import { DecartHttpTokenIssuer } from './live-preview/decart-client.js'
 import { PostgresShopProductRepository } from './shop/postgres-product-repository.js'
 import { SqliteShopProductRepository } from './shop/sqlite-product-repository.js'
+import { KocService, parseReportHideThreshold } from './koc/koc-service.js'
+import { PostgresKocRepository } from './koc/postgres-koc-repository.js'
+import { SqliteKocRepository } from './koc/sqlite-koc-repository.js'
+import { defaultFeatureFlags, FeatureFlagService } from './features/feature-flag-service.js'
+import { PostgresFeatureFlagStore, SqliteFeatureFlagStore, type FeatureFlagStore } from './features/feature-flag-store.js'
 import { PostgresGenerationRequestStore, SqliteGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
 import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
@@ -275,6 +280,24 @@ const livePreviewService = new LivePreviewService(
 const shopProductRepository = persistenceBackend === 'postgres'
   ? new PostgresShopProductRepository(postgresPool!)
   : new SqliteShopProductRepository(sqliteDatabasePath!)
+const kocRepository = persistenceBackend === 'postgres'
+  ? new PostgresKocRepository(postgresPool!)
+  : new SqliteKocRepository(sqliteDatabasePath!)
+// Tỉ lệ bài tự đăng của KOC tin cậy được đưa vào hàng "Duyệt mẫu" (0–1, mặc định 25%).
+const kocSampleRate = Number(process.env.KOC_SAMPLE_RATE?.trim() || 0.25)
+const kocService = new KocService(kocRepository, shopProductRepository, social, admin, storageCleanup, {
+  sampleRate: Number.isFinite(kocSampleRate) ? kocSampleRate : 0.25,
+  // Số người khác nhau báo sai sản phẩm thì bài tự tạm ẩn chờ duyệt lại (mặc định 3).
+  reportHideThreshold: parseReportHideThreshold(process.env.KOC_REPORT_HIDE_THRESHOLD),
+})
+// Cờ tính năng (trang admin → Tính năng). Chưa ai đổi thì KOC theo FEATURE_KOC, còn lại bật.
+const featureFlagStore: FeatureFlagStore = persistenceBackend === 'postgres'
+  ? new PostgresFeatureFlagStore(postgresPool!)
+  : new SqliteFeatureFlagStore(sqliteDatabasePath!)
+const featureFlags = new FeatureFlagService(featureFlagStore, defaultFeatureFlags(runtimeConfig.featureKoc))
+// Đăng bài KOC hẹn giờ: chạy ngay khi khởi động rồi mỗi phút (an toàn khi nhiều instance cùng chạy).
+// Cờ KOC tắt thì bỏ qua lượt đó.
+kocService.start(60_000, () => featureFlags.isEnabled('koc'))
 const app = createApp(
   repository,
   userDataRepository,
@@ -310,6 +333,8 @@ const app = createApp(
   postgresPool ? new PostgresOAuthStore(postgresPool) : undefined,
   shopProductRepository,
   generationRequests,
+  kocService,
+  featureFlags,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined
@@ -375,6 +400,7 @@ const shutdown = async (signal: string) => {
   console.log(`[shutdown] ${signal} received; draining connections.`)
   const releaseResources = async () => {
     storageCleanup.stop?.()
+    kocService.stop()
     await Promise.allSettled([
       Promise.resolve(repository.close()),
       Promise.resolve(userDataRepository.close()),
@@ -388,6 +414,8 @@ const shutdown = async (signal: string) => {
       Promise.resolve(generationRequests.close?.()),
       Promise.resolve(livePreviewService.close()),
       Promise.resolve(shopProductRepository.close()),
+      Promise.resolve(kocRepository.close()),
+      Promise.resolve(featureFlagStore.close?.()),
     ])
     await postgresPool?.end().catch(() => undefined)
   }

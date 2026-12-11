@@ -7,8 +7,9 @@ import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { outfitScoreLabel, type RecommendedOutfit } from '@/services/recommendation';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
+import { t } from '@/i18n';
 
 const MAX_THUMBS = 4;
 
@@ -19,6 +20,7 @@ type OutfitThumbnailsProps = {
 };
 
 export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThumbnailsProps) {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
 
@@ -27,9 +29,7 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
 
   return (
     <View style={{ gap: spacing.xs, paddingTop: spacing.xs }}>
-      <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700', fontSize: 11, letterSpacing: 0.3 }}>
-        GỢI Ý KHÁC
-      </AppText>
+      <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700', fontSize: 11, letterSpacing: 0.3 }}>{t('GỢI Ý KHÁC')}</AppText>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -54,7 +54,7 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
             <PressableScale
               key={outfit.id + index}
               accessibilityRole="button"
-              accessibilityLabel={`Chọn bộ: ${outfit.title}`}
+              accessibilityLabel={t('Chọn bộ: {0}', outfit.title)}
               accessibilityState={{ selected: isSelected }}
               scaleTo={0.97}
               hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
@@ -121,7 +121,7 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                 </AppText>
                 {outfitScoreLabel(outfit) && (
                   <AppText variant="caption" numberOfLines={1} style={{ color: colors.secondaryLabel, fontSize: 10 }}>
-                    {outfit.isOriginalSet ? 'Bộ gốc · ' : ''}{outfitScoreLabel(outfit)}
+                    {outfit.isOriginalSet ? t('Bộ gốc · ') : ''}{outfitScoreLabel(outfit)}
                   </AppText>
                 )}
               </View>

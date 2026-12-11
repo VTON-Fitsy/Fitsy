@@ -6,6 +6,7 @@ import { PressableScale } from '@/components/pressable-scale';
 
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
+import { t } from '@/i18n';
 
 type PreviewableImageProps = {
   uri: string;
@@ -17,7 +18,7 @@ type PreviewableImageProps = {
 
 export function PreviewableImage({
   uri,
-  title = 'Xem ảnh',
+  title = t('Xem ảnh'),
   style,
   contentFit = 'contain',
   transition,

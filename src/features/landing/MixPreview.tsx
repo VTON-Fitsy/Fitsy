@@ -75,22 +75,22 @@ export function MixPreview({ copy, language }: { copy: LandingCopy; language: La
   }
 
   return (
-    <section id="mix-preview" aria-labelledby="mix-title" className="relative z-10 px-4 py-10 sm:px-6 sm:py-16">
-      <div className="mx-auto max-w-6xl space-y-5">
+    <section id="mix-preview" aria-labelledby="mix-title" className="relative z-10 flex flex-col justify-center px-4 py-16 sm:min-h-[calc(100dvh-62px)] sm:px-6 sm:py-20">
+      <div className="mx-auto w-full max-w-6xl space-y-6">
         <header>
           <h2 id="mix-title" className="text-balance font-display text-2xl font-bold tracking-tight sm:text-3xl">{copy.mixTitle}</h2>
           <p className="mt-2 max-w-prose text-base leading-relaxed [color:var(--fitsy-muted)]">{finePointer ? copy.mixHint : copy.mixHintTouch}</p>
         </header>
 
-        <div className="grid items-start gap-4 lg:grid-cols-[1fr_1.1fr]">
-          <div className="min-w-0 rounded-2xl border p-4 [border-color:var(--fitsy-line)] [background:var(--fitsy-surface)]">
+        <div className="grid items-stretch gap-4 lg:grid-cols-[1fr_1.1fr]">
+          <div className="flex min-w-0 flex-col rounded-2xl border p-4 [border-color:var(--fitsy-line)] [background:var(--fitsy-surface)]">
             <h3 className="mb-3 text-base font-semibold">{copy.closet}</h3>
-            <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <ul className="grid flex-1 auto-rows-fr grid-cols-2 gap-2 sm:grid-cols-3">
               {catalog.map(piece => {
                 const isSelected = outfit.some(item => item.id === piece.id)
                 const isLocked = locked.has(piece.category as Slot)
                 return (
-                  <li key={piece.id} className="min-w-0">
+                  <li key={piece.id} className="min-w-0 [&>button]:h-full">
                     <button
                       type="button"
                       aria-pressed={isSelected}
@@ -167,14 +167,21 @@ export function MixPreview({ copy, language }: { copy: LandingCopy; language: La
               </button>
             </div>
 
-            <dl className="mt-4 grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1 text-sm tabular-nums">
-              <dt>{previous ? scoringCopy.harmony : scoringCopy.score}</dt><dd>{format(score.harmony)} / 100</dd>
-              {previous && <>
-                <dt>{scoringCopy.novelty}</dt><dd>{format(score.novelty)} / 100</dd>
-                {score.repetitionPenalty > 0 && <><dt>{scoringCopy.repetition}</dt><dd>{format(score.repetitionPenalty)}</dd></>}
-                <dt className="font-semibold">{scoringCopy.score}</dt><dd className="font-semibold">{format(overall)} / 100</dd>
-              </>}
-            </dl>
+            <div className="mt-4 flex items-end justify-between gap-3 rounded-xl border px-4 py-3 [border-color:var(--fitsy-line)] [background:var(--fitsy-raised)]">
+              <div>
+                <p className="text-xs font-medium [color:var(--fitsy-muted)]">{scoringCopy.score}</p>
+                <p className="font-display text-3xl font-bold leading-none tabular-nums">
+                  {format(previous ? overall : score.harmony)}<span className="ml-1 text-sm font-medium [color:var(--fitsy-muted)]">/ 100</span>
+                </p>
+              </div>
+              {previous && (
+                <p className="text-right text-xs leading-relaxed tabular-nums [color:var(--fitsy-muted)]">
+                  {scoringCopy.harmony} {format(score.harmony)}<br />
+                  {scoringCopy.novelty} {format(score.novelty)}
+                  {score.repetitionPenalty > 0 && <><br />{scoringCopy.repetition} {format(score.repetitionPenalty)}</>}
+                </p>
+              )}
+            </div>
             {previous && <button type="button" onClick={() => {
               setOutfit(outfit.map(item => locked.has(item.category as Slot) ? item : previous.find(piece => piece.category === item.category) ?? item))
               setPrevious(null)

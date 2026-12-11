@@ -8,7 +8,9 @@ import {
   type PersonImageRecord,
 } from './person-image.js'
 import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
-import type { SavedOutfitRecord } from './saved-outfit.js'
+import { parseStoredStyleProfile } from '../recommendations/style-profile.js'
+import type { StyleProfile } from '../recommendations/types.js'
+import { isInspirationPostId, parseOutfitKocItems, type OutfitInspirationSource, type SavedOutfitRecord } from './saved-outfit.js'
 import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
@@ -37,6 +39,56 @@ const SAVED_LOOKS_SELECT = 'SELECT id, garment_ids, created_at FROM saved_looks 
 const toSavedLook = (row: SavedLookRow): SavedLookRecord => ({
   id: row.id, ...(row.title === null ? {} : { title: row.title }), garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
 })
+
+type SavedOutfitRow = {
+  id: string; front_image_url: string; front_image_key: string | null
+  back_image_url: string | null; back_image_key: string | null
+  title: string | null; garment_ids: string[]; created_at: Date | string
+  koc_items: unknown; inspiration_post_id: string | null; inspiration_credit: boolean | null
+}
+const SAVED_OUTFIT_COLUMNS = `id, front_image_url, front_image_key, back_image_url, back_image_key,
+  garment_ids, created_at, title, koc_items, inspiration_post_id, inspiration_credit`
+const toSavedOutfit = (row: SavedOutfitRow): SavedOutfitRecord => ({
+  id: row.id, frontImageUrl: row.front_image_url, frontImageKey: row.front_image_key,
+  backImageUrl: row.back_image_url, backImageKey: row.back_image_key,
+  ...(row.title == null ? {} : { title: row.title }), garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
+  kocItems: parseOutfitKocItems(row.koc_items),
+  inspirationPostId: row.inspiration_post_id ?? null,
+  inspirationCredit: Boolean(row.inspiration_post_id) && Boolean(row.inspiration_credit),
+})
+/*
+ * Ghi bộ đồ. Cột KOC không có trong record (undefined) thì giữ giá trị cũ khi cập nhật, để lần lưu
+ * góc sau không xoá ảnh chụp món KOC / nguồn cảm hứng. Bài nguồn đã bị xoá thì ghi null (tránh lỗi khoá ngoại).
+ */
+const SAVE_OUTFIT_SQL = `
+  INSERT INTO saved_outfits (
+    id,user_id,front_image_url,front_image_key,back_image_url,back_image_key,garment_ids,created_at,
+    koc_items,inspiration_post_id,inspiration_credit
+  ) VALUES (
+    $1,$2,$3,$4,$5,$6,$7,$8,
+    COALESCE($9::jsonb,'[]'::jsonb),
+    (SELECT k.id FROM koc_posts k WHERE k.id = $10::uuid),
+    COALESCE($11::boolean,false)
+  )
+  ON CONFLICT (id) DO UPDATE SET
+    front_image_url=EXCLUDED.front_image_url, front_image_key=EXCLUDED.front_image_key,
+    back_image_url=EXCLUDED.back_image_url, back_image_key=EXCLUDED.back_image_key,
+    garment_ids=EXCLUDED.garment_ids, created_at=EXCLUDED.created_at,
+    koc_items=COALESCE($9::jsonb, saved_outfits.koc_items),
+    inspiration_post_id=CASE WHEN $12::boolean THEN EXCLUDED.inspiration_post_id ELSE saved_outfits.inspiration_post_id END,
+    inspiration_credit=COALESCE($11::boolean, saved_outfits.inspiration_credit)
+  WHERE saved_outfits.user_id = EXCLUDED.user_id
+`
+const saveOutfitValues = (userId: string, record: SavedOutfitRecord) => {
+  const postId = record.inspirationPostId === undefined ? undefined
+    : isInspirationPostId(record.inspirationPostId) ? record.inspirationPostId : null
+  return [record.id, userId, record.frontImageUrl, record.frontImageKey, record.backImageUrl,
+    record.backImageKey, record.garmentIds, record.createdAt,
+    record.kocItems === undefined ? null : JSON.stringify(record.kocItems),
+    postId ?? null,
+    record.inspirationCredit === undefined ? null : record.inspirationCredit,
+    postId !== undefined]
+}
 
 export class PostgresUserDataRepository implements UserDataRepository {
   readonly publicPolls: SharedPollStore
@@ -233,17 +285,9 @@ export class PostgresUserDataRepository implements UserDataRepository {
     const pagination = options?.limit !== undefined
       ? ` LIMIT $${values.push(options.limit)} OFFSET $${values.push(options.offset ?? 0)}`
       : ''
-    const result = await this.pool.query<{
-      id: string; front_image_url: string; front_image_key: string | null;
-      back_image_url: string | null; back_image_key: string | null;
-      title: string | null; garment_ids: string[]; created_at: Date | string
-    }>(`SELECT id, front_image_url, front_image_key, back_image_url, back_image_key,
-        garment_ids, created_at, title FROM saved_outfits WHERE user_id = $1 ORDER BY created_at DESC${pagination}`, values)
-    return result.rows.map((row) => ({
-      id: row.id, frontImageUrl: row.front_image_url, frontImageKey: row.front_image_key,
-      backImageUrl: row.back_image_url, backImageKey: row.back_image_key,
-      ...(row.title == null ? {} : { title: row.title }), garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at),
-    }))
+    const result = await this.pool.query<SavedOutfitRow>(`SELECT ${SAVED_OUTFIT_COLUMNS}
+      FROM saved_outfits WHERE user_id = $1 ORDER BY created_at DESC${pagination}`, values)
+    return result.rows.map(toSavedOutfit)
   }
 
   async renameOutfit(userId: string, id: string, title: string, onlyIfUnset = false) {
@@ -257,28 +301,14 @@ export class PostgresUserDataRepository implements UserDataRepository {
   }
 
   async findPendingOutfit(userId: string, frontImageUrl: string): Promise<SavedOutfitRecord | null> {
-    const result = await this.pool.query<{
-      id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null;
-      back_image_key: string | null; garment_ids: string[]; created_at: Date | string
-    }>(`SELECT id,front_image_url,front_image_key,back_image_url,back_image_key,garment_ids,created_at
+    const result = await this.pool.query<SavedOutfitRow>(`SELECT ${SAVED_OUTFIT_COLUMNS}
         FROM saved_outfits WHERE user_id=$1 AND front_image_url=$2 AND back_image_url IS NULL LIMIT 1`, [userId, frontImageUrl])
     const row = result.rows[0]
-    return row ? { id: row.id, frontImageUrl: row.front_image_url, frontImageKey: row.front_image_key,
-      backImageUrl: row.back_image_url, backImageKey: row.back_image_key, garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at) } : null
+    return row ? toSavedOutfit(row) : null
   }
 
   async saveOutfit(userId: string, record: SavedOutfitRecord): Promise<void> {
-    await this.pool.query(`
-      INSERT INTO saved_outfits (
-        id,user_id,front_image_url,front_image_key,back_image_url,back_image_key,garment_ids,created_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-      ON CONFLICT (id) DO UPDATE SET
-        front_image_url=EXCLUDED.front_image_url, front_image_key=EXCLUDED.front_image_key,
-        back_image_url=EXCLUDED.back_image_url, back_image_key=EXCLUDED.back_image_key,
-        garment_ids=EXCLUDED.garment_ids, created_at=EXCLUDED.created_at
-      WHERE saved_outfits.user_id = EXCLUDED.user_id
-    `, [record.id, userId, record.frontImageUrl, record.frontImageKey, record.backImageUrl,
-      record.backImageKey, record.garmentIds, record.createdAt])
+    await this.pool.query(SAVE_OUTFIT_SQL, saveOutfitValues(userId, record))
   }
 
   async saveOutfitIfBelowLimit(userId: string, record: SavedOutfitRecord, maxItems: number): Promise<boolean> {
@@ -297,10 +327,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
           return false
         }
       }
-      await client.query(
-        'INSERT INTO saved_outfits(id,user_id,front_image_url,front_image_key,back_image_url,back_image_key,garment_ids,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET front_image_url=EXCLUDED.front_image_url,front_image_key=EXCLUDED.front_image_key,back_image_url=EXCLUDED.back_image_url,back_image_key=EXCLUDED.back_image_key,garment_ids=EXCLUDED.garment_ids,created_at=EXCLUDED.created_at WHERE saved_outfits.user_id=EXCLUDED.user_id',
-        [record.id, userId, record.frontImageUrl, record.frontImageKey, record.backImageUrl, record.backImageKey, record.garmentIds, record.createdAt],
-      )
+      await client.query(SAVE_OUTFIT_SQL, saveOutfitValues(userId, record))
       await client.query('COMMIT')
       return true
     } catch (error) {
@@ -312,14 +339,29 @@ export class PostgresUserDataRepository implements UserDataRepository {
   }
 
   async deleteSavedOutfit(userId: string, id: string): Promise<SavedOutfitRecord | null> {
-    const result = await this.pool.query<{
-      id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null;
-      back_image_key: string | null; garment_ids: string[]; created_at: Date | string
-    }>(`DELETE FROM saved_outfits WHERE user_id=$1 AND id=$2 RETURNING
-        id,front_image_url,front_image_key,back_image_url,back_image_key,garment_ids,created_at`, [userId, id])
+    const result = await this.pool.query<SavedOutfitRow>(`DELETE FROM saved_outfits WHERE user_id=$1 AND id=$2 RETURNING
+        ${SAVED_OUTFIT_COLUMNS}`, [userId, id])
     const row = result.rows[0]
-    return row ? { id: row.id, frontImageUrl: row.front_image_url, frontImageKey: row.front_image_key,
-      backImageUrl: row.back_image_url, backImageKey: row.back_image_key, garmentIds: row.garment_ids ?? [], createdAt: iso(row.created_at) } : null
+    return row ? toSavedOutfit(row) : null
+  }
+
+  async setInspirationCredit(userId: string, id: string, credit: boolean): Promise<boolean> {
+    const result = await this.pool.query(
+      'UPDATE saved_outfits SET inspiration_credit=$3 WHERE user_id=$1 AND id::text=$2 AND inspiration_post_id IS NOT NULL',
+      [userId, id, credit],
+    )
+    return result.rowCount === 1
+  }
+
+  async inspirationSources(postIds: string[]): Promise<Record<string, OutfitInspirationSource>> {
+    const ids = [...new Set(postIds.filter(isInspirationPostId))]
+    if (!ids.length) return {}
+    const result = await this.pool.query<{ id: string; owner_id: string; status: string; display_name: string | null }>(
+      `SELECT k.id, k.owner_id, k.status, p.display_name FROM koc_posts k
+        LEFT JOIN profiles p ON p.id = k.owner_id WHERE k.id = ANY($1::uuid[])`, [ids])
+    return Object.fromEntries(result.rows.map((row) => [row.id, {
+      kocId: row.owner_id, kocName: row.display_name?.trim() || null, published: row.status === 'published',
+    }]))
   }
 
   async isImageKeySaved(userId: string, key: string): Promise<boolean> {
@@ -433,6 +475,19 @@ export class PostgresUserDataRepository implements UserDataRepository {
     return result.rowCount === 1
   }
 
+  async getStyleProfile(userId: string): Promise<StyleProfile | null> {
+    const result = await this.pool.query<{ profile: unknown }>('SELECT profile FROM style_profiles WHERE user_id=$1', [userId])
+    return result.rows[0] ? parseStoredStyleProfile(result.rows[0].profile) : null
+  }
+
+  async saveStyleProfile(userId: string, profile: StyleProfile): Promise<StyleProfile> {
+    await this.pool.query(`
+      INSERT INTO style_profiles (user_id, profile, updated_at) VALUES ($1, $2::jsonb, now())
+      ON CONFLICT (user_id) DO UPDATE SET profile=EXCLUDED.profile, updated_at=EXCLUDED.updated_at
+    `, [userId, JSON.stringify(profile)])
+    return profile
+  }
+
   async clearAllUserData(userId: string): Promise<DeletedUserData> {
     const client = await this.pool.connect()
     try {
@@ -453,6 +508,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
       await client.query('DELETE FROM saved_looks WHERE user_id=$1', [userId])
       await client.query('DELETE FROM outfit_worn_log WHERE user_id=$1', [userId])
       await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM style_profiles WHERE user_id=$1', [userId])
       await client.query('COMMIT')
       return {
         personImageKey: person.rows[0]?.image_key ?? null,

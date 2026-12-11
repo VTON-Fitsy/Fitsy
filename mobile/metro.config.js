@@ -20,4 +20,18 @@ config.resolver.extraNodeModules = {
   '@recommendation': path.resolve(projectRoot, 'src/features/outfits/recommendation'),
 }
 
+// Mã dùng chung (gợi ý outfit, src/shared) import `src/i18n` của web, vốn đọc localStorage/window.
+// Trên app, trỏ sang mobile/src/i18n.ts (cùng t, tServer, appLocale, appLanguage; ngôn ngữ lưu trên máy).
+const webI18n = path.resolve(projectRoot, 'src/i18n')
+const nativeI18n = path.resolve(__dirname, 'src/i18n.ts')
+const defaultResolveRequest = config.resolver.resolveRequest
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName.startsWith('.') && path.resolve(path.dirname(context.originModulePath), moduleName) === webI18n) {
+    return { type: 'sourceFile', filePath: nativeI18n }
+  }
+  return defaultResolveRequest
+    ? defaultResolveRequest(context, moduleName, platform)
+    : context.resolveRequest(context, moduleName, platform)
+}
+
 module.exports = config

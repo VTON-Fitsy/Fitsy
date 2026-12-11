@@ -17,24 +17,27 @@ import { QrCode } from '@/components/qr-code';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
+import { usernameHandle } from '../../../src/shared/social/username';
+import { t } from '@/i18n';
 
 const THEMES = [
-  { id: 'lavender', label: 'Oải hương', colors: ['#EFEAFF', '#FFE3EC'] as const, ink: '#141A3C' },
-  { id: 'sunset', label: 'Hoàng hôn', colors: ['#FFB38A', '#FF5A6E'] as const, ink: '#FFFFFF' },
-  { id: 'night', label: 'Đêm', colors: ['#141A3C', '#6E4BF2'] as const, ink: '#FFFFFF' },
+  { id: 'lavender', label: t('Oải hương'), colors: ['#EFEAFF', '#FFE3EC'] as const, ink: '#141A3C' },
+  { id: 'sunset', label: t('Hoàng hôn'), colors: ['#FFB38A', '#FF5A6E'] as const, ink: '#FFFFFF' },
+  { id: 'night', label: t('Đêm'), colors: ['#141A3C', '#6E4BF2'] as const, ink: '#FFFFFF' },
 ] as const;
 
 /** Thẻ chia sẻ outfit có khung Fitsy + mã QR mời bạn; chụp thành ảnh rồi mở bảng chia sẻ của máy. */
 export default function ShareCardRoute() {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
   const params = useLocalSearchParams<{ uri?: string }>();
   const uri = typeof params.uri === 'string' ? params.uri : '';
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const [theme, setTheme] = useState<(typeof THEMES)[number]>(THEMES[0]);
-  const [caption, setCaption] = useState('Outfit hôm nay ✨');
+  const [caption, setCaption] = useState(t('Outfit hôm nay ✨'));
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cardRef = useRef<ComponentRef<typeof View>>(null);
@@ -44,23 +47,23 @@ export default function ShareCardRoute() {
   const share = async () => {
     setError(null);
     if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) {
-      setError('Thiết bị này chưa hỗ trợ chia sẻ ảnh trực tiếp.');
+      setError(t('Thiết bị này chưa hỗ trợ chia sẻ ảnh trực tiếp.'));
       return;
     }
     setSharing(true);
     try {
       const file = await captureRef(cardRef as unknown as Parameters<typeof captureRef>[0], { format: 'png', quality: 1, result: 'tmpfile' });
       haptic.success();
-      await Sharing.shareAsync(file, { mimeType: 'image/png', dialogTitle: 'Chia sẻ outfit', UTI: 'public.png' });
+      await Sharing.shareAsync(file, { mimeType: 'image/png', dialogTitle: t('Chia sẻ outfit'), UTI: 'public.png' });
     } catch {
-      setError('Chưa tạo được ảnh để chia sẻ. Vui lòng thử lại.');
+      setError(t('Chưa tạo được ảnh để chia sẻ. Vui lòng thử lại.'));
     } finally {
       setSharing(false);
     }
   };
 
   return <>
-    <Stack.Screen options={{ title: 'Chia sẻ outfit' }}/>
+    <Stack.Screen options={{ title: t('Chia sẻ outfit') }}/>
     <KeyboardScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl }}>
       <Animated.View entering={FadeIn.duration(260)}>
       <View ref={cardRef} collapsable={false} style={{ borderRadius: radius.xl, overflow: 'hidden' }}>
@@ -69,17 +72,17 @@ export default function ShareCardRoute() {
             <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.full, backgroundColor: 'rgba(255,255,255,0.9)' }}>
               <FitsyWordmark size={22}/>
             </View>
-            {me && <AppText style={{ color: theme.ink, fontWeight: '700' }}>@{me.username}</AppText>}
+            {me && usernameHandle(me.username) && <AppText style={{ color: theme.ink, fontWeight: '700' }}>{usernameHandle(me.username)}</AppText>}
           </View>
           {uri
             ? <Image source={protectedImageSource(uri, session?.access_token)} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: radius.lg, backgroundColor: 'rgba(255,255,255,0.4)' }} contentFit="cover"/>
-            : <AppText style={{ color: theme.ink }}>Không tìm thấy ảnh.</AppText>}
+            : <AppText style={{ color: theme.ink }}>{t('Không tìm thấy ảnh.')}</AppText>}
           <AppText style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>{caption || ' '}</AppText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
             <View style={{ borderRadius: radius.sm, overflow: 'hidden' }}>
               <QrCode value={inviteLink} size={72}/>
             </View>
-            <AppText style={{ flex: 1, color: theme.ink, fontSize: 13, lineHeight: 18 }}>Quét để phối đồ cùng mình trên Fitsy — thử đồ bằng AI ngay trên ảnh của bạn.</AppText>
+            <AppText style={{ flex: 1, color: theme.ink, fontSize: 13, lineHeight: 18 }}>{t('Quét để phối đồ cùng mình trên Fitsy — thử đồ bằng AI ngay trên ảnh của bạn.')}</AppText>
           </View>
         </LinearGradient>
       </View>
@@ -96,12 +99,12 @@ export default function ShareCardRoute() {
         value={caption}
         onChangeText={setCaption}
         maxLength={40}
-        placeholder="Viết vài chữ cho outfit"
+        placeholder={t('Viết vài chữ cho outfit')}
         placeholderTextColor={colors.secondaryLabel}
         style={{ minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 16 }}
       />
       {error && <Notice tone="error" text={error} onDismiss={() => setError(null)}/>}
-      <AppButton title="Chia sẻ ảnh" icon="link" loading={sharing} disabled={!uri} onPress={() => void share()}/>
+      <AppButton title={t('Chia sẻ ảnh')} icon="link" loading={sharing} disabled={!uri} onPress={() => void share()}/>
     </KeyboardScrollView>
   </>;
 }

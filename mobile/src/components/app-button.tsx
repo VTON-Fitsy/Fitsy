@@ -4,7 +4,7 @@ import { AppText } from '@/components/app-text';
 import { AppIcon, type AppIconName } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 
 export function AppButton({
   title,
@@ -26,6 +26,7 @@ export function AppButton({
   icon?: AppIconName;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
   const brand = useBrandColors();
   const backgroundColor = variant === 'primary' ? brand.primary : variant === 'destructive' ? colors.destructive : colors.surface;
   const textColor = variant === 'primary' || variant === 'destructive' ? colors.onBrand : colors.label;

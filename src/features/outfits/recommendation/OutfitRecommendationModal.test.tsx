@@ -1,126 +1,102 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { OutfitRecommendationModal } from './OutfitRecommendationModal'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Garment } from '../../../types/fitting-room'
+import type { RecommendationResponse } from '../../../types/recommendation-api'
+import { OutfitRecommendationModal } from './OutfitRecommendationModal'
 
-const mockGarments: Garment[] = [
-  {
-    id: 'top-1',
-    name: 'Áo thun trắng cotton',
-    category: 'tops',
-    frontOriginalUrl: '/mock/top1.jpg',
-    frontProcessedUrl: '/mock/top1.png',
-    backOriginalUrl: null,
-    backProcessedUrl: null,
-    createdAt: '2026-01-01',
-  },
-  {
-    id: 'bottom-1',
-    name: 'Quần tây xám chỉn chu',
-    category: 'bottoms',
-    frontOriginalUrl: '/mock/bot1.jpg',
-    frontProcessedUrl: '/mock/bot1.png',
-    backOriginalUrl: null,
-    backProcessedUrl: null,
-    createdAt: '2026-01-01',
-  },
-]
+const api = vi.hoisted(() => ({
+  fetchRecommendations: vi.fn(),
+  readCachedRecommendations: vi.fn(),
+  swapRecommendation: vi.fn(),
+  writeCachedRecommendations: vi.fn(),
+}))
+vi.mock('../../../services/recommendation-api', () => api)
+vi.mock('../../../services/outfit-feedback-api', () => ({ sendOutfitFeedback: vi.fn(), fetchOutfitAffinity: vi.fn() }))
+vi.mock('../../../services/style-profile-api', () => ({ migrateLegacyStylePreferences: vi.fn().mockResolvedValue(undefined) }))
 
-describe('OutfitRecommendationModal - Anti-regression for Occasion Chips', () => {
+const garment = (id: string, name: string, category: Garment['category']): Garment => ({
+  id, name, category,
+  frontOriginalUrl: `/mock/${id}.jpg`, frontProcessedUrl: `/mock/${id}.png`,
+  backOriginalUrl: null, backProcessedUrl: null, createdAt: '2026-01-01',
+})
+
+const tee = garment('top-1', 'Áo thun trắng cotton', 'tops')
+const trousers = garment('bottom-1', 'Quần tây xám chỉn chu', 'bottoms')
+const sneakers = garment('shoe-1', 'Giày sneaker trắng', 'shoes')
+
+const response = (overrides: Partial<RecommendationResponse> = {}): RecommendationResponse => ({
+  outfits: [{
+    id: 'top-1:bottom-1', score: 88, tier: 'excellent',
+    parts: { weather: 90, proportion: 85, color: 90, preference: 87 },
+    isOriginalSet: false, tags: ['Bình thường', 'Dễ chịu'], explanation: 'Bình thường, màu sắc hài hòa, hợp 24°C.',
+    slots: { tops: tee, bottoms: trousers, shoes: sneakers, accessories: [] },
+  }],
+  gaps: [],
+  missingShoes: false,
+  ...overrides,
+})
+
+const renderModal = () => render(
+  <OutfitRecommendationModal open={true} userId="u1" garments={[tee, trousers, sneakers]} onClose={vi.fn()} onApplyOutfit={vi.fn()} />,
+)
+
+const VIBE_LABELS = ['Bình thường', 'Năng động', 'Cá tính', 'Thư sinh', 'Lịch sự', 'Sang trọng', 'Truyền thống']
+
+describe('OutfitRecommendationModal', () => {
   beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    api.fetchRecommendations.mockResolvedValue(response())
+    api.readCachedRecommendations.mockReturnValue(null)
+    api.swapRecommendation.mockResolvedValue(null)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
     vi.clearAllMocks()
   })
 
-  it('renders exactly one chip per occasion without any duplicate chips', () => {
-    render(
-      <OutfitRecommendationModal
-        open={true}
-        garments={mockGarments}
-        onClose={vi.fn()}
-        onApplyOutfit={vi.fn()}
-      />
-    )
-
+  it('hiện đúng 7 chip tính chất, mỗi chip một lần', () => {
+    renderModal()
     const toolbar = screen.getByRole('toolbar', { name: /Bộ lọc nhanh/i })
-    expect(toolbar).toBeInTheDocument()
-
-    // Find all buttons inside the toolbar
     const buttons = within(toolbar).getAllByRole('button')
-
-    // Extract occasion chip labels (excluding weather button)
-    const occasionLabels = ['Dạo phố', 'Đi làm', 'Dự tiệc', 'Thể thao']
-    const matchedChips: { [key: string]: HTMLElement[] } = {}
-
-    occasionLabels.forEach((label) => {
-      matchedChips[label] = buttons.filter((btn) => btn.textContent?.includes(label))
-    })
-
-    // Verify each occasion appears EXACTLY ONCE
-    occasionLabels.forEach((label) => {
-      expect(
-        matchedChips[label],
-        `Expected exactly 1 chip for "${label}", but found ${matchedChips[label].length}`
-      ).toHaveLength(1)
-    })
-
-    // Verify there are no dashed duplicate chips for "Đi làm" or "Dạo phố"
-    const allButtonTexts = buttons.map((btn) => btn.textContent || '')
-    const uniqueOccasionNames = new Set(
-      allButtonTexts
-        .map((text) => occasionLabels.find((label) => text.includes(label)))
-        .filter(Boolean)
-    )
-    expect(uniqueOccasionNames.size).toBe(occasionLabels.length)
+    for (const label of VIBE_LABELS) expect(buttons.filter((button) => button.textContent?.includes(label))).toHaveLength(1)
+    // 1 nút thời tiết + 7 chip tính chất
+    expect(buttons).toHaveLength(8)
   })
 
-  it('merges calendar schedule indicator ("Hôm nay" / chấm tím) into the matching occasion chip without creating an extra chip', () => {
-    render(
-      <OutfitRecommendationModal
-        open={true}
-        garments={mockGarments}
-        onClose={vi.fn()}
-        onApplyOutfit={vi.fn()}
-      />
-    )
 
-    const toolbar = screen.getByRole('toolbar', { name: /Bộ lọc nhanh/i })
-    const homNayBadge = within(toolbar).getByText('Hôm nay')
-    expect(homNayBadge).toBeInTheDocument()
-
-    // The "Hôm nay" badge must be inside an occasion button (either "Đi làm" on weekdays or "Dạo phố" on weekends)
-    const parentButton = homNayBadge.closest('button')
-    expect(parentButton).not.toBeNull()
-    const buttonText = parentButton?.textContent || ''
-    expect(buttonText.includes('Đi làm') || buttonText.includes('Dạo phố')).toBe(true)
-
-    // Total occasion buttons must be strictly 4
-    const buttons = within(toolbar).getAllByRole('button')
-    // 1 weather button + 4 occasion buttons = 5 total buttons in toolbar
-    expect(buttons).toHaveLength(5)
+  it('bấm "Lịch sự" gọi API với tính chất smart', async () => {
+    renderModal()
+    fireEvent.click(within(screen.getByRole('toolbar', { name: /Bộ lọc nhanh/i })).getByRole('button', { name: /Thư sinh/i }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    fireEvent.click(within(screen.getByRole('toolbar', { name: /Bộ lọc nhanh/i })).getByRole('button', { name: /Lịch sự/i }))
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(api.fetchRecommendations).toHaveBeenLastCalledWith(expect.objectContaining({ vibe: 'smart' }))
   })
 
-  it('updates selected occasion when clicking an occasion chip', () => {
-    render(
-      <OutfitRecommendationModal
-        open={true}
-        garments={mockGarments}
-        onClose={vi.fn()}
-        onApplyOutfit={vi.fn()}
-      />
-    )
+  it('hiện nhãn mức điểm Xuất sắc cho bộ tốt nhất', async () => {
+    renderModal()
+    expect(await screen.findByText(/Xuất sắc/)).toBeInTheDocument()
+    expect(screen.getByText(/Áo thun trắng cotton phối Quần tây xám chỉn chu/)).toBeInTheDocument()
+  })
 
-    const toolbar = screen.getByRole('toolbar', { name: /Bộ lọc nhanh/i })
-    const workButton = within(toolbar).getByRole('button', { name: /Đi làm/i })
-    const partyButton = within(toolbar).getByRole('button', { name: /Dự tiệc/i })
+  it('tủ chưa có giày hiện lời nhắc thêm giày', async () => {
+    api.fetchRecommendations.mockResolvedValue(response({ missingShoes: true }))
+    renderModal()
+    expect(await screen.findByText(/Thêm giày để hoàn thiện/)).toBeInTheDocument()
+  })
 
-    // Click "Dự tiệc"
-    fireEvent.click(partyButton)
-    expect(partyButton).toHaveAttribute('aria-pressed', 'true')
-    expect(workButton).toHaveAttribute('aria-pressed', 'false')
+  it('mất mạng thì hiện bộ đã lưu và nút Thử lại', async () => {
+    api.fetchRecommendations.mockRejectedValue(new Error('offline'))
+    api.readCachedRecommendations.mockReturnValue(response())
+    renderModal()
+    expect(await screen.findByRole('button', { name: /Thử lại/ })).toBeInTheDocument()
+    expect(screen.getByText(/Áo thun trắng cotton phối Quần tây xám chỉn chu/)).toBeInTheDocument()
+    expect(api.readCachedRecommendations).toHaveBeenCalledWith('u1', expect.objectContaining({ vibe: expect.any(String) }))
+  })
 
-    // Click "Đi làm"
-    fireEvent.click(workButton)
-    expect(workButton).toHaveAttribute('aria-pressed', 'true')
-    expect(partyButton).toHaveAttribute('aria-pressed', 'false')
+  it('bấm đổi áo gọi API đổi món với ô tops và id các món', async () => {
+    renderModal()
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi áo khác' }))
+    await waitFor(() => expect(api.swapRecommendation).toHaveBeenCalledWith(expect.objectContaining({ slot: 'tops', garmentIds: ['top-1', 'bottom-1', 'shoe-1'] })))
   })
 })

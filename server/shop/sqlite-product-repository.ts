@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3'
-import type { ShopProductRepository } from './product-repository.js'
+import type { ShopProductRepository, ShopProductReviewExpectation } from './product-repository.js'
 import type { ManagedShopProduct, NewShopProduct, ShopProduct, ShopProductEdit, ShopProductStatus } from './types.js'
 
 type Row = {
@@ -12,6 +12,9 @@ type Row = {
   affiliate_url: string
   sub_id: string | null
   status: ShopProductStatus
+  review_note: string | null
+  reviewed_by: string | null
+  reviewed_at: string | null
   created_at: string
   updated_at: string
   click_count?: number
@@ -27,6 +30,9 @@ const fromRow = (row: Row): ShopProduct => ({
   affiliateUrl: row.affiliate_url,
   subId: row.sub_id,
   status: row.status,
+  reviewNote: row.review_note ?? null,
+  reviewedBy: row.reviewed_by ?? null,
+  reviewedAt: row.reviewed_at ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 })
@@ -61,6 +67,17 @@ export class SqliteShopProductRepository implements ShopProductRepository {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS shop_product_events_product_created_idx ON shop_product_events(product_id, created_at);`)
+    // Cột duyệt sản phẩm (tương đương migration 029 bên Postgres).
+    const existing = new Set((this.database.pragma('table_info(shop_products)') as Array<{ name: string }>).map(column => column.name))
+    for (const [name, definition] of [['review_note', 'TEXT'], ['reviewed_by', 'TEXT'], ['reviewed_at', 'TEXT']] as const) {
+      if (!existing.has(name)) this.database.exec(`ALTER TABLE shop_products ADD COLUMN ${name} ${definition}`)
+    }
+  }
+
+  /** Bảng users (AuthStore + cột role của SqliteAdminRepository) nằm chung file; có thể chưa có khi chạy riêng. */
+  private hasUserRoles(): boolean {
+    const columns = this.database.pragma('table_info(users)') as Array<{ name: string }>
+    return columns.some(column => column.name === 'role')
   }
 
   listActive(limit: number): ShopProduct[] {
@@ -83,19 +100,27 @@ export class SqliteShopProductRepository implements ShopProductRepository {
   create(product: NewShopProduct): ShopProduct | null {
     const now = new Date().toISOString()
     const result = this.database.prepare(`INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,'active',?,?) ON CONFLICT(owner_id, affiliate_url) DO NOTHING`)
-      .run(product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, now, now)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id, affiliate_url) DO NOTHING`)
+      .run(product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, product.status ?? 'active', now, now)
     return result.changes === 1 ? this.findById(product.id) : null
   }
 
-  setStatus(id: string, status: ShopProductStatus): ShopProduct | null {
-    this.database.prepare('UPDATE shop_products SET status=?, updated_at=? WHERE id=?').run(status, new Date().toISOString(), id)
-    return this.findById(id)
+  setStatus(id: string, status: 'active' | 'hidden'): ShopProduct | null {
+    const result = this.database.prepare("UPDATE shop_products SET status=?, updated_at=? WHERE id=? AND status IN ('active','hidden')")
+      .run(status, new Date().toISOString(), id)
+    return result.changes === 1 ? this.findById(id) : null
   }
 
-  update(id: string, edit: ShopProductEdit): ShopProduct | null {
-    this.database.prepare('UPDATE shop_products SET title=?, price_vnd=?, image_url=?, updated_at=? WHERE id=?')
-      .run(edit.title, edit.priceVnd, edit.imageUrl, new Date().toISOString(), id)
+  update(id: string, edit: ShopProductEdit, options: { requireReviewOnImageChange?: boolean } = {}): ShopProduct | null {
+    // Biểu thức trong SET đọc giá trị cũ của dòng, nên "ảnh có đổi không" được so ngay lúc ghi.
+    const reset = "@review = 1 AND image_url IS NOT @imageUrl"
+    this.database.prepare(`UPDATE shop_products SET title=@title, price_vnd=@priceVnd, image_url=@imageUrl, updated_at=@now,
+        status=CASE WHEN ${reset} THEN 'pending' ELSE status END,
+        review_note=CASE WHEN ${reset} THEN NULL ELSE review_note END,
+        reviewed_by=CASE WHEN ${reset} THEN NULL ELSE reviewed_by END,
+        reviewed_at=CASE WHEN ${reset} THEN NULL ELSE reviewed_at END
+      WHERE id=@id`)
+      .run({ id, title: edit.title, priceVnd: edit.priceVnd, imageUrl: edit.imageUrl, now: new Date().toISOString(), review: options.requireReviewOnImageChange ? 1 : 0 })
     return this.findById(id)
   }
 
@@ -106,6 +131,44 @@ export class SqliteShopProductRepository implements ShopProductRepository {
   recordClick(productId: string, userId: string | null): void {
     this.database.prepare("INSERT INTO shop_product_events(product_id,user_id,kind,created_at) SELECT id,?,'click',? FROM shop_products WHERE id=?")
       .run(userId, new Date().toISOString(), productId)
+  }
+
+  review(id: string, decision: 'active' | 'rejected', reviewerId: string, note: string | null, expected?: ShopProductReviewExpectation): ShopProduct | null {
+    const now = new Date().toISOString()
+    const result = this.database.prepare(`UPDATE shop_products SET status=@decision, review_note=@note, reviewed_by=@reviewerId, reviewed_at=@now, updated_at=@now
+      WHERE id=@id AND status='pending' AND (@check = 0 OR (title=@title AND image_url IS @imageUrl))`)
+      .run({ id, decision, note, reviewerId, now, check: expected ? 1 : 0, title: expected?.title ?? null, imageUrl: expected?.imageUrl ?? null })
+    return result.changes === 1 ? this.findById(id) : null
+  }
+
+  listTaggable(ownerId: string, limit: number): ShopProduct[] {
+    const rows = (this.hasUserRoles()
+      ? this.database.prepare(`SELECT p.* FROM shop_products p
+          WHERE (p.owner_id=? AND p.status IN ('active','pending'))
+             OR (p.status='active' AND EXISTS (SELECT 1 FROM users u WHERE u.id=p.owner_id AND u.role='admin'))
+          ORDER BY p.created_at DESC, p.rowid DESC LIMIT ?`).all(ownerId, limit)
+      : this.database.prepare(`SELECT * FROM shop_products WHERE owner_id=? AND status IN ('active','pending')
+          ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(ownerId, limit)) as Row[]
+    return rows.map(fromRow)
+  }
+
+  listByStatus(status: ShopProductStatus, limit: number): ShopProduct[] {
+    const rows = this.database.prepare('SELECT * FROM shop_products WHERE status=? ORDER BY created_at ASC, rowid ASC LIMIT ?').all(status, limit) as Row[]
+    return rows.map(fromRow)
+  }
+
+  findManyByIds(ids: string[]): ShopProduct[] {
+    const unique = [...new Set(ids)]
+    if (!unique.length) return []
+    const rows = this.database.prepare('SELECT * FROM shop_products WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(unique)) as Row[]
+    return rows.map(fromRow)
+  }
+
+  ownerRoles(ownerIds: string[]): Record<string, string> {
+    const unique = [...new Set(ownerIds)]
+    if (!unique.length || !this.hasUserRoles()) return {}
+    const rows = this.database.prepare('SELECT id, role FROM users WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(unique)) as Array<{ id: string; role: string }>
+    return Object.fromEntries(rows.map(row => [row.id, row.role]))
   }
 
   close(): void {

@@ -1,8 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { appLanguage } from './i18n'
 import App from './App'
+import { loadFeatureFlags } from './lib/features'
 import { AppErrorBoundary } from './shared/components/AppErrorBoundary'
 import './styles/index.css'
+
+document.documentElement.lang = appLanguage()
 
 type SentryBrowser = typeof import('@sentry/react')
 
@@ -102,10 +106,13 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload()
 })
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <AppErrorBoundary onError={reportRenderError}>
-      <App />
-    </AppErrorBoundary>
-  </StrictMode>,
-)
+// Cờ tính năng (admin bật/tắt) cần có trước khi vẽ menu và trang; tối đa ~2,5 giây, lỗi thì dùng mặc định.
+void loadFeatureFlags().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <AppErrorBoundary onError={reportRenderError}>
+        <App />
+      </AppErrorBoundary>
+    </StrictMode>,
+  )
+})

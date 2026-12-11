@@ -14,6 +14,18 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{ table: string; column: string; mi
   { table: 'outfit_feedback', column: 'removed_id', migration: '018_outfit_feedback.sql' },
   { table: 'shop_products', column: 'affiliate_url', migration: '019_shop_products.sql' },
   { table: 'shop_product_events', column: 'kind', migration: '019_shop_products.sql' },
+  { table: 'style_profiles', column: 'profile', migration: '028_style_profiles.sql' },
+  { table: 'koc_posts', column: 'status', migration: '029_koc_review.sql' },
+  { table: 'koc_post_items', column: 'match_level', migration: '029_koc_review.sql' },
+  { table: 'shop_products', column: 'reviewed_by', migration: '029_koc_review.sql' },
+  { table: 'profiles', column: 'koc_trusted', migration: '029_koc_review.sql' },
+  { table: 'koc_post_items', column: 'category', migration: '030_koc_inspiration.sql' },
+  { table: 'koc_post_saves', column: 'post_id', migration: '030_koc_inspiration.sql' },
+  { table: 'wishlist_products', column: 'product_id', migration: '030_koc_inspiration.sql' },
+  { table: 'koc_item_reports', column: 'reason', migration: '030_koc_inspiration.sql' },
+  { table: 'saved_outfits', column: 'inspiration_post_id', migration: '030_koc_inspiration.sql' },
+  { table: 'feature_flags', column: 'enabled', migration: '031_feature_flags.sql' },
+  { table: 'koc_post_events', column: 'dedupe_key', migration: '032_koc_post_events.sql' },
 ]
 
 /** Trả danh sách migration còn thiếu (rỗng nghĩa là schema đủ). */

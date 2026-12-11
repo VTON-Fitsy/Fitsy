@@ -2,7 +2,9 @@ import { Check, LoaderCircle, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { FriendGroup, OutfitPolicy } from '../../../server/social/types'
-import type { SavedOutfit } from '../../types/fitting-room'
+import type { Garment, SavedOutfit } from '../../types/fitting-room'
+import { appLocale, t } from '../../i18n'
+import { OutfitGarmentList } from './OutfitGarmentList'
 
 type EditOutfitModalProps = {
   outfit: SavedOutfit | null
@@ -11,6 +13,8 @@ type EditOutfitModalProps = {
   currentVisibility: OutfitPolicy['visibility']
   currentGroupIds: string[]
   groups: FriendGroup[]
+  /** Tủ đồ để hiện các món đã phối trong bộ này. */
+  garments?: readonly Garment[]
   onClose: () => void
   onSave: (id: string, updates: {
     title?: string | null
@@ -33,6 +37,7 @@ export function EditOutfitModal({
   currentVisibility,
   currentGroupIds,
   groups,
+  garments = [],
   onClose,
   onSave,
   onRemoveAngle,
@@ -81,7 +86,7 @@ export function EditOutfitModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (visibility === 'groups' && groupIds.length === 0) {
-      setError('Hãy chọn ít nhất một nhóm được xem bộ đồ này.')
+      setError(t('Hãy chọn ít nhất một nhóm được xem bộ đồ này.'))
       return
     }
     setIsSaving(true)
@@ -94,7 +99,7 @@ export function EditOutfitModal({
       })
       onClose()
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Không thể lưu thay đổi.')
+      setError(saveError instanceof Error ? saveError.message : t('Không thể lưu thay đổi.'))
     } finally {
       setIsSaving(false)
     }
@@ -126,7 +131,7 @@ export function EditOutfitModal({
         }
       }
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : 'Không thể gỡ ảnh.')
+      setError(removeError instanceof Error ? removeError.message : t('Không thể gỡ ảnh.'))
     } finally {
       setIsRemoving(false)
     }
@@ -143,7 +148,7 @@ export function EditOutfitModal({
       <section
         role="dialog"
         aria-modal="true"
-        aria-label="Chỉnh sửa bộ thử"
+        aria-label={t('Chỉnh sửa bộ thử')}
         className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden border border-black/10 bg-panel shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-[28px]"
       >
         {/* Mobile drag handle indicator */}
@@ -158,7 +163,7 @@ export function EditOutfitModal({
               <Pencil size={15} />
             </span>
             <div>
-              <h2 className="font-display text-base font-bold text-ink sm:text-lg">Chỉnh sửa bộ thử</h2>
+              <h2 className="font-display text-base font-bold text-ink sm:text-lg">{t('Chỉnh sửa bộ thử')}</h2>
               <p className="text-[11px] text-ink/45">{currentTitle || defaultTitle}</p>
             </div>
           </div>
@@ -166,7 +171,7 @@ export function EditOutfitModal({
             type="button"
             onClick={onClose}
             className="grid size-8 place-items-center rounded-full text-ink/40 transition hover:bg-black/5 hover:text-ink"
-            aria-label="Đóng"
+            aria-label={t('Đóng')}
           >
             <X size={16} />
           </button>
@@ -180,12 +185,22 @@ export function EditOutfitModal({
             </div>
           )}
 
+          {/* Số món, ngày tạo và các món đã phối: chỉ hiện ở màn sửa, không hiện trên thẻ ngoài. */}
+          <div className="mb-5 overflow-hidden rounded-2xl border border-black/[0.06] bg-white/70">
+            <p className="px-4 pt-3 text-[11px] font-semibold text-ink/55">
+              {t('{0} món', currentOutfit.garmentIds.length + (currentOutfit.kocItems?.length ?? 0))}
+              {' · '}
+              {new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(currentOutfit.createdAt))}
+            </p>
+            <OutfitGarmentList garmentIds={currentOutfit.garmentIds} garments={garments} kocItems={currentOutfit.kocItems} />
+          </div>
+
           {/* Visual Previews - Tỉ lệ khung vừa vặn chuẩn chỉnh */}
           <div className="mb-5">
             <div className="mb-2 flex items-center justify-between">
-              <label className="text-xs font-bold text-ink/70">Góc nhìn ảnh</label>
+              <label className="text-xs font-bold text-ink/70">{t('Góc nhìn ảnh')}</label>
               <span className="text-[11px] text-ink/40">
-                {hasBack ? 'Bộ 2 góc đầy đủ' : 'Bộ 1 góc'}
+                {hasBack ? t('Bộ 2 góc đầy đủ') : t('Bộ 1 góc')}
               </span>
             </div>
 
@@ -194,22 +209,20 @@ export function EditOutfitModal({
               <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
                 <img
                   src={currentOutfit.frontImageUrl}
-                  alt="Góc trước"
+                  alt={t('Góc trước')}
                   className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
                 />
-                <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                  TRƯỚC
-                </span>
+                <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
 
                 {/* Action buttons on image */}
                 <div className="absolute right-2 top-2 flex items-center gap-1.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                   {onZoom && (
                     <button
                       type="button"
-                      onClick={() => onZoom(currentOutfit.frontImageUrl, `${currentTitle || defaultTitle} - Mặt trước`)}
+                      onClick={() => onZoom(currentOutfit.frontImageUrl, t('{0} - Mặt trước', currentTitle || defaultTitle))}
                       className="grid size-7 place-items-center rounded-xl bg-white/95 text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:scale-105"
-                      title="Phóng to"
-                      aria-label="Phóng to ảnh trước"
+                      title={t('Phóng to')}
+                      aria-label={t('Phóng to ảnh trước')}
                     >
                       <Maximize2 size={12} />
                     </button>
@@ -218,8 +231,8 @@ export function EditOutfitModal({
                     type="button"
                     onClick={() => setPendingRemoval({ angle: 'front' })}
                     className="grid size-7 place-items-center rounded-xl bg-white/95 text-red-600 shadow-sm backdrop-blur-md transition hover:bg-red-50 hover:scale-105"
-                    title="Gỡ ảnh này"
-                    aria-label="Gỡ ảnh trước"
+                    title={t('Gỡ ảnh này')}
+                    aria-label={t('Gỡ ảnh trước')}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -231,11 +244,11 @@ export function EditOutfitModal({
                 <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
                   <img
                     src={currentOutfit.backImageUrl}
-                    alt="Góc sau"
+                    alt={t('Góc sau')}
                     className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
                   />
                   <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
-                    SAU
+                    {t('SAU')}
                   </span>
 
                   {/* Action buttons on image */}
@@ -243,10 +256,10 @@ export function EditOutfitModal({
                     {onZoom && (
                       <button
                         type="button"
-                        onClick={() => onZoom(currentOutfit.backImageUrl!, `${currentTitle || defaultTitle} - Mặt sau`)}
+                        onClick={() => onZoom(currentOutfit.backImageUrl!, t('{0} - Mặt sau', currentTitle || defaultTitle))}
                         className="grid size-7 place-items-center rounded-xl bg-white/95 text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:scale-105"
-                        title="Phóng to"
-                        aria-label="Phóng to ảnh sau"
+                        title={t('Phóng to')}
+                        aria-label={t('Phóng to ảnh sau')}
                       >
                         <Maximize2 size={12} />
                       </button>
@@ -255,8 +268,8 @@ export function EditOutfitModal({
                       type="button"
                       onClick={() => setPendingRemoval({ angle: 'back' })}
                       className="grid size-7 place-items-center rounded-xl bg-white/95 text-red-600 shadow-sm backdrop-blur-md transition hover:bg-red-50 hover:scale-105"
-                      title="Gỡ ảnh này"
-                      aria-label="Gỡ ảnh sau"
+                      title={t('Gỡ ảnh này')}
+                      aria-label={t('Gỡ ảnh sau')}
                     >
                       <Trash2 size={12} />
                     </button>
@@ -268,9 +281,7 @@ export function EditOutfitModal({
 
           {/* Title Input */}
           <div className="mb-6">
-            <label className="mb-1.5 block text-xs font-bold text-ink">
-              Tên bộ thử
-            </label>
+            <label className="mb-1.5 block text-xs font-bold text-ink">{t('Tên bộ thử')}</label>
             <input
               type="text"
               value={title}
@@ -279,24 +290,21 @@ export function EditOutfitModal({
               maxLength={60}
               className="w-full rounded-2xl border border-black/[0.08] bg-white px-4 py-2.5 text-sm text-ink outline-none transition focus:border-sage-400 focus:ring-2 focus:ring-sage-400/20"
             />
-            <p className="mt-1 text-[11px] text-ink/40">
-              Để trống sẽ sử dụng tên mặc định ({defaultTitle}).
+            <p className="mt-1 text-[11px] text-ink/40">{t('Để trống sẽ sử dụng tên mặc định (')}{defaultTitle}).
             </p>
           </div>
 
           <div className="mb-6 border-t border-black/[0.06] pt-5">
-            <label className="mb-1.5 block text-xs font-bold text-ink" htmlFor="outfit-visibility">
-              Ai được xem?
-            </label>
+            <label className="mb-1.5 block text-xs font-bold text-ink" htmlFor="outfit-visibility">{t('Ai được xem?')}</label>
             <select
               id="outfit-visibility"
               value={visibility}
               onChange={(event) => setVisibility(event.target.value as OutfitPolicy['visibility'])}
               className="w-full rounded-2xl border border-black/[0.08] bg-white px-4 py-2.5 text-sm font-semibold text-ink outline-none transition focus:border-sage-400 focus:ring-2 focus:ring-sage-400/20"
             >
-              <option value="private">Chỉ mình tôi</option>
-              <option value="friends">Bạn bè</option>
-              <option value="groups">Nhóm đã chọn</option>
+              <option value="private">{t('Chỉ mình tôi')}</option>
+              <option value="friends">{t('Bạn bè')}</option>
+              <option value="groups">{t('Nhóm đã chọn')}</option>
             </select>
 
             {visibility === 'groups' && (
@@ -317,9 +325,7 @@ export function EditOutfitModal({
                     <span>{group.name}</span>
                   </label>
                 )) : (
-                  <p className="rounded-2xl bg-black/[0.035] px-4 py-3 text-xs font-semibold text-ink/55">
-                    Chưa có nhóm bạn bè.
-                  </p>
+                  <p className="rounded-2xl bg-black/[0.035] px-4 py-3 text-xs font-semibold text-ink/55">{t('Chưa có nhóm bạn bè.')}</p>
                 )}
               </div>
             )}
@@ -332,16 +338,14 @@ export function EditOutfitModal({
               onClick={onClose}
               disabled={isSaving || isRemoving}
               className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink transition hover:bg-black/5"
-            >
-              Huỷ
-            </button>
+            >{t('Huỷ')}</button>
             <button
               type="submit"
               disabled={isSaving || isRemoving}
               className="inline-flex items-center gap-1.5 rounded-full bg-ink px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-black disabled:opacity-40"
             >
               {isSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} />}
-              <span>Lưu thay đổi</span>
+              <span>{t('Lưu thay đổi')}</span>
             </button>
           </div>
         </form>
@@ -360,17 +364,17 @@ export function EditOutfitModal({
               </div>
               <h3 id="confirm-remove-title" className="font-display text-base font-bold text-ink">
                 {pendingRemoval.angle === 'back'
-                  ? 'Gỡ ảnh góc sau?'
+                  ? t('Gỡ ảnh góc sau?')
                   : hasBack
-                    ? 'Gỡ ảnh góc trước?'
-                    : 'Xoá bộ thử này?'}
+                    ? t('Gỡ ảnh góc trước?')
+                    : t('Xoá bộ thử này?')}
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-ink/65">
                 {pendingRemoval.angle === 'back'
-                  ? 'Bạn có chắc chắn muốn gỡ ảnh góc sau khỏi bộ thử này không? Bộ thử sẽ chỉ còn lại góc trước.'
+                  ? t('Bạn có chắc chắn muốn gỡ ảnh góc sau khỏi bộ thử này không? Bộ thử sẽ chỉ còn lại góc trước.')
                   : hasBack
-                    ? 'Gỡ ảnh góc trước sẽ chuyển ảnh góc sau thành ảnh chính của bộ thử. Bạn có muốn tiếp tục?'
-                    : 'Bộ thử chỉ còn một ảnh này. Gỡ ảnh sẽ xoá toàn bộ bộ thử khỏi danh sách. Bạn có chắc chắn muốn xoá không?'}
+                    ? t('Gỡ ảnh góc trước sẽ chuyển ảnh góc sau thành ảnh chính của bộ thử. Bạn có muốn tiếp tục?')
+                    : t('Bộ thử chỉ còn một ảnh này. Gỡ ảnh sẽ xoá toàn bộ bộ thử khỏi danh sách. Bạn có chắc chắn muốn xoá không?')}
               </p>
               <div className="mt-5 flex items-center justify-end gap-2.5">
                 <button
@@ -378,9 +382,7 @@ export function EditOutfitModal({
                   disabled={isRemoving}
                   onClick={() => setPendingRemoval(null)}
                   className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink transition hover:bg-black/5"
-                >
-                  Huỷ
-                </button>
+                >{t('Huỷ')}</button>
                 <button
                   type="button"
                   disabled={isRemoving}
@@ -388,7 +390,7 @@ export function EditOutfitModal({
                   className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-40"
                 >
                   {isRemoving ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}
-                  <span>{hasBack || pendingRemoval.angle === 'back' ? 'Xác nhận gỡ ảnh' : 'Xác nhận xoá'}</span>
+                  <span>{hasBack || pendingRemoval.angle === 'back' ? t('Xác nhận gỡ ảnh') : t('Xác nhận xoá')}</span>
                 </button>
               </div>
             </div>

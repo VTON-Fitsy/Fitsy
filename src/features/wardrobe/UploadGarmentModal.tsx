@@ -10,7 +10,7 @@ import { normalizeBlob, type Category } from '../../lib/garment-normalizer'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
 import { removeImageBackground, validateGarmentImage } from '../../services/background-removal'
 import { garmentApi, type AiExtractedGarment } from '../../services/garment-api'
-import { intakeCopy } from '../../shared/wardrobe/intake-copy'
+import { extractPhotoCopy, intakeCopy } from '../../shared/wardrobe/intake-copy'
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../shared/wardrobe/photo-intake'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
 import type { Garment, GarmentAttributes, GarmentCategory } from '../../types/fitting-room'
@@ -18,9 +18,11 @@ import { garmentCategoryLabels } from '../../types/fitting-room'
 import { ExtractedGarmentGrid } from './upload-garment/ExtractedGarmentGrid'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
 import { MultiPhotoPicker } from './upload-garment/MultiPhotoPicker'
+import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtractCredits'
 import { readPhotoDraft, writePhotoDraft, type PhotoDraft } from './upload-garment/photo-drafts'
 import { PreviewCard } from './upload-garment/PreviewCard'
 import type { ExtractedGarmentCard, GarmentZoomImage } from './upload-garment/types'
+import { appLocale, t } from '../../i18n'
 
 type UploadGarmentModalProps = {
   open: boolean
@@ -43,12 +45,12 @@ const normalizerCategoryMap: Record<GarmentCategory, Category> = {
 }
 
 const categoryExamples: Record<GarmentCategory, string> = {
-  tops: 'Ví dụ: Áo cộc trắng',
-  outerwear: 'Ví dụ: Áo khoác denim',
-  bottoms: 'Ví dụ: Quần jeans xanh',
-  onepiece: 'Ví dụ: Váy liền hoa nhí',
-  shoes: 'Ví dụ: Sneaker trắng',
-  accessories: 'Ví dụ: Túi da nâu',
+  tops: t('Ví dụ: Áo cộc trắng'),
+  outerwear: t('Ví dụ: Áo khoác denim'),
+  bottoms: t('Ví dụ: Quần jeans xanh'),
+  onepiece: t('Ví dụ: Váy liền hoa nhí'),
+  shoes: t('Ví dụ: Sneaker trắng'),
+  accessories: t('Ví dụ: Túi da nâu'),
 }
 
 export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onSaved }: UploadGarmentModalProps) {
@@ -73,6 +75,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   // Thuộc tính AI của món vừa tách (gửi kèm khi lưu để bộ máy gợi ý dùng).
   const [aiAttributes, setAiAttributes] = useState<GarmentAttributes | null>(null)
   const [extractedItems, setExtractedItems] = useState<ExtractedGarmentCard[]>([])
+  const { credits, noCredits, refresh: refreshCredits } = useExtractCredits()
   const [zoomImage, setZoomImage] = useState<GarmentZoomImage | null>(null)
   const [error, setError] = useState<string | null>(null)
   const extractedItemsRef = useRef<ExtractedGarmentCard[]>([])
@@ -229,7 +232,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
 
   const removeBackgrounds = async () => {
     if (!frontFile) {
-      setError('Tải ảnh mặt trước trước khi tách nền.')
+      setError(t('Tải ảnh mặt trước trước khi tách nền.'))
       return
     }
     setError(null)
@@ -253,19 +256,28 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       let aiItems: AiExtractedGarment[] = []
       let aiFailed = false
       try {
+        // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
+        if (noCredits) throw new Error(extractPhotoCopy[language].noCredits)
         const aiResponse = await garmentApi.aiExtract(frontFile, defaultCategory, { single: true, expectedUserId: userId })
         aiItems = aiResponse.items
         const skipped = aiResponse.failed ?? []
-        if (skipped.length > 0) {
-          setError(`Chưa tạo được ảnh cho: ${skipped.map((item) => item.name).join(', ')}. Lượt của các món này đã được hoàn lại.`)
+        if (aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
+          // Ảnh không có món đúng loại (vd. ảnh phòng, đồ của thú bông): báo rõ thay vì "chưa tạo được ảnh".
+          setError(t('AI chưa thấy món đồ thuộc loại này trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn hoặc chọn đúng loại món.'))
+        } else if (aiItems.length === 0 && skipped.some((item) => item.reason === 'moderated')) {
+          setError(t('Bộ lọc nội dung đã chặn ảnh này, lượt đã được hoàn lại. Thử ảnh chỉ có món đồ, không lộ người.'))
+        } else if (skipped.length > 0) {
+          setError(t('Chưa tạo được ảnh cho: {0}. Lượt của các món này đã được hoàn lại.', skipped.map((item) => item.name).join(', ')))
         }
       } catch (aiErr) {
         aiFailed = true
         console.warn('AI FLUX extraction failed:', aiErr)
-        setError(aiErr instanceof Error ? `FLUX AI: ${aiErr.message}` : 'Lỗi kết nối FLUX AI')
+        // Thông báo máy chủ đã viết cho người dùng (vd. "Chưa nhận diện được ảnh lúc này…"), không gắn tên kỹ thuật.
+        setError(aiErr instanceof Error && aiErr.message ? aiErr.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
       }
 
       setProgress(75)
+      refreshCredits()
 
       if (aiItems.length > 1) {
         // Có NHIỀU đồ trong 1 ảnh (ví dụ: áo, quần, trang sức...)
@@ -366,13 +378,13 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       }
 
       setProgress(100)
-      setStepMessage(aiFailed ? 'Lỗi' : 'Thành công')
+      setStepMessage(aiFailed ? t('Lỗi') : t('Thành công'))
     } catch (processingError) {
       console.error(
         'Background removal failed:',
         processingError instanceof Error ? processingError.message : 'Unknown error',
       )
-      setError('Không thể tách nền. Kiểm tra kết nối rồi thử lại.')
+      setError(t('Không thể tách nền. Kiểm tra kết nối rồi thử lại.'))
     } finally {
       setIsRemoving(false)
     }
@@ -381,15 +393,15 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const saveGarment = async (event: FormEvent) => {
     event.preventDefault()
     if (!name.trim()) {
-      setError('Vui lòng đặt tên cho món đồ.')
+      setError(t('Vui lòng đặt tên cho món đồ.'))
       return
     }
     if (!frontFile || !frontProcessed) {
-      setError('Cần ảnh mặt trước đã được tách nền.')
+      setError(t('Cần ảnh mặt trước đã được tách nền.'))
       return
     }
     if (backFile && !backProcessed) {
-      setError('Ảnh mặt sau chưa được tách nền.')
+      setError(t('Ảnh mặt sau chưa được tách nền.'))
       return
     }
 
@@ -411,7 +423,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       await next.written
       if (!next.photo) onClose()
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Không thể lưu món đồ.')
+      setError(saveError instanceof Error ? saveError.message : t('Không thể lưu món đồ.'))
     } finally {
       setIsSaving(false)
     }
@@ -420,11 +432,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const saveAllExtracted = async () => {
     const selected = extractedItems.filter((i) => i.selected)
     if (selected.length === 0) {
-      setError('Vui lòng chọn ít nhất 1 món đồ để lưu.')
+      setError(t('Vui lòng chọn ít nhất 1 món đồ để lưu.'))
       return
     }
     if (!frontFile) {
-      setError('Không tìm thấy ảnh gốc.')
+      setError(t('Không tìm thấy ảnh gốc.'))
       return
     }
 
@@ -451,7 +463,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       if (!next.photo) onClose()
     } catch (saveAllErr) {
       if (savedIds.size) replaceExtractedItems(extractedItems.filter(item => !savedIds.has(item.id)))
-      setError(saveAllErr instanceof Error ? saveAllErr.message : 'Không thể lưu các món đồ.')
+      setError(saveAllErr instanceof Error ? saveAllErr.message : t('Không thể lưu các món đồ.'))
     } finally {
       setIsSaving(false)
     }
@@ -481,7 +493,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   }
 
   const categoryLabel = garmentCategoryLabels[defaultCategory]
-  const categoryLabelLower = categoryLabel.toLocaleLowerCase('vi-VN')
+  const categoryLabelLower = categoryLabel.toLocaleLowerCase(appLocale())
 
   return (
     <div
@@ -503,16 +515,12 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               </span>
               <div className="min-w-0">
                 <div className="mb-0.5 flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sage-800">
-                    Tủ đồ · {categoryLabel}
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sage-800">{t('Tủ đồ ·')}{' '}{categoryLabel}
                   </span>
                 </div>
-                <h2 id="upload-title" className="font-display text-xl font-bold leading-tight text-ink sm:text-2xl">
-                  Thêm {categoryLabelLower}
+                <h2 id="upload-title" className="font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{t('Thêm')}{' '}{categoryLabelLower}
                 </h2>
-                <p className="mt-1 hidden text-xs text-ink/45 sm:block">
-                  Ảnh rõ nét, phẳng và đủ sáng sẽ cho kết quả thử đồ studio chân thực nhất.
-                </p>
+                <p className="mt-1 hidden text-xs text-ink/45 sm:block">{t('Ảnh rõ nét, phẳng và đủ sáng sẽ cho kết quả thử đồ studio chân thực nhất.')}</p>
               </div>
             </div>
             <button
@@ -520,7 +528,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               onClick={close}
               disabled={isRemoving || isSaving}
               className="grid size-10 shrink-0 place-items-center rounded-full border border-black/[0.06] bg-black/[0.02] text-ink/45 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
-              aria-label="Đóng"
+              aria-label={t('Đóng')}
             >
               <X size={18} />
             </button>
@@ -532,8 +540,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               <div className="space-y-3">
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <label htmlFor="garment-name" className="text-xs font-bold text-ink/75">
-                      Tên {categoryLabelLower}
+                    <label htmlFor="garment-name" className="text-xs font-bold text-ink/75">{t('Tên')}{' '}{categoryLabelLower}
                     </label>
                     <span className="text-[10px] text-ink/35">{name.length}/80</span>
                   </div>
@@ -563,7 +570,8 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     className="sr-only"
                     onChange={(event) => pickFile('back', event)}
                   />
-                  <p className="text-xs font-bold text-ink/75">Ảnh sản phẩm hoặc ảnh phối đồ</p>
+                  <p className="text-xs font-bold text-ink/75">{t('Ảnh sản phẩm hoặc ảnh phối đồ')}</p>
+                  <ExtractCreditsLine credits={credits} />
                   <button
                     type="button"
                     onClick={() => frontInput.current?.click()}
@@ -578,15 +586,14 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sage-100 text-sage-700">
                         {frontFile ? <Check size={15} /> : <Upload size={14} />}
                       </span>
-                      <span>
-                        Mặt trước / Ảnh phối <span className="text-coral">*</span>
+                      <span>{t('Mặt trước / Ảnh phối')}{' '}<span className="text-coral">*</span>
                         <span className="mt-0.5 block max-w-[145px] truncate text-[9px] font-normal text-ink/40">
-                          {frontFile?.name ?? 'JPG, PNG hoặc WebP'}
+                          {frontFile?.name ?? t('JPG, PNG hoặc WebP')}
                         </span>
                       </span>
                     </span>
                     <span className="shrink-0 text-[10px] font-semibold text-sage-700">
-                      {frontFile ? 'Đổi ảnh' : 'Chọn ảnh'}
+                      {frontFile ? t('Đổi ảnh') : t('Chọn ảnh')}
                     </span>
                   </button>
                   <button
@@ -603,15 +610,13 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-black/[0.04] text-ink/55">
                         {backFile ? <Check size={15} /> : <Upload size={14} />}
                       </span>
-                      <span>
-                        Mặt sau
-                        <span className="mt-0.5 block max-w-[145px] truncate text-[9px] font-normal text-ink/40">
-                          {backFile?.name ?? 'Không bắt buộc'}
+                      <span>{t('Mặt sau')}<span className="mt-0.5 block max-w-[145px] truncate text-[9px] font-normal text-ink/40">
+                          {backFile?.name ?? t('Không bắt buộc')}
                         </span>
                       </span>
                     </span>
                     <span className="shrink-0 text-[10px] font-semibold text-sage-700">
-                      {backFile ? 'Đổi ảnh' : 'Chọn ảnh'}
+                      {backFile ? t('Đổi ảnh') : t('Chọn ảnh')}
                     </span>
                   </button>
                 </div>
@@ -637,11 +642,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                         <span className="size-1.5 rounded-full bg-white animate-bounce [animation-delay:-0.15s]" />
                         <span className="size-1.5 rounded-full bg-white animate-bounce" />
                       </span>
-                      <span className="tracking-wide">Đang tách nền…</span>
+                      <span className="tracking-wide">{t('Đang tách nền…')}</span>
                     </div>
                   ) : (
                     <>
-                      <span>{frontProcessed ? 'Tách nền lại' : 'Tách nền'}</span>
+                      <span>{frontProcessed ? t('Tách nền lại') : t('Tách nền')}</span>
                     </>
                   )}
                 </button>
@@ -652,6 +657,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
             <div className="flex h-auto min-w-0 flex-col space-y-4 overflow-visible pr-0 lg:h-full lg:overflow-y-auto lg:pr-1 scrollbar-thin">
               <MultiPhotoPicker
                 disabled={!draftLoaded || isRemoving || isSaving}
+                remaining={wardrobePhotoBatchLimit - queuedPhotos.length - Number(Boolean(frontFile))}
                 current={Boolean(frontFile || backFile)}
                 pending={queuedPhotos}
                 notice={[queueNotice, storageFailed ? photoCopy.cacheFailed : ''].filter(Boolean).join(' ')}
@@ -668,28 +674,28 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               />
               <div className="grid min-h-0 flex-1 grid-cols-2 gap-3 sm:min-h-[360px] sm:gap-4">
                 <PreviewCard
-                  label="Trước · Gốc"
+                  label={t('Trước · Gốc')}
                   url={frontOriginalUrl}
-                  emptyText="Chưa có ảnh"
-                  onZoom={() => frontOriginalUrl && setZoomImage({ url: frontOriginalUrl, title: 'Trước · Gốc' })}
+                  emptyText={t('Chưa có ảnh')}
+                  onZoom={() => frontOriginalUrl && setZoomImage({ url: frontOriginalUrl, title: t('Trước · Gốc') })}
                 />
                 <PreviewCard
-                  label="Trước · Đã tách"
+                  label={t('Trước · Đã tách')}
                   url={frontProcessedUrl}
-                  emptyText="Bấm “Tách nền”"
-                  onZoom={() => frontProcessedUrl && setZoomImage({ url: frontProcessedUrl, title: 'Trước · Đã tách' })}
+                  emptyText={t('Bấm “Tách nền”')}
+                  onZoom={() => frontProcessedUrl && setZoomImage({ url: frontProcessedUrl, title: t('Trước · Đã tách') })}
                 />
                 <PreviewCard
-                  label="Sau · Gốc"
+                  label={t('Sau · Gốc')}
                   url={backOriginalUrl}
-                  emptyText="Không bắt buộc"
-                  onZoom={() => backOriginalUrl && setZoomImage({ url: backOriginalUrl, title: 'Sau · Gốc' })}
+                  emptyText={t('Không bắt buộc')}
+                  onZoom={() => backOriginalUrl && setZoomImage({ url: backOriginalUrl, title: t('Sau · Gốc') })}
                 />
                 <PreviewCard
-                  label="Sau · Đã tách"
+                  label={t('Sau · Đã tách')}
                   url={backProcessedUrl}
-                  emptyText="Không bắt buộc"
-                  onZoom={() => backProcessedUrl && setZoomImage({ url: backProcessedUrl, title: 'Sau · Đã tách' })}
+                  emptyText={t('Không bắt buộc')}
+                  onZoom={() => backProcessedUrl && setZoomImage({ url: backProcessedUrl, title: t('Sau · Đã tách') })}
                 />
               </div>
 
@@ -718,25 +724,14 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           </div>
 
           <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-black/[0.055] bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-8 sm:py-4">
-            <p className="hidden text-xs text-ink/40 sm:block">
-              Ảnh đã tách nền sẽ được dùng để phối vào cơ thể ở phòng thử đồ.
-            </p>
             <div className="ml-auto flex w-full items-center gap-2 sm:w-auto sm:gap-3">
-              <button
-                type="button"
-                onClick={close}
-                disabled={isRemoving || isSaving}
-                className="flex-1 rounded-full px-5 py-3 text-xs font-bold text-ink/60 transition hover:bg-black/5 hover:text-ink sm:flex-none sm:py-2.5"
-              >
-                Huỷ
-              </button>
               <button
                 type="submit"
                 disabled={!frontProcessed || isRemoving || isSaving}
                 className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-xs font-bold text-white shadow-[0_10px_24px_rgba(23,33,29,0.18)] transition hover:-translate-y-0.5 hover:bg-sage-800 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 sm:min-w-36 sm:flex-none sm:px-6"
               >
                 {isSaving && <LoaderCircle size={15} className="animate-spin" />}
-                <span>{isSaving ? 'Đang lưu' : `Lưu ${categoryLabelLower}`}</span>
+                <span>{isSaving ? t('Đang lưu') : t('Lưu {0}', categoryLabelLower)}</span>
               </button>
             </div>
           </footer>

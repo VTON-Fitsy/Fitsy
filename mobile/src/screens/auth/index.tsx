@@ -18,7 +18,8 @@ import { SegmentedControl } from '@/components/segmented-control';
 import { TextField } from '@/components/text-field';
 import { useAuth, type SocialProvider } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
-import { colors, radius, shadows, spacing } from '@/theme';
+import { radius, shadows, spacing, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -27,24 +28,25 @@ const socialProviderLabels: Record<SocialProvider, string> = { google: 'Google' 
 
 const contentByMode: Record<AuthMode, { eyebrow: string; title?: string; description?: string }> = {
   login: {
-    eyebrow: 'Chào mừng trở lại',
+    eyebrow: t('Chào mừng trở lại'),
   },
   register: {
-    eyebrow: 'Tạo tài khoản mới',
+    eyebrow: t('Tạo tài khoản mới'),
   },
   forgot: {
-    eyebrow: 'Khôi phục tài khoản',
-    title: 'Quên mật khẩu?',
-    description: 'Nhập email đăng ký, chúng tôi sẽ gửi cho bạn liên kết đặt lại mật khẩu.',
+    eyebrow: t('Khôi phục tài khoản'),
+    title: t('Quên mật khẩu?'),
+    description: t('Nhập email đăng ký, chúng tôi sẽ gửi cho bạn liên kết đặt lại mật khẩu.'),
   },
   reset: {
-    eyebrow: 'Bảo mật tài khoản',
-    title: 'Đặt mật khẩu mới',
-    description: 'Chọn mật khẩu mới có ít nhất 8 ký tự.',
+    eyebrow: t('Bảo mật tài khoản'),
+    title: t('Đặt mật khẩu mới'),
+    description: t('Chọn mật khẩu mới có ít nhất 8 ký tự.'),
   },
 };
 
 export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }) {
+  const colors = useColors();
   const auth = useAuth();
   const [selectedMode, setSelectedMode] = useState<AuthMode>(
     initialMode === 'reset' || auth.recoveryMode ? 'reset' : initialMode,
@@ -101,23 +103,23 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
 
   const validate = () => {
     const normalizedEmail = email.trim();
-    if (!normalizedEmail && mode !== 'reset') return 'Vui lòng nhập email.';
+    if (!normalizedEmail && mode !== 'reset') return t('Vui lòng nhập email.');
     if (mode !== 'reset' && (!emailPattern.test(normalizedEmail) || normalizedEmail.length > 254)) {
-      return 'Email không hợp lệ.';
+      return t('Email không hợp lệ.');
     }
     if (mode === 'forgot') return null;
-    if (!password) return 'Vui lòng nhập mật khẩu.';
+    if (!password) return t('Vui lòng nhập mật khẩu.');
     if ((mode === 'register' || mode === 'reset') && (password.length < 8 || password.length > 128)) {
-      return 'Mật khẩu phải từ 8 đến 128 ký tự.';
+      return t('Mật khẩu phải từ 8 đến 128 ký tự.');
     }
     if ((mode === 'register' || mode === 'reset') && password !== confirmPassword) {
-      return 'Mật khẩu nhập lại chưa khớp.';
+      return t('Mật khẩu nhập lại chưa khớp.');
     }
     if (mode === 'register' && (name.trim().length < 2 || name.trim().length > 50)) {
-      return 'Tên hiển thị phải từ 2 đến 50 ký tự.';
+      return t('Tên hiển thị phải từ 2 đến 50 ký tự.');
     }
     if (mode === 'reset' && (!auth.session || auth.linkError)) {
-      return 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.';
+      return t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
     }
     return null;
   };
@@ -140,17 +142,17 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
         const result = await auth.signUp(name, email, password);
         if (result === 'confirmation-required') {
           setAwaitingConfirmation(true);
-          setNotice('Tài khoản đã được tạo. Hãy kiểm tra email để xác minh trước khi đăng nhập.');
+          setNotice(t('Tài khoản đã được tạo. Hãy kiểm tra email để xác minh trước khi đăng nhập.'));
         }
       } else if (mode === 'forgot') {
         await auth.requestPasswordReset(email);
-        setNotice('Nếu email tồn tại, bạn sẽ nhận được liên kết đặt lại mật khẩu trong ít phút.');
+        setNotice(t('Nếu email tồn tại, bạn sẽ nhận được liên kết đặt lại mật khẩu trong ít phút.'));
       } else {
         await auth.resetPassword(password);
         auth.finishRecovery();
       }
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Không thể xác thực tài khoản.';
+      const message = cause instanceof Error ? cause.message : t('Không thể xác thực tài khoản.');
       if (/xác minh email|email chưa được xác minh/i.test(message)) {
         setAwaitingConfirmation(true);
         setNotice(message);
@@ -170,7 +172,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
     try {
       await auth.signInWithProvider(provider);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể đăng nhập. Vui lòng thử lại.');
+      setError(cause instanceof Error ? cause.message : t('Không thể đăng nhập. Vui lòng thử lại.'));
     } finally {
       setSocialBusy(null);
     }
@@ -183,9 +185,9 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
     setNotice(null);
     try {
       await auth.resendConfirmation(email);
-      setNotice('Đã gửi lại email xác minh. Hãy kiểm tra hộp thư và thư rác.');
+      setNotice(t('Đã gửi lại email xác minh. Hãy kiểm tra hộp thư và thư rác.'));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Chưa thể gửi lại email xác minh.');
+      setError(cause instanceof Error ? cause.message : t('Chưa thể gửi lại email xác minh.'));
     } finally {
       setResending(false);
     }
@@ -193,12 +195,12 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
 
   const content = contentByMode[mode];
   const submitLabel = mode === 'login'
-    ? 'Đăng nhập'
+    ? t('Đăng nhập')
     : mode === 'register'
-      ? 'Tạo tài khoản'
+      ? t('Tạo tài khoản')
       : mode === 'forgot'
-        ? 'Gửi liên kết đặt lại'
-        : 'Lưu mật khẩu mới';
+        ? t('Gửi liên kết đặt lại')
+        : t('Lưu mật khẩu mới');
 
   return (
     <KeyboardAvoidingView
@@ -233,7 +235,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
           }}>
             {(mode === 'login' || mode === 'register') && (
               <SegmentedControl
-                options={[{ value: 'login', label: 'Đăng nhập' }, { value: 'register', label: 'Đăng ký' }]}
+                options={[{ value: 'login', label: t('Đăng nhập') }, { value: 'register', label: t('Đăng ký') }]}
                 value={mode}
                 onChange={changeMode}
                 stretch
@@ -250,9 +252,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 accessibilityRole="button"
                 onPress={() => void leaveRecovery('login')}
                 style={({ pressed }) => ({ alignSelf: 'flex-start', opacity: pressed ? 0.6 : 1 })}>
-                <AppText variant="subhead" style={{ color: colors.label, fontWeight: '700' }}>
-                  ← Quay lại đăng nhập
-                </AppText>
+                <AppText variant="subhead" style={{ color: colors.label, fontWeight: '700' }}>{t('← Quay lại đăng nhập')}</AppText>
               </Pressable>
             )}
 
@@ -267,13 +267,13 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
 
             {mode === 'register' && (
               <TextField
-                label="Tên hiển thị"
+                label={t('Tên hiển thị')}
                 value={name}
                 onChangeText={setName}
                 autoCapitalize="words"
                 autoComplete="name"
                 textContentType="name"
-                placeholder="Tên của bạn"
+                placeholder={t('Tên của bạn')}
                 maxLength={50}
                 returnKeyType="next"
                 submitBehavior="submit"
@@ -303,7 +303,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
             {mode !== 'forgot' && (
               <TextField
                 ref={passwordRef}
-                label={mode === 'reset' ? 'Mật khẩu mới' : 'Mật khẩu'}
+                label={mode === 'reset' ? t('Mật khẩu mới') : t('Mật khẩu')}
                 value={password}
                 onChangeText={setPassword}
                 passwordVisible={showPassword}
@@ -311,7 +311,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={128}
-                placeholder="Tối thiểu 8 ký tự"
+                placeholder={t('Tối thiểu 8 ký tự')}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 textContentType={mode === 'login' ? 'password' : 'newPassword'}
                 returnKeyType={mode === 'login' ? 'go' : 'next'}
@@ -325,16 +325,14 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 accessibilityRole="button"
                 onPress={() => void leaveRecovery('forgot')}
                 style={({ pressed }) => ({ alignSelf: 'flex-end', opacity: pressed ? 0.6 : 1 })}>
-                <AppText variant="subhead" style={{ color: colors.success, fontWeight: '700' }}>
-                  Quên mật khẩu?
-                </AppText>
+                <AppText variant="subhead" style={{ color: colors.success, fontWeight: '700' }}>{t('Quên mật khẩu?')}</AppText>
               </Pressable>
             )}
 
             {(mode === 'register' || mode === 'reset') && (
               <TextField
                 ref={confirmRef}
-                label="Nhập lại mật khẩu"
+                label={t('Nhập lại mật khẩu')}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
                 passwordVisible={showPassword}
@@ -342,7 +340,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={128}
-                placeholder="Tối thiểu 8 ký tự"
+                placeholder={t('Tối thiểu 8 ký tự')}
                 autoComplete="new-password"
                 textContentType="newPassword"
                 returnKeyType="go"
@@ -365,16 +363,16 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
             {enabledProviders.length > 0 && (mode === 'login' || mode === 'register') && <>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.separator }}/>
-                <AppText variant="caption">hoặc</AppText>
+                <AppText variant="caption">{t('hoặc')}</AppText>
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.separator }}/>
               </View>
               {enabledProviders.map(provider => (
                 <AppButton
                   key={provider}
-                  title={`Tiếp tục với ${socialProviderLabels[provider]}`}
+                  title={t('Tiếp tục với {0}', socialProviderLabels[provider])}
                   variant="secondary"
                   loading={socialBusy === provider}
-                  loadingTitle={`Đang mở ${socialProviderLabels[provider]}…`}
+                  loadingTitle={t('Đang mở {0}…', socialProviderLabels[provider])}
                   disabled={busy || socialBusy !== null || Boolean(auth.configurationError)}
                   onPress={() => void continueWithProvider(provider)}
                 />
@@ -383,7 +381,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
 
             {awaitingConfirmation && (
               <AppButton
-                title="Gửi lại email xác minh"
+                title={t('Gửi lại email xác minh')}
                 loading={resending}
                 variant="secondary"
                 onPress={() => void resendConfirmation()}
@@ -395,9 +393,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 accessibilityRole="button"
                 onPress={() => changeMode('forgot')}
                 style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
-                <AppText variant="subhead" style={{ color: colors.success, fontWeight: '700' }}>
-                  Yêu cầu liên kết mới
-                </AppText>
+                <AppText variant="subhead" style={{ color: colors.success, fontWeight: '700' }}>{t('Yêu cầu liên kết mới')}</AppText>
               </Pressable>
             )}
           </Animated.View>

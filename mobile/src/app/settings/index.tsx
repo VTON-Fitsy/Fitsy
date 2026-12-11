@@ -1,0 +1,65 @@
+import { useQuery } from '@tanstack/react-query';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { ActivityIndicator, Alert, Platform, View } from 'react-native';
+
+import { AppText } from '@/components/app-text';
+import { SettingsGroup, SettingsRow, SettingsScreen } from '@/components/settings-ui';
+import { useHasPassword } from '@/hooks/use-has-password';
+import { useAuth } from '@/providers/auth-provider';
+import { apiRequest } from '@/services/api-client';
+import { schemeLabels, spacing, useBrandColors, useSchemePreference } from '@/theme';
+import type { PlanSnapshot } from '@/types/api';
+import { appLanguage, t } from '@/i18n';
+import { wardrobeLanguages } from '../../../../src/shared/wardrobe/ui-language';
+
+/** Màn Cài đặt chính: danh sách mục, mỗi mục mở một màn con trong `settings/`. */
+export default function SettingsRoute() {
+  const auth = useAuth();
+  const brand = useBrandColors();
+  const hasPassword = useHasPassword();
+  const { preference } = useSchemePreference();
+  const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
+  const [signingOut, setSigningOut] = useState(false);
+
+  const signOut = () => Alert.alert(
+    t('Đăng xuất khỏi Fitsy?'),
+    hasPassword ? t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng email và mật khẩu.') : t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng tài khoản Google.'),
+    [
+      { text: t('Huỷ'), style: 'cancel' },
+      { text: t('Đăng xuất'), style: 'destructive', onPress: () => {
+        setSigningOut(true);
+        void auth.signOut().finally(() => setSigningOut(false));
+      } },
+    ],
+  );
+
+  return <SettingsScreen>
+    {auth.user?.email && <AppText variant="subhead" style={{ paddingHorizontal: spacing.sm }}>{t('Đăng nhập với {0}', auth.user.email)}</AppText>}
+
+    <SettingsGroup title={t('Tài khoản')}>
+      <SettingsRow icon="person" title={t('Hồ sơ và đăng nhập')} onPress={() => router.push('/settings/account')}/>
+      <SettingsRow icon="lock" title={t('Quyền riêng tư')} onPress={() => router.push('/settings/privacy')}/>
+      <SettingsRow icon="card" title={t('Gói đăng ký')} value={plans.data?.current.planName} onPress={() => router.push('/plans')} last/>
+    </SettingsGroup>
+
+    <SettingsGroup title={t('Ứng dụng')}>
+      <SettingsRow icon="moon" title={t('Giao diện và ngôn ngữ')} value={`${t(schemeLabels[preference])} · ${wardrobeLanguages[appLanguage()]}`} onPress={() => router.push('/settings/appearance')}/>
+      <SettingsRow icon="bell" title={t('Thông báo')} onPress={() => router.push('/settings/notifications')}/>
+      {Platform.OS !== 'web' && <SettingsRow icon="camera" title={t('Quyền trên thiết bị')} onPress={() => router.push('/settings/permissions')}/>}
+      <SettingsRow icon="sparkles" title={t('Gu phối đồ')} onPress={() => router.push('/settings/style')}/>
+      <SettingsRow icon="wardrobe" title={t('Tủ đồ mẫu')} onPress={() => router.push('/starter-closet')} last/>
+    </SettingsGroup>
+
+    <SettingsGroup title={t('Dữ liệu và hỗ trợ')}>
+      <SettingsRow icon="download" title={t('Dữ liệu và xoá tài khoản')} onPress={() => router.push('/settings/data')}/>
+      <SettingsRow icon="info" title={t('Giới thiệu và hỗ trợ')} onPress={() => router.push('/settings/about')} last/>
+    </SettingsGroup>
+
+    <SettingsGroup>
+      {signingOut
+        ? <View style={{ minHeight: 52, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={brand.primary}/></View>
+        : <SettingsRow icon="logout" title={t('Đăng xuất')} destructive onPress={signOut} last/>}
+    </SettingsGroup>
+  </SettingsScreen>;
+}

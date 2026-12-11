@@ -1,4 +1,4 @@
-import { DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
@@ -11,8 +11,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
 import { ApiError } from '@/services/api-client';
 import { initObservability, withObservability } from '@/services/observability';
-import { colors } from '@/theme';
+import { SchemeProvider, useColors, useResolvedScheme } from '@/theme';
 import { ModalCloseButton } from '@/components/modal-close-button';
+import { t } from '@/i18n';
 
 // Bật theo dõi lỗi sớm nhất có thể; không có EXPO_PUBLIC_SENTRY_DSN thì không làm gì.
 initObservability();
@@ -34,6 +35,8 @@ const queryClient = new QueryClient({
 });
 
 function RootNavigator() {
+  const colors = useColors();
+  const scheme = useResolvedScheme();
   const { ready, session } = useAuth();
   const userId = session?.user.id ?? null;
   // Đổi tài khoản hoặc đăng xuất: bỏ toàn bộ dữ liệu đã tải của người trước,
@@ -57,12 +60,13 @@ function RootNavigator() {
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.background);
     if (ready) void SplashScreen.hideAsync();
-  }, [ready]);
+  }, [ready, colors.background]);
   if (!ready) return null;
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const theme = {
-    ...DefaultTheme,
+    ...base,
     colors: {
-      ...DefaultTheme.colors,
+      ...base.colors,
       primary: colors.label,
       background: colors.background,
       card: colors.surface,
@@ -73,7 +77,7 @@ function RootNavigator() {
   };
   return (
     <ThemeProvider value={theme}>
-      <StatusBar style="dark" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <Stack screenOptions={{ headerShadowVisible: false }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="auth" options={{ headerShown: false, animation: 'fade' }} />
@@ -82,19 +86,28 @@ function RootNavigator() {
         {/* Hết phiên ở bất kỳ màn nào cần đăng nhập thì quay về màn đăng nhập. */}
         <Stack.Protected guard={Boolean(session)}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, animation: 'fade' }} />
-          <Stack.Screen name="plans" options={{ title: 'Gói đăng ký', headerBackTitle: 'Hồ sơ' }} />
-          <Stack.Screen name="settings" options={{ title: 'Cài đặt', headerBackTitle: 'Hồ sơ' }} />
-          <Stack.Screen name="live-preview" options={{ title: 'Thử trực tiếp', headerBackTitle: 'Phòng thử' }} />
-          <Stack.Screen name="compare" options={{ title: 'Trước / Sau', presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
-          <Stack.Screen name="share-card" options={{ title: 'Chia sẻ outfit', headerBackTitle: 'Quay lại' }} />
-          <Stack.Screen name="starter-closet" options={{ title: 'Tủ đồ mẫu', headerBackTitle: 'Tủ đồ' }} />
-          <Stack.Screen name="wardrobe-insights" options={{ title: 'Thống kê tủ đồ', headerBackTitle: 'Tủ đồ' }} />
-          <Stack.Screen name="polls" options={{ title: 'Bình chọn', headerBackTitle: 'Quay lại' }} />
-          <Stack.Screen name="poll-create" options={{ title: 'Tạo bình chọn', presentation: 'modal', headerLeft: () => <ModalCloseButton label="Huỷ"/> }} />
-          <Stack.Screen name="scan" options={{ title: 'Mã QR kết bạn', headerBackTitle: 'Quay lại' }} />
-          <Stack.Screen name="follows" options={{ title: 'Theo dõi', headerBackTitle: 'Hồ sơ' }} />
-          <Stack.Screen name="user/[id]" options={{ title: 'Hồ sơ', headerBackTitle: 'Quay lại' }} />
-          <Stack.Screen name="image-viewer" options={{ title: 'Xem ảnh', presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
+          <Stack.Screen name="plans" options={{ title: t('Gói đăng ký'), headerBackTitle: t('Hồ sơ') }} />
+          <Stack.Screen name="settings/index" options={{ title: t('Cài đặt'), headerBackTitle: t('Hồ sơ') }} />
+          <Stack.Screen name="settings/account" options={{ title: t('Hồ sơ và đăng nhập'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/privacy" options={{ title: t('Quyền riêng tư'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/appearance" options={{ title: t('Giao diện và ngôn ngữ'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/notifications" options={{ title: t('Thông báo'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/permissions" options={{ title: t('Quyền trên thiết bị'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/style" options={{ title: t('Gu phối đồ'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/data" options={{ title: t('Dữ liệu của bạn'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="settings/about" options={{ title: t('Giới thiệu và hỗ trợ'), headerBackTitle: t('Cài đặt') }} />
+          <Stack.Screen name="live-preview" options={{ title: t('Thử trực tiếp'), headerBackTitle: t('Phòng thử') }} />
+          <Stack.Screen name="compare" options={{ title: t('Trước / Sau'), presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
+          <Stack.Screen name="share-card" options={{ title: t('Chia sẻ outfit'), headerBackTitle: t('Quay lại') }} />
+          <Stack.Screen name="starter-closet" options={{ title: t('Tủ đồ mẫu'), headerBackTitle: t('Tủ đồ') }} />
+          <Stack.Screen name="wardrobe-insights" options={{ title: t('Thống kê tủ đồ'), headerBackTitle: t('Tủ đồ') }} />
+          <Stack.Screen name="polls" options={{ title: t('Bình chọn'), headerBackTitle: t('Quay lại') }} />
+          <Stack.Screen name="poll-create" options={{ title: t('Tạo bình chọn'), presentation: 'modal', headerLeft: () => <ModalCloseButton label={t('Huỷ')}/> }} />
+          <Stack.Screen name="scan" options={{ title: t('Mã QR kết bạn'), headerBackTitle: t('Quay lại') }} />
+          <Stack.Screen name="follows" options={{ title: t('Theo dõi'), headerBackTitle: t('Hồ sơ') }} />
+          <Stack.Screen name="user/[id]" options={{ title: t('Hồ sơ'), headerBackTitle: t('Quay lại') }} />
+          <Stack.Screen name="koc-post/[id]" options={{ title: t('Bài KOC'), headerBackTitle: t('Quay lại') }} />
+          <Stack.Screen name="image-viewer" options={{ title: t('Xem ảnh'), presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>
@@ -103,7 +116,7 @@ function RootNavigator() {
 
 function RootLayout() {
   return <GestureHandlerRootView style={{ flex: 1 }}>
-    <QueryClientProvider client={queryClient}><AuthProvider><RootNavigator /></AuthProvider></QueryClientProvider>
+    <SchemeProvider><QueryClientProvider client={queryClient}><AuthProvider><RootNavigator /></AuthProvider></QueryClientProvider></SchemeProvider>
   </GestureHandlerRootView>;
 }
 

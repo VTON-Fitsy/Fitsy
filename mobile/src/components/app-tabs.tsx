@@ -9,7 +9,9 @@ import { PressableScale } from '@/components/pressable-scale';
 import { useAuth } from '@/providers/auth-provider';
 import { ChromeProvider, useChrome } from '@/providers/chrome-provider';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
+import { useFeature } from '@/hooks/use-feature-flags';
 
 /**
  * Thanh tab dưới: Tủ đồ · Khám phá · Thử đồ AI (giữa, nổi bật) · Outfit · Cá nhân.
@@ -18,11 +20,11 @@ import { colors, radius, spacing, useBrandColors } from '@/theme';
  * Thanh tự vẽ (không dùng tab bar hệ thống) để thu/hiện mượt khi cuộn trên cả iOS lẫn Android.
  */
 const TAB_ICONS: Record<string, { label: string; icon: AppIconName; iconActive: AppIconName; center?: boolean }> = {
-  wardrobe: { label: 'Tủ đồ', icon: 'wardrobe', iconActive: 'wardrobeFill' },
-  friends: { label: 'Khám phá', icon: 'explore', iconActive: 'exploreFill' },
-  home: { label: 'Thử đồ AI', icon: 'hanger', iconActive: 'hanger', center: true },
+  wardrobe: { label: t('Tủ đồ'), icon: 'wardrobe', iconActive: 'wardrobeFill' },
+  friends: { label: t('Khám phá'), icon: 'explore', iconActive: 'exploreFill' },
+  home: { label: t('Thử đồ AI'), icon: 'hanger', iconActive: 'hanger', center: true },
   favorites: { label: 'Outfit', icon: 'heart', iconActive: 'heartFill' },
-  profile: { label: 'Cá nhân', icon: 'person', iconActive: 'personFill' },
+  profile: { label: t('Cá nhân'), icon: 'person', iconActive: 'personFill' },
 };
 
 const BAR_HEIGHT = 64;
@@ -30,6 +32,7 @@ const BAR_HEIGHT = 64;
 export const unstable_settings = { anchor: 'home' };
 
 export default function AppTabs() {
+  const colors = useColors();
   const { session } = useAuth();
   if (!session) return <Redirect href="/auth"/>;
   return (
@@ -38,19 +41,21 @@ export default function AppTabs() {
         backBehavior="initialRoute"
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.background } }}
         tabBar={(props) => <FitsyTabBar {...props}/>}>
-        <Tabs.Screen name="wardrobe" options={{ title: 'Tủ đồ' }}/>
-        <Tabs.Screen name="friends" options={{ title: 'Khám phá' }}/>
-        <Tabs.Screen name="home" options={{ title: 'Thử đồ AI' }}/>
+        <Tabs.Screen name="wardrobe" options={{ title: t('Tủ đồ') }}/>
+        <Tabs.Screen name="friends" options={{ title: t('Khám phá') }}/>
+        <Tabs.Screen name="home" options={{ title: t('Thử đồ AI') }}/>
         <Tabs.Screen name="favorites" options={{ title: 'Outfit' }}/>
-        <Tabs.Screen name="profile" options={{ title: 'Cá nhân' }}/>
+        <Tabs.Screen name="profile" options={{ title: t('Cá nhân') }}/>
       </Tabs>
     </ChromeProvider>
   );
 }
 
 function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProps) {
+  const colors = useColors();
   const brand = useBrandColors();
   const chrome = useChrome();
+  const socialOn = useFeature('social');
   const total = BAR_HEIGHT + insets.bottom;
 
   // Đổi tab thì luôn hiện lại khung, kể cả khi màn trước đã cuộn thu nó lại.
@@ -78,6 +83,8 @@ function FitsyTabBar({ state, emitter, navigateToTab, insets }: BottomTabBarProp
         {state.routes.map((route, index) => {
           const config = TAB_ICONS[route.name];
           if (!config) return null;
+          // Admin tắt "Mạng xã hội": ẩn tab Khám phá (bạn bè, cảm hứng).
+          if (route.name === 'friends' && !socialOn) return null;
           const focused = index === state.index;
           const onPress = () => {
             const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });

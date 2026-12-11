@@ -7,7 +7,7 @@ import Animated, { FadeIn, FadeInDown, LinearTransition, useReducedMotion } from
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
-import { OccasionChips } from '@/components/recommendation/occasion-chips';
+import { VibeChips } from '@/components/recommendation/occasion-chips';
 import { OutfitPreview } from '@/components/recommendation/outfit-preview';
 import { OutfitThumbnails } from '@/components/recommendation/outfit-thumbnails';
 import { SavedLooks } from '@/components/recommendation/saved-looks';
@@ -33,7 +33,6 @@ import {
   MAX_LOOK_ITEMS,
   migrateLocalLooks,
   MIN_LOOK_ITEMS,
-  recentlyWornIds,
   savedLooksQueryKey,
   setWornDay,
   withoutSavedLook,
@@ -43,17 +42,18 @@ import {
   type SavedLook,
   type WornDay,
 } from '@/services/looks-api';
-import { affinityQueryKey, fetchAffinity, sendOutfitFeedback } from '@/services/feedback-api';
+import { sendOutfitFeedback } from '@/services/feedback-api';
 import {
-  getDefaultOccasion,
-  recommendOutfits,
+  getDefaultVibe,
   swapSlotGarment,
-  type Occasion,
+  useOutfitRecommendations,
   type RecommendedOutfit,
+  type Vibe,
 } from '@/services/recommendation';
 import { CITIES, DEFAULT_CITY, describeWeather, fetchWeather, type City, type WeatherNow } from '@/services/weather';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
+import { t } from '@/i18n';
 
 const GPS_ID = 'gps';
 
@@ -69,13 +69,13 @@ const NO_WORN_DAYS: WornDay[] = [];
 // Ghi bộ đã lưu / lịch sử chạy lần lượt theo thứ tự bấm, nên kết quả cuối khớp lần bấm cuối.
 const SAVED_LOOKS_WRITE = ['saved-looks', 'write'];
 const WORN_LOG_WRITE = ['worn-log', 'write'];
-const RETRY_NOTICE = 'Kiểm tra kết nối rồi thử lại.';
+const RETRY_NOTICE = t('Kiểm tra kết nối rồi thử lại.');
 
 type WeatherCardProps = {
   garments: Garment[];
   maxItems: number;
-  occasion?: Occasion;
-  onOccasionChange?: (occasion: Occasion) => void;
+  occasion?: Vibe;
+  onOccasionChange?: (occasion: Vibe) => void;
   onWeatherChange?: (weather: WeatherNow | null) => void;
   onApply: (ids: string[]) => void;
   onOpenWardrobe?: () => void;
@@ -84,8 +84,8 @@ type WeatherCardProps = {
 /**
  * Thẻ "HÔM NAY MẶC GÌ?":
  * - Hiển thị thời tiết thành phố đã chọn (hoặc GPS).
- * - Bộ máy gợi ý outfit dùng chung rule-engine với web: theo 4 dịp, nhiệt độ và hoàn cảnh.
- * - Cho phép đổi riêng từng món đồ tại chỗ (swapGarmentInOutfit).
+ * - Gợi ý outfit do máy chủ chấm theo bộ luật (dùng chung với web): theo 7 tính chất và thời tiết.
+ * - Cho phép đổi riêng từng món đồ tại chỗ (máy chủ chọn món thay).
  * - Hiển thị khoảng trống tủ đồ kèm nút "Thêm món đồ" khi thiếu trang phục.
  */
 export function WeatherCard({
@@ -97,6 +97,7 @@ export function WeatherCard({
   onApply,
   onOpenWardrobe,
 }: WeatherCardProps) {
+  const colors = useColors();
   const brand = useBrandColors();
   const reduceMotion = useReducedMotion();
   const queryClient = useQueryClient();
@@ -126,8 +127,8 @@ export function WeatherCard({
   // Đang làm mới toạ độ GPS im lặng lúc mở thẻ: khoá chip vị trí để không chạy hai lần GPS song song.
   const [refreshingGps, setRefreshingGps] = useState(false);
 
-  // Trạng thái dịp (mặc định thứ 2-6: Đi làm, cuối tuần: Dạo phố)
-  const [internalOccasion, setInternalOccasion] = useState<Occasion>(getDefaultOccasion);
+  // Tính chất bộ đồ (mặc định thứ 2-6: Lịch sự, cuối tuần: Bình thường)
+  const [internalOccasion, setInternalOccasion] = useState<Vibe>(getDefaultVibe);
   const occasion = propOccasion ?? internalOccasion;
 
   // Bộ đang xem được nhớ theo id (không theo vị trí trong danh sách), để khi tủ đồ tải thêm
@@ -145,15 +146,6 @@ export function WeatherCard({
     queryFn: ({ signal }) => fetchWornLog(signal),
     staleTime: 5 * 60_000,
   });
-  // Gu học từ hành vi: không tải lại khi quay lại app để thứ tự gợi ý không nhảy giữa chừng.
-  const affinityQuery = useQuery({
-    queryKey: affinityQueryKey,
-    queryFn: ({ signal }) => fetchAffinity(signal),
-    staleTime: 10 * 60_000,
-    refetchOnWindowFocus: false,
-    retry: 1,
-  });
-  const affinity = affinityQuery.data ?? null;
   const savedLooks = savedLooksQuery.data ?? NO_SAVED_LOOKS;
   const wornLog = wornLogQuery.data ?? NO_WORN_DAYS;
   const [lookNotice, setLookNotice] = useState<string | null>(null);
@@ -199,7 +191,7 @@ export function WeatherCard({
     onSuccess: (looks) => settle(savedLooksQueryKey, SAVED_LOOKS_WRITE, looks),
     onError: (_error, _ids, context) => {
       rollback(savedLooksQueryKey, SAVED_LOOKS_WRITE, context?.previous);
-      setLookNotice(`Chưa lưu được bộ này. ${RETRY_NOTICE}`);
+      setLookNotice(t('Chưa lưu được bộ này. {0}', RETRY_NOTICE));
     },
   });
 
@@ -216,7 +208,7 @@ export function WeatherCard({
     onSuccess: (looks) => settle(savedLooksQueryKey, SAVED_LOOKS_WRITE, looks),
     onError: (_error, _look, context) => {
       rollback(savedLooksQueryKey, SAVED_LOOKS_WRITE, context?.previous);
-      setLookNotice(`Chưa bỏ lưu được bộ này. ${RETRY_NOTICE}`);
+      setLookNotice(t('Chưa bỏ lưu được bộ này. {0}', RETRY_NOTICE));
     },
   });
 
@@ -234,7 +226,7 @@ export function WeatherCard({
     onSuccess: (log) => settle(wornLogQueryKey, WORN_LOG_WRITE, log),
     onError: (_error, { ids }, context) => {
       rollback(wornLogQueryKey, WORN_LOG_WRITE, context?.previous);
-      setLookNotice(ids ? `Chưa ghi nhận được. ${RETRY_NOTICE}` : `Chưa bỏ ghi nhận được. ${RETRY_NOTICE}`);
+      setLookNotice(ids ? t('Chưa ghi nhận được. {0}', RETRY_NOTICE) : t('Chưa bỏ ghi nhận được. {0}', RETRY_NOTICE));
     },
   });
 
@@ -377,14 +369,22 @@ export function WeatherCard({
     onWeatherChange?.(weather.data ?? null);
   }, [weather.data, onWeatherChange]);
 
-  // Chạy bộ máy gợi ý outfit dùng chung
-  // Món đã mặc trong 3 ngày trước (không tính hôm nay) để bộ máy bớt gợi ý lặp lại.
-  const recentWornIds = useMemo(() => recentlyWornIds(wornLog), [wornLog]);
-  const recommendationResult = useMemo(
-    () => recommendOutfits(garments, occasion, weather.data ?? null, recentWornIds, { affinity }),
-    [garments, occasion, weather.data, recentWornIds, affinity]
+  // Gợi ý do máy chủ chấm theo bộ luật (dùng chung với web); máy chủ tự trừ điểm món vừa mặc và cộng gu học được.
+  const {
+    outfits,
+    gapInsights,
+    missingShoes,
+    isLoading: outfitsLoading,
+    isStale: outfitsStale,
+    isError: outfitsFailed,
+    refetch: refetchOutfits,
+  } = useOutfitRecommendations(
+    garments,
+    occasion,
+    weather.data ?? null,
+    // Chờ thời tiết lần đầu (hoặc biết chắc là không có) rồi mới gọi, để không gọi hai lần lúc mở thẻ.
+    Boolean(weather.data) || weather.isError || !(cityId === null || initialLocating || weather.isLoading || weather.isPending),
   );
-  const { outfits, gapInsights, isFallback } = recommendationResult;
 
   // Tính bộ đang xem ngay trong render: tìm theo id đã chọn, không còn thì về bộ tốt nhất.
   const selectedIndex = Math.max(0, outfits.findIndex((item) => item.id === selectedBaseId));
@@ -462,7 +462,7 @@ export function WeatherCard({
     applyCity(GPS_ID);
   };
 
-  const handleOccasionChange = (next: Occasion) => {
+  const handleOccasionChange = (next: Vibe) => {
     setSwapOverride(null);
     setSelectedBaseId(null);
     if (onOccasionChange) {
@@ -473,14 +473,17 @@ export function WeatherCard({
   };
 
   const handleSwapGarment = (slotCategory: 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes') => {
-    if (!activeOutfit || activeOutfit.isFallback || !baseOutfit) return;
+    if (!activeOutfit || !baseOutfit) return;
     const removed = activeOutfit.slots[slotCategory];
-    const swapped = swapSlotGarment(activeOutfit, slotCategory, garments, occasion, weather.data ?? null, affinity);
-    if (swapped) {
-      // Món bị đổi đi là tín hiệu "không hợp" với phần còn lại của bộ.
-      if (removed) sendOutfitFeedback('swapped', outfitIds(activeOutfit), removed.id);
-      setSwapOverride({ baseId: baseOutfit.id, outfit: swapped });
-    }
+    const baseId = baseOutfit.id;
+    void swapSlotGarment(activeOutfit, slotCategory, occasion, weather.data ?? null)
+      .then((swapped) => {
+        if (!swapped) return;
+        // Món bị đổi đi là tín hiệu "không hợp" với phần còn lại của bộ.
+        if (removed) sendOutfitFeedback('swapped', outfitIds(activeOutfit), removed.id);
+        setSwapOverride({ baseId, outfit: swapped });
+      })
+      .catch(() => setLookNotice(t('Không đổi được món lúc này.')));
   };
 
   const handleApply = () => {
@@ -498,7 +501,7 @@ export function WeatherCard({
     const uniqueIds = Array.from(new Set(rawIds));
 
     haptic.success();
-    if (!activeOutfit.isFallback) sendOutfitFeedback('applied', uniqueIds);
+    sendOutfitFeedback('applied', uniqueIds);
     onApply(uniqueIds.slice(0, maxItems));
   };
 
@@ -523,34 +526,34 @@ export function WeatherCard({
     const today = localDate();
     if (wornToday) {
       wornMutation.mutate({ date: today, ids: null });
-      setLookNotice('Đã bỏ ghi nhận hôm nay.');
+      setLookNotice(t('Đã bỏ ghi nhận hôm nay.'));
       return;
     }
     wornMutation.mutate({ date: today, ids: activeIds.slice(0, MAX_LOOK_ITEMS) });
-    setLookNotice('Đã ghi nhận. Mấy ngày tới sẽ bớt gợi ý lại các món này.');
+    setLookNotice(t('Đã ghi nhận. Mấy ngày tới sẽ bớt gợi ý lại các món này.'));
   };
 
   const handleSaveLook = () => {
     if (!activeOutfit || savedAlready) return;
     if (activeIds.length < MIN_LOOK_ITEMS) {
-      setLookNotice(`Bộ cần ít nhất ${MIN_LOOK_ITEMS} món để lưu.`);
+      setLookNotice(t('Bộ cần ít nhất {0} món để lưu.', MIN_LOOK_ITEMS));
       return;
     }
     haptic.success();
     saveLookMutation.mutate(activeIds.slice(0, MAX_LOOK_ITEMS));
-    setLookNotice('Đã lưu bộ này. Xem lại ở mục Bộ đã lưu.');
+    setLookNotice(t('Đã lưu bộ này. Xem lại ở mục Bộ đã lưu.'));
   };
 
   const handleRemoveLook = (look: SavedLook) => {
     haptic.warning();
     removeLookMutation.mutate(look);
-    setLookNotice('Đã bỏ lưu một bộ.');
+    setLookNotice(t('Đã bỏ lưu một bộ.'));
   };
 
   const handleNextOutfit = () => {
     if (outfits.length <= 1) return;
     haptic.light();
-    if (activeOutfit && !activeOutfit.isFallback && activeIds.length > 0) sendOutfitFeedback('skipped', activeIds);
+    if (activeOutfit && activeIds.length > 0) sendOutfitFeedback('skipped', activeIds);
     setSwapOverride(null);
     setSelectedBaseId(outfits[(selectedIndex + 1) % outfits.length].id);
   };
@@ -567,7 +570,7 @@ export function WeatherCard({
   // Hiệu ứng vào chỉ chạy ở lần mở đầu tiên; mở lại màn thì hiện ngay, tránh nhấp nháy.
   const skipEntering = reduceMotion || animatedBefore;
   // Chưa biết sẽ xem thời tiết ở đâu (đang đọc lựa chọn đã lưu hoặc đang định vị lần đầu).
-  const cityLabel = resolvingPlace ? 'Đang định vị…' : city.name;
+  const cityLabel = resolvingPlace ? t('Đang định vị…') : city.name;
 
   // Đang tải thời tiết lần đầu hoặc đang lấy vị trí
   const isInitialWeatherLoading =
@@ -579,7 +582,7 @@ export function WeatherCard({
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected: usingGps, busy: locating || resolvingPlace, disabled: locating || resolvingPlace || refreshingGps }}
-      accessibilityLabel="Dùng vị trí hiện tại"
+      accessibilityLabel={t('Dùng vị trí hiện tại')}
       disabled={locating || resolvingPlace || refreshingGps}
       hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
       onPress={() => void locateMe()}
@@ -600,9 +603,7 @@ export function WeatherCard({
       )}
       <AppText
         variant="caption"
-        style={{ fontWeight: '700', color: usingGps ? colors.onBrand : colors.secondaryLabel }}>
-        Vị trí hiện tại
-      </AppText>
+        style={{ fontWeight: '700', color: usingGps ? colors.onBrand : colors.secondaryLabel }}>{t('Vị trí hiện tại')}</AppText>
     </Pressable>
   );
 
@@ -624,26 +625,24 @@ export function WeatherCard({
         <View
           accessible
           accessibilityRole="image"
-          accessibilityLabel={look?.text ?? 'Thời tiết'}
+          accessibilityLabel={look?.text ?? t('Thời tiết')}
           style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface }}>
           <AppIcon name={look?.icon ?? 'cloudSun'} size={28} color={brand.accent} />
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <AppText variant="caption" style={{ color: brand.accent, fontWeight: '800', letterSpacing: 0.6 }}>
-            HÔM NAY MẶC GÌ?
-          </AppText>
+          <AppText variant="caption" style={{ color: brand.accent, fontWeight: '800', letterSpacing: 0.6 }}>{t('HÔM NAY MẶC GÌ?')}</AppText>
           {weather.data ? (
             <AppText variant="headline">
               {Math.round(weather.data.temperature)}°C · {look?.text}
-              {weather.data.rainChance >= 30 ? ` · mưa ${weather.data.rainChance}%` : ''}
+              {weather.data.rainChance >= 30 ? t(' · mưa {0}%', weather.data.rainChance) : ''}
             </AppText>
           ) : (
             <AppText variant="subhead">
               {weather.isError
-                ? 'Chưa tải được thời tiết · Mặc định 26°C'
+                ? t('Chưa tải được thời tiết · Mặc định 26°C')
                 : requestingLocationContext
-                  ? 'Đang lấy vị trí…'
-                  : 'Đang xem trời…'}
+                  ? t('Đang lấy vị trí…')
+                  : t('Đang xem trời…')}
             </AppText>
           )}
         </View>
@@ -651,7 +650,7 @@ export function WeatherCard({
         {/* Nút đổi thành phố: dùng AppIcon location */}
         <PressableScale
           accessibilityRole="button"
-          accessibilityLabel={resolvingPlace ? 'Đổi nơi xem thời tiết, đang định vị' : `Đổi nơi xem thời tiết, đang chọn ${city.name}`}
+          accessibilityLabel={resolvingPlace ? t('Đổi nơi xem thời tiết, đang định vị') : t('Đổi nơi xem thời tiết, đang chọn {0}', city.name)}
           scaleTo={0.96}
           hitSlop={8}
           onPress={() => setPicking((value) => !value)}
@@ -679,9 +678,7 @@ export function WeatherCard({
 
       {/* Dòng chữ giải thích khi tự xin quyền vị trí lần đầu */}
       {requestingLocationContext && (
-        <AppText variant="caption" style={{ color: colors.secondaryLabel }}>
-          Dùng vị trí để xem thời tiết nơi bạn ở
-        </AppText>
+        <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{t('Dùng vị trí để xem thời tiết nơi bạn ở')}</AppText>
       )}
 
       {/* Dải chọn thành phố khi bấm mở */}
@@ -728,16 +725,14 @@ export function WeatherCard({
             <AppText
               variant="caption"
               style={{ color: brand.primary, fontWeight: '700' }}
-              onPress={() => void Linking.openSettings()}>
-              Mở Cài đặt
-            </AppText>
+              onPress={() => void Linking.openSettings()}>{t('Mở Cài đặt')}</AppText>
           )}
         </AppText>
       )}
 
-      {/* 2. Hàng chọn dịp (lệch nhịp 70ms) */}
+      {/* 2. Hàng chọn tính chất (lệch nhịp 70ms) */}
       <Animated.View entering={skipEntering ? undefined : FadeInDown.duration(260).delay(70)}>
-        <OccasionChips
+        <VibeChips
           value={occasion}
           onChange={handleOccasionChange}
         />
@@ -747,7 +742,7 @@ export function WeatherCard({
       <Animated.View
         entering={skipEntering ? undefined : FadeInDown.duration(260).delay(140)}
         layout={reduceMotion ? undefined : LinearTransition.duration(200)}>
-        {isInitialWeatherLoading ? (
+        {isInitialWeatherLoading || (outfitsLoading && outfits.length === 0) ? (
           // Đang tải thời tiết lần đầu / đang lấy vị trí: Skeleton cho hàng ảnh & vô hiệu hóa Thử ngay
           <View style={{ gap: spacing.sm }}>
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
@@ -763,7 +758,7 @@ export function WeatherCard({
             <View style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Thử ngay bộ này"
+                accessibilityLabel={t('Thử ngay bộ này')}
                 accessibilityState={{ disabled: true }}
                 disabled={true}
                 scaleTo={1}
@@ -776,14 +771,12 @@ export function WeatherCard({
                   backgroundColor: brand.primary,
                   opacity: 0.5,
                 }}>
-                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>
-                  Thử ngay
-                </AppText>
+                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>{t('Thử ngay')}</AppText>
               </PressableScale>
 
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Xem bộ khác"
+                accessibilityLabel={t('Xem bộ khác')}
                 accessibilityState={{ disabled: true }}
                 disabled={true}
                 scaleTo={1}
@@ -798,17 +791,25 @@ export function WeatherCard({
                   borderColor: colors.separator,
                   opacity: 0.5,
                 }}>
-                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.label, fontWeight: '700', fontSize: 15 }}>
-                  Bộ khác
-                </AppText>
+                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.label, fontWeight: '700', fontSize: 15 }}>{t('Bộ khác')}</AppText>
               </PressableScale>
             </View>
           </View>
         ) : activeOutfit ? (
           // Hiển thị bộ outfit gợi ý tốt nhất
           <View style={{ gap: spacing.sm }}>
-            {/* Nếu đang dùng phương án dự phòng do tủ thiếu phân loại cơ bản */}
-            {isFallback && gapInsights.length > 0 && (
+            {/* Không tải được bản mới: đang hiện kết quả đã lưu. */}
+            {outfitsStale && (
+              <PressableScale
+                accessibilityRole="button"
+                accessibilityLabel={t('Thử tải lại gợi ý')}
+                onPress={refetchOutfits}
+                style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, borderRadius: radius.md, backgroundColor: colors.surface }}>
+                <AppText variant="caption" style={{ flex: 1, color: colors.secondaryLabel, fontSize: 11 }}>{t('Không tải được gợi ý mới.')}</AppText>
+                <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Thử lại')}</AppText>
+              </PressableScale>
+            )}
+            {missingShoes && (
               <View
                 style={{
                   flexDirection: 'row',
@@ -819,16 +820,14 @@ export function WeatherCard({
                   borderRadius: radius.md,
                   backgroundColor: colors.surface,
                 }}>
-                <AppText variant="caption" style={{ flex: 1, color: colors.secondaryLabel, fontSize: 11 }}>
-                  {gapInsights[0].title}: {gapInsights[0].suggestedItem}
-                </AppText>
+                <AppText variant="caption" style={{ flex: 1, color: colors.secondaryLabel, fontSize: 11 }}>{t('Thêm giày để hoàn thiện bộ đồ.')}</AppText>
               </View>
             )}
 
             <OutfitPreview
               outfit={activeOutfit}
               onSwapGarment={handleSwapGarment}
-              canSwap={!activeOutfit.isFallback && garments.length > 1}
+              canSwap={garments.length > 1}
               skipInitialAnimation={skipEntering}
             />
 
@@ -838,7 +837,7 @@ export function WeatherCard({
               style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Thử ngay bộ này"
+                accessibilityLabel={t('Thử ngay bộ này')}
                 scaleTo={0.97}
                 onPress={handleApply}
                 style={{
@@ -849,14 +848,12 @@ export function WeatherCard({
                   borderRadius: radius.full,
                   backgroundColor: brand.primary,
                 }}>
-                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>
-                  Thử ngay
-                </AppText>
+                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>{t('Thử ngay')}</AppText>
               </PressableScale>
 
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Xem bộ khác"
+                accessibilityLabel={t('Xem bộ khác')}
                 scaleTo={0.97}
                 disabled={outfits.length <= 1}
                 onPress={handleNextOutfit}
@@ -871,9 +868,7 @@ export function WeatherCard({
                   borderColor: colors.separator,
                   opacity: outfits.length <= 1 ? 0.5 : 1,
                 }}>
-                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.label, fontWeight: '700', fontSize: 15 }}>
-                  Bộ khác
-                </AppText>
+                <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.label, fontWeight: '700', fontSize: 15 }}>{t('Bộ khác')}</AppText>
               </PressableScale>
             </Animated.View>
 
@@ -882,26 +877,26 @@ export function WeatherCard({
               <PressableScale
                 accessibilityRole="button"
                 accessibilityState={{ selected: wornToday }}
-                accessibilityLabel={wornToday ? 'Đã mặc hôm nay, chạm để bỏ ghi nhận' : 'Ghi nhận đã mặc bộ này hôm nay'}
+                accessibilityLabel={wornToday ? t('Đã mặc hôm nay, chạm để bỏ ghi nhận') : t('Ghi nhận đã mặc bộ này hôm nay')}
                 scaleTo={0.97}
                 onPress={handleWornToday}
                 style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: wornToday ? brand.primary : 'transparent', borderWidth: 1, borderColor: wornToday ? brand.primary : colors.separator }}>
                 <AppIcon name="check" size={15} color={wornToday ? colors.onBrand : brand.primary} />
                 <AppText variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: '700', color: wornToday ? colors.onBrand : brand.primary }}>
-                  {wornToday ? 'Đã mặc hôm nay' : 'Mặc hôm nay'}
+                  {wornToday ? t('Đã mặc hôm nay') : t('Mặc hôm nay')}
                 </AppText>
               </PressableScale>
               <PressableScale
                 accessibilityRole="button"
                 accessibilityState={{ disabled: savedAlready }}
-                accessibilityLabel={savedAlready ? 'Bộ này đã được lưu' : 'Lưu bộ này'}
+                accessibilityLabel={savedAlready ? t('Bộ này đã được lưu') : t('Lưu bộ này')}
                 disabled={savedAlready}
                 scaleTo={0.97}
                 onPress={handleSaveLook}
                 style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator, opacity: savedAlready ? 0.6 : 1 }}>
                 <AppIcon name={savedAlready ? 'check' : 'plus'} size={15} color={brand.primary} />
                 <AppText variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: '700', color: brand.primary }}>
-                  {savedAlready ? 'Đã lưu' : 'Lưu bộ'}
+                  {savedAlready ? t('Đã lưu') : t('Lưu bộ')}
                 </AppText>
               </PressableScale>
             </View>
@@ -931,23 +926,34 @@ export function WeatherCard({
               }}
             />
           </View>
+        ) : outfitsFailed ? (
+          // Không tải được gợi ý và chưa có bản lưu: báo lỗi kèm nút thử lại, không đổ cho tủ đồ.
+          <View style={{ gap: spacing.sm, paddingVertical: spacing.xs }}>
+            <AppText variant="subhead" style={{ color: colors.label }}>{t('Chưa tải được gợi ý. Kiểm tra mạng rồi thử lại.')}</AppText>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={t('Thử tải lại gợi ý')}
+              onPress={refetchOutfits}
+              style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.full, backgroundColor: brand.primary }}>
+              <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 15 }}>{t('Thử lại')}</AppText>
+            </PressableScale>
+          </View>
         ) : (
           // Trạng thái tủ đồ rỗng hoặc thiếu món không thể gợi ý
           <View style={{ gap: spacing.sm, paddingVertical: spacing.xs }}>
             <AppText variant="subhead" style={{ color: colors.label }}>
               {gapInsights.length > 0
                 ? `${gapInsights[0].title}. ${gapInsights[0].description}`
-                : 'Tủ đồ chưa đủ món để tạo gợi ý outfit.'}
+                : t('Tủ đồ chưa đủ món để tạo gợi ý outfit.')}
             </AppText>
             {gapInsights.length > 0 && (
-              <AppText variant="caption" style={{ color: colors.secondaryLabel }}>
-                Gợi ý: {gapInsights[0].suggestedItem} ({gapInsights[0].benefitText})
+              <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{t('Gợi ý:')}{' '}{gapInsights[0].suggestedItem} ({gapInsights[0].benefitText})
               </AppText>
             )}
 
             <PressableScale
               accessibilityRole="button"
-              accessibilityLabel="Thêm món đồ vào tủ đồ"
+              accessibilityLabel={t('Thêm món đồ vào tủ đồ')}
               scaleTo={0.97}
               onPress={goToWardrobe}
               style={{
@@ -961,9 +967,7 @@ export function WeatherCard({
                 marginTop: spacing.xs,
               }}>
               <AppIcon name="plus" size={18} color={colors.onBrand} />
-              <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>
-                Thêm món đồ
-              </AppText>
+              <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>{t('Thêm món đồ')}</AppText>
             </PressableScale>
           </View>
         )}

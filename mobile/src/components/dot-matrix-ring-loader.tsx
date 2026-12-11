@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { radius } from '@/theme';
 import { buildDotMatrixGrid, MATRIX_COLS } from '../../../src/shared/dot-matrix-loader';
+import { t } from '@/i18n';
 
 type DotMatrixRingLoaderProps = {
   accessibilityLabel?: string;
@@ -18,7 +19,7 @@ const RING_DOTS = 48;
 /**
  * Khung loading vòng chấm phát sáng + ma trận điểm ở giữa cho Mobile, mô phỏng hiệu ứng Cairn.
  */
-export function DotMatrixRingLoader({ accessibilityLabel = 'Đang tạo outfit' }: DotMatrixRingLoaderProps) {
+export function DotMatrixRingLoader({ accessibilityLabel = t('Đang tạo outfit') }: DotMatrixRingLoaderProps) {
   const [progress, setProgress] = useState(1);
 
   useEffect(() => {

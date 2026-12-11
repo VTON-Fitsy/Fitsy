@@ -174,7 +174,7 @@ export class SqliteGarmentRepository implements GarmentRepository {
 
   listMissingAttributes(userId: string, limit: number): GarmentRecord[] {
     const rows = this.database
-      .prepare('SELECT * FROM garments WHERE user_id = ? AND attributes IS NULL ORDER BY created_at DESC LIMIT ?')
+      .prepare("SELECT * FROM garments WHERE user_id = ? AND (attributes IS NULL OR COALESCE(json_extract(attributes, '$.version'), 1) < 2) ORDER BY created_at DESC LIMIT ?")
       .all(userId, limit) as GarmentRow[]
     return rows.map(fromRow)
   }

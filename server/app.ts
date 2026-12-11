@@ -21,6 +21,8 @@ import { createGoogleOAuth } from './auth/google-oauth.js'
 import { GarmentExtractorService } from './garments/garment-extractor.js'
 import { AiQueueBusyError } from './providers/ai-concurrency.js'
 import { ImmediateStorageCleanup, type StorageCleanup } from './storage/storage-cleanup.js'
+import { createRecommendationRouter } from './recommendations/router.js'
+import { isSampleImageKey } from './recommendations/sample-wardrobe.js'
 import { isThumbnailKey, isThumbnailWidth, ThumbnailService } from './storage/thumbnails.js'
 import type { SocialService } from './social/social-service.js'
 import { createSocialRouter } from './social/router.js'
@@ -40,6 +42,8 @@ import { MemoryCreditRepository } from './credits/memory-credit-repository.js'
 import { PlanService } from './plans/plan-service.js'
 import { MemoryPlanRepository } from './plans/memory-plan-repository.js'
 import { createPlanRouter } from './plans/router.js'
+import { createFeedbackRouter } from './feedback/router.js'
+import { createSmtpMailer } from './feedback/mailer.js'
 import type { BillingService } from './billing/billing-service.js'
 import { createBillingRouter, createBillingWebhookRouter } from './billing/router.js'
 import { generationIdempotency, generationReceipt } from './http/generation-idempotency.js'
@@ -49,6 +53,14 @@ import { MemoryLivePreviewRepository } from './live-preview/repository.js'
 import { createLivePreviewRouter } from './live-preview/router.js'
 import { MemoryShopProductRepository, type ShopProductRepository } from './shop/product-repository.js'
 import { createShopRedirectHandler, createShopRouter } from './shop/router.js'
+import type { KocService } from './koc/koc-service.js'
+import { createKocFeedRouter, createKocRouter } from './koc/koc-router.js'
+import { createKocAdminRouter } from './koc/koc-admin-router.js'
+import { defaultFeatureFlags, FeatureFlagService, requireFeature } from './features/feature-flag-service.js'
+import { MemoryFeatureFlagStore } from './features/feature-flag-store.js'
+import { createFeatureConfigRouter, createFeatureFlagAdminRouter } from './features/router.js'
+import type { FeatureKey } from './features/types.js'
+import { ProductImageFetcher } from './shop/product-image-fetcher.js'
 
 export function createApp(
   repository: GarmentRepository,
@@ -71,7 +83,11 @@ export function createApp(
   oauthStateStore?: OAuthStateStore,
   shopProductRepository?: ShopProductRepository,
   generationRequests: GenerationRequestStore = new MemoryGenerationRequestStore(),
+  kocService?: KocService,
+  featureFlags: FeatureFlagService = new FeatureFlagService(new MemoryFeatureFlagStore(), defaultFeatureFlags(runtimeConfig.featureKoc)),
 ) {
+  const feature = (key: FeatureKey) => requireFeature(featureFlags, key)
+  const kocEnabled = () => featureFlags.isEnabled('koc')
   const shopProducts = shopProductRepository ?? new MemoryShopProductRepository()
   const cleanup = storageCleanup ?? new ImmediateStorageCleanup(images)
   const app = express()
@@ -160,18 +176,25 @@ export function createApp(
       response.status(503).json({ status: 'degraded', ready: false })
     }
   })
-  const decorateUser = admin ? (user: Parameters<AdminService['resolveAuthenticatedUser']>[0]) => admin.resolveAuthenticatedUser(user) : undefined
+  const resolveUser = admin ? (user: Parameters<AdminService['resolveAuthenticatedUser']>[0]) => admin.resolveAuthenticatedUser(user) : undefined
+  // Khi luồng KOC tắt, tài khoản KOC dùng app như người dùng thường (không quản lý sản phẩm, không vào KOC Studio).
+  const asRegularUser = <T extends { role: string }>(user: T): T => (user.role === 'koc' ? { ...user, role: 'user' } : user)
+  const decorateUser = async (user: Parameters<AdminService['resolveAuthenticatedUser']>[0]) => {
+    const resolved = resolveUser ? await resolveUser(user) : user
+    return (await kocEnabled()) ? resolved : asRegularUser(resolved)
+  }
   const deleteAccountData = async (user: Express.Request['authUser'], token: string | null) => {
     if (!authService.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
     // Collect every image key before the account row is removed: the database
     // cascades away the rows that reference them.
-    const [garments, person, results, outfits, history, socialKeys] = await Promise.all([
+    const [garments, person, results, outfits, history, socialKeys, kocKeys] = await Promise.all([
       repository.list(user.id),
       userDataRepository.getPersonImage(user.id),
       userDataRepository.listTryOnResults(user.id),
       userDataRepository.listSavedOutfits(user.id),
       userDataRepository.listPersonImageHistory(user.id),
       social ? social.listUserImageKeys(user.id) : Promise.resolve([] as string[]),
+      kocService ? kocService.listUserImageKeys(user.id) : Promise.resolve([] as string[]),
     ])
     const imageKeys = new Set<string>([
       ...garments.flatMap(item => [item.frontOriginalKey, item.frontProcessedKey, item.backOriginalKey, item.backProcessedKey]),
@@ -180,6 +203,7 @@ export function createApp(
       ...outfits.flatMap(item => [item.frontImageKey, item.backImageKey]),
       ...historyImageKeys(history),
       ...socialKeys,
+      ...kocKeys,
     ].filter((key): key is string => Boolean(key)))
 
     await authService.deleteAccount(user.id, token)
@@ -187,6 +211,7 @@ export function createApp(
     try {
       // PostgreSQL cascades these from auth.users; SQLite needs explicit cleanup.
       await social?.deleteUserData(user.id)
+      await kocService?.deleteUserData(user.id)
       await Promise.all(garments.map(item => repository.delete(user.id, item.id)))
       await userDataRepository.clearAllUserData(user.id)
       await generationRequests.deleteUser(user.id)
@@ -202,6 +227,9 @@ export function createApp(
   const googleOAuth = createGoogleOAuth(new URL('/api/auth/oauth/callback', runtimeConfig.appBaseUrl).toString())
   app.use('/api/auth', createAuthRouter(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser, sharedRateLimits, deleteAccountData, googleOAuth, oauthStateStore))
   const requireAuth = createRequireAuth(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser)
+  // Cờ tính năng: web/app đọc công khai để ẩn giao diện; admin bật/tắt không cần build lại.
+  app.use('/api/config', createFeatureConfigRouter(featureFlags))
+  app.use('/api/admin/feature-flags', requireAuth, createFeatureFlagAdminRouter(featureFlags, admin))
 
   const getOwnImageKeys = (userId: string) => {
     const pending = ownImageKeyRequests.get(userId)
@@ -232,9 +260,10 @@ export function createApp(
   }
 
   // Check the current sharing policy before signing each URL.
-  const canReadImage = async (userId: string, key: string): Promise<boolean> => social
-    ? social.canReadImage(userId, key)
-    : (await getOwnImageKeys(userId)).has(key)
+  // Ảnh bài KOC chưa đăng (nháp, chờ duyệt, bị từ chối, hẹn giờ): chủ bài và admin/moderator xem được.
+  const canReadImage = async (user: Express.Request['authUser'], key: string): Promise<boolean> => isSampleImageKey(key) || (social
+    ? await social.canReadImage(user.id, key)
+    : (await getOwnImageKeys(user.id)).has(key)) || Boolean(await kocService?.canReadImage(user, key))
 
   app.get('/uploads/:key', requireAuth, async (request, response, next) => {
     try {
@@ -251,7 +280,7 @@ export function createApp(
         return
       }
       // Ảnh thu nhỏ chỉ được xin qua `?w=` trên khoá gốc, nên quyền xem luôn kiểm trên ảnh gốc.
-      if (isThumbnailKey(key) || !(await canReadImage(request.authUser.id, key))) {
+      if (isThumbnailKey(key) || !(await canReadImage(request.authUser, key))) {
         response.status(404).end()
         return
       }
@@ -302,17 +331,46 @@ export function createApp(
     }
   })
   // Link mua công khai (chia sẻ ra ngoài được), nằm ngoài /api nên đăng ký trước SPA fallback.
-  app.get('/go/:id', ...createShopRedirectHandler(shopProducts))
-  app.use('/api/shop', requireAuth, createShopRouter(shopProducts))
+  app.get('/go/:id', feature('shop'), ...createShopRedirectHandler(shopProducts, kocService ? (productId, postId, position) => kocService.recordClick(productId, postId, position) : undefined))
+  app.use('/api/shop', requireAuth, feature('shop'), createShopRouter(shopProducts))
   app.use('/api/public-polls', publicPollReader(userDataRepository.publicPolls, images, secureCookies))
   app.use('/api/shared-polls', requireAuth, publicPollOwner(userDataRepository.publicPolls))
-  if (social) app.use('/api/social', requireAuth, createSocialRouter(social, images, cleanup))
+  if (kocService) {
+    app.use('/api/koc-feed', requireAuth, feature('koc'), createKocFeedRouter(kocService))
+    app.use('/api/koc', requireAuth, feature('koc'), createKocRouter(kocService, images, cleanup))
+    app.use('/api/admin/koc', requireAuth, feature('koc'), createKocAdminRouter(kocService))
+  }
+  if (social) {
+    // Tắt "Mạng xã hội" chỉ chặn tính năng mạng xã hội; hồ sơ của chính mình (snapshot, ảnh đại diện,
+    // cài đặt, đánh dấu đã đọc) vẫn dùng được để trang Cá nhân không hỏng.
+    const socialOwnProfile = (request: express.Request) =>
+      (request.method === 'GET' && request.path === '/')
+      || request.path === '/avatar'
+      || (request.method === 'POST' && (request.path === '/settings' || request.path === '/notification-read'))
+    const socialGate: express.RequestHandler = (request, response, next) => {
+      if (socialOwnProfile(request)) { next(); return }
+      void feature('social')(request, response, next)
+    }
+    app.use('/api/social', requireAuth, socialGate, createSocialRouter(social, images, cleanup, {
+      kocEnabled,
+      // Xoá bài KOC từ bảng tin: KocService gỡ dòng social, xoá bài KOC và ảnh.
+      deleteKocPost: kocService ? (userId: string, postId: string) => kocService.deleteFromSocial(userId, postId) : undefined,
+    }))
+  }
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
+  // Tắt "Thanh toán" chỉ chặn tạo đơn mới; webhook và tra cứu đơn cũ vẫn chạy.
+  app.post('/api/billing/checkout', requireAuth, feature('billing'))
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits))
   app.use('/api/plans', requireAuth, createPlanRouter(plans))
+  // Một router, hai cổng: trong app (đã đăng nhập) và ở trang chủ (khách, phải nhập email liên hệ).
+  const feedbackRouter = createFeedbackRouter(createSmtpMailer(), { to: process.env.FEEDBACK_TO_EMAIL, rateLimits: sharedRateLimits })
+  app.use('/api/feedback', requireAuth, feedbackRouter)
+  app.use('/api/support', feedbackRouter)
   // Retry receipts bypass both AI rate limits and the daily spend ceiling.
   app.get('/api/generations/receipt', requireAuth, generationReceipt(generationRequests))
-  app.post('/api/generations/angles/:angle', requireAuth, generationIdempotency(generationRequests, true))
+  app.post('/api/generations/angles/:angle', requireAuth, feature('try_on'), generationIdempotency(generationRequests, true))
+  app.post('/api/live-preview/sessions', requireAuth, feature('live_preview'))
+  app.post('/api/garments/ai-extract', requireAuth, feature('ai_extract'))
   app.use('/api/live-preview', requireAuth, createLivePreviewRouter(livePreview, {
     rateLimits: sharedRateLimits,
     dailyLimit: runtimeConfig.livePreviewDailyLimit,
@@ -332,9 +390,12 @@ export function createApp(
     app.post('/api/garments/ai-extract', requireAuth, aiDailyBudget)
     app.post('/api/generations/angles/:angle', requireAuth, aiDailyBudget)
   }
+  app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images))
   app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup))
-  app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, sharedRateLimits, plans, cleanup))
+  // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
+  const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher(), isEnabled: kocEnabled } : undefined
+  app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, sharedRateLimits, plans, cleanup, remix))
   app.use('/api/mock-images', requireAuth, createMockImageRouter())
 
   app.use('/api', (_request, response) => {

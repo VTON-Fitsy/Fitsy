@@ -10,6 +10,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { t } from '../../i18n'
 
 type AvatarCropModalProps = {
   open: boolean
@@ -64,7 +65,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
       setErrorMessage(null)
     }
     img.onerror = () => {
-      setErrorMessage('Không thể mở tệp ảnh. Vui lòng thử lại với ảnh khác.')
+      setErrorMessage(t('Không thể mở tệp ảnh. Vui lòng thử lại với ảnh khác.'))
     }
     img.src = objectUrl
 
@@ -217,7 +218,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
       outCanvas.width = OUTPUT_SIZE
       outCanvas.height = OUTPUT_SIZE
       const outCtx = outCanvas.getContext('2d')
-      if (!outCtx) throw new Error('Không thể khởi tạo bộ xử lý đồ họa.')
+      if (!outCtx) throw new Error(t('Không thể khởi tạo bộ xử lý đồ họa.'))
 
       const D = CROP_DIAMETER
       const exportScaleFactor = OUTPUT_SIZE / D
@@ -241,7 +242,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
         outCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
       })
 
-      if (!blob) throw new Error('Không thể tạo tệp ảnh đại diện.')
+      if (!blob) throw new Error(t('Không thể tạo tệp ảnh đại diện.'))
 
       const croppedFile = new File([blob], file?.name ? `avatar-${file.name.replace(/\.[^/.]+$/, '')}.jpg` : 'avatar.jpg', {
         type: 'image/jpeg',
@@ -250,7 +251,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
       await onApply(croppedFile)
       onClose()
     } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Có lỗi xảy ra khi lưu ảnh.')
+      setErrorMessage(err instanceof Error ? err.message : t('Có lỗi xảy ra khi lưu ảnh.'))
     } finally {
       setIsSaving(false)
     }
@@ -271,15 +272,15 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
         <div className="flex items-center justify-between pb-1 border-b border-black/[0.06]">
           <div>
             <h3 className="font-display text-base sm:text-lg font-bold text-ink flex items-center gap-2">
-              <span>Chỉnh kích thước ảnh đại diện</span>
+              <span>{t('Chỉnh kích thước ảnh đại diện')}</span>
             </h3>
-            <p className="text-xs text-ink/45">Kéo để di chuyển, dùng thanh trượt hoặc lăn chuột để phóng to/thu nhỏ</p>
+            <p className="text-xs text-ink/45">{t('Kéo để di chuyển, dùng thanh trượt hoặc lăn chuột để phóng to/thu nhỏ')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="grid size-8 place-items-center rounded-full text-ink/50 hover:bg-black/[0.05] hover:text-ink transition"
-            aria-label="Đóng"
+            aria-label={t('Đóng')}
           >
             <X size={17} />
           </button>
@@ -306,14 +307,14 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             {!imageLoaded && (
               <div className="absolute inset-0 grid place-items-center bg-neutral-900 text-white/50 text-xs">
                 <Loader2 size={24} className="animate-spin text-sage-400" />
-                <span className="mt-2">Đang tải ảnh...</span>
+                <span className="mt-2">{t('Đang tải ảnh...')}</span>
               </div>
             )}
           </div>
 
           <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink/40">
             <Move size={12} />
-            <span>Kéo thả để căn góc mặt phù hợp</span>
+            <span>{t('Kéo thả để căn góc mặt phù hợp')}</span>
           </div>
         </div>
 
@@ -322,7 +323,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           <div className="flex items-center justify-between text-xs font-semibold text-ink/75">
             <span className="flex items-center gap-1">
               <ZoomOut size={13} className="text-ink/40" />
-              <span>Kích thước / Thu phóng</span>
+              <span>{t('Kích thước / Thu phóng')}</span>
             </span>
             <span className="font-mono text-sage-800 text-[11px]">{Math.round(zoom * 100)}%</span>
           </div>
@@ -332,7 +333,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
               type="button"
               onClick={() => setZoom((z) => Math.max(1, Number((z - 0.1).toFixed(2))))}
               className="grid size-8 place-items-center rounded-lg border border-black/[0.08] bg-white text-ink shadow-2xs hover:bg-black/[0.02] transition"
-              title="Thu nhỏ"
+              title={t('Thu nhỏ')}
             >
               <ZoomOut size={14} />
             </button>
@@ -351,7 +352,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
               type="button"
               onClick={() => setZoom((z) => Math.min(3, Number((z + 0.1).toFixed(2))))}
               className="grid size-8 place-items-center rounded-lg border border-black/[0.08] bg-white text-ink shadow-2xs hover:bg-black/[0.02] transition"
-              title="Phóng to"
+              title={t('Phóng to')}
             >
               <ZoomIn size={14} />
             </button>
@@ -375,7 +376,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs hover:bg-black/[0.02] transition"
           >
             <RotateCcw size={13} className="text-ink/50" />
-            <span>Đặt lại vị trí</span>
+            <span>{t('Đặt lại vị trí')}</span>
           </button>
         </div>
 
@@ -394,9 +395,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             onClick={onClose}
             disabled={isSaving}
             className="flex-1 rounded-full border border-black/[0.1] bg-white py-2.5 text-xs font-bold text-ink hover:bg-black/[0.03] transition disabled:opacity-50"
-          >
-            Hủy
-          </button>
+          >{t('Hủy')}</button>
 
           <button
             type="button"
@@ -407,12 +406,12 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             {isSaving ? (
               <>
                 <Loader2 size={14} className="animate-spin" />
-                <span>Đang xử lý ảnh...</span>
+                <span>{t('Đang xử lý ảnh...')}</span>
               </>
             ) : (
               <>
                 <Check size={14} />
-                <span>Lưu ảnh đại diện</span>
+                <span>{t('Lưu ảnh đại diện')}</span>
               </>
             )}
           </button>

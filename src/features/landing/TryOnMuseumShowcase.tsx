@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import { Play, Pause, SlidersHorizontal, ChevronLeft, ChevronRight, Shirt } from 'lucide-react'
 import { useInView } from './useInView'
 import { OutfitComposer } from './OutfitComposer'
+import { t } from '../../i18n'
 
 export type CuratedLook = {
   id: string
@@ -17,51 +18,51 @@ export type CuratedLook = {
 export const CURATED_LOOKS: CuratedLook[] = [
   {
     id: '01',
-    name: 'Áo Khoác Cashmere Phối Nâu Ấm',
-    shortName: 'Áo Khoác Cashmere',
-    occasion: 'Dạo phố cuối tuần, gặp gỡ mùa lạnh',
-    material: 'Len Cashmere cao cấp — Tông nâu ấm',
-    note: 'Dáng suông thả nhẹ, dễ phối cùng áo len cổ lọ hoặc quần âu ống đứng.',
+    name: t('Áo Khoác Cashmere Phối Nâu Ấm'),
+    shortName: t('Áo Khoác Cashmere'),
+    occasion: t('Dạo phố cuối tuần, gặp gỡ mùa lạnh'),
+    material: t('Len Cashmere cao cấp — Tông nâu ấm'),
+    note: t('Dáng suông thả nhẹ, dễ phối cùng áo len cổ lọ hoặc quần âu ống đứng.'),
     image: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=1000&q=85',
     thumb: 'https://images.unsplash.com/photo-1539109136881-3be0616acf4b?auto=format&fit=crop&w=400&q=80',
   },
   {
     id: '02',
-    name: 'Blazer Đen Dáng Suông Hiện Đại',
-    shortName: 'Blazer Đen Dáng Suông',
-    occasion: 'Công sở hàng ngày, hội họp trang trọng',
-    material: 'Vải Wool dệt mịn — Đen tuyền',
-    note: 'Phom vai đệm nhẹ tạo dáng đứng chỉn chu, giữ nét thanh lịch tự nhiên.',
+    name: t('Blazer Đen Dáng Suông Hiện Đại'),
+    shortName: t('Blazer Đen Dáng Suông'),
+    occasion: t('Công sở hàng ngày, hội họp trang trọng'),
+    material: t('Vải Wool dệt mịn — Đen tuyền'),
+    note: t('Phom vai đệm nhẹ tạo dáng đứng chỉn chu, giữ nét thanh lịch tự nhiên.'),
     image: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1000&q=85',
     thumb: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=400&q=80',
   },
   {
     id: '03',
-    name: 'Áo Măng Tô Kèm Đai Thắt',
-    shortName: 'Măng Tô Kèm Đai',
-    occasion: 'Đi làm, dạo phố ngày trở gió',
-    material: 'Lụa pha sợi tổng hợp cản gió — Xám khói',
-    note: 'Đai thắt eo gọn gàng, vạt áo dài giữ ấm và tôn chiều cao người mặc.',
+    name: t('Áo Măng Tô Kèm Đai Thắt'),
+    shortName: t('Măng Tô Kèm Đai'),
+    occasion: t('Đi làm, dạo phố ngày trở gió'),
+    material: t('Lụa pha sợi tổng hợp cản gió — Xám khói'),
+    note: t('Đai thắt eo gọn gàng, vạt áo dài giữ ấm và tôn chiều cao người mặc.'),
     image: 'https://images.unsplash.com/photo-1581044777550-4cfa60707c03?auto=format&fit=crop&w=1000&q=85',
     thumb: 'https://images.unsplash.com/photo-1581044777550-4cfa60707c03?auto=format&fit=crop&w=400&q=80',
   },
   {
     id: '04',
-    name: 'Đầm Lụa Dự Tiệc Dáng Suông',
-    shortName: 'Đầm Lụa Dự Tiệc',
-    occasion: 'Tiệc tối, sự kiện thân mật',
-    material: 'Lụa Crepe mềm rủ — Trắng ngà',
-    note: 'Đường cắt suông nhẹ nhàng lướt theo dáng người, tạo nét duyên dáng thoải mái.',
+    name: t('Đầm Lụa Dự Tiệc Dáng Suông'),
+    shortName: t('Đầm Lụa Dự Tiệc'),
+    occasion: t('Tiệc tối, sự kiện thân mật'),
+    material: t('Lụa Crepe mềm rủ — Trắng ngà'),
+    note: t('Đường cắt suông nhẹ nhàng lướt theo dáng người, tạo nét duyên dáng thoải mái.'),
     image: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=1000&q=85',
     thumb: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?auto=format&fit=crop&w=400&q=80',
   },
   {
     id: '05',
-    name: 'Bộ Suit Phối Xanh Than Hiện Đại',
-    shortName: 'Bộ Suit Công Sở',
-    occasion: 'Gặp gỡ đối tác, sự kiện công việc',
-    material: 'Vải Tweed pha len cao cấp — Xanh than',
-    note: 'Cắt may vừa vặn, tạo cảm giác đĩnh đạc và tự tin trong mọi cuộc hẹn.',
+    name: t('Bộ Suit Phối Xanh Than Hiện Đại'),
+    shortName: t('Bộ Suit Công Sở'),
+    occasion: t('Gặp gỡ đối tác, sự kiện công việc'),
+    material: t('Vải Tweed pha len cao cấp — Xanh than'),
+    note: t('Cắt may vừa vặn, tạo cảm giác đĩnh đạc và tự tin trong mọi cuộc hẹn.'),
     image: 'https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=1000&q=85',
     thumb: 'https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=400&q=80',
   },
@@ -173,7 +174,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
     <section
       ref={sectionRef}
       id="try-on-demo"
-      aria-label="Demo Trải Nghiệm Thử Đồ"
+      aria-label={t('Demo Trải Nghiệm Thử Đồ')}
       className="relative overflow-hidden bg-[#111114] text-white py-16 sm:py-24 lg:py-28 rounded-3xl mx-2 sm:mx-4 lg:mx-8 my-10 sm:my-14 border border-white/10 shadow-2xl"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -201,23 +202,19 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end mb-10 sm:mb-14">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-[11px] font-semibold tracking-wider text-white uppercase backdrop-blur-md shadow-2xs">
-              <span>CÔNG NGHỆ THỬ ĐỒ AI THẾ HỆ MỚI</span>
+              <span>{t('CÔNG NGHỆ THỬ ĐỒ AI THẾ HỆ MỚI')}</span>
             </div>
 
             {/* Tiêu đề lớn: 7 từ (<= 8 từ theo yêu cầu) */}
-            <h2 className="mt-3.5 font-display text-[2rem] sm:text-[2.75rem] font-extrabold leading-[1.16] tracking-tight text-white">
-              Thử đồ trực quan bằng ảnh AI
-            </h2>
+            <h2 className="mt-3.5 font-display text-[2rem] sm:text-[2.75rem] font-extrabold leading-[1.16] tracking-tight text-white">{t('Thử đồ trực quan bằng ảnh AI')}</h2>
 
-            <p className="mt-2 text-xs sm:text-sm text-white/70 font-light max-w-lg leading-relaxed">
-              Trực quan hóa dáng người cùng chất liệu thực tế trước khi mặc mỗi ngày.
-            </p>
+            <p className="mt-2 text-xs sm:text-sm text-white/70 font-light max-w-lg leading-relaxed">{t('Trực quan hóa dáng người cùng chất liệu thực tế trước khi mặc mỗi ngày.')}</p>
           </div>
 
           {/* Ba tab dạng viên thuốc kính mờ, tab đang chọn là nút trắng chữ đen */}
           <div
             className="flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/10 p-1.5 backdrop-blur-xl shadow-lg self-start md:self-auto"
-            aria-label="Chế độ trải nghiệm"
+            aria-label={t('Chế độ trải nghiệm')}
           >
             <button
               type="button"
@@ -229,7 +226,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
               }`}
             >
               <SlidersHorizontal size={13} className={activeTab === 'interactive' ? 'text-[#111114]' : 'text-[#6E4BF2]'} />
-              <span>Thử đồ</span>
+              <span>{t('Thử đồ')}</span>
             </button>
             <button
               type="button"
@@ -241,7 +238,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
               }`}
             >
               <Shirt size={13} className={activeTab === 'composer' ? 'text-[#111114]' : 'text-[#FF5A6E]'} />
-              <span>Phối thử</span>
+              <span>{t('Phối thử')}</span>
             </button>
             <button
               type="button"
@@ -282,16 +279,13 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                     {/* AI Generated Badge (Hồng rất nhạt #FFF1F3) */}
                     <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 rounded-full bg-[#FFF1F3]/95 border border-[#FF5A6E]/30 px-3 py-1 shadow-md backdrop-blur-md">
                       <span className="size-1.5 rounded-full bg-[#FF5A6E]" />
-                      <span className="text-[10px] font-bold text-[#111114] tracking-wide">
-                        Tạo bởi AI
-                      </span>
+                      <span className="text-[10px] font-bold text-[#111114] tracking-wide">{t('Tạo bởi AI')}</span>
                     </div>
 
                     {/* Look counter badge */}
                     <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 px-3 py-1 text-white shadow-md">
                       <span className="size-1.5 rounded-full bg-[#6E4BF2]" />
-                      <span className="text-[10px] font-semibold tracking-wider">
-                        Mẫu thử {currentLook.id} / 0{CURATED_LOOKS.length}
+                      <span className="text-[10px] font-semibold tracking-wider">{t('Mẫu thử')}{' '}{currentLook.id} / 0{CURATED_LOOKS.length}
                       </span>
                     </div>
                   </div>
@@ -306,7 +300,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                   }`}
                 >
                   <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[10px] font-bold tracking-wider text-white uppercase backdrop-blur-md">
-                    <span>Gợi ý phối đồ</span>
+                    <span>{t('Gợi ý phối đồ')}</span>
                   </div>
 
                   <h3 className="mt-3 font-display text-2xl font-bold text-white sm:text-3xl leading-snug">
@@ -317,27 +311,21 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
 
                   <div className="space-y-4">
                     <div>
-                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">
-                        Dịp Mặc Phù Hợp
-                      </p>
+                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Dịp Mặc Phù Hợp')}</p>
                       <p className="mt-1 text-[14px] font-medium text-white/90 leading-normal">
                         {currentLook.occasion}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">
-                        Chất Liệu Trang Phục
-                      </p>
+                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Chất Liệu Trang Phục')}</p>
                       <p className="mt-1 text-[13px] font-light text-white/80 leading-normal">
                         {currentLook.material}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">
-                        Gợi Ý Mặc Đẹp
-                      </p>
+                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Gợi Ý Mặc Đẹp')}</p>
                       <p className="mt-1 text-[13px] font-light leading-relaxed text-white/70">
                         {currentLook.note}
                       </p>
@@ -351,18 +339,14 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
             <div>
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold tracking-wider text-white/70 uppercase">
-                    Danh Sách Mẫu Thử (5 Trang Phục)
-                  </span>
-                  <span className="hidden sm:inline-block rounded-md bg-white/10 border border-white/15 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-white/80 uppercase">
-                    Phím ← / →
-                  </span>
+                  <span className="text-[11px] font-bold tracking-wider text-white/70 uppercase">{t('Danh Sách Mẫu Thử (5 Trang Phục)')}</span>
+                  <span className="hidden sm:inline-block rounded-md bg-white/10 border border-white/15 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-white/80 uppercase">{t('Phím ← / →')}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handlePrev}
-                    aria-label="Trang phục trước"
+                    aria-label={t('Trang phục trước')}
                     className="flex size-11 sm:size-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white shadow-md transition hover:bg-white hover:text-[#111114] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]"
                   >
                     <ChevronLeft size={16} />
@@ -370,7 +354,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                   <button
                     type="button"
                     onClick={handleNext}
-                    aria-label="Trang phục tiếp theo"
+                    aria-label={t('Trang phục tiếp theo')}
                     className="flex size-11 sm:size-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white shadow-md transition hover:bg-white hover:text-[#111114] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]"
                   >
                     <ChevronRight size={16} />
@@ -388,7 +372,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                       type="button"
                       onClick={() => handleSelectLook(idx)}
                       className="group relative flex flex-col items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] rounded-full p-1 min-h-[44px] min-w-[44px]"
-                      aria-label={`Chọn mẫu ${look.id} - ${look.shortName}`}
+                      aria-label={t('Chọn mẫu {0} - {1}', look.id, look.shortName)}
                     >
                       <div className="relative size-14 sm:size-16 rounded-full p-[2px] transition-transform duration-200 group-hover:scale-105">
                         {/* Viền tiến trình tròn 4 giây quanh thumbnail đang chọn */}
@@ -459,12 +443,8 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
         {activeTab === 'composer' && (
           <div id="panel-composer" role="tabpanel" aria-labelledby="tab-composer" className="space-y-6 animate-in fade-in duration-300">
             <div className="text-center max-w-lg mx-auto">
-              <span className="text-[11px] font-bold tracking-wider text-[#a38dfc] uppercase">
-                Chọn từng món hoặc bấm Phối ngẫu nhiên
-              </span>
-              <p className="mt-1 text-xs text-white/70">
-                Tự do kết hợp các trang phục trong tủ đồ để tạo bản phối phong cách của bạn.
-              </p>
+              <span className="text-[11px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Chọn từng món hoặc bấm Phối ngẫu nhiên')}</span>
+              <p className="mt-1 text-xs text-white/70">{t('Tự do kết hợp các trang phục trong tủ đồ để tạo bản phối phong cách của bạn.')}</p>
             </div>
             <OutfitComposer onTryNow={onTryNow} />
           </div>
@@ -486,8 +466,8 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                 }
               }}
               className="group relative mt-6 mx-auto max-w-4xl p-[1px] rounded-3xl bg-gradient-to-tr from-[#6E4BF2] via-[#FF5A6E] to-[#6E4BF2] shadow-2xl cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]"
-              title={isVideoPlaying ? 'Bấm vào video để tạm dừng' : 'Bấm vào video để tiếp tục phát'}
-              aria-label={isVideoPlaying ? 'Tạm dừng video' : 'Phát tiếp video'}
+              title={isVideoPlaying ? t('Bấm vào video để tạm dừng') : t('Bấm vào video để tiếp tục phát')}
+              aria-label={isVideoPlaying ? t('Tạm dừng video') : t('Phát tiếp video')}
             >
               <div className="relative w-full overflow-hidden rounded-[23px] bg-black">
                 <video
@@ -501,9 +481,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                   onPause={() => setIsVideoPlaying(false)}
                   onContextMenu={(e) => e.preventDefault()}
                   className="w-full h-auto max-h-[640px] object-contain mx-auto block"
-                >
-                  Trình duyệt của bạn không hỗ trợ thẻ video.
-                </video>
+                >{t('Trình duyệt của bạn không hỗ trợ thẻ video.')}</video>
 
                 {/* Nút phát/dừng tròn kính mờ ở góc */}
                 <div className="absolute top-4 right-4 z-20 flex size-11 sm:size-12 items-center justify-center rounded-full bg-black/40 backdrop-blur-md border border-white/25 text-white shadow-lg transition-transform duration-200 group-hover:scale-110">

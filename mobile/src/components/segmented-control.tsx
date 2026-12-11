@@ -5,7 +5,7 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { AppText } from '@/components/app-text';
 import { AppIcon, type AppIconName } from '@/components/icon';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 
 export type SegmentOption<T extends string> = { value: T; label: string; icon?: AppIconName; accessibilityLabel?: string };
 
@@ -21,9 +21,9 @@ export function SegmentedControl<T extends string>({
   onChange,
   stretch = false,
   size = 'regular',
-  trackColor = colors.surface,
+  trackColor: trackColorProp,
   indicatorColor,
-  activeColor = colors.onBrand,
+  activeColor: activeColorProp,
   inactiveColor,
   trackStyle,
   indicatorStyle,
@@ -42,7 +42,10 @@ export function SegmentedControl<T extends string>({
   indicatorStyle?: StyleProp<ViewStyle>;
   labelStyle?: StyleProp<TextStyle>;
 }) {
+  const colors = useColors();
   const brand = useBrandColors();
+  const trackColor = trackColorProp ?? colors.surface;
+  const activeColor = activeColorProp ?? colors.onBrand;
   const reduceMotion = useReducedMotion();
   const [layouts, setLayouts] = useState<Partial<Record<T, { x: number; width: number }>>>({});
   const x = useSharedValue(0);

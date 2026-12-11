@@ -1,5 +1,6 @@
 import { create } from 'zustand'
-import { MAX_SELECTED_GARMENTS, type Garment, type GarmentCategory, type OutfitSelection, type PersonImage } from '../types/fitting-room'
+import type { KocFeedPost } from '../../server/koc/types'
+import { MAX_SELECTED_GARMENTS, type Garment, type GarmentCategory, type KocTray, type KocTrayItem, type OutfitSelection, type PersonImage } from '../types/fitting-room'
 
 const emptyOutfit: OutfitSelection = {
   tops: null,
@@ -30,6 +31,44 @@ const clearConflicts = (outfit: OutfitSelection, category: GarmentCategory): Out
   return outfit
 }
 
+/** Các nhóm không thể đi cùng một món thuộc `category` (kể cả chính nhóm đó, trừ phụ kiện). */
+const conflictingCategories = (category: GarmentCategory): GarmentCategory[] => {
+  if (category === 'accessories') return []
+  if (category === 'onepiece') return ['onepiece', 'tops', 'bottoms']
+  if (category === 'tops' || category === 'bottoms') return [category, 'onepiece']
+  return [category]
+}
+
+/** Bỏ các món từ bài KOC đang chọn mà đụng nhóm với một món loại `category`. Món không rõ loại thì không đụng ai. */
+const withoutKocConflicts = (tray: KocTray | null, selected: number[], category: GarmentCategory | null): number[] => {
+  if (!tray || !category) return selected
+  const blocked = conflictingCategories(category)
+  return selected.filter((position) => {
+    const itemCategory = tray.items.find((item) => item.position === position)?.category
+    return !itemCategory || !blocked.includes(itemCategory)
+  })
+}
+
+/** Bỏ các món trong tủ đang chọn mà đụng nhóm với một món KOC loại `category`. */
+const withoutWardrobeConflicts = (outfit: OutfitSelection, category: GarmentCategory | null): OutfitSelection => {
+  if (!category || category === 'accessories') return outfit
+  const next = { ...outfit }
+  for (const blocked of conflictingCategories(category)) {
+    if (blocked !== 'accessories') next[blocked] = null
+  }
+  return next
+}
+
+/** Món bài KOC dùng được để thử: còn bán và có ảnh sản phẩm. */
+const toTrayItems = (post: KocFeedPost): KocTrayItem[] =>
+  post.items.filter((item): item is KocTrayItem => Boolean(item.product?.imageUrl))
+
+const sortPositions = (positions: number[]) => [...positions].sort((a, b) => a - b)
+
+/** Tổng số món sẽ gửi đi: đồ trong tủ cộng món từ bài KOC. */
+export const selectedItemCount = (state: Pick<FittingRoomState, 'outfit' | 'kocSelected'>) =>
+  selectedGarmentCount(state.outfit) + state.kocSelected.length
+
 type FittingRoomState = {
   activeCategory: GarmentCategory
   garments: Garment[]
@@ -40,7 +79,14 @@ type FittingRoomState = {
   privacyConsent: boolean
   preservePoseFront: boolean
   preservePoseBack: boolean
-  keepBackground: boolean
+  /** Món từ bài KOC đang mở để "Phối lại" (tạm thời, không vào tủ đồ). */
+  kocTray: KocTray | null
+  /** Vị trí (position) các món trong khay đang được chọn, tăng dần. */
+  kocSelected: number[]
+  /** "Ghi nguồn cảm hứng": cho bạn bè thấy bộ đồ lấy cảm hứng từ KOC nào. Mặc định bật. */
+  inspirationCredit: boolean
+  /** Số món tối đa mỗi lần tạo theo gói hiện tại (không vượt MAX_SELECTED_GARMENTS). */
+  selectionLimit: number
   setActiveCategory: (category: GarmentCategory) => void
   setGarments: (garments: Garment[]) => void
   addGarment: (garment: Garment) => void
@@ -55,7 +101,16 @@ type FittingRoomState = {
   setPrivacyConsent: (consent: boolean) => void
   setPreservePoseFront: (preserve: boolean) => void
   setPreservePoseBack: (preserve: boolean) => void
-  setKeepBackground: (keep: boolean) => void
+  setSelectionLimit: (limit: number) => void
+  /**
+   * Mở khay "Từ bài KOC" từ một bài đã đăng. `positions`: chọn sẵn đúng các món này (mở lại bộ đồ cũ);
+   * bỏ trống thì chọn sẵn các món theo thứ tự cho tới khi chạm giới hạn của gói.
+   */
+  startRemix: (post: KocFeedPost, positions?: number[]) => void
+  /** Bật/tắt một món trong khay. Trả về false nếu đã chạm giới hạn số món. */
+  toggleKocItem: (position: number) => boolean
+  clearKocTray: () => void
+  setInspirationCredit: (credit: boolean) => void
   clearUserData: () => void
   resetWorkspace: () => void
 }
@@ -70,7 +125,10 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
   privacyConsent: false,
   preservePoseFront: true,
   preservePoseBack: true,
-  keepBackground: false,
+  kocTray: null,
+  kocSelected: [],
+  inspirationCredit: true,
+  selectionLimit: MAX_SELECTED_GARMENTS,
   setActiveCategory: (activeCategory) => set({ activeCategory }),
   setGarments: (garments) => set({ garments }),
   addGarment: (garment) =>
@@ -96,7 +154,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
     set((state) => {
       if (category === 'accessories') {
         const isSelected = state.outfit.accessories.includes(garmentId)
-        if (!isSelected && selectedGarmentCount(state.outfit) >= MAX_SELECTED_GARMENTS) return state
+        if (!isSelected && selectedItemCount(state) >= state.selectionLimit) return state
         return {
           outfit: {
             ...state.outfit,
@@ -109,8 +167,9 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
       const current = state.outfit[category]
       if (current === garmentId) return { outfit: { ...state.outfit, [category]: null } }
       const cleared = clearConflicts(state.outfit, category)
-      if (!cleared[category] && selectedGarmentCount(cleared) >= MAX_SELECTED_GARMENTS) return state
-      return { outfit: { ...cleared, [category]: garmentId } }
+      const kocSelected = withoutKocConflicts(state.kocTray, state.kocSelected, category)
+      if (!cleared[category] && selectedGarmentCount(cleared) + kocSelected.length >= state.selectionLimit) return state
+      return { outfit: { ...cleared, [category]: garmentId }, kocSelected }
     }),
   clearSelection: (category) =>
     set((state) => ({
@@ -136,7 +195,16 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
           nextOutfit = { ...clearConflicts(nextOutfit, garment.category), [garment.category]: id }
         }
       }
-      return { outfit: nextOutfit }
+      // Khay KOC (nếu có) vẫn giữ; chỉ bỏ các món đụng nhóm với đồ vừa nạp và phần vượt giới hạn.
+      let kocSelected = state.kocSelected
+      for (const garment of garmentMap.values()) {
+        const isLoaded = garment.category === 'accessories'
+          ? nextOutfit.accessories.includes(garment.id)
+          : nextOutfit[garment.category] === garment.id
+        if (isLoaded) kocSelected = withoutKocConflicts(state.kocTray, kocSelected, garment.category)
+      }
+      const room = Math.max(0, state.selectionLimit - selectedGarmentCount(nextOutfit))
+      return { outfit: nextOutfit, kocSelected: kocSelected.slice(0, room) }
     }),
   setLoadingGarments: (isLoadingGarments) => set({ isLoadingGarments }),
   setWardrobeError: (wardrobeError) => set({ wardrobeError }),
@@ -144,7 +212,52 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
   setPrivacyConsent: (privacyConsent) => set({ privacyConsent }),
   setPreservePoseFront: (preservePoseFront) => set({ preservePoseFront }),
   setPreservePoseBack: (preservePoseBack) => set({ preservePoseBack }),
-  setKeepBackground: (keepBackground) => set({ keepBackground }),
+  setSelectionLimit: (limit) => set({
+    selectionLimit: Math.max(1, Math.min(MAX_SELECTED_GARMENTS, Math.floor(limit) || MAX_SELECTED_GARMENTS)),
+  }),
+  startRemix: (post, positions) =>
+    set((state) => {
+      const items = toTrayItems(post)
+      const tray: KocTray = {
+        postId: post.id,
+        kocName: post.owner.name,
+        items,
+        unavailableCount: post.items.length - items.length,
+      }
+      let outfit = state.outfit
+      let kocSelected: number[] = []
+      const wanted = positions ? new Set(positions) : null
+      for (const item of items) {
+        if (wanted && !wanted.has(item.position)) continue
+        // Chọn sẵn tối đa theo giới hạn gói; hai món KOC cùng ô thì giữ món đầu.
+        if (withoutKocConflicts(tray, kocSelected, item.category).length !== kocSelected.length) continue
+        const nextOutfit = withoutWardrobeConflicts(outfit, item.category)
+        if (selectedGarmentCount(nextOutfit) + kocSelected.length >= state.selectionLimit) continue
+        outfit = nextOutfit
+        kocSelected = [...kocSelected, item.position]
+      }
+      return { kocTray: tray, kocSelected: sortPositions(kocSelected), outfit, inspirationCredit: true }
+    }),
+  toggleKocItem: (position) => {
+    let accepted = true
+    set((state) => {
+      const item = state.kocTray?.items.find((entry) => entry.position === position)
+      if (!item) { accepted = false; return state }
+      if (state.kocSelected.includes(position)) {
+        return { kocSelected: state.kocSelected.filter((entry) => entry !== position) }
+      }
+      const kocSelected = withoutKocConflicts(state.kocTray, state.kocSelected, item.category)
+      const outfit = withoutWardrobeConflicts(state.outfit, item.category)
+      if (selectedGarmentCount(outfit) + kocSelected.length >= state.selectionLimit) {
+        accepted = false
+        return state
+      }
+      return { outfit, kocSelected: sortPositions([...kocSelected, position]) }
+    })
+    return accepted
+  },
+  clearKocTray: () => set({ kocTray: null, kocSelected: [], inspirationCredit: true }),
+  setInspirationCredit: (inspirationCredit) => set({ inspirationCredit }),
   clearUserData: () => set({ personImage: null, privacyConsent: false }),
   resetWorkspace: () => set({
     activeCategory: 'tops',
@@ -156,6 +269,8 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
     privacyConsent: false,
     preservePoseFront: true,
     preservePoseBack: true,
-    keepBackground: false,
+    kocTray: null,
+    kocSelected: [],
+    inspirationCredit: true,
   }),
 }))

@@ -1,5 +1,6 @@
 import { ArrowRight, X } from 'lucide-react'
 import type { FashionFrame } from './types'
+import { t } from '../../i18n'
 
 type FashionFeatureModalProps = {
   frame: FashionFrame | null
@@ -23,7 +24,7 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
         <button
           onClick={onClose}
           className="absolute right-5 top-5 grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-white/60 transition hover:bg-white/15 hover:text-white"
-          aria-label="Đóng"
+          aria-label={t('Đóng')}
         >
           <X size={18} />
         </button>
@@ -69,15 +70,13 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
             type="button"
             onClick={onClose}
             className="rounded-xl px-4 py-2.5 text-xs font-semibold text-white/50 transition hover:text-white"
-          >
-            Đóng
-          </button>
+          >{t('Đóng')}</button>
           <button
             type="button"
             onClick={() => onAction(frame)}
             className="flex items-center gap-2 rounded-xl bg-white px-5 py-2.5 text-xs font-bold text-ink transition hover:scale-105 active:scale-95"
           >
-            <span>Trải nghiệm tính năng này</span>
+            <span>{t('Trải nghiệm tính năng này')}</span>
             <ArrowRight size={14} />
           </button>
         </div>

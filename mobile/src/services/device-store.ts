@@ -1,5 +1,7 @@
 import { authStorage } from '@/services/auth-storage';
+import type { RecommendationResponse } from '@/types/api';
 import { parseWardrobePageSize, type WardrobePageSize } from '../../../src/shared/wardrobe/pagination';
+import { t } from '@/i18n';
 
 /** Lưu nhỏ trên máy (SecureStore trên native, localStorage trên web). */
 
@@ -17,7 +19,8 @@ export async function removeOutfitTitle(id: string) {
   await authStorage.removeItem(outfitTitleKey(id)).catch(() => undefined);
 }
 
-export type PendingExtract = { startedAt: number; baseTotal: number };
+/** `kind`: luồng đang tách (tách nhiều món / một món mỗi ảnh), để hiện tiến trình đúng thẻ khi mở lại app. */
+export type PendingExtract = { startedAt: number; baseTotal: number; kind?: 'outfit' | 'single' };
 
 export async function readPendingExtract(userId: string): Promise<PendingExtract | null> {
   const key = pendingExtractKey(userId);
@@ -36,8 +39,8 @@ export async function readPendingExtract(userId: string): Promise<PendingExtract
   }
 }
 
-export async function markPendingExtract(userId: string, baseTotal: number) {
-  await authStorage.setItem(pendingExtractKey(userId), JSON.stringify({ startedAt: Date.now(), baseTotal } satisfies PendingExtract))
+export async function markPendingExtract(userId: string, baseTotal: number, kind: 'outfit' | 'single' = 'outfit') {
+  await authStorage.setItem(pendingExtractKey(userId), JSON.stringify({ startedAt: Date.now(), baseTotal, kind } satisfies PendingExtract))
     .catch(() => undefined);
 }
 
@@ -65,7 +68,7 @@ export async function readWeatherPlace(): Promise<SavedPlace | null> {
   try {
     const value = JSON.parse(raw) as Partial<SavedPlace>;
     return typeof value.latitude === 'number' && typeof value.longitude === 'number'
-      ? { name: value.name || 'Vị trí của bạn', latitude: value.latitude, longitude: value.longitude, savedAt: value.savedAt ?? 0 }
+      ? { name: value.name || t('Vị trí của bạn'), latitude: value.latitude, longitude: value.longitude, savedAt: value.savedAt ?? 0 }
       : null;
   } catch { return null; }
 }
@@ -153,4 +156,25 @@ export async function readWardrobePageSize(): Promise<WardrobePageSize> {
 
 export async function writeWardrobePageSize(size: WardrobePageSize) {
   await authStorage.setItem(WARDROBE_PAGE_SIZE_KEY, String(size)).catch(() => undefined);
+}
+
+const lastRecommendationsKey = (userId: string) => 'fitsy.last-recommendations.' + userId;
+
+/**
+ * Kết quả gợi ý thành công gần nhất của một tài khoản: hiện lại khi mất mạng hoặc máy chủ đang khởi động.
+ * Chỉ dùng lại khi đúng tính chất đã xin.
+ */
+export async function readLastRecommendations(userId: string, vibe: string): Promise<RecommendationResponse | null> {
+  const raw = await authStorage.getItem(lastRecommendationsKey(userId)).catch(() => null);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as { vibe?: string; result?: RecommendationResponse };
+    return value.vibe === vibe && Array.isArray(value.result?.outfits) ? value.result! : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeLastRecommendations(userId: string, vibe: string, value: RecommendationResponse) {
+  await authStorage.setItem(lastRecommendationsKey(userId), JSON.stringify({ vibe, result: value })).catch(() => undefined);
 }

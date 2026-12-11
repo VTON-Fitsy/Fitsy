@@ -5,6 +5,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { Router, type Request, type Response } from 'express'
 import type { SharedPollStore } from './shared-poll-store.js'
 import type { ImageStorage } from '../storage/image-storage.js'
+import { KOC_DENIED } from './koc-policy.js'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const guestCookie = 'fitsy_poll_guest'
@@ -52,6 +53,8 @@ export function publicPollOwner(store: SharedPollStore) {
   router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');next()})
   router.get('/',async(req,res)=>{res.json({items:await store.list(req.authUser.id)})})
   router.post('/',async(req,res)=>{
+    // KOC không xin ý kiến; vẫn xem và thu hồi được link đã tạo trước đây.
+    if(req.authUser.role==='koc'){res.status(403).json({message:KOC_DENIED});return}
     const {a,b,hours=24,blind=true,shareImages}=req.body ?? {}
     if(!isSavedOutfitId(a)||!isSavedOutfitId(b)||a===b||shareImages!==true||typeof blind!=='boolean'||!Number.isInteger(hours)||hours<1||hours>24){
       res.status(400).json({message:'Chọn hai outfit khác nhau và xác nhận chia sẻ ảnh.'});return

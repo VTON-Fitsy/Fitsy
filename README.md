@@ -291,7 +291,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001 đến 018, chạy theo thứ tự
+supabase/migrations/      Migration 001 đến 032, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -372,7 +372,11 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 - **Chạy `supabase/migrations/020_saved_looks_worn_log.sql` trước khi deploy** (trước đây đánh số 016; nội dung không đổi, dùng `if not exists` nên chạy lại an toàn). Migration thêm bảng `saved_looks` và `outfit_worn_log` cho `/api/saved-looks` và `/api/worn-log` (bộ đã lưu và lịch sử "Mặc hôm nay" của app theo tài khoản). Chưa chạy thì kiểm tra schema lúc khởi động báo thiếu migration, `/api/health` trả 503 và Render giữ bản cũ.
 - **Chạy `supabase/migrations/021_garment_attributes.sql` trước khi deploy** (trước đây đánh số 017; nội dung không đổi). Migration thêm cột `garments.attributes` (thuộc tính AI: phong cách, độ trang trọng, độ ấm, màu, vùng cơ thể, lớp áo, mã bộ gốc) và loại đồ `onepiece` (đồ một mảnh). Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - **Chạy `supabase/migrations/018_outfit_feedback.sql` trước khi deploy.** Migration thêm bảng `outfit_feedback` (tín hiệu hành vi: áp dụng, lưu, mặc, đổi món, bỏ qua) cho `/api/outfit-feedback` để gợi ý học theo gu từng người. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
-- `/api/social` không còn trả danh sách `followers`; thay bằng `followerCount`. Danh sách người theo dõi tải từng trang: `GET /api/social/followers?offset=0&limit=30`.
+- **Chạy `supabase/migrations/029_koc_review.sql` trước khi deploy.** Migration thêm bảng `koc_posts`, `koc_post_items` (bài KOC đi qua nháp, chờ duyệt, lên lịch, đã đăng, bị từ chối; mỗi món gắn sản phẩm cửa hàng, đúng sản phẩm hoặc món tương tự), cột `profiles.koc_trusted` (KOC tin cậy), trạng thái `pending`/`rejected` và cột duyệt cho `shop_products` (sản phẩm KOC đề xuất phải được duyệt mới hiện trong cửa hàng), thêm loại thông báo và hành động nhật ký admin. KOC không đăng bài qua `/api/social/publish` nữa mà dùng KOC Studio (`/api/koc`); admin/moderator duyệt ở `/api/admin/koc`. Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/030_koc_inspiration.sql` trước khi deploy.** Migration thêm bảng `koc_post_saves` (lưu bài KOC), `wishlist_products` ("Muốn mua"), `koc_item_reports` (báo sản phẩm không đúng), cột `koc_post_items.category`, `koc_posts.report_hidden_at`, cột `koc_items`, `inspiration_post_id`, `inspiration_credit` cho `saved_outfits` (phối lại từ bài KOC, ghi nguồn cảm hứng) và loại thông báo `koc-post-report-hidden`. Dùng cho bảng tin "Cảm hứng" (`/api/koc-feed`) và "Phối lại". Biến mới `KOC_REPORT_HIDE_THRESHOLD` (mặc định `3`): số người khác nhau báo sai sản phẩm thì bài tự tạm ẩn chờ duyệt lại. Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/032_koc_post_events.sql` trước khi deploy** (sau 030, 031). Migration thêm bảng `koc_post_events`: số liệu ẩn danh cho bài KOC (lượt xem, lưu món, phối lại, bấm Mua), dùng cho mục Số liệu trong KOC Studio (`/api/koc/stats`). Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- `/api/social` không trả danh sách người theo dõi. `followerCount` chỉ gửi cho chính chủ tài khoản (KOC chỉ thấy tổng số, không thấy danh tính); người khác không thấy số này.
+- Tài khoản KOL/KOC (role `koc`) không kết bạn, theo dõi, lập nhóm, tạo hay bỏ phiếu bình chọn, kể cả link bình chọn công khai (`POST /api/shared-polls`); người dùng khác cũng không gửi hay chấp nhận được lời mời kết bạn với KOC. Máy chủ trả 403. Admin không bị giới hạn.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.
 - `GET /api/social/profile/:id` trả `locked: true` (chỉ tên, ảnh đại diện) thay vì 404 khi chủ hồ sơ giới hạn người xem, và trả thêm `polls`.
 

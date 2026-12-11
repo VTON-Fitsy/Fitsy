@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDatabase, type TestDatabase } from '../__tests__/pglite-pool.js'
-import { defaultAttributesFor, parseStoredAttributes, sanitizeGarmentAttributes } from './garment-attributes.js'
+import { defaultAttributesFor, mergeReanalyzedAttributes, parseStoredAttributes, sanitizeGarmentAttributes } from './garment-attributes.js'
 import type { GarmentRecord } from './garment.js'
 import { PostgresGarmentRepository } from './postgres-garment-repository.js'
 import { SqliteGarmentRepository } from './sqlite-garment-repository.js'
@@ -34,7 +34,25 @@ describe('sanitizeGarmentAttributes', () => {
       layer: 'base',
       setId: 'set-1',
       source: 'vision',
+      version: 2,
     })
+  })
+
+  it('giữ thuộc tính phiên bản 2 hợp lệ (kiểu món, phom, độ dài, chất liệu, chống nước, cỡ họa tiết)', () => {
+    const attributes = sanitizeGarmentAttributes({ subType: 'Polo', fit: 'LOOSE', length: 'crop', material: 'linen', waterproof: true, patternScale: 'large' }, 'tops', 'vision')
+    expect(attributes).toMatchObject({ subType: 'polo', fit: 'loose', length: 'crop', material: 'linen', waterproof: true, patternScale: 'large', version: 2 })
+  })
+
+  it('bỏ hẳn trường phiên bản 2 không hợp lệ thay vì để undefined', () => {
+    const attributes = sanitizeGarmentAttributes({ fit: 'baggy', waterproof: 'yes', subType: 'spaceship' }, 'tops', 'vision')
+    expect('fit' in attributes).toBe(false)
+    expect('waterproof' in attributes).toBe(false)
+    expect('subType' in attributes).toBe(false)
+  })
+
+  it('thuộc tính cũ trong DB không có version được đọc là phiên bản 1', () => {
+    const legacy = JSON.stringify({ styles: ['casual'], formality: 2, warmth: 2, colors: [], pattern: 'solid', seasons: [], coverage: ['torso'], layer: 'base', setId: null, source: 'vision' })
+    expect(parseStoredAttributes(legacy, 'tops')?.version).toBe(1)
   })
 
   it('dữ liệu trống hoặc hỏng cho ra mặc định theo loại đồ', () => {
@@ -83,6 +101,16 @@ describe('SqliteGarmentRepository: thuộc tính và đồ một mảnh', () => 
     expect(repository.listMissingAttributes('user-1', 10)).toEqual([])
     // Sửa tên không làm mất thuộc tính.
     expect(repository.update('user-1', 'old-shirt', { name: 'Áo đấu' })?.attributes).toEqual(tagged)
+    repository.close()
+  })
+
+  it('liệt kê cả món có thuộc tính phiên bản 1 để phân tích lại', () => {
+    const repository = new SqliteGarmentRepository(':memory:')
+    const { version: _version, ...legacy } = sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision')
+    repository.create(record('none', { createdAt: '2026-01-03T00:00:00.000Z' }))
+    repository.create(record('v1', { createdAt: '2026-01-02T00:00:00.000Z', attributes: legacy as unknown as GarmentRecord['attributes'] }))
+    repository.create(record('v2', { attributes: sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision') }))
+    expect(repository.listMissingAttributes('user-1', 10).map((item) => item.id)).toEqual(['none', 'v1'])
     repository.close()
   })
 
@@ -139,5 +167,31 @@ describe('PostgresGarmentRepository: thuộc tính và đồ một mảnh', () =
     expect((await repository.update(USER, id(2), { attributes: tagged }))?.attributes).toEqual(tagged)
     expect((await repository.update(USER, id(2), { name: 'Áo đấu' }))?.attributes).toEqual(tagged)
     expect(await repository.listMissingAttributes(USER, 10)).toEqual([])
+  })
+
+  it('liệt kê cả món có thuộc tính phiên bản 1 để phân tích lại', async () => {
+    const { version: _version, ...legacy } = sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision')
+    await repository.create(record(id(3), { userId: USER, createdAt: '2026-01-02T00:00:00.000Z', attributes: legacy as unknown as GarmentRecord['attributes'] }))
+    await repository.create(record(id(4), { userId: USER, attributes: sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision') }))
+    expect((await repository.listMissingAttributes(USER, 10)).map((item) => item.id)).toEqual([id(3)])
+  })
+})
+
+describe('mergeReanalyzedAttributes', () => {
+  it('giữ liên kết bộ gốc khi phân tích lại', () => {
+    const previous = { ...sanitizeGarmentAttributes({ styles: ['traditional'] }, 'bottoms', 'vision', 'set-7'), version: 1 as const }
+    const fresh = sanitizeGarmentAttributes({ styles: ['traditional'], fit: 'loose' }, 'bottoms', 'vision')
+    expect(mergeReanalyzedAttributes(previous, fresh)).toMatchObject({ setId: 'set-7', fit: 'loose', version: 2 })
+  })
+
+  it('thuộc tính người dùng tự chỉnh chỉ được bổ sung trường mới, không bị ghi đè', () => {
+    const previous = { ...sanitizeGarmentAttributes({ styles: ['office'], formality: 4 }, 'tops', 'user'), version: 1 as const }
+    const fresh = sanitizeGarmentAttributes({ styles: ['casual'], formality: 2, fit: 'regular' }, 'tops', 'vision')
+    expect(mergeReanalyzedAttributes(previous, fresh)).toMatchObject({ styles: ['office'], formality: 4, fit: 'regular', source: 'user', version: 2 })
+  })
+
+  it('chưa có thuộc tính thì lấy bản mới', () => {
+    const fresh = sanitizeGarmentAttributes({ styles: ['sport'] }, 'tops', 'vision')
+    expect(mergeReanalyzedAttributes(null, fresh)).toEqual(fresh)
   })
 })
