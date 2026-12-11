@@ -46,9 +46,10 @@ export async function browserSmoke(base, primary, secondary) {
     assert.equal(await closetSearch.inputValue(), '')
 
     const openPhotoPicker = async () => {
-      await page.getByRole('button', { name: 'Thêm áo trong', exact: true }).click()
+      // Nút mở hộp "Thêm 1 món" (thêm từng món theo loại, chọn tối đa 5 ảnh mỗi lượt).
+      await page.getByRole('button', { name: 'Thêm 1 món', exact: true }).click()
       const picker = page.getByRole('region', { name: 'Thêm nhiều ảnh' })
-      await picker.locator('button:not([disabled])').filter({ hasText: 'Chọn nhiều ảnh' }).waitFor()
+      await picker.locator('button:not([disabled])').filter({ hasText: /Chọn tối đa \d+ ảnh/ }).waitFor()
       return picker
     }
     const closePhotoPicker = () => page.getByRole('button', { name: 'Đóng', exact: true }).click()
