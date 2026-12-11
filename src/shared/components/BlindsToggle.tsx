@@ -1,4 +1,5 @@
 import { Moon, Sun } from 'lucide-react'
+import { t } from '../../i18n'
 
 type BlindsToggleProps = {
   night: boolean
@@ -14,9 +15,9 @@ type BlindsToggleProps = {
 export function BlindsToggle({
   night,
   onToggle,
-  label = 'Giao diện tối',
-  lightLabel = 'Chuyển sang giao diện sáng',
-  darkLabel = 'Chuyển sang giao diện tối',
+  label = t('Giao diện tối'),
+  lightLabel = t('Chuyển sang giao diện sáng'),
+  darkLabel = t('Chuyển sang giao diện tối'),
 }: BlindsToggleProps) {
   return (
     <button

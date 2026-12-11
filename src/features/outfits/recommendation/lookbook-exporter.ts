@@ -1,5 +1,23 @@
 import { thumbnailUrl } from '../../../services/image-url'
-import type { OutfitRecommendation } from './types'
+import type { Garment } from '../../../types/fitting-room'
+import { appLocale, t } from '../../../i18n'
+
+/** Phần của một bộ gợi ý mà thẻ Lookbook cần (bộ từ máy chủ hoặc bộ cũ đều dùng được). */
+export type LookbookOutfit = {
+  id: string
+  score: number
+  title: string
+  tags: string[]
+  explanation: string
+  slots: {
+    tops?: Garment | null
+    bottoms?: Garment | null
+    onepiece?: Garment | null
+    outerwear?: Garment | null
+    shoes?: Garment | null
+    accessories?: Garment[]
+  }
+}
 
 /**
  * Vẽ hình chữ nhật bo tròn an toàn (tương thích cả trình duyệt không hỗ trợ roundRect hoặc canvas trong jsdom).
@@ -36,7 +54,7 @@ function drawRoundRect(
  */
 async function loadLookbookImage(url?: string | null): Promise<HTMLImageElement> {
   if (!url || typeof url !== 'string' || !url.trim()) {
-    throw new Error('Không có URL ảnh')
+    throw new Error(t('Không có URL ảnh'))
   }
 
   const thumb640 = thumbnailUrl(url, 640)
@@ -89,10 +107,10 @@ async function loadLookbookImage(url?: string | null): Promise<HTMLImageElement>
 }
 
 /**
- * Xuất thẻ Lookbook thời trang chất lượng cao từ OutfitRecommendation bằng HTML5 Canvas.
+ * Xuất thẻ Lookbook thời trang chất lượng cao từ một bộ gợi ý bằng HTML5 Canvas.
  * Có thể tải về dưới dạng PNG hoặc dùng để chia sẻ lên Bảng tin.
  */
-export async function generateLookbookImageBlob(outfit: OutfitRecommendation): Promise<Blob> {
+export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise<Blob> {
   const canvas = document.createElement('canvas')
   const width = 800
   const height = 1000
@@ -100,7 +118,7 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
   canvas.height = height
 
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Không thể khởi tạo Canvas 2D')
+  if (!ctx) throw new Error(t('Không thể khởi tạo Canvas 2D'))
 
   // 1. Nền canvas phong cách poster tạp chí thời trang
   ctx.fillStyle = '#faf9f6'
@@ -119,7 +137,7 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
 
   ctx.fillStyle = '#78716c'
   ctx.font = '14px sans-serif'
-  const dateStr = new Date().toLocaleDateString('vi-VN', {
+  const dateStr = new Date().toLocaleDateString(appLocale(), {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -136,11 +154,11 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
   ctx.stroke()
 
   const slotsToDraw: { item: NonNullable<typeof outfit.slots.tops>; label: string }[] = []
-  if (outfit.slots.onepiece) slotsToDraw.push({ item: outfit.slots.onepiece, label: 'Đồ một mảnh' })
-  if (outfit.slots.tops) slotsToDraw.push({ item: outfit.slots.tops, label: 'Áo' })
-  if (outfit.slots.outerwear) slotsToDraw.push({ item: outfit.slots.outerwear, label: 'Áo khoác' })
-  if (outfit.slots.bottoms) slotsToDraw.push({ item: outfit.slots.bottoms, label: 'Quần / Váy' })
-  if (outfit.slots.shoes) slotsToDraw.push({ item: outfit.slots.shoes, label: 'Giày dép' })
+  if (outfit.slots.onepiece) slotsToDraw.push({ item: outfit.slots.onepiece, label: t('Đồ một mảnh') })
+  if (outfit.slots.tops) slotsToDraw.push({ item: outfit.slots.tops, label: t('Áo') })
+  if (outfit.slots.outerwear) slotsToDraw.push({ item: outfit.slots.outerwear, label: t('Áo khoác') })
+  if (outfit.slots.bottoms) slotsToDraw.push({ item: outfit.slots.bottoms, label: t('Quần / Váy') })
+  if (outfit.slots.shoes) slotsToDraw.push({ item: outfit.slots.shoes, label: t('Giày dép') })
 
   // Tọa độ lưới cân đối
   const count = slotsToDraw.length
@@ -212,7 +230,7 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
     ctx.fillStyle = '#292524'
     ctx.font = '600 12px sans-serif'
     ctx.textAlign = 'center'
-    const itemName = item.name || 'Trang phục'
+    const itemName = item.name || t('Trang phục')
     const cleanName = itemName.length > 28 ? `${itemName.slice(0, 27)}…` : itemName
     ctx.fillText(cleanName, pos.x + pos.w / 2, pos.y + pos.h - 14)
   }
@@ -229,7 +247,7 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
   ctx.fillStyle = '#15803d'
   ctx.font = 'bold 14px sans-serif'
   ctx.textAlign = 'left'
-  ctx.fillText(`★ ${outfit.score}% HÀI HÒA`, 105, 878)
+  ctx.fillText(t('★ {0}% HÀI HÒA', outfit.score), 105, 878)
 
   ctx.fillStyle = '#57534e'
   ctx.font = '12px sans-serif'
@@ -272,7 +290,7 @@ export async function generateLookbookImageBlob(outfit: OutfitRecommendation): P
 }
 
 /** Tải file PNG Lookbook về máy của người dùng. */
-export async function downloadLookbookImage(outfit: OutfitRecommendation): Promise<void> {
+export async function downloadLookbookImage(outfit: LookbookOutfit): Promise<void> {
   const blob = await generateLookbookImageBlob(outfit)
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

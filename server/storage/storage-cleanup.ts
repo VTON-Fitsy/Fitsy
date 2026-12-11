@@ -119,6 +119,7 @@ export class PostgresStorageCleanup implements StorageCleanup {
            OR EXISTS (SELECT 1 FROM temporary_images WHERE image_key = $1 AND expires_at > now())
            OR EXISTS (SELECT 1 FROM social_profiles WHERE avatar = ANY($2::text[]))
            OR EXISTS (SELECT 1 FROM social_posts WHERE image_urls && $2::text[])
+           OR EXISTS (SELECT 1 FROM koc_posts WHERE image_urls && $2::text[])
            OR EXISTS (SELECT 1 FROM social_poll_options WHERE image_url = ANY($2::text[])) AS used`, [key, urls])
     return Boolean(result.rows[0]?.used)
   }

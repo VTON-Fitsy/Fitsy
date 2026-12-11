@@ -4,13 +4,14 @@ import type { AuthUser } from '../types/auth'
 export type SocialProvider = 'google'
 export type SocialProviders = Record<SocialProvider, boolean>
 import { apiFetch } from './api-client'
+import { t, tServer } from '../i18n'
 
 const parseError = async (response: Response) => {
   try {
     const data = await response.json() as { message?: string }
-    return data.message ?? 'Yêu cầu không thành công.'
+    return tServer(data.message) ?? t('Yêu cầu không thành công.')
   } catch {
-    return 'Yêu cầu không thành công.'
+    return t('Yêu cầu không thành công.')
   }
 }
 
@@ -66,7 +67,7 @@ export const authApi = {
       body: JSON.stringify({ email }),
     })
     if (!response.ok) throw new Error(await parseError(response))
-    return ((await response.json()) as { message: string }).message
+    return t(((await response.json()) as { message: string }).message)
   },
 
   async requestPasswordReset(email: string): Promise<string> {
@@ -76,7 +77,7 @@ export const authApi = {
       body: JSON.stringify({ email }),
     })
     if (!response.ok) throw new Error(await parseError(response))
-    return ((await response.json()) as { message: string }).message
+    return t(((await response.json()) as { message: string }).message)
   },
 
   async resetPassword(input: {
@@ -110,7 +111,7 @@ export const authApi = {
       body: JSON.stringify(input),
     })
     if (!response.ok) throw new Error(await parseError(response))
-    return ((await response.json()) as { message: string }).message
+    return t(((await response.json()) as { message: string }).message)
   },
 
   async changeEmail(input: { newEmail: string; password: string }): Promise<AuthUser> {

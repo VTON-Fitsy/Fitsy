@@ -1,6 +1,7 @@
 import { Check, Layers, LoaderCircle, Maximize2 } from 'lucide-react'
 import { garmentCategoryLabels, type GarmentCategory } from '../../../types/fitting-room'
 import type { ExtractedGarmentCard, GarmentZoomImage } from './types'
+import { t } from '../../../i18n'
 
 type ExtractedGarmentGridProps = {
   items: ExtractedGarmentCard[]
@@ -39,10 +40,8 @@ export function ExtractedGarmentGrid({
             <Layers size={18} />
           </span>
           <div>
-            <h4 className="text-sm font-bold text-ink">Phát hiện {items.length} món đồ trong ảnh</h4>
-            <p className="text-[11px] text-ink/55">
-              Mỗi món đã được tạo ảnh studio riêng biệt. Bạn có thể kiểm tra ảnh, sửa tên và lưu vào tủ đồ:
-            </p>
+            <h4 className="text-sm font-bold text-ink">{t('Phát hiện')}{' '}{items.length}{' '}{t('món đồ trong ảnh')}</h4>
+            <p className="text-[11px] text-ink/55">{t('Mỗi món đã được tạo ảnh studio riêng biệt. Bạn có thể kiểm tra ảnh, sửa tên và lưu vào tủ đồ:')}</p>
           </div>
         </div>
 
@@ -53,7 +52,7 @@ export function ExtractedGarmentGrid({
           className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-md transition hover:opacity-95 hover:shadow-lg disabled:opacity-40"
         >
           {isSaving ? <LoaderCircle size={14} className="animate-spin" /> : <Check size={14} strokeWidth={2.5} />}
-          <span>Lưu tất cả ({selectedCount}) món vào tủ đồ</span>
+          <span>{t('Lưu tất cả (')}{selectedCount}{t(') món vào tủ đồ')}</span>
         </button>
       </div>
 
@@ -78,7 +77,7 @@ export function ExtractedGarmentGrid({
                   type="button"
                   className="size-full cursor-zoom-in"
                   onClick={() => onZoom({ url: item.previewUrl, title: item.name })}
-                  title="Nhấn để xem ảnh phóng to"
+                  title={t('Nhấn để xem ảnh phóng to')}
                 >
                   <img
                     src={item.previewUrl}
@@ -95,8 +94,8 @@ export function ExtractedGarmentGrid({
                   type="button"
                   onClick={() => onToggle(item.id)}
                   className="absolute left-2.5 top-2.5 z-10 grid size-7 place-items-center rounded-xl bg-white/90 shadow-sm backdrop-blur-md transition hover:scale-105"
-                  aria-label={item.selected ? `Bỏ chọn ${item.name}` : `Chọn ${item.name}`}
-                  title={item.selected ? 'Bỏ chọn món này' : 'Chọn món này để lưu'}
+                  aria-label={item.selected ? t('Bỏ chọn {0}', item.name) : t('Chọn {0}', item.name)}
+                  title={item.selected ? t('Bỏ chọn món này') : t('Chọn món này để lưu')}
                 >
                   {item.selected ? (
                     <span className="grid size-5 place-items-center rounded-lg bg-violet-600 text-white shadow-xs">
@@ -111,8 +110,8 @@ export function ExtractedGarmentGrid({
                   type="button"
                   onClick={() => onZoom({ url: item.previewUrl, title: item.name })}
                   className="absolute right-2.5 top-2.5 z-10 grid size-7 place-items-center rounded-xl bg-black/60 text-white opacity-0 shadow-sm backdrop-blur-md transition-all duration-200 group-hover:opacity-100 hover:bg-black/80"
-                  title="Phóng to ảnh"
-                  aria-label={`Phóng to ${item.name}`}
+                  title={t('Phóng to ảnh')}
+                  aria-label={t('Phóng to {0}', item.name)}
                 >
                   <Maximize2 size={13} />
                 </button>
@@ -120,7 +119,7 @@ export function ExtractedGarmentGrid({
                 <div className="absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1.5">
                   {isPrimary ? (
                     <span className="flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-1 text-[10px] font-bold text-white shadow-sm backdrop-blur-md">
-                      <span>Đồ chính ở trên</span>
+                      <span>{t('Đồ chính ở trên')}</span>
                     </span>
                   ) : (
                     <span className="rounded-full bg-black/70 px-2.5 py-1 text-[10px] font-semibold text-white/90 shadow-sm backdrop-blur-md">
@@ -133,23 +132,19 @@ export function ExtractedGarmentGrid({
               <div className="flex flex-1 flex-col justify-between space-y-3 p-3.5">
                 <div className="space-y-2.5">
                   <div>
-                    <label htmlFor={`extracted-name-${item.id}`} className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/45">
-                      Tên món đồ
-                    </label>
+                    <label htmlFor={`extracted-name-${item.id}`} className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/45">{t('Tên món đồ')}</label>
                     <input
                       id={`extracted-name-${item.id}`}
                       type="text"
                       value={item.name}
                       onChange={(event) => onNameChange(item.id, event.target.value)}
-                      placeholder="Tên món đồ..."
+                      placeholder={t('Tên món đồ...')}
                       className="w-full rounded-xl border border-black/10 bg-black/[0.02] px-3 py-1.5 text-xs font-bold text-ink outline-none transition placeholder:text-ink/25 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-100"
                     />
                   </div>
 
                   <div>
-                    <label htmlFor={`extracted-category-${item.id}`} className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/45">
-                      Phân loại tủ đồ
-                    </label>
+                    <label htmlFor={`extracted-category-${item.id}`} className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/45">{t('Phân loại tủ đồ')}</label>
                     <select
                       id={`extracted-category-${item.id}`}
                       value={item.category}
@@ -167,7 +162,7 @@ export function ExtractedGarmentGrid({
                   {isPrimary ? (
                     <div className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50/80 py-2 text-[11px] font-bold text-violet-700">
                       <Check size={13} strokeWidth={2.5} />
-                      <span>Đang chọn hiển thị ở trên</span>
+                      <span>{t('Đang chọn hiển thị ở trên')}</span>
                     </div>
                   ) : (
                     <button
@@ -175,7 +170,7 @@ export function ExtractedGarmentGrid({
                       onClick={() => onMakePrimary(item)}
                       className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-black/10 bg-white py-2 text-[11px] font-bold text-ink/75 shadow-xs transition hover:border-violet-400 hover:bg-violet-600 hover:text-white"
                     >
-                      <span>Chọn làm ảnh chính</span>
+                      <span>{t('Chọn làm ảnh chính')}</span>
                     </button>
                   )}
                 </div>

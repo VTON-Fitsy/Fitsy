@@ -3,19 +3,21 @@ import { ScrollView, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { PressableScale } from '@/components/pressable-scale';
 import { haptic } from '@/services/haptics';
-import { OCCASIONS, type Occasion } from '@/services/recommendation';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { VIBE_OPTIONS, type Vibe } from '@/services/recommendation';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
 
-type OccasionChipsProps = {
-  value: Occasion;
-  onChange: (occasion: Occasion) => void;
+type VibeChipsProps = {
+  value: Vibe;
+  onChange: (vibe: Vibe) => void;
   disabled?: boolean;
 };
 
-export function OccasionChips({ value, onChange, disabled = false }: OccasionChipsProps) {
+export function VibeChips({ value, onChange, disabled = false }: VibeChipsProps) {
+  const colors = useColors();
   const brand = useBrandColors();
 
-  const handleSelect = (next: Occasion) => {
+  const handleSelect = (next: Vibe) => {
     if (disabled || next === value) return;
     haptic.select();
     onChange(next);
@@ -27,14 +29,14 @@ export function OccasionChips({ value, onChange, disabled = false }: OccasionChi
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={{ gap: spacing.xs, paddingVertical: 2 }}>
-        {OCCASIONS.map((item) => {
+        {VIBE_OPTIONS.map((item) => {
           const active = item.id === value;
           return (
             <PressableScale
               key={item.id}
               accessibilityRole="tab"
               accessibilityState={{ selected: active, disabled }}
-              accessibilityLabel={`Dịp ${item.label}`}
+              accessibilityLabel={t('Tính chất {0}', item.label.vi)}
               disabled={disabled}
               scaleTo={0.96}
               hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -59,7 +61,7 @@ export function OccasionChips({ value, onChange, disabled = false }: OccasionChi
                   color: active ? colors.onBrand : colors.label,
                   fontSize: 13,
                 }}>
-                {item.label}
+                {item.label.vi}
               </AppText>
             </PressableScale>
           );

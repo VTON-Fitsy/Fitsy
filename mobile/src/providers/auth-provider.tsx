@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 
 import { apiBaseUrl } from '@/services/api-client';
 import { authConfigurationError, getSessionWithTimeout, supabase } from '@/services/supabase';
+import { t } from '@/i18n';
 
 type AuthContextValue = {
   ready: boolean;
@@ -36,8 +37,8 @@ const consumedCodes = new Set<string>();
 export type SocialProvider = 'google';
 const providerLabels: Record<SocialProvider, string> = { google: 'Google' };
 const socialFailure = (provider?: SocialProvider) => provider
-  ? `Không thể đăng nhập bằng ${providerLabels[provider]}. Vui lòng thử lại.`
-  : 'Không thể đăng nhập. Vui lòng thử lại.';
+  ? t('Không thể đăng nhập bằng {0}. Vui lòng thử lại.', providerLabels[provider])
+  : t('Không thể đăng nhập. Vui lòng thử lại.');
 /** Mã lỗi máy chủ gửi về deep link có dạng `<provider>_<lý do>`. */
 const providerFromAuthError = (code: string): SocialProvider | undefined =>
   (Object.keys(providerLabels) as SocialProvider[]).find(provider => code.startsWith(provider + '_'));
@@ -133,7 +134,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (consumedCodes.has(code)) return;
         consumedCodes.add(code);
         const { error } = await supabase.auth.exchangeCodeForSession(code);
-        if (error) setLinkError('Liên kết xác thực không hợp lệ hoặc đã hết hạn.');
+        if (error) setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
         return;
       }
 
@@ -146,9 +147,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
           access_token: accessToken,
           refresh_token: refreshToken,
         });
-        if (error) setLinkError('Liên kết xác thực không hợp lệ hoặc đã hết hạn.');
+        if (error) setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
       } else if (isRecovery) {
-        setLinkError('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
+        setLinkError(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
       }
     };
     void Linking.getInitialURL().then(consume);
@@ -175,20 +176,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (error) {
         const unconfirmed = error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message);
         if (unconfirmed) {
-          throw new Error('Email chưa được xác minh. Hãy kiểm tra hộp thư hoặc gửi lại email xác minh.');
+          throw new Error(t('Email chưa được xác minh. Hãy kiểm tra hộp thư hoặc gửi lại email xác minh.'));
         }
         const invalidCredentials =
           error.code === 'invalid_credentials'
           || /invalid login credentials|invalid credentials/i.test(error.message);
         if (invalidCredentials) {
-          throw new Error('Email hoặc mật khẩu không đúng.');
+          throw new Error(t('Email hoặc mật khẩu không đúng.'));
         }
         const connectionError =
           error.status === 0
           || /fetch|network|timeout|connection/i.test(error.message);
         throw new Error(connectionError
-          ? 'Không thể kết nối máy chủ. Hãy kiểm tra mạng hoặc cập nhật ứng dụng rồi thử lại.'
-          : 'Chưa thể đăng nhập. Vui lòng thử lại sau.');
+          ? t('Không thể kết nối máy chủ. Hãy kiểm tra mạng hoặc cập nhật ứng dụng rồi thử lại.')
+          : t('Chưa thể đăng nhập. Vui lòng thử lại sau.'));
       }
     },
     signUp: async (name, email, password) => {
@@ -201,7 +202,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         },
       });
       if (error) {
-        throw new Error('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.');
+        throw new Error(t('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.'));
       }
       return data.session ? 'signed-in' : 'confirmation-required';
     },
@@ -228,20 +229,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (error) {
         const rateLimited = error.status === 429 || /rate limit|too many/i.test(error.message);
         throw new Error(rateLimited
-          ? 'Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.'
-          : 'Chưa thể gửi lại email xác minh. Vui lòng thử lại sau.');
+          ? t('Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.')
+          : t('Chưa thể gửi lại email xác minh. Vui lòng thử lại sau.'));
       }
     },
     requestPasswordReset: async (email) => {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: Linking.createURL('reset-password'),
       });
-      if (error) throw new Error('Chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.');
+      if (error) throw new Error(t('Chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.'));
     },
     resetPassword: async (password) => {
-      if (!session) throw new Error('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
+      if (!session) throw new Error(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw new Error('Chưa thể cập nhật mật khẩu. Vui lòng yêu cầu liên kết mới.');
+      if (error) throw new Error(t('Chưa thể cập nhật mật khẩu. Vui lòng yêu cầu liên kết mới.'));
       setRecoveryMode(false);
       setLinkError(null);
     },
@@ -261,6 +262,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
 export function useAuth() {
   const context = use(AuthContext);
-  if (!context) throw new Error('useAuth phải được dùng bên trong AuthProvider.');
+  if (!context) throw new Error(t('useAuth phải được dùng bên trong AuthProvider.'));
   return context;
 }

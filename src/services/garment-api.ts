@@ -1,5 +1,6 @@
 import type { Garment, GarmentAttributes, GarmentCategory } from '../types/fitting-room'
 import { apiFetch } from './api-client'
+import { t, tServer } from '../i18n'
 
 const GARMENT_CACHE_TTL_MS = 15_000
 let cachedGarments: Garment[] | null = null
@@ -30,9 +31,9 @@ export type CreateGarmentInput = {
 const parseError = async (response: Response) => {
   try {
     const data = await response.json() as { message?: string }
-    return data.message ?? 'Yêu cầu không thành công.'
+    return tServer(data.message) ?? t('Yêu cầu không thành công.')
   } catch {
-    return 'Yêu cầu không thành công.'
+    return t('Yêu cầu không thành công.')
   }
 }
 

@@ -1,4 +1,5 @@
 import { Maximize2 } from 'lucide-react'
+import { t } from '../../../i18n'
 
 type PreviewCardProps = {
   label: string
@@ -21,7 +22,7 @@ export function PreviewCard({ label, url, emptyText, onZoom }: PreviewCardProps)
           'group relative flex flex-1 items-center justify-center overflow-hidden rounded-2xl border border-black/[0.08] bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)] shadow-sm transition-all ' +
           (canZoom ? 'cursor-zoom-in hover:border-black/25 hover:shadow-md' : 'cursor-default')
         }
-        title={canZoom ? 'Xem ảnh phóng to' : undefined}
+        title={canZoom ? t('Xem ảnh phóng to') : undefined}
       >
         {url ? (
           <>
@@ -36,7 +37,7 @@ export function PreviewCard({ label, url, emptyText, onZoom }: PreviewCardProps)
             <span className="viewfinder-corner-br opacity-40" />
             <span className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] font-semibold text-white opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-200 group-hover:opacity-100">
               <Maximize2 size={10} />
-              <span>Phóng to</span>
+              <span>{t('Phóng to')}</span>
             </span>
           </>
         ) : (

@@ -1,16 +1,17 @@
 import type { AppIconName } from '@/components/icon';
+import { t } from '@/i18n';
 
 export type City = { id: string; name: string; latitude: number; longitude: number };
 
 export const CITIES: City[] = [
-  { id: 'hcm', name: 'TP. Hồ Chí Minh', latitude: 10.8231, longitude: 106.6297 },
-  { id: 'hn', name: 'Hà Nội', latitude: 21.0285, longitude: 105.8542 },
-  { id: 'dn', name: 'Đà Nẵng', latitude: 16.0544, longitude: 108.2022 },
-  { id: 'hp', name: 'Hải Phòng', latitude: 20.8449, longitude: 106.6881 },
-  { id: 'ct', name: 'Cần Thơ', latitude: 10.0452, longitude: 105.7469 },
-  { id: 'hue', name: 'Huế', latitude: 16.4637, longitude: 107.5909 },
+  { id: 'hcm', name: t('TP. Hồ Chí Minh'), latitude: 10.8231, longitude: 106.6297 },
+  { id: 'hn', name: t('Hà Nội'), latitude: 21.0285, longitude: 105.8542 },
+  { id: 'dn', name: t('Đà Nẵng'), latitude: 16.0544, longitude: 108.2022 },
+  { id: 'hp', name: t('Hải Phòng'), latitude: 20.8449, longitude: 106.6881 },
+  { id: 'ct', name: t('Cần Thơ'), latitude: 10.0452, longitude: 105.7469 },
+  { id: 'hue', name: t('Huế'), latitude: 16.4637, longitude: 107.5909 },
   { id: 'nt', name: 'Nha Trang', latitude: 12.2388, longitude: 109.1967 },
-  { id: 'dl', name: 'Đà Lạt', latitude: 11.9404, longitude: 108.4583 },
+  { id: 'dl', name: t('Đà Lạt'), latitude: 11.9404, longitude: 108.4583 },
 ];
 export const DEFAULT_CITY = CITIES[0];
 
@@ -31,14 +32,14 @@ const OUTING_HOURS = 12;
 
 /** Mã thời tiết WMO (Open-Meteo) → mô tả ngắn và icon hệ thống (SF Symbols / Material Symbols). */
 export function describeWeather(code: number): { text: string; icon: AppIconName } {
-  if (code === 0) return { text: 'Trời quang', icon: 'sun' };
-  if (code <= 2) return { text: 'Có mây', icon: 'cloudSun' };
-  if (code === 3) return { text: 'Nhiều mây', icon: 'cloud' };
-  if (code === 45 || code === 48) return { text: 'Sương mù', icon: 'fog' };
-  if (code >= 51 && code <= 57) return { text: 'Mưa phùn', icon: 'drizzle' };
-  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { text: 'Có mưa', icon: 'rain' };
-  if (code >= 95) return { text: 'Giông', icon: 'storm' };
-  return { text: 'Thay đổi', icon: 'cloudSun' };
+  if (code === 0) return { text: t('Trời quang'), icon: 'sun' };
+  if (code <= 2) return { text: t('Có mây'), icon: 'cloudSun' };
+  if (code === 3) return { text: t('Nhiều mây'), icon: 'cloud' };
+  if (code === 45 || code === 48) return { text: t('Sương mù'), icon: 'fog' };
+  if (code >= 51 && code <= 57) return { text: t('Mưa phùn'), icon: 'drizzle' };
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return { text: t('Có mưa'), icon: 'rain' };
+  if (code >= 95) return { text: t('Giông'), icon: 'storm' };
+  return { text: t('Thay đổi'), icon: 'cloudSun' };
 }
 
 const WEATHER_TIMEOUT_MS = 12_000;
@@ -59,7 +60,7 @@ export async function fetchWeather(city: City, signal?: AbortSignal): Promise<We
   signal?.addEventListener('abort', forwardAbort);
   try {
     const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) throw new Error('Không tải được thời tiết.');
+    if (!response.ok) throw new Error(t('Không tải được thời tiết.'));
     return parseWeather(await response.json());
   } finally {
     clearTimeout(timer);

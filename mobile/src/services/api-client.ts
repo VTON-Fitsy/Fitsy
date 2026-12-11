@@ -1,10 +1,11 @@
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { AuthSessionTimeoutError, getSessionWithTimeout, supabase } from './supabase';
+import { t, tServer } from '@/i18n';
 
 const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 export const apiConfigurationError = !configuredApiUrl
-  ? 'Ứng dụng chưa được cấu hình máy chủ. Vui lòng cài bản cập nhật mới.'
+  ? t('Ứng dụng chưa được cấu hình máy chủ. Vui lòng cài bản cập nhật mới.')
   : null;
 export const apiBaseUrl = (configuredApiUrl || 'https://unconfigured.invalid').replace(/\/$/, '');
 /** Địa chỉ trang web Fitsy (dùng cho liên kết chia sẻ); mặc định trùng máy chủ API. */
@@ -44,7 +45,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
   try {
     const { data } = await getSessionWithTimeout(Math.min(timeoutMs, 10_000));
     if (expectedUserId && data.session?.user.id !== expectedUserId) {
-      throw new ApiError('Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.', 401, 'account_changed');
+      throw new ApiError(t('Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.'), 401, 'account_changed');
     }
     const headers = new Headers(requestInit.headers);
     if (data.session?.access_token) {
@@ -76,10 +77,10 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
       || (controller.signal.aborted && !requestInit.signal?.aborted);
     throw new ApiError(
       timedOut
-        ? 'Máy chủ phản hồi quá lâu. Vui lòng thử lại sau ít phút.'
+        ? t('Máy chủ phản hồi quá lâu. Vui lòng thử lại sau ít phút.')
         : isMultipartUpload
-        ? 'Không thể tải ảnh lên máy chủ. Vui lòng thử lại với ảnh khác.'
-        : 'Kết nối tới máy chủ bị gián đoạn. Vui lòng thử lại.',
+        ? t('Không thể tải ảnh lên máy chủ. Vui lòng thử lại với ảnh khác.')
+        : t('Kết nối tới máy chủ bị gián đoạn. Vui lòng thử lại.'),
       0,
       timedOut ? 'request_timeout' : isMultipartUpload ? 'upload_failed' : 'network_error',
     );
@@ -90,7 +91,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({})) as { message?: string; code?: string };
-    throw new ApiError(body.message ?? 'Không thể kết nối máy chủ.', response.status, body.code);
+    throw new ApiError(tServer(body.message) ?? t('Không thể kết nối máy chủ.'), response.status, body.code);
   }
   if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;

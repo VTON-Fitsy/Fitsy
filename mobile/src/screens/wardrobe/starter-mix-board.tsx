@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -9,7 +9,7 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
 import { apiRequest } from '@/services/api-client';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors, type Palette } from '@/theme';
 import type { StarterClosetOptions, StarterPreviewResult, StarterMixMode } from '../../../../server/starter/closet';
 import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../../../src/shared/wardrobe/mix-copy';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
@@ -26,6 +26,7 @@ function preview(body: unknown, signal?: AbortSignal) {
 function Choice({ label, selected = false, disabled = false, onPress, color }: {
   label: string; selected?: boolean; disabled?: boolean; onPress: () => void; color?: string;
 }) {
+  const styles = useStyles();
   const brand = useBrandColors();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected, disabled }}
     disabled={disabled} onPress={onPress}
@@ -39,6 +40,7 @@ function Choice({ label, selected = false, disabled = false, onPress, color }: {
 function DraggableItem({ item, language, disabled, selected, onSelect, onDrop }: {
   item: Item; language: WardrobeLanguage; disabled: boolean; selected: boolean; onSelect: () => void; onDrop: (x: number, y: number) => void;
 }) {
+  const styles = useStyles();
   const translation = useSharedValue({ x: 0, y: 0 });
   const dragging = useSharedValue(false);
   const gesture = usePanGesture({
@@ -71,6 +73,7 @@ function DraggableItem({ item, language, disabled, selected, onSelect, onDrop }:
 export function StarterMixBoard({ closet, userId }: {
   closet: StarterClosetOptions; userId: string | undefined;
 }) {
+  const styles = useStyles();
   const { width, fontScale } = useWindowDimensions();
   const brand = useBrandColors();
   const { language } = useWardrobeLanguage();
@@ -204,7 +207,7 @@ export function StarterMixBoard({ closet, userId }: {
   </>;
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: Palette) => StyleSheet.create({
   board: { gap: spacing.sm, padding: spacing.md, backgroundColor: colors.surface,
     borderRadius: radius.lg, borderWidth: 1, borderColor: colors.separator },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
@@ -222,3 +225,8 @@ const styles = StyleSheet.create({
   column: { flex: 1 },
   score: { gap: spacing.xs },
 });
+
+function useStyles() {
+  const colors = useColors();
+  return useMemo(() => createStyles(colors), [colors]);
+};

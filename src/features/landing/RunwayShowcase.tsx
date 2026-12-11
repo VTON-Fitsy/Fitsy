@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import type { LandingCopy, LandingLanguage } from './landing-copy'
 import { runwayNames } from './runway-copy'
+import { t as tx } from '../../i18n'
 
 /**
  * Section "Sàn diễn" theo bố cục lookbook Odaline:
@@ -25,59 +26,61 @@ const items = (n: number, list: [slug: string, name: string][]): RunwayItem[] =>
 
 export const RUNWAY_LOOKS: RunwayLook[] = [
   {
-    title: 'Sơ mi kẻ hồng',
+    title: tx('Sơ mi kẻ hồng'),
     image: look(1),
-    items: items(1, [['shirt', 'Sơ mi kẻ sọc hồng'], ['tie', 'Cà vạt sọc nâu kem'], ['joggers', 'Quần jogger kaki nâu'], ['sneakers', 'Giày vải cổ cao']]),
+    items: items(1, [['shirt', tx('Sơ mi kẻ sọc hồng')], ['tie', tx('Cà vạt sọc nâu kem')], ['joggers', tx('Quần jogger kaki nâu')], ['sneakers', tx('Giày vải cổ cao')]]),
   },
   {
-    title: 'Kaki & ren trắng',
+    title: tx('Kaki & ren trắng'),
     image: look(2),
-    items: items(2, [['jacket', 'Áo khoác kaki viền caro'], ['skirt', 'Chân váy ren trắng'], ['cap', 'Mũ nồi dạ'], ['tie', 'Cà vạt họa tiết đỏ gạch'], ['scarf', 'Khăn lụa chấm bi'], ['bag', 'Túi da nâu'], ['boots', 'Bốt da lộn']]),
+    items: items(2, [['jacket', tx('Áo khoác kaki viền caro')], ['skirt', tx('Chân váy ren trắng')], ['cap', tx('Mũ nồi dạ')], ['tie', tx('Cà vạt họa tiết đỏ gạch')], ['scarf', tx('Khăn lụa chấm bi')], ['bag', tx('Túi da nâu')], ['boots', tx('Bốt da lộn')]]),
   },
   {
     title: 'Polo len kem',
     image: look(3),
-    items: items(3, [['polo', 'Áo polo len dệt kim'], ['trousers', 'Quần âu xếp ly màu kem'], ['sneakers', 'Giày sneaker trắng']]),
+    items: items(3, [['polo', tx('Áo polo len dệt kim')], ['trousers', tx('Quần âu xếp ly màu kem')], ['sneakers', tx('Giày sneaker trắng')]]),
   },
   {
-    title: 'Cổ lọ nâu & quần ống loe',
+    title: tx('Cổ lọ nâu & quần ống loe'),
     image: look(4),
-    items: items(4, [['turtleneck', 'Áo len cổ lọ gân'], ['trousers', 'Quần âu cạp cao ống loe'], ['pumps', 'Giày mũi nhọn đen']]),
+    items: items(4, [['turtleneck', tx('Áo len cổ lọ gân')], ['trousers', tx('Quần âu cạp cao ống loe')], ['pumps', tx('Giày mũi nhọn đen')]]),
   },
   {
-    title: 'Măng tô đen & quần âu',
+    title: tx('Măng tô đen & quần âu'),
     image: look(5),
-    items: items(5, [['coat', 'Áo măng tô dạ đen'], ['sweater', 'Áo len vắt chéo'], ['trousers', 'Quần âu ống rộng'], ['belt', 'Thắt lưng da nâu'], ['bag', 'Túi đeo vai da nâu'], ['heels', 'Giày cao gót mũi nhọn']]),
+    items: items(5, [['coat', tx('Áo măng tô dạ đen')], ['sweater', tx('Áo len vắt chéo')], ['trousers', tx('Quần âu ống rộng')], ['belt', tx('Thắt lưng da nâu')], ['bag', tx('Túi đeo vai da nâu')], ['heels', tx('Giày cao gót mũi nhọn')]]),
   },
   {
-    title: 'Hanbok đương đại',
+    title: tx('Hanbok đương đại'),
     image: look(6),
-    items: items(6, [['jeogori', 'Áo jeogori đen'], ['sash', 'Nơ thắt eo đen'], ['pants', 'Quần váy xếp ly kem'], ['shoes', 'Giày da buộc dây']]),
+    items: items(6, [['jeogori', tx('Áo jeogori đen')], ['sash', tx('Nơ thắt eo đen')], ['pants', tx('Quần váy xếp ly kem')], ['shoes', tx('Giày da buộc dây')]]),
   },
   {
-    title: 'Kimono hoa tím',
+    title: tx('Kimono hoa tím'),
     image: look(7),
-    items: items(7, [['kimono', 'Kimono họa tiết mẫu đơn'], ['robe', 'Áo lót trắng'], ['hakama', 'Quần váy trắng'], ['obi', 'Đai obi trắng'], ['sandals', 'Dép zori']]),
+    items: items(7, [['kimono', tx('Kimono họa tiết mẫu đơn')], ['robe', tx('Áo lót trắng')], ['hakama', tx('Quần váy trắng')], ['obi', tx('Đai obi trắng')], ['sandals', tx('Dép zori')]]),
   },
   {
-    title: 'Lệch vai & bốt nâu',
+    title: tx('Lệch vai & bốt nâu'),
     image: look(8),
-    items: items(8, [['shirt', 'Sơ mi trễ vai'], ['tie', 'Cà vạt nâu'], ['skirt', 'Chân váy chữ A nâu'], ['boots', 'Bốt da cao cổ']]),
+    items: items(8, [['shirt', tx('Sơ mi trễ vai')], ['tie', tx('Cà vạt nâu')], ['skirt', tx('Chân váy chữ A nâu')], ['boots', tx('Bốt da cao cổ')]]),
   },
   {
-    title: 'Henley & quần túi hộp',
+    title: tx('Henley & quần túi hộp'),
     image: look(9),
-    items: items(9, [['henley', 'Áo henley dài tay'], ['cargo', 'Quần túi hộp ống rộng'], ['shoes', 'Giày da buộc dây']]),
+    items: items(9, [['henley', tx('Áo henley dài tay')], ['cargo', tx('Quần túi hộp ống rộng')], ['shoes', tx('Giày da buộc dây')]]),
   },
   {
-    title: 'Khuy đôi & jeans cong',
+    title: tx('Khuy đôi & jeans cong'),
     image: look(10),
-    items: items(10, [['jacket', 'Áo khoác hai hàng khuy'], ['top', 'Áo thun dài tay đen'], ['jeans', 'Quần jeans ống cong'], ['cap', 'Mũ beret'], ['bag', 'Túi xích']]),
+    items: items(10, [['jacket', tx('Áo khoác hai hàng khuy')], ['top', tx('Áo thun dài tay đen')], ['jeans', tx('Quần jeans ống cong')], ['cap', tx('Mũ beret')], ['bag', tx('Túi xích')]]),
   },
 ]
 
 const AUTOPLAY_MS = 3400
 const MOVE_MS = 1050
+/** Kéo một đoạn bằng chừng này (tỉ lệ bề ngang sân khấu) thì hàng tiến/lùi đúng một bộ. */
+const DRAG_STEP = 0.26
 const EASE = 'cubic-bezier(0.65, 0, 0.35, 1)'
 
 /** Vị trí từng bậc trong hàng: tâm X (tỉ lệ bề ngang), đáy (tỉ lệ chiều cao), tỉ lệ thu nhỏ, độ mờ. */
@@ -91,6 +94,25 @@ const SLOTS = [
 ]
 /** Bậc "rời sân khấu": to hơn, lệch trái và tan đi (không làm mờ). */
 const EXIT = { x: 0.06, bottom: -0.02, scale: 1.22, blur: 0, opacity: 0 }
+
+type Slot = (typeof SLOTS)[number]
+const HIDDEN_BACK: Slot = { ...SLOTS[SLOTS.length - 1], opacity: 0 }
+const mod = (n: number, m: number) => ((n % m) + m) % m
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t
+const mixSlot = (a: Slot, b: Slot, t: number): Slot => ({
+  x: lerp(a.x, b.x, t),
+  bottom: lerp(a.bottom, b.bottom, t),
+  scale: lerp(a.scale, b.scale, t),
+  blur: lerp(a.blur, b.blur, t),
+  opacity: lerp(a.opacity, b.opacity, t),
+})
+/** Vị trí ở bậc lẻ d (khi đang kéo): -1 = EXIT, 0 = đứng đầu, 1 = bậc kế... nội suy giữa hai bậc liền nhau. */
+function slotAt(d: number): Slot {
+  if (d < 0) return mixSlot(EXIT, SLOTS[0], d + 1)
+  const i = Math.floor(d)
+  const at = (n: number) => (n < SLOTS.length ? SLOTS[n] : HIDDEN_BACK)
+  return mixSlot(at(i), at(i + 1), d - i)
+}
 
 /** Một chữ số lăn dọc tới giá trị mới (cột 0-9 trượt trong khung cao 1em). */
 function RollingDigit({ value, reduce }: { value: number; reduce: boolean }) {
@@ -164,6 +186,18 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
   const stageRef = useRef<HTMLDivElement>(null)
   const activeRef = useRef(0)
   const timers = useRef<number[]>([])
+  /**
+   * Kéo chuột / vuốt ngang kiểu thẻ Tính năng: `drag` là độ lệch liên tục (đơn vị: số bộ) so với `active`,
+   * cả hàng người mẫu trượt theo tay giữa các bậc; nhả ra thì có quán tính rồi bắt vào bộ gần nhất.
+   * `null` = không kéo, hàng đứng đúng bậc và dùng hiệu ứng chuyển bộ thường.
+   */
+  const [drag, setDrag] = useState<number | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const dragStart = useRef<{ x: number; y: number } | null>(null)
+  const dragTrack = useRef({ startPos: 0, lastX: 0, lastT: 0, vel: 0 })
+  const dragPos = useRef(0)
+  const settleRaf = useRef(0)
+  const suppressClick = useRef(false)
 
   useEffect(() => {
     activeRef.current = active
@@ -180,7 +214,17 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
     return () => observer.disconnect()
   }, [])
 
-  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), [])
+  useEffect(() => () => {
+    timers.current.forEach((id) => window.clearTimeout(id))
+    cancelAnimationFrame(settleRaf.current)
+  }, [])
+
+  /** Bỏ trạng thái kéo dở (khi bấm nút / tự chuyển bộ chen vào lúc hàng đang bắt về). */
+  const stopDrag = () => {
+    cancelAnimationFrame(settleRaf.current)
+    dragPos.current = 0
+    setDrag(null)
+  }
 
   const clearTimers = () => {
     timers.current.forEach((id) => window.clearTimeout(id))
@@ -190,6 +234,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
   const goTo = useCallback((targetIndex: number) => {
     const current = activeRef.current
     if (targetIndex === current) return
+    stopDrag()
     clearTimers()
     activeRef.current = targetIndex
     setEnteringFromExit(null)
@@ -212,6 +257,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
   const prev = useCallback(() => {
     const current = activeRef.current
     const target = (current - 1 + count) % count
+    stopDrag()
     clearTimers()
     activeRef.current = target
     setLeaving(null)
@@ -234,10 +280,10 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
 
   // Tự chuyển bộ liên tục theo nhịp video mẫu (chỉ dừng khi rê vào nút Thử bộ này).
   useEffect(() => {
-    if (paused || interacting || reduce) return
+    if (paused || interacting || drag !== null || reduce) return
     const id = window.setTimeout(next, AUTOPLAY_MS)
     return () => window.clearTimeout(id)
-  }, [active, paused, interacting, reduce, next])
+  }, [active, paused, interacting, drag, reduce, next])
 
   const baseH = stage.h * 0.9
   const baseW = baseH * 0.46
@@ -248,17 +294,78 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
     return acc
   }, [])
   const allItems = looks.flatMap((look, lookIndex) => look.items.map((entry) => ({ ...entry, lookIndex })))
-  const current = looks[active]
-  const lookNumber = active + 1
+  /** Bộ đang hiện chữ/sidebar: khi kéo thì theo bộ gần tâm nhất. */
+  const shown = drag === null ? active : mod(active + Math.round(drag), count)
+  const current = looks[shown]
+  const lookNumber = shown + 1
 
   const onStagePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!finePointer) return
-    const rect = event.currentTarget.getBoundingClientRect()
-    setCursor({ x: event.clientX - rect.left, y: event.clientY - rect.top })
+    if (finePointer) {
+      const rect = event.currentTarget.getBoundingClientRect()
+      setCursor({ x: event.clientX - rect.left, y: event.clientY - rect.top })
+    }
+    const start = dragStart.current
+    if (!start) return
+    const stepPx = Math.max(1, stage.w * DRAG_STEP)
+    const dx = event.clientX - start.x
+    const dy = event.clientY - start.y
+    const now = performance.now()
+    if (!isDragging) {
+      // Chỉ coi là kéo khi tay đi ngang rõ ràng, để vuốt dọc vẫn cuộn trang bình thường.
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return
+      cancelAnimationFrame(settleRaf.current)
+      clearTimers()
+      setLeaving(null)
+      setSnapping(null)
+      setEnteringFromExit(null)
+      dragTrack.current = { startPos: dragPos.current + dx / stepPx, lastX: event.clientX, lastT: now, vel: 0 }
+      setIsDragging(true)
+      event.currentTarget.setPointerCapture?.(event.pointerId)
+    }
+    const track = dragTrack.current
+    const pos = track.startPos - dx / stepPx
+    track.vel = -(event.clientX - track.lastX) / stepPx / Math.max(8, now - track.lastT)
+    track.lastX = event.clientX
+    track.lastT = now
+    dragPos.current = pos
+    setDrag(pos)
+  }
+
+  const onStagePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    setCursorPressed(true)
+    if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
+    dragStart.current = { x: event.clientX, y: event.clientY }
+  }
+
+  const endDrag = (commit: boolean) => {
+    setCursorPressed(false)
+    dragStart.current = null
+    if (!isDragging) return
+    setIsDragging(false)
+    // Trình duyệt bắn click ngay sau pointerup: chặn đúng cú click đó rồi gỡ cờ.
+    suppressClick.current = true
+    window.setTimeout(() => { suppressClick.current = false }, 0)
+
+    // Quán tính nhẹ rồi bắt vào bộ gần nhất (như thẻ Tính năng).
+    const pos = dragPos.current
+    const steps = Math.round(commit ? pos + dragTrack.current.vel * 220 : pos)
+    const nextActive = mod(activeRef.current + steps, count)
+    activeRef.current = nextActive
+    setActive(nextActive)
+    dragPos.current = pos - steps
+    if (reduce) { stopDrag(); return }
+    setDrag(dragPos.current)
+    const settle = () => {
+      dragPos.current *= 0.84
+      if (Math.abs(dragPos.current) < 0.003) { stopDrag(); return }
+      setDrag(dragPos.current)
+      settleRaf.current = requestAnimationFrame(settle)
+    }
+    settleRaf.current = requestAnimationFrame(settle)
   }
 
   return (
-    <section id="try-on-demo" className="flex min-h-[calc(100dvh-50px)] sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 py-4 sm:px-6 sm:py-5">
+    <section id="try-on-demo" className="flex sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 pb-24 pt-10 sm:px-6 sm:pb-28 sm:pt-12">
       <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[1.25rem] border border-black/[0.06] bg-[#F7F5F1] text-[#1C1A17] shadow-[0_24px_64px_rgba(30,24,16,0.10)] sm:rounded-[1.5rem]">
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-black/[0.08] px-4 text-sm font-semibold sm:px-6">
           <h2>{copy.runway}</h2>
@@ -278,13 +385,13 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
             <ul
               className="flex flex-col"
               style={{
-                transform: `translateY(calc(-${itemStarts[active]} * var(--runway-item-h)))`,
+                transform: `translateY(calc(-${itemStarts[shown]} * var(--runway-item-h)))`,
                 transition: reduce ? 'none' : `transform ${MOVE_MS}ms ${EASE}`,
                 ['--runway-item-h' as string]: '168px',
               }}
             >
               {allItems.map((entry, index) => {
-                const inLook = entry.lookIndex === active
+                const inLook = entry.lookIndex === shown
                 return (
                   <li
                     key={`${entry.lookIndex}-${index}`}
@@ -314,6 +421,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
             aria-label={`${copy.runway} · ${current.title} · ${lookNumber}/${count}`}
             tabIndex={0}
             onClick={(event) => {
+              if (suppressClick.current) { suppressClick.current = false; return }
               const rect = event.currentTarget.getBoundingClientRect()
               if (event.clientX - rect.left < rect.width * 0.18) {
                 prev()
@@ -328,23 +436,29 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
             }}
             onFocus={() => setInteracting(true)}
             onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setInteracting(false) }}
-            onPointerDown={() => setCursorPressed(true)}
-            onPointerUp={() => setCursorPressed(false)}
-            onPointerLeave={() => { setCursor(null); setCursorPressed(false) }}
+            onPointerDown={onStagePointerDown}
+            onPointerUp={() => endDrag(true)}
+            onPointerCancel={() => endDrag(false)}
+            onPointerLeave={() => { setCursor(null); if (!isDragging) { setCursorPressed(false); dragStart.current = null } }}
             onPointerMove={onStagePointerMove}
-            className={`relative flex-1 select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/40 ${finePointer ? 'cursor-none' : 'cursor-pointer'}`}
+            className={`relative flex-1 touch-pan-y select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/40 ${finePointer ? 'cursor-none' : 'cursor-pointer'}`}
             style={{ background: 'radial-gradient(120% 90% at 35% 80%, #F3EEE7 0%, #ECE6DD 55%, #E4DDD2 100%)' }}
           >
             {/* Sàn: vệt sáng mờ dưới chân hàng người mẫu */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-[#E7E0D5] to-transparent" />
 
             {stage.w > 0 && looks.map((look, index) => {
-              const slotIndex = index === leaving || index === enteringFromExit ? -1 : (index - active + count) % count
-              const slot = slotIndex === -1 ? EXIT : SLOTS[Math.min(slotIndex, SLOTS.length - 1)]
-              const hiddenBack = slotIndex >= SLOTS.length
+              // Đang kéo: đặt theo bậc lẻ, không transition. Bình thường: đứng đúng bậc, có hiệu ứng chuyển bộ.
+              const d = drag === null ? null : mod(index - active - drag + 1, count) - 1
+              const slotIndex = d !== null ? Math.round(d)
+                : index === leaving || index === enteringFromExit ? -1 : (index - active + count) % count
+              const slot = d !== null ? slotAt(d)
+                : slotIndex === -1 ? EXIT : SLOTS[Math.min(slotIndex, SLOTS.length - 1)]
+              const hiddenBack = d === null && slotIndex >= SLOTS.length
               const x = stage.w * slot.x - baseW / 2
               const y = -stage.h * slot.bottom
-              const animate = !reduce && snapping !== index
+              const animate = d === null && !reduce && snapping !== index
+              const z = d === null ? (slotIndex === -1 ? 30 : 20 - slotIndex) : d < 0 ? 30 : 20 - Math.floor(d)
               return (
                 <div
                   key={look.image}
@@ -357,7 +471,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                     transform: `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) scale(${slot.scale})`,
                     filter: slot.blur ? `blur(${slot.blur}px)` : 'none',
                     opacity: hiddenBack ? 0 : slot.opacity,
-                    zIndex: slotIndex === -1 ? 30 : 20 - slotIndex,
+                    zIndex: z,
                     transition: animate
                       ? `transform ${MOVE_MS}ms ${EASE}, filter ${MOVE_MS}ms ${EASE}, opacity ${slotIndex === -1 ? MOVE_MS * 0.8 : MOVE_MS}ms ${EASE}`
                       : 'none',
@@ -376,15 +490,6 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
               )
             })}
 
-            {/* Chữ góc trên phải */}
-            <div className="pointer-events-none absolute right-4 top-5 z-40 max-w-[230px] text-right sm:right-8 sm:top-8">
-              <p className="text-[9px] uppercase tracking-[0.24em] text-black/45">{copy.collection}</p>
-              <p className="mt-1.5 font-display text-[15px] font-light uppercase tracking-[0.32em] sm:text-[20px]">{copy.season}</p>
-              <p className="mt-2 hidden text-left text-[10px] leading-relaxed text-black/55 sm:block">
-                {copy.collectionDetail}
-              </p>
-            </div>
-
             {/* Chữ góc dưới phải */}
             <div className="pointer-events-none absolute bottom-5 right-4 z-40 text-right sm:bottom-8 sm:right-8">
               <p className="text-[17px] italic leading-none sm:text-[22px]" >
@@ -395,7 +500,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                 <RollingDigit value={Math.floor(lookNumber / 10)} reduce={reduce} />
                 <RollingDigit value={lookNumber % 10} reduce={reduce} />
               </p>
-              <div className="pointer-events-auto mt-3 flex items-center justify-end gap-4">
+              <div className="pointer-events-auto mt-3 flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
                 <button
                   type="button"
                   onClick={(event) => { event.stopPropagation(); onTryNow?.() }}
@@ -408,7 +513,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                 {/* Thanh tiến độ phân đoạn giống video gốc */}
                 <div className="flex items-center gap-1" role="tablist" aria-label={copy.chooseLook}>
                   {looks.map((entry, idx) => {
-                    const isActive = idx === active
+                    const isActive = idx === shown
                     return (
                       <button
                         key={entry.image}

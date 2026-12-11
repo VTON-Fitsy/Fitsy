@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { OutfitRecommendation } from './types'
-import { downloadLookbookImage, generateLookbookImageBlob } from './lookbook-exporter'
+import { downloadLookbookImage, generateLookbookImageBlob, type LookbookOutfit } from './lookbook-exporter'
 
-const mockOutfit: OutfitRecommendation = {
+const mockOutfit: LookbookOutfit = {
   id: 'rec-test-1',
   slots: {
     tops: {
@@ -50,15 +49,6 @@ const mockOutfit: OutfitRecommendation = {
   title: 'Áo khoác blazer màu be + Áo sơ mi trắng dài tay & Quần tây đen dáng suông',
   explanation: 'Thời tiết 22°C: Tương phản sáng - tối hài hòa, thanh lịch chỉn chu công sở.',
   tags: ['Dễ chịu 🌤️', 'Đi làm 💼', 'Tông trung tính'],
-  temperatureBand: 'cool',
-  occasion: 'work',
-  breakdown: {
-    weatherScore: 25,
-    colorScore: 25,
-    occasionScore: 25,
-    layeringScore: 10,
-    varietyScore: 10,
-  },
 }
 
 class MockImage {
@@ -148,7 +138,7 @@ describe('Lookbook Exporter', () => {
   })
 
   it('generates a Lookbook PNG Blob for a 2-slot outfit (tops + bottoms only)', async () => {
-    const minimalOutfit: OutfitRecommendation = {
+    const minimalOutfit: LookbookOutfit = {
       ...mockOutfit,
       slots: {
         tops: mockOutfit.slots.tops,
@@ -164,7 +154,7 @@ describe('Lookbook Exporter', () => {
   it('handles image loading failure gracefully with fallback rectangle', async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('Image fetch failed'))
 
-    const outfitWithErrorImg: OutfitRecommendation = {
+    const outfitWithErrorImg: LookbookOutfit = {
       ...mockOutfit,
       slots: {
         ...mockOutfit.slots,

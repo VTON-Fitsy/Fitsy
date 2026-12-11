@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { t } from '../../i18n'
 
 type Props = {
   children: ReactNode
@@ -28,11 +29,9 @@ export class AppErrorBoundary extends Component<Props, State> {
     return (
       <main role="alert" className="grid min-h-screen place-items-center bg-canvas px-6 text-center">
         <div className="max-w-sm">
-          <h1 className="font-display text-xl font-bold text-ink">Đã có lỗi xảy ra</h1>
-          <p className="mt-2 text-sm leading-6 text-ink/60">Trang không hiển thị được. Dữ liệu của bạn vẫn an toàn; hãy tải lại để tiếp tục.</p>
-          <button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white">
-            Tải lại trang
-          </button>
+          <h1 className="font-display text-xl font-bold text-ink">{t('Đã có lỗi xảy ra')}</h1>
+          <p className="mt-2 text-sm leading-6 text-ink/60">{t('Trang không hiển thị được. Dữ liệu của bạn vẫn an toàn; hãy tải lại để tiếp tục.')}</p>
+          <button type="button" onClick={() => window.location.reload()} className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white">{t('Tải lại trang')}</button>
         </div>
       </main>
     )

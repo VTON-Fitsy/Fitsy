@@ -11,6 +11,7 @@ import { nextStarterOutfit } from '../../plugins/outfit-rule-engine/nextStarterO
 import type { GarmentCategory, WardrobeItem } from '../../plugins/outfit-rule-engine/types'
 import { defaultMixMode, starterPieceName, wardrobeMixCopy, wardrobeScoreFormat } from '../../shared/wardrobe/mix-copy'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
+import { appLocale, t } from '../../i18n'
 
 const slotDefinitions = ([
   { category: 'top', required: true },
@@ -45,7 +46,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
       if (!res.ok) throw new Error()
       const data = await res.json()
       if (!controller.signal.aborted) setForecast({ city, temperature: data.temperature, asOf: data.asOf })
-    }).catch(() => { if (!controller.signal.aborted) setWeatherError('Chưa tải được dự báo.') })
+    }).catch(() => { if (!controller.signal.aborted) setWeatherError(t('Chưa tải được dự báo.')) })
     return () => controller.abort()
   }, [city, retry])
   const degrees = temperature.trim() ? Number(temperature) : NaN
@@ -64,13 +65,11 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
     <details lang={language} className="mx-4 mb-3 rounded-xl border border-black/10 px-4 py-2">
       <summary className="cursor-pointer text-sm font-bold">{copy.preview}</summary>
       <div className="max-h-[min(55dvh,30rem)] overflow-y-auto pb-2 pr-1">
-      <label className="mt-3 block text-sm">
-        Nhu cầu mặc
-        <select className="ml-2 rounded border p-1" value={occasion} onChange={event => {
+      <label className="mt-3 block text-sm">{t('Nhu cầu mặc')}<select className="ml-2 rounded border p-1" value={occasion} onChange={event => {
           setOccasion(event.target.value)
           setNotice('')
         }}>
-          <option value="">Phối tự do</option>
+          <option value="">{t('Phối tự do')}</option>
           {occasionGroups.map(group => (
             <optgroup key={group.id} label={group.label}>
               {group.contexts.map(context => <option key={context.id} value={context.id}>{context.label}</option>)}
@@ -78,22 +77,19 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
           ))}
         </select>
       </label>
-      <label className="mt-2 block text-sm">Thời tiết nơi mặc
-        <select className="ml-2 rounded border p-1" value={city} onChange={e => {
+      <label className="mt-2 block text-sm">{t('Thời tiết nơi mặc')}<select className="ml-2 rounded border p-1" value={city} onChange={e => {
           setCity(e.target.value); setForecast(null); setWeatherError('')
         }}>
-          <option value="">Tự nhập</option>
+          <option value="">{t('Tự nhập')}</option>
           {CITIES.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </label>
       {city && <p className="mt-1 text-xs" role="status">
-        {weather && forecast ? <>{weather.temperatureC} °C · {new Date(forecast.asOf).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })} · <a href="https://open-meteo.com/" className="underline">Open-Meteo</a></>
-          : weatherError ? <>{weatherError} <button type="button" onClick={() => { setWeatherError(''); setRetry(value => value + 1) }}>Thử lại</button></>
-          : 'Đang tải dự báo…'}
+        {weather && forecast ? <>{weather.temperatureC} °C · {new Date(forecast.asOf).toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit' })} · <a href="https://open-meteo.com/" className="underline">Open-Meteo</a></>
+          : weatherError ? <>{weatherError} <button type="button" onClick={() => { setWeatherError(''); setRetry(value => value + 1) }}>{t('Thử lại')}</button></>
+          : t('Đang tải dự báo…')}
       </p>}
-      {!city && <label className="mt-2 block text-sm">
-        Nhiệt độ nơi bạn mặc (°C)
-        <input type="number" min={-60} max={60} step="any" placeholder="Tùy chọn"
+      {!city && <label className="mt-2 block text-sm">{t('Nhiệt độ nơi bạn mặc (°C)')}<input type="number" min={-60} max={60} step="any" placeholder={t('Tùy chọn')}
           className="ml-2 w-24 rounded border p-1" value={temperature}
           aria-invalid={Boolean(temperature) && !hasTemperature}
           aria-describedby={temperature && !hasTemperature ? id + '-temperature-error' : undefined}
@@ -103,7 +99,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
           }} />
       </label>}
       {!city && temperature && !hasTemperature && (
-        <p id={id + '-temperature-error'} className="text-xs">Nhập nhiệt độ từ −60 đến 60 °C. Điểm hiện dùng mức mặc định.</p>
+        <p id={id + '-temperature-error'} className="text-xs">{t('Nhập nhiệt độ từ −60 đến 60 °C. Điểm hiện dùng mức mặc định.')}</p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {slots.map((slot, index) => (
@@ -117,13 +113,13 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
                   setPreviousSelection(null)
                   setSelection(selection.map((value, i) => i === index ? event.target.value : value))
                 }}>
-                {!slot.required && <option value="">Bỏ qua</option>}
+                {!slot.required && <option value="">{t('Bỏ qua')}</option>}
                 {slot.items.map(item => <option key={item.id} value={item.id}>{name(item)}</option>)}
               </select>
             </label>
             <label className="mt-1 flex items-center gap-1 text-xs">
               <input type="checkbox" checked={locked.has(slot.category)} disabled={!selection[index]}
-                aria-label={`${language === 'vi' ? 'Giữ món' : copy.keep} · ${slot.label}`}
+                aria-label={`${language === 'vi' ? t('Giữ món') : copy.keep} · ${slot.label}`}
                 onChange={event => {
                   const updated = new Set(locked)
                   if (event.target.checked) updated.add(slot.category)
@@ -132,7 +128,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
                   setNotice('')
                   setPreviousSelection(null)
                 }} />
-              {language === 'vi' ? 'Giữ món' : copy.keep}
+              {language === 'vi' ? t('Giữ món') : copy.keep}
             </label>
           </div>
         ))}
@@ -182,7 +178,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
             {creative.repetitionPenalty > 0 && <><dt>{copy.repetition}</dt><dd>{format(creative.repetitionPenalty)}</dd></>}
           </dl>}
           {comparison.vetoReason && <p className="text-xs">{comparison.vetoReason}</p>}
-          {comparison.criteria.length > 0 && <dl aria-label="Chênh lệch điểm của bộ B so với A" className="space-y-1 text-xs">
+          {comparison.criteria.length > 0 && <dl aria-label={t('Chênh lệch điểm của bộ B so với A')} className="space-y-1 text-xs">
             {comparison.criteria.map(({ label, change }) => (
               <div key={label} className="flex justify-between gap-2"><dt>{label}</dt><dd className="tabular-nums">{change}</dd></div>
             ))}
@@ -194,7 +190,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
           }}>{copy.restore}</button>
         </section>
       )}
-      <ul aria-label="Màu của bộ đang phối" className="mt-3 flex flex-wrap gap-2">
+      <ul aria-label={t('Màu của bộ đang phối')} className="mt-3 flex flex-wrap gap-2">
         {outfit.map(item => (
           <li key={item.id} className="inline-flex items-center gap-1.5 text-xs">
             <span aria-hidden="true" className="size-4 rounded-full border border-black/15" style={{ backgroundColor: item.dominantHex }} />
@@ -203,7 +199,7 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
         ))}
       </ul>
       <p aria-live="polite" className="mt-3 text-sm">
-        <strong>{language === 'vi' ? 'Điểm phối tham khảo' : copy.harmony} · {format(result.score)}/100</strong>
+        <strong>{language === 'vi' ? t('Điểm phối tham khảo') : copy.harmony} · {format(result.score)}/100</strong>
         <br />{result.vetoReason || result.reason}
       </p>
       <OutfitScoreDetails result={result} temperatureC={weather?.temperatureC} city={cityLabel} />

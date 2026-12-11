@@ -1,63 +1,42 @@
 import type { LandingCopy } from './landing-copy'
-import { ArrowRight } from 'lucide-react'
-import { Magnetic } from './LandingMotion'
 import { Reveal } from './Reveal'
 
 type ClosingProps = {
   copy: LandingCopy
-  loggedIn: boolean
-  onPrimary: () => void
-  onSecondary: () => void
+  night?: boolean
 }
 
 /**
- * Kêu gọi cuối trang trên nền mesh gradient: bốn quầng màu mờ trôi chậm chồng lên nhau
- * (san hô, tím Fitsy, đào, xanh đêm). Chỉ animate transform nên nhẹ; giảm chuyển động thì đứng yên.
+ * Khối kết thúc trang: ảnh tủ đồ kính trải kín bề ngang làm nền (hơi mờ, hoà vào nền trang nhờ multiply,
+ * bốn mép mờ dần nên không có khung) và chữ ở phía trước. Ảnh nằm trong `public/showcase/`.
  */
-export function MeshCta({ copy, loggedIn, onPrimary, onSecondary }: ClosingProps) {
+const EDGE_FADE = 'linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 2%, #000 98%, transparent 100%)'
+
+export function MeshCta({ copy, night = false }: ClosingProps) {
   return (
-    <section className="flex min-h-[calc(100dvh-50px)] sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 py-6 sm:px-6 sm:py-8">
-      <div className="relative isolate mx-auto w-full max-w-6xl overflow-hidden rounded-[1.5rem] bg-[#241C16] px-6 py-16 text-center text-[#FAF8F4] sm:rounded-[2rem] sm:py-24">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-          <div className="mesh-blob mesh-a absolute -left-[8%] -top-[20%] size-[58%] rounded-full bg-[#D4A86A]/45 opacity-100 blur-[90px]" />
-          <div className="mesh-blob mesh-b absolute -right-[10%] top-[5%] size-[55%] rounded-full bg-[#A6784E]/45 opacity-90 blur-[100px]" />
-          <div className="mesh-blob mesh-c absolute bottom-[-30%] left-[25%] size-[60%] rounded-full bg-[#7A5634]/50 opacity-100 blur-[110px]" />
-          <div className="mesh-blob mesh-d absolute -bottom-[10%] -left-[10%] size-[40%] rounded-full bg-[#1B1510] opacity-80 blur-[90px]" />
-          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(36,28,22,0.18),rgba(24,18,14,0.35)_70%)]" />
-        </div>
-
-        <Reveal y={24} duration={700}>
-          <h2
-            className="mx-auto mt-4 max-w-2xl font-display text-[1.75rem] font-bold leading-[1.24] tracking-[-0.01em] sm:text-[2.65rem] lg:text-[3.1rem]"
-            style={{ textWrap: 'balance' }}
-          >
-            {copy.closing}
-          </h2>
-          <p className="mx-auto mt-4 max-w-md text-[13px] font-light leading-relaxed text-[#F3ECE3]/75 sm:text-[15px]">
-            {copy.closingDetail}
-          </p>
-
-          <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
-            <Magnetic>
-              <button
-                onClick={onPrimary}
-                className="btn-shine group relative inline-flex min-h-[48px] items-center gap-2 overflow-hidden rounded-full bg-[#FAF8F4] px-7 py-3 text-sm font-bold text-[#241F1B] shadow-[0_12px_32px_rgba(12,8,4,0.45)] transition-transform duration-200 hover:scale-[1.04] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#241C16]"
-              >
-                <span>{loggedIn ? copy.fitting : copy.tryNow}</span>
-                <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-1" />
-              </button>
-            </Magnetic>
-            {!loggedIn && (
-              <button
-                onClick={onSecondary}
-                className="min-h-[48px] rounded-full px-5 py-3 text-sm font-semibold text-[#FAF8F4] underline decoration-[#D4A86A]/50 underline-offset-4 transition hover:decoration-[#D4A86A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A]"
-              >
-                {copy.login}
-              </button>
-            )}
-          </div>
-        </Reveal>
+    <section className={`relative isolate flex min-h-[26rem] flex-col items-center justify-center overflow-hidden bg-transparent px-6 py-24 text-center transition-colors duration-700 sm:min-h-[calc(100dvh-62px)] ${night ? 'text-[#F5F5F5]' : 'text-[#241F1B]'}`}>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+        <img
+          src="/showcase/closing-wardrobe.webp"
+          alt=""
+          loading="lazy"
+          draggable={false}
+          className={`absolute left-1/2 top-1/2 h-[74%] w-auto max-w-none -translate-x-1/2 -translate-y-1/2 sm:h-[80%] ${night ? 'opacity-70 mix-blend-screen [filter:invert(1)_hue-rotate(180deg)_blur(1.5px)]' : 'opacity-95 mix-blend-multiply blur-[1.5px]'}`}
+          style={{ WebkitMaskImage: EDGE_FADE, maskImage: EDGE_FADE, WebkitMaskComposite: 'source-in', maskComposite: 'intersect' }}
+        />
+        <div className={`absolute inset-0 ${night ? 'bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.78)_0%,rgba(0,0,0,0.45)_30%,rgba(0,0,0,0)_62%)]' : 'bg-[radial-gradient(ellipse_at_center,rgba(243,238,231,0.82)_0%,rgba(243,238,231,0.5)_30%,rgba(243,238,231,0)_62%)]'}`} />
       </div>
+
+      <Reveal y={24} duration={700}>
+        <h2
+          className="mx-auto max-w-3xl whitespace-pre-line font-display text-[1.75rem] font-bold leading-[1.24] tracking-[-0.01em] sm:text-[2.65rem] lg:text-[3.1rem]"
+        >
+          {copy.closing}
+        </h2>
+        <p className={`mx-auto mt-4 max-w-md text-[13px] leading-relaxed sm:text-[15px] ${night ? 'text-[#F5F5F5]/75' : 'text-[#241F1B]/70'}`}>
+          {copy.closingDetail}
+        </p>
+      </Reveal>
     </section>
   )
 }
@@ -73,7 +52,7 @@ export function GiantWordmark({ night = false }: { night?: boolean }) {
     <div aria-hidden="true" className="relative mx-auto h-[7.5rem] max-w-[88rem] select-none overflow-hidden sm:h-[13rem] lg:h-[17rem]">
       <div
         className={`flex items-start justify-center font-display font-extrabold leading-[0.85] tracking-tighter ${
-          night ? 'text-[#F3ECE3]/[0.08]' : 'text-[#241F1B]/[0.08]'
+          night ? 'text-[#F5F5F5]/[0.08]' : 'text-[#241F1B]/[0.08]'
         }`}
         style={{
           fontSize: 'clamp(6rem, 27vw, 24rem)',

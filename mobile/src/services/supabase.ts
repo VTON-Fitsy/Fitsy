@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 
 import { authStorage } from './auth-storage';
+import { t } from '@/i18n';
 
 const configuredSupabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL?.trim();
 const configuredSupabaseKey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
@@ -22,7 +23,7 @@ const supabaseKey = validSupabaseKey ? configuredSupabaseKey! : 'placeholder-key
 export const authConfigurationError =
   validSupabaseUrl && validSupabaseKey
     ? null
-    : 'Ứng dụng chưa được cấu hình kết nối tài khoản. Vui lòng cài bản cập nhật mới.';
+    : t('Ứng dụng chưa được cấu hình kết nối tài khoản. Vui lòng cài bản cập nhật mới.');
 
 export const supabase = createClient(supabaseUrl, supabaseKey, {
   auth: {
@@ -36,7 +37,7 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
 
 export class AuthSessionTimeoutError extends Error {
   constructor() {
-    super('Khôi phục phiên đăng nhập quá thời gian.');
+    super(t('Khôi phục phiên đăng nhập quá thời gian.'));
     this.name = 'AuthSessionTimeoutError';
   }
 }

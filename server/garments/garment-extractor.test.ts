@@ -186,12 +186,12 @@ describe('GarmentExtractorService', () => {
     expect(imagePrompts[0]).toContain('blue jeans')
   })
 
-  it('chế độ single không thấy món đúng loại thì tách 1 món mặc định của loại đó', async () => {
+  const singleWithVision = (items: unknown[]) => {
     const storage = createMockStorage()
     const fetchImpl = vi.fn(async (input: string | URL | Request) => {
       if (String(input).includes('/chat/completions')) {
         return new Response(JSON.stringify({
-          choices: [{ message: { content: JSON.stringify({ items: [{ category: 'shoes', name: 'Giày', description: 'shoes' }] }) } }],
+          choices: [{ message: { content: JSON.stringify({ items }) } }],
         }), { status: 200, headers: { 'content-type': 'application/json' } })
       }
       return new Response(JSON.stringify({ data: [{ b64_json: validPng.toString('base64') }] }), {
@@ -199,18 +199,70 @@ describe('GarmentExtractorService', () => {
         headers: { 'content-type': 'application/json' },
       })
     }) as unknown as typeof fetch
-
     const extractor = new GarmentExtractorService(storage, {
       openrouterApiKey: 'test-or-key',
       fluxModel: 'black-forest-labs/flux-3-image-klein',
       visionModel: 'test-vision',
       fetchImpl,
     })
+    return { extractor, fetchImpl }
+  }
+
+  it('chế độ single chỉ thấy món khác loại thì báo not_detected, không vẽ món mặc định', async () => {
+    const { extractor, fetchImpl } = singleWithVision([{ category: 'shoes', name: 'Giày', description: 'shoes' }])
+
+    const report = await extractor.extractWithReport(validPng, 'image/png', 'tops', { single: true })
+
+    expect(report.items).toHaveLength(0)
+    expect(report.failed).toEqual([expect.objectContaining({ category: 'tops', reason: 'not_detected' })])
+    // Chỉ gọi model vision, không gọi FLUX.
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('chế độ single với ảnh không có đồ (model trả rỗng) thì báo not_detected', async () => {
+    const { extractor, fetchImpl } = singleWithVision([])
+
+    const report = await extractor.extractWithReport(validPng, 'image/png', 'tops', { single: true })
+
+    expect(report.items).toHaveLength(0)
+    expect(report.failed).toEqual([expect.objectContaining({ reason: 'not_detected' })])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('chế độ single nhận loại gần (chọn Áo, model thấy áo khoác) và giữ loại người dùng chọn', async () => {
+    const { extractor } = singleWithVision([{ category: 'outerwear', name: 'Áo khoác bò', description: 'denim jacket', box_2d: [100, 100, 800, 900] }])
 
     const report = await extractor.extractWithReport(validPng, 'image/png', 'tops', { single: true })
 
     expect(report.items).toHaveLength(1)
     expect(report.items[0]!.category).toBe('tops')
+    expect(report.items[0]!.name).toBe('Áo khoác bò')
+  })
+
+  it('chế độ single mà model vision lỗi (HTTP 500 / JSON hỏng) thì dừng để hoàn lượt, không vẽ cả ảnh', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    for (const visionResponse of [
+      () => new Response('Internal error', { status: 500 }),
+      () => new Response(JSON.stringify({ choices: [{ message: { content: 'không phải JSON' } }] }), { status: 200, headers: { 'content-type': 'application/json' } }),
+    ]) {
+      const storage = createMockStorage()
+      const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+        if (String(input).includes('/chat/completions')) return visionResponse()
+        return new Response(JSON.stringify({ data: [{ b64_json: validPng.toString('base64') }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+      }) as unknown as typeof fetch
+      const extractor = new GarmentExtractorService(storage, {
+        openrouterApiKey: 'test-or-key',
+        fluxModel: 'black-forest-labs/flux-3-image-klein',
+        visionModel: 'test-vision',
+        fetchImpl,
+      })
+
+      await expect(extractor.extractWithReport(validPng, 'image/png', 'tops', { single: true }))
+        .rejects.toMatchObject({ code: 'provider_unavailable', statusCode: 503 })
+      // Chỉ gọi model vision, không gọi FLUX.
+      expect(fetchImpl).toHaveBeenCalledTimes(1)
+    }
+    vi.restoreAllMocks()
   })
 
   it('key OpenRouter hết hạn mức (403 Key limit exceeded) thì dừng cả lượt, không coi là bị kiểm duyệt', async () => {
@@ -249,6 +301,23 @@ describe('GarmentExtractorService', () => {
     expect(report.items).toHaveLength(0)
     expect(report.failed).toEqual([{ category: 'tops', name: 'Món đồ trong ảnh', reason: 'not_detected' }])
     expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('tách cả bộ mà model vision lỗi thì báo thử lại (503, hoàn lượt), không báo nhầm là ảnh không có đồ', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const storage = createMockStorage()
+    const fetchImpl = vi.fn(async () => new Response('Bad gateway', { status: 502 })) as unknown as typeof fetch
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      visionModel: 'test-vision',
+      fetchImpl,
+    })
+
+    await expect(extractor.extractWithReport(validPng, 'image/png', 'tops'))
+      .rejects.toMatchObject({ code: 'provider_unavailable', statusCode: 503 })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    vi.restoreAllMocks()
   })
 
   it('quy nhãn lạ của model vision (kimono, hakama, obi, dress) về đúng loại của app', () => {

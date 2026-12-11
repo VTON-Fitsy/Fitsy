@@ -1,35 +1,84 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'react-native';
-import { useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { InspirationFeed } from '@/components/inspiration-feed';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
 import { haptic } from '@/services/haptics';
-import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { ScreenError } from '@/components/screen-state';
+import { SegmentedControl } from '@/components/segmented-control';
+import { ListSkeleton } from '@/components/skeleton';
+import { useIsKoc } from '@/hooks/use-account-role';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPerson, SocialSnapshot } from '@/types/api';
 import { useChromeScroll } from '@/providers/chrome-provider';
+import { usernameHandle } from '../../../../src/shared/social/username';
+import { useFeature } from '@/hooks/use-feature-flags';
+import { t } from '@/i18n';
 
 type SocialAction = {
   action: 'request' | 'request-response';
   body: Record<string, unknown>;
 };
 
+type ExploreMode = 'friends' | 'inspiration';
+const MODE_OPTIONS = [
+  { value: 'friends', label: t('Bạn bè') },
+  { value: 'inspiration', label: t('Cảm hứng') },
+] as const satisfies readonly { value: ExploreMode; label: string }[];
+// "Cảm hứng" (bài KOC) chỉ có khi luồng KOC đã bật; tắt thì tab chỉ còn Bạn bè, không có công tắc.
+
+/**
+ * Tab Khám phá: công tắc "Bạn bè" (tìm, lời mời, danh sách bạn) | "Cảm hứng" (bài đã duyệt của KOC).
+ * Công tắc nằm đầu mỗi danh sách để tiêu đề lớn vẫn thu gọn khi cuộn.
+ */
 export function FriendsScreen() {
+  const [mode, setMode] = useState<ExploreMode>('friends');
+  // Mở thẳng một chế độ từ màn khác: router.navigate({ pathname: '/(tabs)/friends', params: { mode: 'inspiration' } }).
+  const params = useLocalSearchParams<{ mode?: string }>();
+  const kocEnabled = useFeature('koc');
+  const socialOn = useFeature('social');
+  const requested = (params.mode === 'inspiration' && kocEnabled) || params.mode === 'friends' ? params.mode : null;
+  const [applied, setApplied] = useState<ExploreMode | null>(null);
+  if (requested !== applied) {
+    setApplied(requested);
+    if (requested) setMode(requested);
+  }
+  useEffect(() => {
+    if (requested) router.setParams({ mode: undefined });
+  }, [requested]);
+  // Mở thẳng tab bằng đường dẫn khi "Mạng xã hội" đang tắt: về Thử đồ AI.
+  if (!socialOn) return <Redirect href="/(tabs)/home"/>;
+  if (!kocEnabled) return <FriendsPane header={<View/>}/>;
+  const header = <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm }}>
+    <SegmentedControl
+      options={MODE_OPTIONS}
+      value={mode}
+      onChange={(next) => { if (next !== mode) haptic.select(); setMode(next); }}
+      stretch/>
+  </View>;
+  return mode === 'inspiration' ? <InspirationFeed header={header}/> : <FriendsPane header={header}/>;
+}
+
+function FriendsPane({ header }: { header: ReactElement }) {
+  const colors = useColors();
   const brand = useBrandColors();
   // Cuộn xuống thu thanh tab, cuộn lên thì hiện lại.
   const onChromeScroll = useChromeScroll();
   const queryClient = useQueryClient();
   const { session } = useAuth();
+  // KOL/KOC không kết bạn: không gửi, không nhận lời mời (vẫn từ chối / huỷ được lời mời cũ).
+  const isKoc = useIsKoc();
   const [search, setSearch] = useState('');
   const typedSearch = search.replace(/^@/, '').trim();
   // Chờ người dùng ngừng gõ rồi mới gọi máy chủ, thay vì một request cho mỗi ký tự.
@@ -64,8 +113,16 @@ export function FriendsScreen() {
   const pendingKey = action.isPending ? JSON.stringify(action.variables?.body) : null;
   const isBusy = (body: Record<string, unknown>) => pendingKey === JSON.stringify(body);
 
-  if (query.error) return <ScreenError message={query.error instanceof Error ? query.error.message : 'Không thể tải bạn bè.'} onRetry={() => void query.refetch()}/>;
-  if (query.data === undefined) return <ScreenLoading variant="list" label="Đang tải bạn bè…"/>;
+  if (query.error || query.data === undefined) return <KeyboardScrollView
+    contentInsetAdjustmentBehavior="automatic"
+    scrollEventThrottle={16}
+    onScroll={onChromeScroll}
+    contentContainerStyle={{ flexGrow: 1, paddingBottom: spacing.xxl, gap: spacing.md }}>
+    {header}
+    {query.error
+      ? <ScreenError message={query.error instanceof Error ? query.error.message : t('Không thể tải bạn bè.')} onRetry={() => void query.refetch()}/>
+      : <View accessibilityRole="progressbar" accessibilityLabel={t('Đang tải bạn bè…')} style={{ paddingHorizontal: spacing.md }}><ListSkeleton/></View>}
+  </KeyboardScrollView>;
 
   const data = query.data;
   const act = (actionName: SocialAction['action'], body: Record<string, unknown>) => {
@@ -80,18 +137,22 @@ export function FriendsScreen() {
 
   const searchAction = (person: SocialPerson) => {
     if (data.friends.some((item) => item.id === person.id)) {
-      return <StatusPill label="Đã là bạn bè" />;
+      return <StatusPill label={t('Đã là bạn bè')} />;
     }
     const incoming = data.incoming.find((item) => item.from.id === person.id);
     if (incoming) {
-      return <SmallAction label="Chấp nhận" {...respond(incoming.id, 'accept')}/>;
+      return (isKoc || person.koc)
+        ? <SmallAction label={t('Từ chối')} secondary {...respond(incoming.id, 'decline')}/>
+        : <SmallAction label={t('Chấp nhận')} {...respond(incoming.id, 'accept')}/>;
     }
     const outgoing = data.outgoing.find((item) => item.to.id === person.id);
     if (outgoing) {
-      return <SmallAction label="Huỷ lời mời" secondary {...respond(outgoing.id, 'cancel')}/>;
+      return <SmallAction label={t('Huỷ lời mời')} secondary {...respond(outgoing.id, 'cancel')}/>;
     }
+    // KOC không kết bạn và không nhận lời mời kết bạn.
+    if (isKoc || person.koc) return null;
     const body = { targetId: person.id };
-    return <SmallAction label="Kết bạn" busy={isBusy(body)} disabled={action.isPending} onPress={() => act('request', body)}/>;
+    return <SmallAction label={t('Kết bạn')} busy={isBusy(body)} disabled={action.isPending} onPress={() => act('request', body)}/>;
   };
 
   return (
@@ -101,17 +162,19 @@ export function FriendsScreen() {
       onScroll={onChromeScroll}
       keyboardShouldPersistTaps="handled"
       refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
-      contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md }}>
-      <Section title="Tìm bạn bè">
+      contentContainerStyle={{ paddingBottom: spacing.xxl, gap: spacing.md }}>
+      {header}
+      <View style={{ paddingHorizontal: spacing.md, gap: spacing.md }}>
+      <Section title={isKoc ? t('Tìm tài khoản') : t('Tìm bạn bè')}>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <TextInput
-            accessibilityLabel="Tìm bạn theo tên hoặc username"
+            accessibilityLabel={isKoc ? t('Tìm tài khoản theo tên hoặc username') : t('Tìm bạn theo tên hoặc username')}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={50}
-            placeholder="Tên hoặc @username"
+            placeholder={t('Tên hoặc @username')}
             placeholderTextColor={colors.secondaryLabel}
             style={{
               flex: 1,
@@ -126,21 +189,21 @@ export function FriendsScreen() {
             }}
           />
           {search.length > 0
-            ? <SmallAction label="Xoá" secondary onPress={() => setSearch('')}/>
-            : <PressableScale
+            ? <SmallAction label={t('Xoá')} secondary onPress={() => setSearch('')}/>
+            : !isKoc && <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel="Quét mã QR để kết bạn"
+                accessibilityLabel={t('Quét mã QR để kết bạn')}
                 onPress={() => { haptic.select(); router.push('/scan'); }}
                 scaleTo={0.94}
                 style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.lg, backgroundColor: brand.primary }}>
                 <AppIcon name="qr" size={22} color={colors.onBrand}/>
               </PressableScale>}
         </View>
-        {typedSearch.length === 1 && <AppText variant="caption">Nhập ít nhất 2 ký tự để tìm.</AppText>}
+        {typedSearch.length === 1 && <AppText variant="caption">{t('Nhập ít nhất 2 ký tự để tìm.')}</AppText>}
         {searching && !searchQuery.data && <View style={{ padding: spacing.md, alignItems: 'center' }}><ActivityIndicator color={colors.label}/></View>}
-        {showResults && searchQuery.error && <Notice tone="error" text={searchQuery.error instanceof Error ? searchQuery.error.message : 'Không thể tìm bạn lúc này.'} />}
+        {showResults && searchQuery.error && <Notice tone="error" text={searchQuery.error instanceof Error ? searchQuery.error.message : t('Không thể tìm bạn lúc này.')} />}
         {showResults && !searching && searchQuery.data?.length === 0 && (
-          <Animated.View entering={FadeIn.duration(180)} style={{ paddingVertical: spacing.md, alignItems: 'center' }}><AppText variant="subhead">Không tìm thấy tài khoản phù hợp.</AppText></Animated.View>
+          <Animated.View entering={FadeIn.duration(180)} style={{ paddingVertical: spacing.md, alignItems: 'center' }}><AppText variant="subhead">{t('Không tìm thấy tài khoản phù hợp.')}</AppText></Animated.View>
         )}
         {showResults && <View style={{ opacity: searching && searchQuery.data ? 0.55 : 1 }}>
           {searchQuery.data?.map((person) => (
@@ -152,7 +215,7 @@ export function FriendsScreen() {
       </Section>
 
       {data.incoming.length > 0 && (
-        <Section title={'Lời mời đã nhận · ' + data.incoming.length}>
+        <Section title={t('Lời mời đã nhận · ') + data.incoming.length}>
           {data.incoming.map((request) => (
             <Animated.View key={request.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
               <PersonRow
@@ -160,8 +223,8 @@ export function FriendsScreen() {
                 onPress={() => openProfile(request.from)}
                 accessToken={session?.access_token}
                 action={<View style={{ flexDirection: 'row', gap: spacing.xs }}>
-                  <SmallAction label="Nhận" {...respond(request.id, 'accept')}/>
-                  <SmallAction label="Từ chối" secondary {...respond(request.id, 'decline')}/>
+                  {!isKoc && !request.from.koc && <SmallAction label={t('Nhận')} {...respond(request.id, 'accept')}/>}
+                  <SmallAction label={t('Từ chối')} secondary {...respond(request.id, 'decline')}/>
                 </View>}
               />
             </Animated.View>
@@ -170,38 +233,40 @@ export function FriendsScreen() {
       )}
 
       {data.outgoing.length > 0 && (
-        <Section title={'Lời mời đã gửi · ' + data.outgoing.length}>
+        <Section title={t('Lời mời đã gửi · ') + data.outgoing.length}>
           {data.outgoing.map((request) => (
             <Animated.View key={request.id} entering={FadeIn.duration(200)} exiting={FadeOut.duration(150)} layout={LinearTransition.duration(200)}>
               <PersonRow
                 person={request.to}
                 onPress={() => openProfile(request.to)}
                 accessToken={session?.access_token}
-                action={<SmallAction label="Huỷ" secondary {...respond(request.id, 'cancel')}/>}
+                action={<SmallAction label={t('Huỷ')} secondary {...respond(request.id, 'cancel')}/>}
               />
             </Animated.View>
           ))}
         </Section>
       )}
 
-      <Section title={'Bạn bè · ' + data.friends.length}>
+      {(!isKoc || data.friends.length > 0) && <Section title={t('Bạn bè · ') + data.friends.length}>
         {data.friends.length === 0
           ? <View style={{ minHeight: 150, alignItems: 'center', justifyContent: 'center', gap: spacing.sm }}>
             <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
               <AppIcon name="people" size={26} color={brand.accent}/>
             </View>
-            <AppText variant="headline">Chưa có bạn bè</AppText>
-            <AppText variant="subhead" style={{ textAlign: 'center' }}>Tìm người dùng phía trên để gửi lời mời kết bạn.</AppText>
+            <AppText variant="headline">{t('Chưa có bạn bè')}</AppText>
+            <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Tìm người dùng phía trên để gửi lời mời kết bạn.')}</AppText>
           </View>
           : data.friends.map((person) => <Animated.View key={person.id} entering={FadeIn.duration(200)} layout={LinearTransition.duration(200)}><PersonRow person={person} accessToken={session?.access_token} onPress={() => openProfile(person)}/></Animated.View>)}
-      </Section>
+      </Section>}
 
-      {action.error && <Notice tone="error" text={action.error instanceof Error ? action.error.message : 'Không thể thực hiện thao tác.'} />}
+      {action.error && <Notice tone="error" text={action.error instanceof Error ? action.error.message : t('Không thể thực hiện thao tác.')} />}
+      </View>
     </KeyboardScrollView>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const colors = useColors();
   return <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
     <AppText variant="headline">{title}</AppText>
     {children}
@@ -215,9 +280,10 @@ function initials(name: string) {
 }
 
 function PersonRow({ person, accessToken, action, onPress }: { person: SocialPerson; accessToken?: string; action?: React.ReactNode; onPress?: () => void }) {
+  const colors = useColors();
   const brand = useBrandColors();
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm }}>
-    <Pressable accessibilityRole="button" accessibilityLabel={'Xem trang cá nhân ' + person.name} disabled={!onPress} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Xem trang cá nhân ') + person.name} disabled={!onPress} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
     {person.avatar
       ? <Image source={protectedImageSource(person.avatar, accessToken, 160)} recyclingKey={person.id} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.groupedBackground }} contentFit="cover" transition={200}/>
       : <View accessibilityElementsHidden style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
@@ -225,7 +291,7 @@ function PersonRow({ person, accessToken, action, onPress }: { person: SocialPer
         </View>}
     <View style={{ flex: 1, minWidth: 0 }}>
       <AppText variant="headline" numberOfLines={1}>{person.name}</AppText>
-      <AppText variant="caption" numberOfLines={1}>@{person.username}</AppText>
+      {usernameHandle(person.username) && <AppText variant="caption" numberOfLines={1}>{usernameHandle(person.username)}</AppText>}
     </View>
     </Pressable>
     {action}
@@ -233,6 +299,7 @@ function PersonRow({ person, accessToken, action, onPress }: { person: SocialPer
 }
 
 function SmallAction({ label, onPress, secondary = false, busy = false, disabled = false }: { label: string; onPress: () => void; secondary?: boolean; busy?: boolean; disabled?: boolean }) {
+  const colors = useColors();
   return <PressableScale
     accessibilityRole="button"
     accessibilityLabel={label}
@@ -259,6 +326,7 @@ function SmallAction({ label, onPress, secondary = false, busy = false, disabled
 }
 
 function StatusPill({ label }: { label: string }) {
+  const colors = useColors();
   return <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.successBackground }}>
     <AppText variant="caption" style={{ color: colors.success, fontWeight: '700' }}>{label}</AppText>
   </View>;

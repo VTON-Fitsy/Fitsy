@@ -25,6 +25,25 @@ describe('SqliteUserDataRepository', () => {
     repository.close()
   })
 
+  it('bộ đồ phối lại: lưu ảnh chụp món KOC và nguồn cảm hứng, góc sau không ghi đè', () => {
+    const repository = new SqliteUserDataRepository(':memory:')
+    const kocItems = [{ postId: 'post-1', position: 0, productId: 'product-1', label: 'Áo', title: 'Áo thun', imageUrl: null, category: null }]
+    const base = { id: 'outfit-1', frontImageUrl: '/uploads/f.webp', frontImageKey: 'f.webp', backImageUrl: null, backImageKey: null, garmentIds: ['g1'], createdAt: '2026-01-01T00:00:00.000Z' }
+    expect(repository.saveOutfitIfBelowLimit(userId, { ...base, kocItems, inspirationPostId: 'post-1', inspirationCredit: true }, 10)).toBe(true)
+    repository.saveOutfitIfBelowLimit(userId, { ...base, backImageUrl: '/uploads/b.webp', backImageKey: 'b.webp' }, 10)
+    expect(repository.listSavedOutfits(userId)[0]).toMatchObject({ backImageUrl: '/uploads/b.webp', kocItems, inspirationPostId: 'post-1', inspirationCredit: true })
+    expect(repository.setInspirationCredit(userId, 'outfit-1', false)).toBe(true)
+    expect(repository.setInspirationCredit('user-2', 'outfit-1', true)).toBe(false)
+    expect(repository.listSavedOutfits(userId)[0]?.inspirationCredit).toBe(false)
+    // Bộ đồ thường: không có nguồn, không bật được ghi nguồn.
+    repository.saveOutfit(userId, { ...base, id: 'outfit-2', frontImageUrl: '/uploads/g.webp' })
+    expect(repository.listSavedOutfits(userId).find(item => item.id === 'outfit-2')).toMatchObject({ kocItems: [], inspirationPostId: null, inspirationCredit: false })
+    expect(repository.setInspirationCredit(userId, 'outfit-2', true)).toBe(false)
+    // Chưa có bảng koc_posts (tệp thử): không có nguồn nào.
+    expect(repository.inspirationSources(['post-1'])).toEqual({})
+    repository.close()
+  })
+
   it('xoá toàn bộ dữ liệu người dùng', () => {
     const repository = new SqliteUserDataRepository(':memory:')
     repository.upsertPersonImage(userId, personImage)

@@ -11,11 +11,71 @@ import type { PlanService } from '../plans/plan-service.js'
 import { AuthError } from '../auth/auth-service.js'
 import { matchOutfits } from '../closet-search/match.js'
 import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
-import { isSavedOutfitId } from '../user-data/saved-outfit.js'
+import { isSavedOutfitId, type SavedOutfitRecord } from '../user-data/saved-outfit.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
+import type { GarmentImageSource, GarmentPromptInfo } from '../providers/image-provider.js'
+import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
 
 const MAX_GARMENTS_PER_GENERATION = 8
 const MAX_SAVED_OUTFITS_PER_USER = 10
+/** Số món KOC tối đa một lần tạo ảnh (vẫn tính chung giới hạn món của gói). */
+const MAX_KOC_ITEMS_PER_GENERATION = 8
+const MAX_KOC_POSITION = 19
+const KOC_LABEL_MAX = 80
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Phần phối lại từ bài KOC: kiểm tra món (KocService.resolveRemixItems) và tải ảnh sản phẩm qua
+ * ProductImageFetcher. Không truyền thì yêu cầu có `kocItems` bị từ chối.
+ */
+export type GenerationRemixDeps = {
+  koc: {
+    resolveRemixItems(refs: KocRemixRef[], viewerId?: string): Promise<KocRemixItem[]>
+    /** Ghi số liệu "Phối lại" cho KOC sau khi tạo ảnh góc trước thành công; lỗi không ảnh hưởng người dùng. */
+    recordRemix?(userId: string, refs: KocRemixRef[]): Promise<void>
+  }
+  productImages: { fetch(url: string): Promise<{ buffer: Buffer; mimeType: string }> }
+  /** Cờ KOC: tắt thì không phối lại món từ bài KOC. Không truyền = luôn bật. */
+  isEnabled?: () => boolean | Promise<boolean>
+}
+
+class RemixInputError extends Error {}
+
+/** Đọc `kocItems` của body: cùng một bài, vị trí 0..19, bỏ trùng, sắp theo vị trí. */
+const parseKocRefs = (value: unknown): KocRemixRef[] => {
+  if (value === undefined || value === null) return []
+  if (!Array.isArray(value) || value.length > 20) throw new RemixInputError('Món từ bài KOC không hợp lệ.')
+  const refs = value.map((entry): KocRemixRef => {
+    const item = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {}
+    const { postId, position } = item
+    if (typeof postId !== 'string' || !UUID.test(postId)
+      || typeof position !== 'number' || !Number.isInteger(position) || position < 0 || position > MAX_KOC_POSITION) {
+      throw new RemixInputError('Món từ bài KOC không hợp lệ.')
+    }
+    return { postId: postId.toLowerCase(), position }
+  })
+  if (new Set(refs.map((ref) => ref.postId)).size > 1) throw new RemixInputError('Chỉ phối lại món từ một bài KOC mỗi lần.')
+  const unique = [...new Map(refs.map((ref) => [ref.position, ref])).values()].sort((a, b) => a.position - b.position)
+  if (unique.length > MAX_KOC_ITEMS_PER_GENERATION) {
+    throw new RemixInputError(`Chỉ được chọn tối đa ${MAX_KOC_ITEMS_PER_GENERATION} món từ bài KOC.`)
+  }
+  return unique
+}
+
+/** Tên món đưa vào prompt: bỏ ngoặc kép, xuống dòng, ký tự điều khiển; tối đa 80 ký tự. */
+export const sanitizeKocLabel = (value: string): string => Array.from(
+  value.replace(/[\u0000-\u001f\u007f"'`\u201c\u201d\u2018\u2019\\]+/g, ' ').replace(/\s+/g, ' ').trim(),
+).slice(0, KOC_LABEL_MAX).join('').trim()
+
+const kocSnapshot = (item: KocRemixItem): OutfitKocItem => ({
+  postId: item.postId,
+  position: item.position,
+  productId: item.productId,
+  label: item.label,
+  title: item.title,
+  imageUrl: item.imageUrl,
+  category: item.category,
+})
 
 export function createGenerationRouter(
   provider: ImageProvider,
@@ -26,6 +86,7 @@ export function createGenerationRouter(
   rateLimits: RateLimitStore = new MemoryRateLimitStore(),
   plans?: PlanService,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
+  remix?: GenerationRemixDeps,
 ) {
   const router = Router()
   const aiRateLimit = createFixedWindowRateLimit({
@@ -87,6 +148,19 @@ export function createGenerationRouter(
       } else if (page) {
         total = await userData.countSavedOutfits(userId)
       }
+      // Nguồn cảm hứng đọc lúc trả về: tên KOC mới nhất và bài còn đăng hay không.
+      const inspirationIds = [...new Set(outfits.flatMap((outfit) => outfit.inspirationPostId ? [outfit.inspirationPostId] : []))]
+      const sources = inspirationIds.length ? await userData.inspirationSources(inspirationIds) : {}
+      const inspirationOf = (outfit: SavedOutfitRecord): OutfitInspiration | null => {
+        if (!outfit.inspirationPostId) return null
+        const source = sources[outfit.inspirationPostId]
+        return {
+          postId: outfit.inspirationPostId,
+          kocName: source?.kocName ?? null,
+          credit: outfit.inspirationCredit === true,
+          published: source?.published === true,
+        }
+      }
       response.json({
         items: outfits.map((outfit) => ({
           id: outfit.id,
@@ -95,6 +169,8 @@ export function createGenerationRouter(
           garmentIds: outfit.garmentIds,
           createdAt: outfit.createdAt,
           title: outfit.title,
+          kocItems: outfit.kocItems ?? [],
+          inspiration: inspirationOf(outfit),
         })),
         ...pageMetadata(page?.offset ?? 0, outfits.length, total),
       })
@@ -122,6 +198,30 @@ export function createGenerationRouter(
         return
       }
       response.json({ updated })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Bật/tắt "Ghi nguồn cảm hứng" của bộ đồ phối lại từ bài KOC. Bài nguồn không bao giờ lấy từ client.
+  router.put('/outfits/:id/inspiration', async (request, response, next) => {
+    try {
+      const { id } = request.params
+      const credit = request.body?.credit
+      if (!isSavedOutfitId(id)) {
+        response.status(404).json({ message: 'Không tìm thấy bộ đồ đã lưu.' })
+        return
+      }
+      if (typeof credit !== 'boolean') {
+        response.status(400).json({ message: 'Lựa chọn ghi nguồn cảm hứng không hợp lệ.' })
+        return
+      }
+      const updated = await userData.setInspirationCredit(request.authUser.id, id, credit)
+      if (!updated) {
+        response.status(404).json({ message: 'Bộ đồ này không có nguồn cảm hứng từ bài KOC.' })
+        return
+      }
+      response.json({ credit })
     } catch (error) {
       next(error)
     }
@@ -171,13 +271,31 @@ export function createGenerationRouter(
           .filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
         : []
       const garmentIds = [...new Set(requestedGarmentIds)]
-      if (garmentIds.length === 0) {
+      let kocRefs: KocRemixRef[]
+      try {
+        kocRefs = parseKocRefs(request.body.kocItems)
+      } catch (error) {
+        if (!(error instanceof RemixInputError)) throw error
+        response.status(400).json({ message: error.message })
+        return
+      }
+      if (kocRefs.length && (!remix || (remix.isEnabled && !(await remix.isEnabled())))) {
+        response.status(400).json({ message: 'Chưa thể phối lại món từ bài KOC lúc này.' })
+        return
+      }
+      if (request.body.creditInspiration !== undefined && typeof request.body.creditInspiration !== 'boolean') {
+        response.status(400).json({ message: 'Lựa chọn ghi nguồn cảm hứng không hợp lệ.' })
+        return
+      }
+      if (garmentIds.length + kocRefs.length === 0) {
         response.status(400).json({ message: 'Cần chọn ít nhất một món đồ.' })
         return
       }
+      // Món KOC tạm thời không vào tủ đồ nhưng vẫn tính chung giới hạn món mỗi lần tạo ảnh của gói.
       const maxGarments = plans ? (await plans.status(request.authUser)).entitlements.selectedGarments : MAX_GARMENTS_PER_GENERATION
-      if (garmentIds.length > maxGarments) {
-        response.status(400).json({ message: `Chỉ được chọn tối đa ${maxGarments} món đồ.` })
+      if (garmentIds.length + kocRefs.length > maxGarments) {
+        // Kèm giới hạn hiện tại của gói để client cập nhật lại khi đang giữ thông tin gói cũ.
+        response.status(400).json({ message: `Chỉ được chọn tối đa ${maxGarments} món đồ.`, code: 'selection_limit', limit: maxGarments })
         return
       }
       const person = await userData.getPersonImage(userId)
@@ -191,7 +309,7 @@ export function createGenerationRouter(
         return
       }
 
-      const garmentImageUrls = selectedGarments.map((garment) => {
+      const wardrobeImageUrls = selectedGarments.map((garment) => {
         const key = angle === 'back' && garment?.backProcessedKey
           ? garment.backProcessedKey
           : garment!.frontProcessedKey
@@ -206,14 +324,42 @@ export function createGenerationRouter(
         return
       }
 
-      const garmentInfo = selectedGarments.map((g) => ({
+      const wardrobeInfo: GarmentPromptInfo[] = selectedGarments.map((g) => ({
         name: g!.name,
         category: g!.category,
       }))
 
+      // Món từ bài KOC: kiểm tra bài/sản phẩm rồi tải ảnh TRƯỚC khi giữ credit, để lỗi không mất lượt.
+      // Sản phẩm không có ảnh mặt sau nên góc sau dùng lại ảnh sản phẩm.
+      let kocItems: KocRemixItem[] = []
+      let kocImages: GarmentImageSource[] = []
+      if (kocRefs.length && remix) {
+        kocItems = await remix.koc.resolveRemixItems(kocRefs, userId)
+        try {
+          kocImages = await Promise.all(kocItems.map(async (item) => {
+            const image = await remix.productImages.fetch(item.imageUrl)
+            return { buffer: image.buffer, mimeType: image.mimeType }
+          }))
+        } catch (fetchError) {
+          console.warn('[generation.remix] Không tải được ảnh sản phẩm KOC:', fetchError instanceof Error ? fetchError.message : 'unknown')
+          response.status(400).json({ message: 'Chưa tải được ảnh sản phẩm từ bài KOC. Bạn thử lại sau ít phút nhé.' })
+          return
+        }
+      }
+      const garmentImageUrls: GarmentImageSource[] = [...wardrobeImageUrls, ...kocImages]
+      const garmentInfo: GarmentPromptInfo[] = [
+        ...wardrobeInfo,
+        ...kocItems.map((item) => ({
+          name: sanitizeKocLabel(item.label) || sanitizeKocLabel(item.title) || 'item',
+          category: item.category ?? 'unknown',
+          shopPhoto: true,
+        })),
+      ]
+      const kocSnapshotItems = kocItems.map(kocSnapshot)
+      const inspirationPostId = kocItems[0]?.postId ?? null
+      const inspirationCredit = inspirationPostId ? request.body.creditInspiration !== false : false
+
       const preservePose = request.body.preservePose !== false
-      // Mặc định nền studio; chỉ giữ nền ảnh gốc khi client gửi rõ keepBackground: true.
-      const keepBackground = request.body.keepBackground === true
 
       // KHI TẠO ẢNH GÓC SAU:
       // Lấy trực tiếp ảnh góc trước đã hoàn thiện làm personImageUrl!
@@ -235,7 +381,6 @@ export function createGenerationRouter(
           angle,
           referenceImageUrl: frontReference,
           preservePose,
-          keepBackground,
         })
       } catch (providerError) {
         try {
@@ -283,10 +428,18 @@ export function createGenerationRouter(
           backImageKey: null,
           garmentIds,
           createdAt: result.createdAt,
+          kocItems: kocSnapshotItems,
+          inspirationPostId,
+          inspirationCredit,
         }, maxOutfits)
         // The image is already the current result and the credit is spent, so it is
         // still returned; only the copy in "Bộ đồ của tôi" is skipped when the plan is full.
         if (!saved) outfitSaved = false
+        if (kocItems.length && remix?.koc.recordRemix) {
+          await remix.koc.recordRemix(userId, kocRefs).catch((recordError: unknown) => {
+            console.warn('[generation.remix] Không ghi được số liệu phối lại:', recordError instanceof Error ? recordError.message : 'unknown')
+          })
+        }
       } else {
         const front = (await userData.listTryOnResults(userId)).find((item) => item.angle === 'front')
         if (front) {
@@ -299,6 +452,8 @@ export function createGenerationRouter(
             backImageKey: result.imageKey,
             garmentIds,
             createdAt: result.createdAt,
+            // Góc sau không có món KOC thì để trống (undefined): kho giữ ảnh chụp món và nguồn của góc trước.
+            ...(kocSnapshotItems.length ? { kocItems: kocSnapshotItems, inspirationPostId, inspirationCredit } : {}),
           }, maxOutfits)
           if (!saved) outfitSaved = false
         }

@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { HowItWorksSteps } from './HowItWorksSteps'
 import { LandingPage } from './LandingPage'
@@ -64,7 +64,8 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
       'Bình chọn',
       'Bộ sưu tập riêng',
     ]) {
-      expect(screen.getByRole('heading', { name: title, level: 3 })).toBeInTheDocument()
+      // Xấp thẻ chỉ để thẻ ở giữa cho trình đọc màn hình; các thẻ khác có aria-hidden nhưng vẫn được vẽ.
+      expect(screen.getByRole('heading', { name: title, level: 3, hidden: true })).toBeInTheDocument()
     }
   })
 
@@ -72,13 +73,18 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
     render(<LandingPage onOpenAuth={vi.fn()} />)
 
     const deck = screen.getByRole('region', { name: 'Thẻ tính năng' })
-    expect(screen.getByRole('heading', { name: 'Thử đồ bằng AI', current: true })).toBeInTheDocument()
+    // Thẻ đang ở giữa là thẻ duy nhất không bị aria-hidden; dưới xấp thẻ có số thứ tự "04 / 07".
+    const activeTitle = () => within(deck).getByRole('heading', { level: 3 })
+    expect(activeTitle()).toHaveTextContent('Thử đồ bằng AI')
+    expect(screen.getByText('04 / 07')).toBeInTheDocument()
 
     fireEvent.keyDown(deck, { key: 'ArrowRight' })
-    expect(await screen.findByRole('heading', { name: 'Tủ đồ tối giản', current: true })).toBeInTheDocument()
+    await waitFor(() => expect(activeTitle()).toHaveTextContent('Tủ đồ tối giản'))
+    expect(screen.getByText('05 / 07')).toBeInTheDocument()
 
     fireEvent.keyDown(deck, { key: 'ArrowLeft' })
-    expect(await screen.findByRole('heading', { name: 'Thử đồ bằng AI', current: true })).toBeInTheDocument()
+    await waitFor(() => expect(activeTitle()).toHaveTextContent('Thử đồ bằng AI'))
+    expect(screen.getByText('04 / 07')).toBeInTheDocument()
   })
 
   it('switches looks on the runway using keyboard arrow keys ArrowRight and ArrowLeft', () => {
@@ -119,7 +125,7 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
     const scrollIntoView = vi.fn()
     Object.defineProperty(target, 'scrollIntoView', { value: scrollIntoView })
 
-    const nav = screen.getByRole('navigation', { name: 'Điều hướng trang giới thiệu' })
+    const nav = screen.getByRole('navigation', { name: 'Đi đến một mục' })
     fireEvent.click(within(nav).getByRole('button', { name: 'Tính năng' }))
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
   })
@@ -127,14 +133,12 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
     const page = render(<LandingPage onOpenAuth={vi.fn()} />)
     try {
       fireEvent.change(screen.getByLabelText('Ngôn ngữ'), { target: { value: 'en' } })
-      expect(screen.getByRole('heading', { name: 'Style the sample wardrobe' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'From your wardrobe to your next outfit' })).toBeInTheDocument()
       expect(document.documentElement.lang).toBe('en')
-      fireEvent.change(screen.getByLabelText('Language'), { target: { value: 'zh-Hant' } })
-      expect(screen.getByRole('heading', { name: '試搭範例衣櫃' })).toBeInTheDocument()
       page.unmount()
       render(<LandingPage onOpenAuth={vi.fn()} />)
-      expect(screen.getByLabelText('語言')).toHaveValue('zh-Hant')
-      expect(document.documentElement.lang).toBe('zh-Hant')
+      expect(screen.getByLabelText('Language')).toHaveValue('en')
+      expect(document.documentElement.lang).toBe('en')
     } finally { window.localStorage.removeItem('fitsy:landing-language') }
   })
 })

@@ -1,53 +1,105 @@
+import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
-import { GridEmpty, ImageGrid } from '@/components/profile-ui';
+import { GridEmpty } from '@/components/profile-ui';
 import { PressableScale } from '@/components/pressable-scale';
+import { useIsKoc } from '@/hooks/use-account-role';
 import { formatRemaining, useNow } from '@/hooks/use-now';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { fetchKocPublicIds, kocKeys, kocPostHref } from '@/services/koc-api';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPoll, SocialPost } from '@/types/api';
+import { useFeature } from '@/hooks/use-feature-flags';
+import { t } from '@/i18n';
 
 /**
  * Mục "Bài đăng" trên trang cá nhân: bình chọn (mới nhất trước) rồi lưới ảnh đã đăng.
  * Chạm một bình chọn mở màn bình chọn, nơi người nhận quẹt chọn và chủ xem kết quả.
+ * Ô của bài KOC đã duyệt mở màn chi tiết bài (món, Mua, Phối lại); ô khác mở trình xem ảnh.
  */
 export function ProfileFeed({ polls, posts, viewerId, emptyText }: { polls: SocialPoll[]; posts: SocialPost[]; viewerId?: string; emptyText?: string }) {
   const now = useNow(60_000);
+  const kocEnabled = useFeature('koc');
   const imagePosts = posts.filter((post) => post.imageUrls.length > 0);
-  if (!polls.length && !imagePosts.length) return <GridEmpty title="Chưa có bài đăng" text={emptyText}/>;
+  // Chỉ bài của KOL/KOC mới có thể là bài KOC; hỏi máy chủ bài nào đã đăng để gắn món.
+  const creatorIds = imagePosts.filter((post) => post.creator).map((post) => post.id).slice(0, 60);
+  const kocPosts = useQuery({
+    queryKey: kocKeys.publicIds(creatorIds),
+    queryFn: () => fetchKocPublicIds(creatorIds),
+    enabled: kocEnabled && creatorIds.length > 0,
+    staleTime: 60_000,
+  });
+  const kocItemCounts = new Map((kocPosts.data ?? []).map((post) => [post.id, post.items.length]));
+  if (!polls.length && !imagePosts.length) return <GridEmpty title={t('Chưa có bài đăng')} text={emptyText}/>;
   return <View style={{ gap: spacing.md }}>
     {polls.length > 0 && <View style={{ gap: spacing.sm, paddingHorizontal: spacing.md }}>
       {[...polls].sort((a, b) => b.createdAt - a.createdAt).map((poll) => <PollSummaryCard key={poll.id} poll={poll} now={now} viewerId={viewerId}/>)}
     </View>}
-    {imagePosts.length > 0 && <ImageGrid fit="cover" aspectRatio={3 / 4} items={imagePosts.map((post) => ({ key: post.id, path: post.imageUrls[0]!, title: post.caption || 'Bài đăng' }))}/>}
+    {imagePosts.length > 0 && <PostGrid posts={imagePosts} kocItemCounts={kocItemCounts}/>}
   </View>;
 }
 
-const AUDIENCE_LABEL = { public: 'Công khai', friends: 'Bạn bè', friends_except: 'Bạn bè ngoại trừ', specific: 'Cụ thể' } as const;
+/** Lưới 3 cột ảnh bìa bài đăng (tỉ lệ 3:4). Bài KOC có nhãn số món ở góc. */
+function PostGrid({ posts, kocItemCounts }: { posts: SocialPost[]; kocItemCounts: Map<string, number> }) {
+  const colors = useColors();
+  const { session } = useAuth();
+  const { width } = useWindowDimensions();
+  const gap = 2;
+  const cell = Math.floor((width - gap * 2) / 3);
+  const height = Math.round(cell * 4 / 3);
+  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap }}>
+    {posts.map((post) => {
+      const path = post.imageUrls[0]!;
+      const itemCount = kocItemCounts.get(post.id);
+      const isKocPost = itemCount !== undefined;
+      const title = post.caption || t('Bài đăng');
+      return <PressableScale
+        key={post.id}
+        scaleTo={0.97}
+        accessibilityRole={isKocPost ? 'button' : 'imagebutton'}
+        accessibilityLabel={isKocPost ? t('Bài KOC: {0}. {1} món', title, itemCount) : title}
+        accessibilityHint={isKocPost ? t('Mở bài để xem món và phối lại') : undefined}
+        onPress={() => isKocPost
+          ? router.push(kocPostHref(post.id))
+          : router.push({ pathname: '/image-viewer', params: { uri: path, title } })}
+        style={{ width: cell, height, backgroundColor: colors.surface }}>
+        <Image source={protectedImageSource(path, session?.access_token, 320)} style={{ width: cell, height }} contentFit="cover" transition={150} recyclingKey={post.id}/>
+        {isKocPost && itemCount > 0 && <View pointerEvents="none" style={{ position: 'absolute', top: 6, right: 6, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.full, backgroundColor: 'rgba(20, 26, 60, 0.6)' }}>
+          <AppIcon name="bag" size={11} color={colors.onBrand}/>
+          <AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700', fontSize: 11 }}>{itemCount}{' '}{t('món')}</AppText>
+        </View>}
+      </PressableScale>;
+    })}
+  </View>;
+}
+
+const AUDIENCE_LABEL = { public: t('Công khai'), friends: t('Bạn bè'), friends_except: t('Bạn bè ngoại trừ'), specific: t('Cụ thể') } as const;
 
 function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: number; viewerId?: string }) {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
+  const isKoc = useIsKoc();
   const ended = poll.closed || poll.expiresAt <= now;
   const isOwner = viewerId === poll.owner.id;
-  const status = ended ? 'Đã kết thúc' : formatRemaining(poll.expiresAt, now);
+  const status = ended ? t('Đã kết thúc') : formatRemaining(poll.expiresAt, now);
   const voteLine = isOwner
-    ? `${poll.votes.length} người đã bình chọn`
-    : poll.myVote ? 'Bạn đã chọn' : ended ? 'Bạn chưa chọn' : 'Chạm để chọn giúp';
+    ? t('{0} người đã bình chọn', poll.votes.length)
+    : poll.myVote ? t('Bạn đã chọn') : ended ? t('Bạn chưa chọn') : isKoc ? t('Đang mở bình chọn') : t('Chạm để chọn giúp');
   return <PressableScale
     accessibilityRole="button"
-    accessibilityLabel={`Bình chọn ${poll.title}. ${status}. ${voteLine}`}
+    accessibilityLabel={t('Bình chọn {0}. {1}. {2}', poll.title, status, voteLine)}
     onPress={() => router.push('/polls')}
     scaleTo={0.98}
     style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
       <AppIcon name="people" size={15} color={brand.accent}/>
-      <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>Bình chọn</AppText>
+      <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>{t('Bình chọn')}</AppText>
       <AppText variant="caption">· {status}{poll.audience ? ` · ${AUDIENCE_LABEL[poll.audience]}` : ''}</AppText>
       <View style={{ flex: 1 }}/>
       <AppIcon name="chevronRight" size={14} color={colors.secondaryLabel}/>

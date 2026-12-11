@@ -118,7 +118,7 @@ export class PostgresGarmentRepository implements GarmentRepository {
 
   async listMissingAttributes(userId: string, limit: number): Promise<GarmentRecord[]> {
     const result = await this.pool.query<GarmentRow>(
-      'SELECT * FROM garments WHERE user_id = $1 AND attributes IS NULL ORDER BY created_at DESC LIMIT $2',
+      "SELECT * FROM garments WHERE user_id = $1 AND (attributes IS NULL OR COALESCE((attributes->>'version')::int, 1) < 2) ORDER BY created_at DESC LIMIT $2",
       [userId, limit],
     )
     return result.rows.map(fromRow)

@@ -2,25 +2,46 @@ import { Bell, Check, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { SocialNotification } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
+import { filterNotifications, useNotificationPrefs } from '../../shared/notification-prefs'
+import { appLocale, t } from '../../i18n'
 
-const notificationHref = (notification: SocialNotification) =>
-  notification.kind === 'request'
-    ? '/ban-be?tab=requests'
-    : `/bang-tin?poll=${encodeURIComponent(notification.targetId)}`
-
-const notificationLabel: Record<SocialNotification['kind'], string> = {
-  request: 'Bạn bè',
-  poll: 'Xin ý kiến',
-  result: 'Kết quả',
+const notificationHref = (notification: SocialNotification) => {
+  switch (notification.kind) {
+    case 'request':
+      return '/ban-be?tab=requests'
+    case 'koc-post-approved':
+    case 'koc-post-rejected':
+    case 'koc-post-report-hidden':
+      return `/koc?post=${encodeURIComponent(notification.targetId)}`
+    case 'product-approved':
+    case 'product-rejected':
+      return '/cua-hang'
+    default:
+      return `/bang-tin?poll=${encodeURIComponent(notification.targetId)}`
+  }
 }
 
-const formatTime = (value: number) => new Intl.DateTimeFormat('vi-VN', {
+const notificationLabel: Record<SocialNotification['kind'], string> = {
+  request: t('Bạn bè'),
+  poll: t('Xin ý kiến'),
+  result: t('Kết quả'),
+  'koc-post-approved': t('Bài KOC'),
+  'koc-post-rejected': t('Bài KOC'),
+  'koc-post-report-hidden': t('Bài KOC'),
+  'product-approved': t('Sản phẩm'),
+  'product-rejected': t('Sản phẩm'),
+}
+
+const formatTime = (value: number) => new Intl.DateTimeFormat(appLocale(), {
   dateStyle: 'short',
   timeStyle: 'short',
 }).format(new Date(value))
 
 export function NotificationBell() {
-  const [notifications, setNotifications] = useState<SocialNotification[]>([])
+  const [allNotifications, setNotifications] = useState<SocialNotification[]>([])
+  const { prefs } = useNotificationPrefs()
+  // Nhóm đã tắt trong Cài đặt → Thông báo thì không hiện và không tính vào số chưa đọc.
+  const notifications = filterNotifications(allNotifications, prefs)
   const [isOpen, setIsOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState('')
@@ -34,7 +55,7 @@ export function NotificationBell() {
       setNotifications(data.notifications)
       setError('')
     } catch {
-      setError('Không thể tải thông báo.')
+      setError(t('Không thể tải thông báo.'))
     } finally {
       if (showLoading) setIsLoading(false)
     }
@@ -50,7 +71,7 @@ export function NotificationBell() {
           setError('')
         }
       } catch {
-        if (active) setError('Không thể tải thông báo.')
+        if (active) setError(t('Không thể tải thông báo.'))
       } finally {
         if (active) setIsLoading(false)
       }
@@ -96,40 +117,40 @@ export function NotificationBell() {
 
   const markAllAsRead = async () => {
     if (unreadCount === 0) return
-    const previous = notifications
+    const previous = allNotifications
     setNotifications((current) => current.map((item) => ({ ...item, read: true })))
     try {
       await socialApi.act('notification-read', {})
     } catch {
       setNotifications(previous)
-      setError('Không thể đánh dấu đã đọc.')
+      setError(t('Không thể đánh dấu đã đọc.'))
     }
   }
 
   return (
     <div ref={rootRef} className="relative">
-      <button type="button" title="Thông báo bạn bè" aria-label={`Thông báo bạn bè, ${unreadCount} chưa đọc`} aria-expanded={isOpen} aria-haspopup="dialog" onClick={() => { setIsOpen((open) => !open); if (!isOpen) void load(true) }} className="relative grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-sage-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500">
+      <button type="button" title={t('Thông báo')} aria-label={t('Thông báo, {0} chưa đọc', unreadCount)} aria-expanded={isOpen} aria-haspopup="dialog" onClick={() => { setIsOpen((open) => !open); if (!isOpen) void load(true) }} className="relative grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-sage-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500">
         <Bell size={17} aria-hidden="true" />
         {unreadCount > 0 && <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-sage-700 px-1 text-[9px] font-bold leading-4 text-white ring-2 ring-white">{unreadCount > 99 ? '99+' : unreadCount}</span>}
       </button>
 
       {isOpen && (
-        <section role="dialog" aria-label="Danh sách thông báo" className="fixed left-3 right-3 top-[74px] z-50 overflow-hidden rounded-[22px] border border-black/[0.08] bg-white/95 shadow-[0_24px_70px_rgba(25,35,29,0.22)] backdrop-blur-xl sm:absolute sm:left-auto sm:right-0 sm:top-[calc(100%+14px)] sm:w-[380px]">
+        <section role="dialog" aria-label={t('Danh sách thông báo')} className="fixed left-3 right-3 top-[74px] z-50 overflow-hidden rounded-[22px] border border-black/[0.08] bg-white/95 shadow-[0_24px_70px_rgba(25,35,29,0.22)] backdrop-blur-xl sm:absolute sm:left-auto sm:right-0 sm:top-[calc(100%+14px)] sm:w-[380px]">
           <header className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3.5">
-            <div><h2 className="text-sm font-bold text-ink">Thông báo</h2><p className="mt-0.5 text-[10px] text-ink/45">{unreadCount} thông báo chưa đọc</p></div>
+            <div><h2 className="text-sm font-bold text-ink">{t('Thông báo')}</h2><p className="mt-0.5 text-[10px] text-ink/45">{unreadCount}{' '}{t('thông báo chưa đọc')}</p></div>
             <div className="flex items-center gap-1">
-              {unreadCount > 0 && <button type="button" onClick={() => void markAllAsRead()} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold text-sage-800 transition hover:bg-sage-100"><Check size={13} aria-hidden="true" /> Đã đọc hết</button>}
-              <button type="button" onClick={() => setIsOpen(false)} className="grid size-7 place-items-center rounded-full text-ink/40 transition hover:bg-black/[0.05] hover:text-ink" aria-label="Đóng thông báo"><X size={15} aria-hidden="true" /></button>
+              {unreadCount > 0 && <button type="button" onClick={() => void markAllAsRead()} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold text-sage-800 transition hover:bg-sage-100"><Check size={13} aria-hidden="true" />{' '}{t('Đã đọc hết')}</button>}
+              <button type="button" onClick={() => setIsOpen(false)} className="grid size-7 place-items-center rounded-full text-ink/40 transition hover:bg-black/[0.05] hover:text-ink" aria-label={t('Đóng thông báo')}><X size={15} aria-hidden="true" /></button>
             </div>
           </header>
 
           <div className="max-h-[min(430px,calc(100dvh-150px))] overflow-y-auto overscroll-contain">
             {isLoading ? (
-              <div className="grid min-h-40 place-items-center text-ink/35" role="status"><LoaderCircle size={22} className="animate-spin" aria-label="Đang tải thông báo" /></div>
+              <div className="grid min-h-40 place-items-center text-ink/35" role="status"><LoaderCircle size={22} className="animate-spin" aria-label={t('Đang tải thông báo')} /></div>
             ) : error && notifications.length === 0 ? (
-              <div className="px-5 py-8 text-center"><p className="text-xs text-red-600">{error}</p><button type="button" onClick={() => void load(true)} className="mt-3 text-xs font-bold text-sage-800 underline underline-offset-4">Thử lại</button></div>
+              <div className="px-5 py-8 text-center"><p className="text-xs text-red-600">{error}</p><button type="button" onClick={() => void load(true)} className="mt-3 text-xs font-bold text-sage-800 underline underline-offset-4">{t('Thử lại')}</button></div>
             ) : notifications.length === 0 ? (
-              <div className="px-6 py-10 text-center"><span className="mx-auto grid size-11 place-items-center rounded-full bg-sage-50 text-sage-700"><Bell size={19} /></span><p className="mt-3 text-sm font-semibold text-ink">Chưa có thông báo</p><p className="mt-1 text-xs leading-5 text-ink/45">Lời mời kết bạn và bình chọn mới sẽ xuất hiện ở đây.</p></div>
+              <div className="px-6 py-10 text-center"><span className="mx-auto grid size-11 place-items-center rounded-full bg-sage-50 text-sage-700"><Bell size={19} /></span><p className="mt-3 text-sm font-semibold text-ink">{t('Chưa có thông báo')}</p><p className="mt-1 text-xs leading-5 text-ink/45">{t('Lời mời kết bạn, bình chọn và kết quả duyệt mới sẽ xuất hiện ở đây.')}</p></div>
             ) : (
               <ul className="divide-y divide-black/[0.055]">
                 {notifications.map((notification) => (
@@ -143,7 +164,7 @@ export function NotificationBell() {
               </ul>
             )}
           </div>
-          <a href="/bang-tin" className="block border-t border-black/[0.06] px-4 py-3 text-center text-[11px] font-bold text-sage-800 transition hover:bg-sage-50">Xem tất cả ở Bảng tin</a>
+          <a href="/bang-tin" className="block border-t border-black/[0.06] px-4 py-3 text-center text-[11px] font-bold text-sage-800 transition hover:bg-sage-50">{t('Xem tất cả ở Bảng tin')}</a>
         </section>
       )}
     </div>

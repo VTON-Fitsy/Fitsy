@@ -1,9 +1,10 @@
 import type { SharedPollStore } from '../social/shared-poll-store.js'
 import type { Closet } from '../starter/closet.js'
 import type { PersonImageHistoryRecord, PersonImageRecord } from './person-image.js'
-import type { SavedOutfitRecord } from './saved-outfit.js'
+import type { OutfitInspirationSource, SavedOutfitRecord } from './saved-outfit.js'
 import type { SavedLookRecord, WornDayRecord } from './saved-look.js'
 import type { FeedbackEventRecord } from './outfit-feedback.js'
+import type { StyleProfile } from '../recommendations/types.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
 import type { ListOptions } from '../http/pagination.js'
@@ -47,6 +48,10 @@ export interface UserDataRepository {
   saveOutfit(userId: string, record: SavedOutfitRecord): MaybePromise<void>
   saveOutfitIfBelowLimit(userId: string, record: SavedOutfitRecord, maxItems: number): MaybePromise<boolean>
   deleteSavedOutfit(userId: string, id: string): MaybePromise<SavedOutfitRecord | null>
+  /** Bật/tắt ghi tên KOC khi chia sẻ. false nếu không có bộ đồ hoặc bộ đồ không có bài nguồn. */
+  setInspirationCredit(userId: string, id: string, credit: boolean): MaybePromise<boolean>
+  /** Chủ bài, tên và trạng thái đăng của các bài KOC nguồn (id không còn thì bỏ qua). */
+  inspirationSources(postIds: string[]): MaybePromise<Record<string, OutfitInspirationSource>>
   /** Khoá ảnh còn nằm trong Outfit hoặc trong lịch sử ảnh toàn thân của người này. */
   isImageKeySaved(userId: string, key: string): MaybePromise<boolean>
   /** Bộ đã lưu từ thẻ gợi ý, mới nhất trước. */
@@ -67,6 +72,9 @@ export interface UserDataRepository {
   /** Ghi một tín hiệu hành vi; bỏ sự kiện cũ hơn keepSince và giữ tối đa maxEvents mới nhất. */
   addFeedbackEvent(userId: string, event: Omit<FeedbackEventRecord, 'createdAt'>, keepSince: string, maxEvents: number): MaybePromise<void>
   listFeedbackSince(userId: string, since: string, limit: number): MaybePromise<FeedbackEventRecord[]>
+  /** Hồ sơ gu phối đồ; null khi người dùng chưa lưu lần nào. */
+  getStyleProfile(userId: string): MaybePromise<StyleProfile | null>
+  saveStyleProfile(userId: string, profile: StyleProfile): MaybePromise<StyleProfile>
   clearAllUserData(userId: string): MaybePromise<DeletedUserData>
   close(): MaybePromise<void>
 }

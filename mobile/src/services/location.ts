@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 
 import type { SavedPlace } from '@/services/device-store';
+import { t } from '@/i18n';
 
 export type LocateResult =
   | { ok: true; place: SavedPlace }
@@ -26,9 +27,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 async function placeName(latitude: number, longitude: number): Promise<string> {
   try {
     const [address] = await withTimeout(Location.reverseGeocodeAsync({ latitude, longitude }), GEOCODE_TIMEOUT_MS);
-    return address?.city || address?.subregion || address?.region || address?.district || 'Vị trí của bạn';
+    return address?.city || address?.subregion || address?.region || address?.district || t('Vị trí của bạn');
   } catch {
-    return 'Vị trí của bạn';
+    return t('Vị trí của bạn');
   }
 }
 
@@ -62,8 +63,8 @@ export async function locateForWeather({ prompt }: { prompt: boolean }): Promise
 }
 
 export const LOCATE_ERROR: Record<Exclude<LocateResult, { ok: true }>['reason'], string> = {
-  denied: 'Bạn chưa cho phép dùng vị trí. Đang dùng thành phố đã chọn.',
-  blocked: 'Quyền vị trí đang tắt. Bật lại trong Cài đặt của máy để dùng vị trí hiện tại.',
-  off: 'Dịch vụ định vị đang tắt. Bật định vị rồi thử lại.',
-  failed: 'Chưa lấy được vị trí. Thử lại sau nhé.',
+  denied: t('Bạn chưa cho phép dùng vị trí. Đang dùng thành phố đã chọn.'),
+  blocked: t('Quyền vị trí đang tắt. Bật lại trong Cài đặt của máy để dùng vị trí hiện tại.'),
+  off: t('Dịch vụ định vị đang tắt. Bật định vị rồi thử lại.'),
+  failed: t('Chưa lấy được vị trí. Thử lại sau nhé.'),
 };

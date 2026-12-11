@@ -63,4 +63,6 @@ export const runtimeConfig = {
     // A `*` entry is a development convenience (Expo Go), never something to run in production.
     .filter(value => Boolean(value) && !(value.includes('*') && process.env.NODE_ENV === 'production')),
   adminEmails: (process.env.ADMIN_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean),
+  // Luồng KOL/KOC (KOC Studio, bảng tin KOC, phối lại, duyệt bài KOC). Tắt mặc định cho tới khi ra mắt.
+  featureKoc: process.env.FEATURE_KOC?.trim() === 'true',
 }

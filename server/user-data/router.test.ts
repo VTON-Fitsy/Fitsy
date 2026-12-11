@@ -108,4 +108,21 @@ describe('saved looks & worn log HTTP routes', () => {
     const listed = await (await send('GET', '/worn-log')).json() as { items: Array<{ date: string }> }
     expect(listed.items.map(day => day.date)).toEqual([weekAgo])
   })
+
+  it('hồ sơ gu: trả mặc định, lưu bản đã làm sạch và đọc lại đúng', async () => {
+    const initial = await (await send('GET', '/style-profile')).json()
+    expect(initial).toEqual({ favoriteStyles: [], favoriteColors: [], bannedStyles: [], bannedColors: [], comfortPriority: 3 })
+
+    const saved = await send('PUT', '/style-profile', { favoriteStyles: ['street', 'bogus'], favoriteColors: ['navy'], bannedColors: ['red', 'neon'], bannedStyles: ['cosplay'], comfortPriority: 5 })
+    expect(saved.status).toBe(200)
+    const expected = { favoriteStyles: ['street'], favoriteColors: ['navy'], bannedStyles: ['cosplay'], bannedColors: ['red'], comfortPriority: 5 }
+    expect(await saved.json()).toEqual(expected)
+    expect(await (await send('GET', '/style-profile')).json()).toEqual(expected)
+  })
+
+  it('hồ sơ gu: từ chối mức ưu tiên thoải mái ngoài 1–5', async () => {
+    for (const comfortPriority of [0, 9, 2.5, '3', null]) {
+      expect((await send('PUT', '/style-profile', { comfortPriority })).status).toBe(400)
+    }
+  })
 })

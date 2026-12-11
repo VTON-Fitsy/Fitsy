@@ -1,6 +1,7 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { t } from '../../i18n'
 
 type ConfirmDialogProps = {
   open: boolean
@@ -18,8 +19,8 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = 'Xoá',
-  cancelLabel = 'Huỷ',
+  confirmLabel = t('Xoá'),
+  cancelLabel = t('Huỷ'),
   rememberLabel,
   isBusy = false,
   onCancel,
@@ -61,7 +62,7 @@ export function ConfirmDialog({
           onClick={onCancel}
           disabled={isBusy}
           className="absolute right-4 top-4 grid size-9 place-items-center rounded-full text-ink/35 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
-          aria-label="Đóng"
+          aria-label={t('Đóng')}
         >
           <X size={18} />
         </button>
@@ -106,7 +107,7 @@ export function ConfirmDialog({
             disabled={isBusy}
             className="rounded-full bg-red-600 px-6 py-2.5 text-xs font-bold text-white shadow-[0_8px_20px_rgba(220,38,38,0.2)] transition hover:bg-red-700 disabled:cursor-wait disabled:opacity-55"
           >
-            {isBusy ? 'Đang xoá…' : confirmLabel}
+            {isBusy ? t('Đang xoá…') : confirmLabel}
           </button>
         </div>
       </section>

@@ -4,7 +4,7 @@ import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 
 export type NoticeTone = 'error' | 'success' | 'info';
 
@@ -20,6 +20,7 @@ export function Notice({ tone, text, title, onDismiss, autoHideMs, style }: {
   autoHideMs?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const colors = useColors();
   const brand = useBrandColors();
   useEffect(() => {
     if (!onDismiss || !autoHideMs) return;

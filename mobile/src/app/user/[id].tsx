@@ -9,14 +9,17 @@ import { ProfileFeed } from '@/components/profile-feed';
 import { Notice } from '@/components/notice';
 import { GridEmpty, ImageGrid, PersonName, PillButton, ProfileAvatar, ProfileStat, UnderlineTabs } from '@/components/profile-ui';
 import { ScreenError } from '@/components/screen-state';
+import { useIsKoc } from '@/hooks/use-account-role';
 import { useFollowAction } from '@/hooks/use-follow-action';
 import { apiRequest } from '@/services/api-client';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialProfileView, SocialSnapshot } from '@/types/api';
+import { personMention, usernameHandle } from '../../../../src/shared/social/username';
+import { t } from '@/i18n';
 
 type Tab = 'posts' | 'outfits';
 const tabs = [
-  { value: 'posts', label: 'Bài đăng' },
+  { value: 'posts', label: t('Bài đăng') },
   { value: 'outfits', label: 'Outfits' },
 ] as const satisfies readonly { value: Tab; label: string }[];
 
@@ -26,6 +29,7 @@ const tabs = [
  * `invite` (từ mã QR) được gửi kèm lời mời kết bạn để vượt qua giới hạn "chỉ nhận lời mời có mã".
  */
 export default function UserProfileRoute() {
+  const colors = useColors();
   const brand = useBrandColors();
   const queryClient = useQueryClient();
   const { id: rawId, invite } = useLocalSearchParams<{ id: string; invite?: string }>();
@@ -39,6 +43,8 @@ export default function UserProfileRoute() {
     enabled: id.length > 0,
   });
   const follow = useFollowAction();
+  // KOL/KOC không theo dõi, không kết bạn (vẫn bỏ theo dõi, từ chối, huỷ lời mời cũ được).
+  const isKoc = useIsKoc();
   const friendAction = useMutation({
     mutationFn: ({ action, body }: { action: 'request' | 'request-response'; body: Record<string, unknown> }) => apiRequest<SocialSnapshot>('/api/social/' + action, {
       method: 'POST',
@@ -52,11 +58,11 @@ export default function UserProfileRoute() {
   });
 
   if (profile.error) return <>
-    <Stack.Screen options={{ title: 'Hồ sơ' }}/>
-    <ScreenError message={profile.error instanceof Error ? profile.error.message : 'Không thể tải hồ sơ.'} onRetry={() => void profile.refetch()}/>
+    <Stack.Screen options={{ title: t('Hồ sơ') }}/>
+    <ScreenError message={profile.error instanceof Error ? profile.error.message : t('Không thể tải hồ sơ.')} onRetry={() => void profile.refetch()}/>
   </>;
   if (!profile.data) return <>
-    <Stack.Screen options={{ title: 'Hồ sơ' }}/>
+    <Stack.Screen options={{ title: t('Hồ sơ') }}/>
     <ActivityIndicator style={{ flex: 1, backgroundColor: colors.background }} color={brand.primary as string}/>
   </>;
 
@@ -65,7 +71,6 @@ export default function UserProfileRoute() {
   const isMe = social.data?.me.id === person.id;
   // Ưu tiên trạng thái mới nhất từ snapshot (vừa bấm Theo dõi ở màn khác), rồi mới tới dữ liệu hồ sơ.
   const following = social.data?.followingIds ? social.data.followingIds.includes(person.id) : Boolean(view.following);
-  const followerCount = Math.max(0, (view.followerCount ?? 0) + (following === Boolean(view.following) ? 0 : following ? 1 : -1));
   const posts = view.posts ?? [];
   const polls = view.polls ?? [];
   const postCount = polls.length + posts.filter((post) => post.imageUrls.length > 0).length;
@@ -76,9 +81,9 @@ export default function UserProfileRoute() {
 
   const onFollowPress = () => {
     if (following) {
-      Alert.alert(`Bỏ theo dõi @${person.username}?`, undefined, [
-        { text: 'Huỷ', style: 'cancel' },
-        { text: 'Bỏ theo dõi', style: 'destructive', onPress: () => follow.mutate({ action: 'unfollow', targetId: person.id }) },
+      Alert.alert(t('Bỏ theo dõi {0}?', personMention(person)), undefined, [
+        { text: t('Huỷ'), style: 'cancel' },
+        { text: t('Bỏ theo dõi'), style: 'destructive', onPress: () => follow.mutate({ action: 'unfollow', targetId: person.id }) },
       ]);
     } else {
       follow.mutate({ action: 'follow', targetId: person.id });
@@ -96,49 +101,52 @@ export default function UserProfileRoute() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
           <ProfileAvatar path={person.avatar} size={86}/>
           <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around' }}>
-            <ProfileStat value={postCount} label="Bài đăng"/>
-            {person.creator && <ProfileStat value={followerCount} label="Followers"/>}
+            <ProfileStat value={postCount} label={t('Bài đăng')}/>
+            {/* Số người theo dõi chỉ chủ tài khoản KOL/KOC thấy; máy chủ không gửi cho người khác. */}
+            {isMe && person.creator && view.followerCount !== undefined && <ProfileStat value={view.followerCount} label="Followers"/>}
             <ProfileStat value={view.followingCount ?? 0} label="Following"/>
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
           <View style={{ flex: 1, gap: 2 }}>
             <PersonName person={person}/>
-            <AppText variant="subhead" numberOfLines={1}>@{person.username}</AppText>
+            {usernameHandle(person.username) && <AppText variant="subhead" numberOfLines={1}>{usernameHandle(person.username)}</AppText>}
           </View>
           {isMe
-            ? <PillButton title="Hồ sơ của bạn" variant="outline" onPress={() => router.push('/profile')}/>
-            : person.creator
-              ? <PillButton title={following ? 'Đang theo dõi' : 'Theo dõi'} variant={following ? 'outline' : 'solid'} loading={follow.isPending} onPress={onFollowPress}/>
+            ? <PillButton title={t('Hồ sơ của bạn')} variant="outline" onPress={() => router.push('/profile')}/>
+            : person.creator && (!isKoc || following)
+              ? <PillButton title={following ? t('Đang theo dõi') : t('Theo dõi')} variant={following ? 'outline' : 'solid'} loading={follow.isPending} onPress={onFollowPress}/>
               : null}
         </View>
-        {!isMe && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        {!isMe && ((!isKoc && !person.koc) || friend || incoming || outgoing) && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {friend
-            ? <PillButton title="Bạn bè" variant="outline" disabled/>
+            ? <PillButton title={t('Bạn bè')} variant="outline" disabled/>
             : incoming
-              ? <PillButton title="Chấp nhận lời mời" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'accept' } })}/>
+              ? (isKoc || person.koc)
+                ? <PillButton title={t('Từ chối lời mời')} variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'decline' } })}/>
+                : <PillButton title={t('Chấp nhận lời mời')} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'accept' } })}/>
               : outgoing
-                ? <PillButton title="Huỷ lời mời" variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: outgoing.id, decision: 'cancel' } })}/>
-                : <PillButton title="Kết bạn" variant={person.creator ? 'outline' : 'solid'} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request', body: { targetId: person.id, ...(inviteCode ? { inviteCode } : {}) } })}/>}
+                ? <PillButton title={t('Huỷ lời mời')} variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: outgoing.id, decision: 'cancel' } })}/>
+                : <PillButton title={t('Kết bạn')} variant={person.creator ? 'outline' : 'solid'} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request', body: { targetId: person.id, ...(inviteCode ? { inviteCode } : {}) } })}/>}
         </View>}
-        {friendError && <Notice tone="error" text={friendError instanceof Error ? friendError.message : 'Thao tác thất bại.'}/>}
+        {friendError && <Notice tone="error" text={friendError instanceof Error ? friendError.message : t('Thao tác thất bại.')}/>}
       </View>
 
       {view.locked
         ? <View style={{ alignItems: 'center', gap: spacing.sm, margin: spacing.md, padding: spacing.xl, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
             <AppIcon name="lock" size={28} color={colors.secondaryLabel}/>
-            <AppText variant="headline" style={{ textAlign: 'center' }}>Trang cá nhân được giới hạn</AppText>
-            <AppText variant="subhead" style={{ textAlign: 'center' }}>{friend ? 'Người này chỉ cho chính họ xem trang cá nhân.' : 'Kết bạn với @' + person.username + ' để xem bài đăng và outfit.'}</AppText>
+            <AppText variant="headline" style={{ textAlign: 'center' }}>{t('Trang cá nhân được giới hạn')}</AppText>
+            <AppText variant="subhead" style={{ textAlign: 'center' }}>{friend ? t('Người này chỉ cho chính họ xem trang cá nhân.') : isKoc ? t('Người này giới hạn ai được xem trang cá nhân.') : t('Kết bạn với ') + personMention(person) + t(' để xem bài đăng và outfit.')}</AppText>
           </View>
         : <>
             <View style={{ marginTop: spacing.md, marginBottom: spacing.sm }}>
               <UnderlineTabs options={tabs} value={tab} onChange={setTab}/>
             </View>
             {tab === 'posts'
-              ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id} emptyText={person.creator && !following && !isMe ? 'Theo dõi để không bỏ lỡ outfit mới.' : undefined}/>
+              ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id} emptyText={person.creator && !following && !isMe && !isKoc ? t('Theo dõi để không bỏ lỡ outfit mới.') : undefined}/>
               : view.outfits.length
                 ? <ImageGrid fit="cover" aspectRatio={3 / 4} items={view.outfits.map((outfit) => ({ key: outfit.id, path: outfit.frontImageUrl, title: 'Outfit' }))}/>
-                : <GridEmpty icon="hanger" title="Chưa có outfit được chia sẻ"/>}
+                : <GridEmpty icon="hanger" title={t('Chưa có outfit được chia sẻ')}/>}
           </>}
     </ScrollView>
   </>;

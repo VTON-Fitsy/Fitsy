@@ -22,6 +22,11 @@ it('upgrades a product database in place, preserves an existing account and refu
       '025_outfit_titles.sql',
       '026_person_image_history.sql',
       '027_free_plan_credits_default.sql',
+      '028_style_profiles.sql',
+      '029_koc_review.sql',
+      '030_koc_inspiration.sql',
+      '031_feature_flags.sql',
+      '032_koc_post_events.sql',
     ])
     for (const migration of migrations.filter(m => m.name < '016')) await db.pool.query(migration.sql)
     const id = '22442244-2244-4244-8244-224422442244'

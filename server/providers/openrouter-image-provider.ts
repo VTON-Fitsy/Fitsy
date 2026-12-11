@@ -1,6 +1,6 @@
 import { buildTryOnPrompt } from '../prompts/try-on-prompt.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import type { GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
+import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 import { ReferenceImageEncoder } from '../services/reference-image-encoder.js'
 import { AiQueueBusyError, aiImageSemaphore } from './ai-concurrency.js'
@@ -145,6 +145,17 @@ const mapUnknownError = (error: unknown): ImageProviderError => {
   )
 }
 
+/** Ảnh đã tải sẵn trong bộ nhớ (ảnh sản phẩm KOC): vẫn kiểm tra kích thước và chữ ký tệp. */
+const validatedBuffer = (source: { buffer: Buffer; mimeType: string }): Buffer => {
+  if (source.buffer.length === 0 || source.buffer.length > MAX_INPUT_IMAGE_BYTES) {
+    throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào vượt quá 10MB hoặc không có dữ liệu.')
+  }
+  if (!ALLOWED_IMAGE_TYPES.has(source.mimeType) || detectMimeType(source.buffer) !== source.mimeType) {
+    throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào có định dạng không hợp lệ.')
+  }
+  return source.buffer
+}
+
 export class OpenRouterImageProvider implements ImageProvider {
   private readonly referenceEncoder = new ReferenceImageEncoder()
   private readonly fetchImpl: typeof fetch
@@ -201,7 +212,6 @@ export class OpenRouterImageProvider implements ImageProvider {
             hasReferenceImage: Boolean(input.referenceImageUrl),
             garments: input.garments,
             preservePose: input.preservePose,
-            keepBackground: input.keepBackground,
           }),
           input_references: images.map((image) => ({
             type: 'image_url',
@@ -266,7 +276,8 @@ export class OpenRouterImageProvider implements ImageProvider {
     }
   }
 
-  private async loadImage(source: string): Promise<LoadedImage> {
+  private async loadImage(source: GarmentImageSource): Promise<LoadedImage> {
+    if (typeof source !== 'string') return this.prepareReference(validatedBuffer(source))
     let url: URL
     try {
       url = new URL(source, this.options.baseUrl)

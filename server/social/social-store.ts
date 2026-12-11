@@ -3,16 +3,20 @@ import Database from 'better-sqlite3'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { AuthError } from '../auth/auth-service.js'
 import type { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
-import type { PollAudience, SocialPerson, SocialProfile, SocialProfileView, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
+import type { SavedOutfitRecord } from '../user-data/saved-outfit.js'
+import type { PollAudience, ReviewNotificationKind, SharedOutfit, SocialPerson, SocialProfile, SocialProfileView, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
+import type { CreatorPostPublication, SocialRelations } from './social-service.js'
+import { isReviewNotification, reviewNotificationText } from './review-notifications.js'
 import { prepareSocialSearch, socialSearchScore } from './search.js'
 import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
+import { KOC_DENIED, KOC_NOT_FRIENDABLE, kocBlocked } from './koc-policy.js'
 
 type Profile = Omit<SocialProfile, 'name'>
 type RequestRow = { sharePast15d?: boolean; id: string; from: string; to: string; createdAt: number }
 type Group = { id: string; ownerId: string; name: string; members: string[] }
 type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; audience?: PollAudience; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
 type Post = { id: string; ownerId: string; caption: string; imageUrls: string[]; visibility: SocialVisibility; groupIds: string[]; createdAt: number }
-type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result'; targetId: string; read: boolean; createdAt: number }
+type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result' | ReviewNotificationKind; targetId: string; read: boolean; createdAt: number }
 type State = { history: FriendHistory; profiles: Profile[]; friends: [string, string][]; requests: RequestRow[]; groups: Group[]; polls: Poll[]; posts: Post[]; follows: [string, string][]; blocks: [string, string][]; reports: { id: string; from: string; target: string; reason: string; createdAt: number }[]; notices: Notice[]; policies: (OutfitPolicy & { ownerId: string })[]; temporaryImages: { key: string; ownerId: string; createdAt?: number }[] }
 const fresh = (): State => ({ history: {}, profiles: [], friends: [], requests: [], groups: [], polls: [], posts: [], follows: [], blocks: [], reports: [], notices: [], policies: [], temporaryImages: [] })
 const fail = (message: string, code = 400): never => { throw new AuthError(code, message) }
@@ -85,7 +89,7 @@ export class SocialStore {
     const p = s.profiles.find(p => p.id === id)
     const u = this.users().find(u => u.id === id)
     if (!p || !u) return fail('Không tìm thấy người dùng.', 404)
-    return { id, username: p.username, avatar: p.avatar, name: u.name, creator: u.role === 'koc' || u.role === 'admin' }
+    return { id, username: p.username, avatar: p.avatar, name: u.name, creator: u.role === 'koc' || u.role === 'admin', ...(u.role === 'koc' ? { koc: true } : {}) }
   }
   private blocked(s: State, a: string, b: string) { return s.blocks.some(([x,y]) => (x === a && y === b) || (y === a && x === b)) }
   private friend(s: State, a: string, b: string) { return !this.blocked(s,a,b) && s.friends.some(([x,y]) => (x === a && y === b) || (y === a && x === b)) }
@@ -97,8 +101,10 @@ export class SocialStore {
     return age < 18
   }
   private notice(s: State, userId: string, actor: string, kind: Notice['kind'], targetId: string) { s.notices.push({ id: randomUUID(), userId, actor, kind, targetId, read: false, createdAt: Date.now() }) }
-  private activeRecipients(s: State, p: Poll) { return p.recipients.filter(id => !this.blocked(s,p.ownerId,id) && (this.friend(s,p.ownerId,id) || Boolean(p.visibility === 'public' && s.follows.some(([follower,creator])=>follower===id&&creator===p.ownerId)))) }
-  private visiblePoll(s: State, p: Poll, user: string) { const isCreator = this.users().some(u => u.id === p.ownerId && (u.role === 'koc' || u.role === 'admin')); return (p.ownerId === user || (isCreator && p.visibility === 'public') || this.activeRecipients(s,p).includes(user)) && (p.imageOptions?.length ? true : p.outfitIds.every(id => this.outfits.listSavedOutfits(p.ownerId).some(o => o.id === id))) }
+  /** id các tài khoản KOC: KOC không tham gia xin ý kiến (không nhận, không thấy bình chọn). */
+  private kocIds() { return new Set(this.users().filter(u => u.role === 'koc').map(u => u.id)) }
+  private activeRecipients(s: State, p: Poll) { const koc = this.kocIds(); return p.recipients.filter(id => !koc.has(id) && !this.blocked(s,p.ownerId,id) && (this.friend(s,p.ownerId,id) || Boolean(p.visibility === 'public' && s.follows.some(([follower,creator])=>follower===id&&creator===p.ownerId)))) }
+  private visiblePoll(s: State, p: Poll, user: string) { if (p.ownerId !== user && this.kocIds().has(user)) return false; const isCreator = this.users().some(u => u.id === p.ownerId && (u.role === 'koc' || u.role === 'admin')); return (p.ownerId === user || (isCreator && p.visibility === 'public') || this.activeRecipients(s,p).includes(user)) && (p.imageOptions?.length ? true : p.outfitIds.every(id => this.outfits.listSavedOutfits(p.ownerId).some(o => o.id === id))) }
   private endExpired(s: State) {
     for (const p of s.polls) if (!p.notified && (p.closed || p.expiresAt <= Date.now())) {
       p.notified = true
@@ -110,10 +116,25 @@ export class SocialStore {
     const recipients = this.activeRecipients(s,p)
     const showVotes = viewer === p.ownerId || Boolean(p.votes[viewer]) || p.closed || p.expiresAt <= Date.now()
     return { id: p.id, owner: this.person(s,p.ownerId), title: p.title, createdAt:p.createdAt, expiresAt:p.expiresAt, closed:p.closed || p.expiresAt <= Date.now(),
-      outfits: p.imageOptions?.map(option => ({ id:option.id,frontImageUrl:option.imageUrl,backImageUrl:null,official:false })) ?? this.outfits.listSavedOutfits(p.ownerId).filter(o => p.outfitIds.includes(o.id)).map(o => ({ id:o.id,frontImageUrl:o.frontImageUrl,backImageUrl:o.backImageUrl,official:s.policies.some(x => x.outfitId === o.id && x.official) })),
+      outfits: p.imageOptions?.map(option => ({ id:option.id,frontImageUrl:option.imageUrl,backImageUrl:null,official:false })) ?? this.sharedOutfits(s, this.outfits.listSavedOutfits(p.ownerId).filter(o => p.outfitIds.includes(o.id)), p.ownerId, viewer),
       recipients: recipients.filter(id => !this.blocked(s,viewer,id)).map(id => this.person(s,id)),
       votes: showVotes ? Object.entries(p.votes).filter(([id]) => recipients.includes(id) && !this.blocked(s,viewer,id)).map(([id,outfitId]) => ({ user:this.person(s,id),outfitId })) : [],
       myVote: p.votes[viewer] ?? null, winnerId:p.winnerId, ...(viewer === p.ownerId ? { audience: pollAudienceOf(p) } : {}) }
+  }
+  /**
+   * Bộ đồ chia sẻ (bình chọn, hồ sơ). "Lấy cảm hứng từ <KOC>" chỉ hiện khi chủ bộ đồ bật ghi nguồn, bài KOC
+   * còn đăng, và cả người xem lẫn chủ bộ đồ không có chặn (hai chiều) với KOC.
+   */
+  private sharedOutfits(s: State, outfits: SavedOutfitRecord[], ownerId: string, viewer: string): SharedOutfit[] {
+    const postIds = outfits.flatMap(o => o.inspirationCredit && o.inspirationPostId ? [o.inspirationPostId] : [])
+    const sources = postIds.length ? this.outfits.inspirationSources(postIds) : {}
+    return outfits.map(o => {
+      const outfit: SharedOutfit = { id:o.id,frontImageUrl:o.frontImageUrl,backImageUrl:o.backImageUrl,official:s.policies.some(x => x.outfitId === o.id && x.official) }
+      const source = o.inspirationCredit && o.inspirationPostId ? sources[o.inspirationPostId] : undefined
+      if (!o.inspirationPostId || !source?.published || this.blocked(s,viewer,source.kocId) || this.blocked(s,ownerId,source.kocId)) return outfit
+      const username = s.profiles.find(p => p.id === source.kocId)?.username ?? ''
+      return { ...outfit, inspiration:{ postId:o.inspirationPostId, koc:{ id:source.kocId, name:source.kocName ?? '', username } } }
+    })
   }
   private visiblePost(s: State, post: Post, viewer: string) {
     if (post.ownerId === viewer) return true
@@ -137,11 +158,11 @@ export class SocialStore {
         groups:s.groups.filter(g => g.members.includes(user)).map(g => ({ ...g,members:g.members.filter(id => !this.blocked(s,user,id)).map(id => this.person(s,id)) })),
         polls:s.polls.filter(p => this.visiblePoll(s,p,user)).map(p => this.poll(s,p,user)).sort((a,b) => Number(!a.closed && !a.myVote && a.owner.id !== user) > Number(!b.closed && !b.myVote && b.owner.id !== user) ? -1 : Number(!a.closed && !a.myVote && a.owner.id !== user) < Number(!b.closed && !b.myVote && b.owner.id !== user) ? 1 : b.createdAt-a.createdAt),
         blocked:s.blocks.filter(([a]) => a === user).map(([,b]) => this.person(s,b)),
-        notifications:s.notices.filter(n => n.userId === user && !this.blocked(s,user,n.actor) && (n.kind === 'request' ? s.requests.some(r => r.id === n.targetId) : s.polls.some(p => p.id === n.targetId && this.visiblePoll(s,p,user)))).slice(-100).reverse().map(n => ({ id:n.id,kind:n.kind,targetId:n.targetId,read:n.read,createdAt:n.createdAt,text:n.kind === 'request' ? `${this.person(s,n.actor).name} gửi lời mời kết bạn` : n.kind === 'poll' ? `${this.person(s,n.actor).name} muốn xin ý kiến bạn` : 'Có kết quả bình chọn' })),
+        notifications:s.notices.filter(n => n.userId === user && (isReviewNotification(n.kind) || (!this.blocked(s,user,n.actor) && (n.kind === 'request' ? s.requests.some(r => r.id === n.targetId) : s.polls.some(p => p.id === n.targetId && this.visiblePoll(s,p,user)))))).slice(-100).reverse().map(n => ({ id:n.id,kind:n.kind,targetId:n.targetId,read:n.read,createdAt:n.createdAt,text:isReviewNotification(n.kind) ? reviewNotificationText[n.kind] : n.kind === 'request' ? `${this.person(s,n.actor).name} gửi lời mời kết bạn` : n.kind === 'poll' ? `${this.person(s,n.actor).name} muốn xin ý kiến bạn` : 'Có kết quả bình chọn' })),
         policies:s.policies.filter(p => p.ownerId === user && this.outfits.listSavedOutfits(user).some(o => o.id === p.outfitId)),
         posts:s.posts.filter(post => !this.person(s,post.ownerId).creator && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
         creatorFeed:s.posts.filter(post => this.person(s,post.ownerId).creator && (post.ownerId===user || s.follows.some(([follower,creator])=>follower===user&&creator===post.ownerId)) && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
-        creators:s.profiles.map(profile=>this.person(s,profile.id)).filter(person=>person.creator&&!this.blocked(s,user,person.id)).map(person=>({person,following:s.follows.some(([follower,creator])=>follower===user&&creator===person.id),followerCount:s.follows.filter(([,creator])=>creator===person.id).length})),
+        creators:s.profiles.map(profile=>this.person(s,profile.id)).filter(person=>person.creator&&!this.blocked(s,user,person.id)).map(person=>({person,following:s.follows.some(([follower,creator])=>follower===user&&creator===person.id),...(person.id===user?{followerCount:s.follows.filter(([,creator])=>creator===person.id).length}:{})})),
         followingIds:s.follows.filter(([follower])=>follower===user).map(([,creator])=>creator),
         followerCount:s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).length,
         following:s.follows.filter(([follower,creator])=>follower===user&&!this.blocked(s,user,creator)&&s.profiles.some(p=>p.id===creator)).map(([,creator])=>this.person(s,creator)) }
@@ -186,20 +207,14 @@ export class SocialStore {
     const blocked = user !== target && this.blocked(s,user,target)
     if (blocked) return fail('Hồ sơ không khả dụng.',404)
     const header = { person, friend,
-      followerCount:s.follows.filter(([,creator])=>creator===target).length,
+      ...(user===target?{followerCount:s.follows.filter(([,creator])=>creator===target).length}:{}),
       followingCount:s.follows.filter(([follower])=>follower===target).length,
       following:s.follows.some(([follower,creator])=>follower===user&&creator===target) }
     if (!canViewProfile({ viewer:user, target, blocked, creator:Boolean(person.creator), friend, visibility:profile.profileVisibility })) return { ...header, followingCount:0, posts:[], outfits:[], polls:[], locked:true }
     return { ...header, locked:false,
       posts:s.posts.filter(post=>post.ownerId===target&&this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
-      outfits:this.outfits.listSavedOutfits(target).filter(o => this.canViewOutfit(s,user,target,o.id)).map(o => ({ id:o.id,frontImageUrl:o.frontImageUrl,backImageUrl:o.backImageUrl,official:s.policies.some(p => p.outfitId === o.id && p.official) })),
+      outfits:this.sharedOutfits(s, this.outfits.listSavedOutfits(target).filter(o => this.canViewOutfit(s,user,target,o.id)), target, user),
       polls:s.polls.filter(p=>p.ownerId===target&&this.visiblePoll(s,p,user)).map(p=>this.poll(s,p,user)).sort((a,b)=>b.createdAt-a.createdAt) }
-  }
-  followers(user: string, offset: number, limit: number) {
-    const s = this.load()
-    const all = s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)&&s.profiles.some(p=>p.id===follower)).map(([follower])=>follower).reverse()
-    const items = all.slice(offset, offset + limit).map(id => this.person(s,id))
-    return { items, total: all.length, nextOffset: offset + items.length < all.length ? offset + items.length : null }
   }
   trackTemporaryImage(user: string, key: string) { this.change(s => { s.temporaryImages=s.temporaryImages.filter(item=>item.key!==key);s.temporaryImages.push({ownerId:user,key,createdAt:Date.now()}) }) }
   private userImageKeys(s: State, user: string): string[] {
@@ -231,6 +246,48 @@ export class SocialStore {
     }))
   }
   hideUserPosts(user: string): number { return this.change(s => { const before = s.posts.length; s.posts = s.posts.filter(post => post.ownerId !== user); return before - s.posts.length }) }
+  /** Đăng bài KOC đã duyệt: thêm bài công khai cùng id (bỏ qua nếu đã có). */
+  publishCreatorPost(post: CreatorPostPublication): void {
+    this.change(s => {
+      if (s.posts.some(item => item.id === post.id)) return
+      s.posts.push({ id: post.id, ownerId: post.ownerId, caption: Array.from(post.caption).slice(0, 500).join(''), imageUrls: [...post.imageUrls], visibility: 'public', groupIds: [], createdAt: post.createdAt })
+    })
+  }
+  /** KOL/KOC người xem đang theo dõi và người có chặn với họ (cả hai chiều), cho bảng tin "Cảm hứng". */
+  relations(viewerId: string): SocialRelations {
+    const s = this.load()
+    return {
+      followingIds: [...new Set(s.follows.filter(([follower]) => follower === viewerId).map(([, creator]) => creator))],
+      blockedIds: [...new Set(s.blocks.flatMap(([a, b]) => a === viewerId ? [b] : b === viewerId ? [a] : []))],
+    }
+  }
+  /** Tên, username, ảnh đại diện công khai (không có email). Tài khoản không còn thì bỏ qua. */
+  publicPeople(userIds: string[]): Record<string, SocialPerson> {
+    const wanted = new Set(userIds)
+    if (!wanted.size) return {}
+    const s = this.load()
+    const users = this.users().filter(u => wanted.has(u.id))
+    return Object.fromEntries(users.map(u => {
+      const profile = s.profiles.find(p => p.id === u.id)
+      const person: SocialPerson = { id:u.id, username:profile?.username ?? `user_${u.id.replace(/-/g, '')}`, avatar:profile?.avatar ?? '', name:u.name, creator:u.role === 'koc' || u.role === 'admin', ...(u.role === 'koc' ? { koc:true } : {}) }
+      return [u.id, person]
+    }))
+  }
+  /** Bài KOC còn trên bảng tin: admin ẩn bài (hideUserPosts) hay gỡ bài thì dòng post không còn. */
+  visibleCreatorPostIds(postIds: string[]): string[] {
+    if (!postIds.length) return []
+    const present = new Set(this.load().posts.map(post => post.id))
+    return postIds.filter(id => present.has(id))
+  }
+  /** Gỡ bài KOC khỏi bảng tin; không xoá ảnh vì bài KOC vẫn giữ. */
+  removeCreatorPost(postId: string): void { this.change(s => { s.posts = s.posts.filter(post => post.id !== postId) }) }
+  /** Thông báo kết quả duyệt; bỏ qua khi người nhận hoặc người duyệt không còn tài khoản. */
+  notify(userId: string, actorId: string, kind: ReviewNotificationKind, targetId: string): void {
+    if (!isReviewNotification(kind) || !targetId) return
+    const users = new Set(this.users().map(user => user.id))
+    if (!users.has(userId) || !users.has(actorId)) return
+    this.change(s => this.notice(s, userId, actorId, kind, targetId))
+  }
   resolveModerationReport(reportId: string) { return this.change(s=>{const before=s.reports.length;s.reports=s.reports.filter(report=>report.id!==reportId);return s.reports.length<before}) }
   canReadImage(user: string, key: string): boolean {
     const s = this.load()
@@ -257,6 +314,7 @@ export class SocialStore {
       this.seed(s)
       const me = s.profiles.find(p => p.id === user)!
       const target = typeof body.targetId === 'string' ? body.targetId : ''
+      if (kocBlocked(action, body) && this.users().some(u => u.id === user && u.role === 'koc')) fail(KOC_DENIED, 403)
       if (action === 'settings') {
         const username = str(body.username,40).toLowerCase()
         if (!/^[a-z0-9_]{3,40}$/.test(username)) fail('Username cần 3–40 chữ thường, số hoặc dấu _.')
@@ -280,6 +338,7 @@ export class SocialStore {
       } else if(action==='rotate-invite') { me.inviteCode=randomBytes(24).toString('base64url')
       } else if(action==='request') {
         const other=s.profiles.find(p=>p.id===target); if(!other||target===user||this.blocked(s,user,target)) fail('Không thể gửi lời mời.')
+        if(this.kocIds().has(target)) fail(KOC_NOT_FRIENDABLE,403)
         if(this.friend(s,user,target)) fail('Hai bạn đã kết bạn.')
         if(s.requests.some(r=>(r.from===user&&r.to===target)||(r.from===target&&r.to===user))) fail('Đã có lời mời đang chờ.')
         const validCode=body.inviteCode===other!.inviteCode
@@ -290,6 +349,7 @@ export class SocialStore {
       } else if(action==='request-response') {
         const r=s.requests.find(r=>r.id===body.id); if(!r) fail('Lời mời không còn tồn tại.',404)
         if(body.decision==='cancel'){if(r!.from!==user)fail('Không có quyền.',403)}else{if(r!.to!==user)fail('Không có quyền.',403);if(body.decision!=='accept'&&body.decision!=='decline')fail('Thao tác không hợp lệ.')}
+        if(body.decision==='accept'&&(this.kocIds().has(r!.from)||this.kocIds().has(r!.to))) fail(KOC_NOT_FRIENDABLE,403)
         if(body.decision==='accept'&&!this.blocked(s,r!.from,r!.to)) {
           s.friends.push([r!.from,r!.to])
           acceptHistory(s.history,r!.from,r!.to,r!.sharePast15d,body.sharePast15d)
@@ -330,28 +390,26 @@ export class SocialStore {
         const creator=this.person(s,target);if(target===user||!creator.creator||this.blocked(s,user,target))fail('Nhà sáng tạo không hợp lệ.',404)
         if(action==='follow'&&!s.follows.some(([follower,id])=>follower===user&&id===target))s.follows.push([user,target])
         if(action==='unfollow')s.follows=s.follows.filter(([follower,id])=>!(follower===user&&id===target))
-      } else if(action==='remove-follower') {
-        // KOL/KOC gỡ một người khỏi danh sách theo dõi mình (người đó vẫn có thể theo dõi lại).
-        if(!s.follows.some(([follower,id])=>follower===target&&id===user))fail('Người này không theo dõi bạn.',404)
-        s.follows=s.follows.filter(([follower,id])=>!(follower===target&&id===user))
       } else if(action==='image-poll-create') {
         const imageUrls=ids(body.imageUrls,3);if(imageUrls.length<2||imageUrls.some(url=>!url.startsWith('/uploads/')))fail('Chọn 2–3 ảnh để tạo bình chọn.')
         const hours=parsePollHours(body.hours)
         const visibility=body.visibility;if(visibility!=='friends'&&visibility!=='groups'&&visibility!=='public')fail('Quyền xem bình chọn không hợp lệ.');const groupIds=ids(body.groupIds??[]);if(visibility==='groups'&&(!groupIds.length||groupIds.some(id=>!s.groups.some(group=>group.id===id&&group.members.includes(user)))))fail('Hãy chọn nhóm hợp lệ.')
-        const supplied=ids(body.recipientIds??[]);if(visibility==='friends'&&supplied.some(id=>!this.friend(s,user,id)))fail('Người nhận phải là bạn bè hiện tại.');const groupMembers=s.groups.filter(group=>groupIds.includes(group.id)&&group.members.includes(user)).flatMap(group=>group.members).filter(id=>id!==user);const publicFollowers=s.follows.filter(([,creator])=>creator===user).map(([follower])=>follower);const recipients=[...new Set(visibility==='public'?[...this.friends(s,user),...publicFollowers]:visibility==='groups'?groupMembers:supplied.length?supplied:this.friends(s,user))];if(!recipients.length)fail('Bình chọn cần ít nhất một người nhận được.')
+        const supplied=ids(body.recipientIds??[]);if(visibility==='friends'&&supplied.some(id=>!this.friend(s,user,id)))fail('Người nhận phải là bạn bè hiện tại.');const groupMembers=s.groups.filter(group=>groupIds.includes(group.id)&&group.members.includes(user)).flatMap(group=>group.members).filter(id=>id!==user);const publicFollowers=s.follows.filter(([,creator])=>creator===user).map(([follower])=>follower);const recipients=[...new Set(visibility==='public'?[...this.friends(s,user),...publicFollowers]:visibility==='groups'?groupMembers:supplied.length?supplied:this.friends(s,user))].filter(id=>!this.kocIds().has(id));if(!recipients.length)fail('Bình chọn cần ít nhất một người nhận được.')
         const options=imageUrls.map(imageUrl=>({id:randomUUID(),imageUrl}));const p:Poll={id:randomUUID(),ownerId:user,title:str(body.title,120)||'Mình nên chọn bộ nào?',outfitIds:options.map(option=>option.id),imageOptions:options,visibility:visibility as SocialVisibility,groupIds,recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p);for(const id of recipients)this.notice(s,id,user,'poll',p.id)
       } else if(action==='poll-create') {
         const outfitIds=ids(body.outfitIds,3);if(outfitIds.length<2||outfitIds.some(id=>!this.outfits.listSavedOutfits(user).some(o=>o.id===id)))fail('Chọn 2–3 outfit của bạn.')
         const hours=parsePollHours(body.hours)
         const followers=s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).map(([follower])=>follower)
-        const {recipients,visibility,audience}=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)})
+        const resolved=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)});const {visibility,audience}=resolved
+        const koc=this.kocIds();const recipients=resolved.recipients.filter(id=>!koc.has(id));if(!recipients.length)fail('Bình chọn cần ít nhất một người nhận được.')
         const p:Poll={id:randomUUID(),ownerId:user,title:str(body.title??'',120)||'Mình nên chọn bộ nào?',outfitIds,visibility,audience,groupIds:[],recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p)
         for(const id of recipients)this.notice(s,id,user,'poll',p.id)
       } else if(action==='poll-audience') {
         const p=s.polls.find(item=>item.id===body.id&&item.ownerId===user);if(!p)return fail('Bình chọn không khả dụng.',404)
         if(p.closed||p.expiresAt<=Date.now())fail('Bình chọn đã kết thúc.',409)
         const followers=s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).map(([follower])=>follower)
-        const {recipients,visibility,audience}=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)})
+        const resolved=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)});const {visibility,audience}=resolved
+        const koc=this.kocIds();const recipients=resolved.recipients.filter(id=>!koc.has(id));if(!recipients.length)fail('Bình chọn cần ít nhất một người nhận được.')
         const added=recipients.filter(id=>!p.recipients.includes(id))
         Object.assign(p,{recipients,visibility,audience,groupIds:[]})
         for(const id of added)this.notice(s,id,user,'poll',p.id)

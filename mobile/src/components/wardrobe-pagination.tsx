@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { wardrobePagingCopy } from '../../../src/shared/wardrobe/intake-copy';
 import { WARDROBE_PAGE_SIZES, wardrobePageButtons, wardrobePageCount, type WardrobePageSize } from '../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
@@ -19,6 +19,7 @@ type WardrobePaginationProps = {
 
 /** Thanh phân trang của Tủ đồ: chọn 10/20/50/Tất cả món mỗi trang và chuyển trang. */
 export function WardrobePagination({ total, page, pageSize, language, onPageChange, onPageSizeChange }: WardrobePaginationProps) {
+  const colors = useColors();
   const brand = useBrandColors();
   const copy = wardrobePagingCopy[language];
   const count = wardrobePageCount(total, pageSize);

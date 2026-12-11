@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDatabase, type TestDatabase } from '../__tests__/pglite-pool.js'
 import { PostgresSocialStore } from './postgres-social-store.js'
 
-const names = ['alice', 'bob', 'carol', 'outsider', 'creator', 'viet'] as const
+const names = ['alice', 'bob', 'carol', 'outsider', 'creator', 'viet', 'boss'] as const
 type Name = typeof names[number]
 const uid = (index: number) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
 const U = Object.fromEntries(names.map((name, index) => [name, uid(index)])) as Record<Name, string>
 const OUTFIT = { one: 'aaaaaaaa-0000-4000-8000-000000000001', two: 'aaaaaaaa-0000-4000-8000-000000000002' }
+const KOC_POST = (n: number) => `dddddddd-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 describe('PostgresSocialStore', () => {
   let test: TestDatabase
@@ -18,6 +19,7 @@ describe('PostgresSocialStore', () => {
     test = await createTestDatabase()
     for (const name of names.filter(item => item !== 'viet')) await test.createUser(U[name], `${name}@test.local`, name)
     await test.db.query("update profiles set role='koc' where id=$1", [U.creator])
+    await test.db.query("update profiles set role='admin' where id=$1", [U.boss])
     social = new PostgresSocialStore(test.pool)
     await social.snapshot(U.alice)
     for (const [key, id] of Object.entries(OUTFIT)) {
@@ -189,13 +191,14 @@ it('requires invite codes for unknown ages and protects private profile data', a
   })
 
   it('shows creator posts only after following', async () => {
-    await social.act(U.creator, 'post-create', { imageUrls: ['/uploads/creator.webp'], caption: 'Look mới', visibility: 'public', groupIds: [] })
+    await social.publishCreatorPost({ id: KOC_POST(1), ownerId: U.creator, caption: 'Look mới', imageUrls: ['/uploads/creator.webp'], createdAt: Date.now() })
     expect((await social.snapshot(U.alice)).creatorFeed).toHaveLength(0)
     const followed = await social.act(U.alice, 'follow', { targetId: U.creator })
     expect(followed.creatorFeed[0]?.caption).toBe('Look mới')
-    expect(followed.creators.find(item => item.person.id === U.creator)?.followerCount).toBe(1)
+    expect(followed.creators.find(item => item.person.id === U.creator)).not.toHaveProperty('followerCount')
     expect(await social.canReadImage(U.alice, 'creator.webp')).toBe(true)
-    const created = (await social.act(U.creator, 'image-poll-create', { imageUrls: ['/uploads/koc-a.webp', '/uploads/koc-b.webp'], title: 'Chọn look', hours: 24, visibility: 'public' })).polls[0]!
+    await social.act(U.alice, 'follow', { targetId: U.boss })
+    const created = (await social.act(U.boss, 'image-poll-create', { imageUrls: ['/uploads/koc-a.webp', '/uploads/koc-b.webp'], title: 'Chọn look', hours: 24, visibility: 'public' })).polls[0]!
     expect((await social.snapshot(U.alice)).polls.some(item => item.id === created.id)).toBe(true)
     await expect(social.act(U.alice, 'vote', { id: created.id, outfitId: created.outfits[0]!.id })).resolves.toBeTruthy()
   })
@@ -209,27 +212,84 @@ it('requires invite codes for unknown ages and protects private profile data', a
     expect(await social.canReadImage(U.outsider, 'a.webp')).toBe(false)
   })
 
-  it('lists followers for creators and following for users, and lets creators remove followers', async () => {
+  it('shows follower totals only to their owner, with no follower list or removal', async () => {
     await social.act(U.alice, 'follow', { targetId: U.creator })
     await social.act(U.bob, 'follow', { targetId: U.creator })
     expect((await social.snapshot(U.alice)).following.map(person => person.id)).toEqual([U.creator])
-    expect((await social.snapshot(U.creator)).followerCount).toBe(2)
-    expect((await social.followers(U.creator, 0, 30)).items.map(person => person.id).sort()).toEqual([U.alice, U.bob].sort())
-    const firstPage = await social.followers(U.creator, 0, 1)
-    expect(firstPage.items).toHaveLength(1); expect(firstPage.total).toBe(2); expect(firstPage.nextOffset).toBe(1)
     expect((await social.snapshot(U.alice)).followerCount).toBe(0)
-    await social.act(U.creator, 'remove-follower', { targetId: U.bob })
-    expect((await social.followers(U.creator, 0, 30)).items.map(person => person.id)).toEqual([U.alice])
-    expect((await social.snapshot(U.bob)).following).toEqual([])
-    await expect(social.act(U.creator, 'remove-follower', { targetId: U.bob })).rejects.toThrow()
+    const own = await social.snapshot(U.creator)
+    expect(own.followerCount).toBe(2)
+    expect(own.creators.find(item => item.person.id === U.creator)?.followerCount).toBe(2)
+    expect(own.creators.find(item => item.person.id === U.boss)).not.toHaveProperty('followerCount')
+    expect((await social.snapshot(U.alice)).creators.find(item => item.person.id === U.creator)).not.toHaveProperty('followerCount')
+    expect((await social.profile(U.creator, U.creator)).followerCount).toBe(2)
+    expect(await social.profile(U.alice, U.creator)).not.toHaveProperty('followerCount')
+    expect(await social.profile(U.outsider, U.creator)).not.toHaveProperty('followerCount')
+    expect('followers' in social).toBe(false)
+    await expect(social.act(U.creator, 'remove-follower', { targetId: U.bob })).rejects.toThrow('Thao tác không hợp lệ.')
+    expect((await social.snapshot(U.creator)).followerCount).toBe(2)
+    expect((await social.snapshot(U.bob)).following.map(person => person.id)).toEqual([U.creator])
+  })
+
+  it('blocks KOL/KOC from friends, follows, groups, polls and votes on the server, but not admins', async () => {
+    const denied = { statusCode: 403, publicMessage: 'Tài khoản KOL/KOC không dùng được tính năng này.' }
+    await social.act(U.alice, 'follow', { targetId: U.boss })
+    const bossPoll = (await social.act(U.boss, 'image-poll-create', { imageUrls: ['/uploads/a.webp', '/uploads/b.webp'], title: 'Admin hỏi', hours: 24, visibility: 'public' })).polls[0]!
+    await expect(social.act(U.creator, 'request', { targetId: U.alice, inviteCode: (await social.snapshot(U.alice)).me.inviteCode })).rejects.toMatchObject(denied)
+    await expect(social.act(U.creator, 'group-save', { name: 'Nhóm', memberIds: [] })).rejects.toMatchObject(denied)
+    await expect(social.act(U.creator, 'follow', { targetId: U.boss })).rejects.toMatchObject(denied)
+    await expect(social.act(U.creator, 'poll-create', { outfitIds: [OUTFIT.one, OUTFIT.two], audience: 'friends', hours: 1 })).rejects.toMatchObject(denied)
+    await expect(social.act(U.creator, 'image-poll-create', { imageUrls: ['/uploads/c.webp', '/uploads/d.webp'], hours: 1, visibility: 'public' })).rejects.toMatchObject(denied)
+    await expect(social.act(U.creator, 'vote', { id: bossPoll.id, outfitId: bossPoll.outfits[0]!.id })).rejects.toMatchObject(denied)
+    await expect(social.act(U.creator, 'poll-audience', { id: bossPoll.id, audience: 'public' })).rejects.toMatchObject(denied)
+    // Lời mời gửi trước khi tài khoản thành KOC: KOC chỉ từ chối được.
+    await test.db.query("update profiles set role='user' where id=$1", [U.creator])
+    await social.act(U.alice, 'request', { targetId: U.creator, inviteCode: (await social.snapshot(U.creator)).me.inviteCode })
+    await test.db.query("update profiles set role='koc' where id=$1", [U.creator])
+    const incoming = (await social.snapshot(U.creator)).incoming[0]!
+    await expect(social.act(U.creator, 'request-response', { id: incoming.id, decision: 'accept' })).rejects.toMatchObject(denied)
+    const declined = await social.act(U.creator, 'request-response', { id: incoming.id, decision: 'decline' })
+    expect(declined.incoming).toEqual([]); expect(declined.friends).toEqual([])
+    expect(declined.following).toEqual([]); expect(declined.groups).toEqual([])
+    // Admin vẫn dùng đủ tính năng.
+    await social.act(U.boss, 'follow', { targetId: U.creator })
+    await social.act(U.boss, 'request', { targetId: U.bob, inviteCode: (await social.snapshot(U.bob)).me.inviteCode })
+    await social.act(U.alice, 'request', { targetId: U.boss, inviteCode: (await social.snapshot(U.boss)).me.inviteCode })
+    await social.act(U.boss, 'request-response', { id: (await social.snapshot(U.boss)).incoming[0]!.id, decision: 'accept' })
+    expect((await social.snapshot(U.boss)).friends.map(person => person.id)).toEqual([U.alice])
+    expect((await social.act(U.boss, 'group-save', { name: 'Admin', memberIds: [U.alice] })).groups).toHaveLength(1)
+    const alicePoll = (await social.act(U.alice, 'image-poll-create', { imageUrls: ['/uploads/e.webp', '/uploads/f.webp'], recipientIds: [U.boss], title: 'Hỏi admin', hours: 1, visibility: 'friends' })).polls.find(item => item.title === 'Hỏi admin')!
+    const voted = await social.act(U.boss, 'vote', { id: alicePoll.id, outfitId: alicePoll.outfits[0]!.id })
+    expect(voted.polls.find(item => item.id === alicePoll.id)?.myVote).toBe(alicePoll.outfits[0]!.id)
+  })
+
+  it('keeps KOL/KOC out of friendships and polls, including ones made before the role change', async () => {
+    const notFriendable = { statusCode: 403, publicMessage: 'Tài khoản KOL/KOC không nhận lời mời kết bạn.' }
+    const setRole = (name: Name, role: string) => test.db.query('update profiles set role=$1 where id=$2', [role, U[name]])
+    await expect(social.act(U.alice, 'request', { targetId: U.creator, inviteCode: (await social.snapshot(U.creator)).me.inviteCode })).rejects.toMatchObject(notFriendable)
+    // Lời mời KOC gửi khi còn là người dùng thường: người nhận không chấp nhận được nữa.
+    await setRole('creator', 'user')
+    await social.act(U.creator, 'request', { targetId: U.carol, inviteCode: (await social.snapshot(U.carol)).me.inviteCode })
+    await connect('alice', 'creator')
+    const oldPoll = (await social.act(U.alice, 'poll-create', { outfitIds: [OUTFIT.one, OUTFIT.two], audience: 'friends', hours: 1, title: 'Trước khi thành KOC' })).polls[0]!
+    await setRole('creator', 'koc')
+    await expect(social.act(U.carol, 'request-response', { id: (await social.snapshot(U.carol)).incoming[0]!.id, decision: 'accept' })).rejects.toMatchObject(notFriendable)
+    expect((await social.snapshot(U.creator)).polls.map(item => item.id)).not.toContain(oldPoll.id)
+    expect((await social.snapshot(U.alice)).polls.find(item => item.id === oldPoll.id)?.recipients.map(person => person.id)).toEqual([])
+    await connect('alice', 'bob')
+    const fresh = (await social.act(U.alice, 'poll-create', { outfitIds: [OUTFIT.one, OUTFIT.two], audience: 'friends', hours: 1, title: 'Sau khi thành KOC' })).polls.find(item => item.title === 'Sau khi thành KOC')!
+    expect(fresh.recipients.map(person => person.id)).toEqual([U.bob])
+    const image = (await social.act(U.alice, 'image-poll-create', { imageUrls: ['/uploads/g.webp', '/uploads/h.webp'], hours: 1, visibility: 'friends', recipientIds: [U.bob, U.creator], title: 'Ảnh' })).polls.find(item => item.title === 'Ảnh')!
+    expect(image.recipients.map(person => person.id)).toEqual([U.bob])
+    expect((await social.snapshot(U.creator)).notifications.filter(item => item.kind === 'poll')).toHaveLength(0)
   })
 
   it('opens creator profiles publicly while keeping regular profiles friends-only', async () => {
-    await social.act(U.creator, 'post-create', { imageUrls: ['/uploads/look.webp'], caption: 'Look mới', visibility: 'public', groupIds: [] })
+    await social.publishCreatorPost({ id: KOC_POST(2), ownerId: U.creator, caption: 'Look mới', imageUrls: ['/uploads/look.webp'], createdAt: Date.now() })
     await social.act(U.alice, 'follow', { targetId: U.creator })
     const view = await social.profile(U.outsider, U.creator)
     expect(view.person.creator).toBe(true)
-    expect(view.followerCount).toBe(1)
+    expect(view).not.toHaveProperty('followerCount')
     expect(view.following).toBe(false)
     expect(view.posts.map(post => post.caption)).toEqual(['Look mới'])
     expect((await social.profile(U.alice, U.creator)).following).toBe(true)
@@ -278,21 +338,22 @@ it('requires invite codes for unknown ages and protects private profile data', a
   })
 
   it('sends public outfit polls to followers of a creator, who can vote and see the outfits', async () => {
+    // KOL/KOC không tạo bình chọn; admin (cũng là nhà sáng tạo) thì vẫn được.
     for (const [key, id] of Object.entries({ c1: 'aaaaaaaa-0000-4000-8000-0000000000c1', c2: 'aaaaaaaa-0000-4000-8000-0000000000c2' })) {
-      await test.db.query('insert into saved_outfits(id,user_id,front_image_url,front_image_key) values($1,$2,$3,$4)', [id, U.creator, `/uploads/${key}.png`, `${key}.png`])
+      await test.db.query('insert into saved_outfits(id,user_id,front_image_url,front_image_key) values($1,$2,$3,$4)', [id, U.boss, `/uploads/${key}.png`, `${key}.png`])
     }
-    await social.act(U.outsider, 'follow', { targetId: U.creator })
-    const created = await social.act(U.creator, 'poll-create', { outfitIds: ['aaaaaaaa-0000-4000-8000-0000000000c1', 'aaaaaaaa-0000-4000-8000-0000000000c2'], audience: 'public', hours: 2 })
+    await social.act(U.outsider, 'follow', { targetId: U.boss })
+    const created = await social.act(U.boss, 'poll-create', { outfitIds: ['aaaaaaaa-0000-4000-8000-0000000000c1', 'aaaaaaaa-0000-4000-8000-0000000000c2'], audience: 'public', hours: 2 })
     const poll = created.polls[0]!
     expect(poll.recipients.map(person => person.id)).toEqual([U.outsider])
     expect(await social.canReadImage(U.outsider, 'c1.png')).toBe(true)
     await social.act(U.outsider, 'vote', { id: poll.id, outfitId: 'aaaaaaaa-0000-4000-8000-0000000000c1' })
-    expect((await social.profile(U.outsider, U.creator)).polls[0]?.myVote).toBe('aaaaaaaa-0000-4000-8000-0000000000c1')
+    expect((await social.profile(U.outsider, U.boss)).polls[0]?.myVote).toBe('aaaaaaaa-0000-4000-8000-0000000000c1')
     expect(await social.canReadImage(U.bob, 'c1.png')).toBe(false)
   })
 
   it('removes orphaned social data when an account is deleted', async () => {
-    await social.act(U.creator, 'post-create', { imageUrls: ['/uploads/deleted.webp'], caption: 'Tài khoản cũ', visibility: 'public', groupIds: [] })
+    await social.publishCreatorPost({ id: KOC_POST(3), ownerId: U.creator, caption: 'Tài khoản cũ', imageUrls: ['/uploads/deleted.webp'], createdAt: Date.now() })
     await social.act(U.alice, 'follow', { targetId: U.creator })
     expect(await social.listUserImageKeys(U.creator)).toEqual(['deleted.webp'])
     await test.db.query('delete from auth.users where id = $1', [U.creator])
@@ -300,6 +361,50 @@ it('requires invite codes for unknown ages and protects private profile data', a
     expect(snapshot.creatorFeed).toEqual([])
     expect(snapshot.creators.some(item => item.person.id === U.creator)).toBe(false)
     expect(snapshot.followingIds).not.toContain(U.creator)
+  })
+
+  it('sends KOC posts through review: post-create is blocked, publish and remove go through the service', async () => {
+    await expect(social.act(U.creator, 'post-create', { imageUrls: ['/uploads/direct.webp'], caption: 'Đăng thẳng', visibility: 'public', groupIds: [] })).rejects.toMatchObject({ statusCode: 403 })
+    await social.act(U.boss, 'post-create', { imageUrls: ['/uploads/admin.webp'], caption: 'Admin vẫn đăng được', visibility: 'public', groupIds: [] })
+    const createdAt = Date.now() - 1000
+    await social.publishCreatorPost({ id: KOC_POST(4), ownerId: U.creator, caption: 'Đã duyệt', imageUrls: ['/uploads/approved.webp'], createdAt })
+    // Gọi lại không tạo bản trùng.
+    await social.publishCreatorPost({ id: KOC_POST(4), ownerId: U.creator, caption: 'Đã duyệt', imageUrls: ['/uploads/approved.webp'], createdAt })
+    const row = (await test.db.query<{ visibility: string; group_ids: string[]; caption: string }>('select visibility, group_ids::text[] as group_ids, caption from social_posts where id = $1', [KOC_POST(4)])).rows
+    expect(row).toEqual([{ visibility: 'public', group_ids: [], caption: 'Đã duyệt' }])
+    await social.act(U.alice, 'follow', { targetId: U.creator })
+    const feed = (await social.snapshot(U.alice)).creatorFeed
+    expect(feed.find(post => post.id === KOC_POST(4))).toMatchObject({ caption: 'Đã duyệt', visibility: 'public', createdAt })
+    expect(await social.canReadImage(U.outsider, 'approved.webp')).toBe(true)
+    expect((await social.profile(U.outsider, U.creator)).posts.map(post => post.id)).toEqual([KOC_POST(4)])
+
+    await social.removeCreatorPost(KOC_POST(4))
+    await social.removeCreatorPost(KOC_POST(4))
+    expect((await social.snapshot(U.alice)).creatorFeed.some(post => post.id === KOC_POST(4))).toBe(false)
+    expect(await social.canReadImage(U.outsider, 'approved.webp')).toBe(false)
+    // Gỡ bài không đưa ảnh vào hàng dọn dẹp: bài KOC vẫn giữ ảnh.
+    expect((await test.db.query("select 1 from storage_cleanup_queue where image_key = 'approved.webp'")).rows).toHaveLength(0)
+  })
+
+  it('delivers review notifications to the recipient regardless of requests, polls or blocks', async () => {
+    await social.act(U.creator, 'block', { targetId: U.boss })
+    await social.notify(U.creator, U.boss, 'koc-post-approved', KOC_POST(5))
+    await social.notify(U.creator, U.boss, 'koc-post-rejected', KOC_POST(6))
+    await social.notify(U.creator, U.boss, 'product-approved', KOC_POST(7))
+    await social.notify(U.creator, U.boss, 'product-rejected', KOC_POST(8))
+    // Người nhận không tồn tại: bỏ qua, không lỗi.
+    await social.notify(U.viet, U.boss, 'product-approved', KOC_POST(9))
+    const notifications = (await social.snapshot(U.creator)).notifications
+    expect(notifications.map(item => [item.kind, item.targetId, item.text])).toEqual([
+      ['product-rejected', KOC_POST(8), 'Sản phẩm bạn đề xuất bị từ chối.'],
+      ['product-approved', KOC_POST(7), 'Sản phẩm bạn đề xuất đã được duyệt.'],
+      ['koc-post-rejected', KOC_POST(6), 'Bài đăng KOC của bạn bị từ chối. Xem lý do trong KOC Studio.'],
+      ['koc-post-approved', KOC_POST(5), 'Bài đăng KOC của bạn đã được duyệt.'],
+    ])
+    expect(notifications.every(item => !item.read)).toBe(true)
+    const read = await social.act(U.creator, 'notification-read', { id: notifications[0]!.id })
+    expect(read.notifications.find(item => item.id === notifications[0]!.id)?.read).toBe(true)
+    expect((await social.snapshot(U.boss)).notifications).toEqual([])
   })
 
   it('backfills the legacy JSON document into normalized tables', async () => {
@@ -327,5 +432,45 @@ it('requires invite codes for unknown ages and protects private profile data', a
     } finally {
       await fresh.close()
     }
+  })
+  it('shows "Lấy cảm hứng từ" on shared outfits only when credited, published and nobody is blocked with the KOC', async () => {
+    const post = KOC_POST(30)
+    await test.db.query("insert into koc_posts(id, owner_id, image_urls, status, published_at) values($1, $2, array['/uploads/k.webp'], 'published', now())", [post, U.creator])
+    await test.db.query('update saved_outfits set inspiration_post_id=$1, inspiration_credit=true where id=$2', [post, OUTFIT.one])
+    const created = await poll()
+    const optionOne = async (viewer: Name) => (await social.snapshot(U[viewer])).polls.find(item => item.id === created.id)?.outfits.find(item => item.id === OUTFIT.one)
+    const creatorName = (await social.snapshot(U.creator)).me.username
+    expect((await optionOne('bob'))?.inspiration).toEqual({ postId: post, koc: { id: U.creator, name: 'creator', username: creatorName } })
+    expect(created.outfits.find(item => item.id === OUTFIT.two)?.inspiration).toBeUndefined()
+    expect((await social.profile(U.bob, U.alice)).outfits.find(item => item.id === OUTFIT.one)?.inspiration?.postId).toBe(post)
+
+    await test.db.query('update saved_outfits set inspiration_credit=false where id=$1', [OUTFIT.one])
+    expect((await optionOne('bob'))?.inspiration).toBeUndefined()
+    await test.db.query('update saved_outfits set inspiration_credit=true where id=$1', [OUTFIT.one])
+    await test.db.query("update koc_posts set status='pending' where id=$1", [post])
+    expect((await optionOne('bob'))?.inspiration).toBeUndefined()
+    await test.db.query("update koc_posts set status='published' where id=$1", [post])
+
+    // Người xem chặn KOC: chỉ người đó không thấy. KOC chặn chủ bộ đồ: không ai thấy.
+    await social.act(U.bob, 'block', { targetId: U.creator })
+    expect((await optionOne('bob'))?.inspiration).toBeUndefined()
+    expect((await optionOne('carol'))?.inspiration?.koc.id).toBe(U.creator)
+    await social.act(U.creator, 'block', { targetId: U.alice })
+    expect((await optionOne('carol'))?.inspiration).toBeUndefined()
+    expect((await optionOne('alice'))?.inspiration).toBeUndefined()
+  })
+
+  it('exposes follows and two-way blocks for the inspiration feed, plus public people without emails', async () => {
+    await social.act(U.alice, 'follow', { targetId: U.creator })
+    await social.act(U.bob, 'block', { targetId: U.alice })
+    await social.act(U.alice, 'block', { targetId: U.carol })
+    const relations = await social.relations(U.alice)
+    expect(relations.followingIds).toEqual([U.creator])
+    expect([...relations.blockedIds].sort()).toEqual([U.bob, U.carol].sort())
+    expect(await social.relations('not-a-uuid')).toEqual({ followingIds: [], blockedIds: [] })
+    const people = await social.publicPeople([U.creator, U.viet, 'bad'])
+    expect(Object.keys(people)).toEqual([U.creator])
+    expect(people[U.creator]).toMatchObject({ id: U.creator, name: 'creator', koc: true, creator: true })
+    expect(JSON.stringify(people)).not.toContain('@test.local')
   })
 })

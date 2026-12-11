@@ -14,12 +14,13 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { personApi } from '../../services/person-api'
 import { PersonImageHistory } from './PersonImageHistory'
 import { processPersonImage, validatePersonImage } from '../../services/person-image-processing'
-import { useFittingRoomStore } from '../../store/useFittingRoomStore'
-import { garmentCategoryLabels, MAX_SELECTED_GARMENTS, type GarmentCategory, type PersonImageHistoryItem } from '../../types/fitting-room'
+import { selectedItemCount, useFittingRoomStore } from '../../store/useFittingRoomStore'
+import { garmentCategoryLabels, type GarmentCategory, type PersonImageHistoryItem } from '../../types/fitting-room'
 import type { CreditStatus } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailUrl } from '../../services/image-url'
+import { t } from '../../i18n'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 const MAX_PERSON_IMAGE_HISTORY = 5
@@ -48,31 +49,26 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
   const [isProcessing, setIsProcessing] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
   const [isDeleteConfirmOpen, setIsDeleteConfirmOpen] = useState(false)
-  const [processingLabel, setProcessingLabel] = useState('Đang xử lý ảnh…')
+  const [processingLabel, setProcessingLabel] = useState(t('Đang xử lý ảnh…'))
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [isPreviewOpen, setIsPreviewOpen] = useState(false)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
+  const selectionLimit = useFittingRoomStore((state) => state.selectionLimit)
   const personImage = useFittingRoomStore((state) => state.personImage)
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const preservePoseFront = useFittingRoomStore((state) => state.preservePoseFront)
   const preservePoseBack = useFittingRoomStore((state) => state.preservePoseBack)
-  const keepBackground = useFittingRoomStore((state) => state.keepBackground)
   const setPersonImage = useFittingRoomStore((state) => state.setPersonImage)
   const setPrivacyConsent = useFittingRoomStore((state) => state.setPrivacyConsent)
   const setPreservePoseFront = useFittingRoomStore((state) => state.setPreservePoseFront)
   const setPreservePoseBack = useFittingRoomStore((state) => state.setPreservePoseBack)
-  const setKeepBackground = useFittingRoomStore((state) => state.setKeepBackground)
   const clearUserData = useFittingRoomStore((state) => state.clearUserData)
-  const selectedCount = [
-    outfit.tops,
-    outfit.outerwear,
-    outfit.bottoms,
-    outfit.onepiece,
-    outfit.shoes,
-    ...outfit.accessories,
-  ].filter(Boolean).length
+  const kocTray = useFittingRoomStore((state) => state.kocTray)
+  const kocSelected = useFittingRoomStore((state) => state.kocSelected)
+  const kocItems = kocTray ? kocTray.items.filter((item) => kocSelected.includes(item.position)) : []
+  const selectedCount = selectedItemCount({ outfit, kocSelected })
   const hasCredits = creditStatus === null || creditStatus.unlimited || (creditStatus.remaining ?? 0) > 0
   const canGenerate = Boolean(personImage && privacyConsent && selectedCount > 0 && hasCredits)
 
@@ -102,9 +98,9 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
       const saved = await personApi.activate(item.id)
       setPersonImage(saved)
       await onReloadResults()
-      setNotice(item.hasResults ? 'Đã dùng lại ảnh này. Kết quả thử đồ trước đó của ảnh đã hiện lại.' : 'Đã dùng lại ảnh này.')
+      setNotice(item.hasResults ? t('Đã dùng lại ảnh này. Kết quả thử đồ trước đó của ảnh đã hiện lại.') : t('Đã dùng lại ảnh này.'))
     } catch (selectError) {
-      setError(selectError instanceof Error ? selectError.message : 'Không thể dùng lại ảnh này.')
+      setError(selectError instanceof Error ? selectError.message : t('Không thể dùng lại ảnh này.'))
     } finally {
       setHistoryBusyId(null)
     }
@@ -117,9 +113,9 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
     setError(null)
     try {
       setHistory(await personApi.deleteFromHistory(item.id))
-      setNotice('Đã xoá ảnh khỏi lịch sử.')
+      setNotice(t('Đã xoá ảnh khỏi lịch sử.'))
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : 'Không thể xoá ảnh.')
+      setError(deleteError instanceof Error ? deleteError.message : t('Không thể xoá ảnh.'))
     } finally {
       setHistoryBusyId(null)
       setPendingHistoryDelete(null)
@@ -139,19 +135,19 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
     setError(null)
     setNotice(null)
     setIsProcessing(true)
-    setProcessingLabel('Đang resize ảnh…')
+    setProcessingLabel(t('Đang resize ảnh…'))
     try {
       const processed = await processPersonImage(file)
-      setProcessingLabel('Đang tải ảnh lên…')
+      setProcessingLabel(t('Đang tải ảnh lên…'))
       const saved = await personApi.upload(processed)
       setPersonImage(saved)
       onClearResults()
-      setNotice('Ảnh đã sẵn sàng để thử đồ.')
+      setNotice(t('Ảnh đã sẵn sàng để thử đồ.'))
     } catch (uploadError) {
-      setError(uploadError instanceof Error ? uploadError.message : 'Không thể xử lý ảnh.')
+      setError(uploadError instanceof Error ? uploadError.message : t('Không thể xử lý ảnh.'))
     } finally {
       setIsProcessing(false)
-      setProcessingLabel('Đang xử lý ảnh…')
+      setProcessingLabel(t('Đang xử lý ảnh…'))
     }
   }
 
@@ -161,9 +157,9 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
     try {
       await personApi.deletePersonImage()
       clearUserData()
-      setNotice('Đã gỡ ảnh toàn thân. Các outfit và kết quả đã tạo vẫn được giữ lại.')
+      setNotice(t('Đã gỡ ảnh toàn thân. Các outfit và kết quả đã tạo vẫn được giữ lại.'))
     } catch (deleteError) {
-      setError(deleteError instanceof Error ? deleteError.message : 'Không thể xoá dữ liệu.')
+      setError(deleteError instanceof Error ? deleteError.message : t('Không thể xoá dữ liệu.'))
     } finally {
       setIsDeleting(false)
       setIsDeleteConfirmOpen(false)
@@ -178,10 +174,10 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             <span className="grid size-7 place-items-center rounded-lg bg-black/[0.04] text-ink/75">
               <UserRound size={15} aria-hidden="true" />
             </span>
-            <h2 className="font-display text-base font-bold">Ảnh của bạn</h2>
+            <h2 className="font-display text-base font-bold">{t('Ảnh của bạn')}</h2>
           </div>
         </div>
-        <p className="text-xs leading-5 text-ink/45">Sử dụng ảnh toàn thân, rõ người và đủ sáng.</p>
+        <p className="text-xs leading-5 text-ink/45">{t('Sử dụng ảnh toàn thân, rõ người và đủ sáng.')}</p>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -195,17 +191,16 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
               <span className="viewfinder-corner-bl" />
               <span className="viewfinder-corner-br" />
 
-              <button type="button" onClick={() => setIsPreviewOpen(true)} className="group/btn block w-full cursor-zoom-in focus-visible:outline-none" aria-label="Phóng to">
-                <img src={personImage.imageUrl} alt="Ảnh toàn thân" className="aspect-[4/5] w-full object-contain transition-transform duration-300 group-hover/btn:scale-[1.01]" />
+              <button type="button" onClick={() => setIsPreviewOpen(true)} className="group/btn block w-full cursor-zoom-in focus-visible:outline-none" aria-label={t('Phóng to')}>
+                <img src={personImage.imageUrl} alt={t('Ảnh toàn thân')} className="aspect-[4/5] w-full object-contain transition-transform duration-300 group-hover/btn:scale-[1.01]" />
                 <span className="absolute right-3.5 top-3.5 grid size-8 place-items-center rounded-xl bg-white/90 text-ink/70 opacity-80 shadow-xs backdrop-blur-md transition group-hover/btn:opacity-100 group-hover/btn:scale-105" aria-hidden="true"><Maximize2 size={14} /></span>
               </button>
               {isProcessing && <div className="absolute inset-0 z-10 grid place-items-center bg-[#16171b]/60 px-4 text-center text-white backdrop-blur-sm"><div><LoaderCircle size={24} className="mx-auto mb-2 animate-spin text-white" /><p className="text-xs font-bold">{processingLabel}</p></div></div>}
 
               <div className="absolute inset-x-3.5 bottom-3.5 flex gap-2">
                 <button type="button" onClick={() => inputRef.current?.click()} disabled={isProcessing || isDeleting} className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-black/[0.06] bg-white/95 px-3.5 py-2 text-xs font-bold text-ink shadow-xs backdrop-blur-md transition hover:bg-white hover:shadow-sm">
-                  <Upload size={13} /> Đổi ảnh
-                </button>
-                <button type="button" onClick={() => setIsDeleteConfirmOpen(true)} disabled={isDeleting} className="grid size-9 place-items-center rounded-full border border-black/[0.06] bg-white/95 text-red-600 shadow-xs backdrop-blur-md transition hover:bg-red-50" aria-label="Gỡ ảnh toàn thân">
+                  <Upload size={13} />{' '}{t('Đổi ảnh')}</button>
+                <button type="button" onClick={() => setIsDeleteConfirmOpen(true)} disabled={isDeleting} className="grid size-9 place-items-center rounded-full border border-black/[0.06] bg-white/95 text-red-600 shadow-xs backdrop-blur-md transition hover:bg-red-50" aria-label={t('Gỡ ảnh toàn thân')}>
                   {isDeleting ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
                 </button>
               </div>
@@ -217,7 +212,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 <span className="mx-auto mb-3 grid size-13 place-items-center rounded-2xl border border-black/[0.08] bg-white text-ink shadow-xs transition-transform duration-300 group-hover:scale-110">
                   {isProcessing ? <LoaderCircle size={22} className="animate-spin text-ink" /> : <ImagePlus size={22} className="text-ink/65" />}
                 </span>
-                <p className="text-sm font-bold text-ink">{isProcessing ? processingLabel : 'Tải ảnh toàn thân'}</p>
+                <p className="text-sm font-bold text-ink">{isProcessing ? processingLabel : t('Tải ảnh toàn thân')}</p>
 
               </div>
             </button>
@@ -239,10 +234,9 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
         <details className="mx-5 border-t border-black/[0.05] pt-4">
           <summary className="mb-3 flex cursor-pointer list-none items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-bold text-ink">
-              <Shirt size={14} className="text-ink/50" /> Bộ đồ đã chọn
-            </div>
-            <span className="rounded-full bg-black/[0.05] px-2 py-0.5 font-mono text-[10px] font-bold text-ink">
-              {selectedCount}/{MAX_SELECTED_GARMENTS}
+              <Shirt size={14} className="text-ink/50" />{' '}{t('Bộ đồ đã chọn')}</div>
+            <span className={'rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ' + (selectedCount > selectionLimit ? 'bg-red-50 text-red-700' : 'bg-black/[0.05] text-ink')}>
+              {selectedCount}/{selectionLimit}
             </span>
           </summary>
           <div className="space-y-1.5">
@@ -253,7 +247,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                     <div key="accessories-empty" className="flex h-11 items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white/70 px-2.5 transition-all">
                       <span className="grid size-7 place-items-center rounded-xl border border-dashed border-black/15 text-[10px] font-bold text-ink/25">+</span>
                       <span className="text-xs font-medium text-ink/35">{garmentCategoryLabels.accessories}</span>
-                      <span className="ml-auto text-[9.5px] font-mono text-ink/25">Trống</span>
+                      <span className="ml-auto text-[9.5px] font-mono text-ink/25">{t('Trống')}</span>
                     </div>
                   )
                 }
@@ -286,17 +280,24 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                     <>
                       <span className="grid size-7 place-items-center rounded-xl border border-dashed border-black/15 text-[10px] font-bold text-ink/25">+</span>
                       <span className="text-xs font-medium text-ink/35">{garmentCategoryLabels[category]}</span>
-                      <span className="ml-auto text-[9.5px] font-mono text-ink/25">Trống</span>
+                      <span className="ml-auto text-[9.5px] font-mono text-ink/25">{t('Trống')}</span>
                     </>
                   )}
                 </div>
               )
             })}
+            {kocItems.map((item) => (
+              <div key={`koc-${item.position}`} className="flex h-11 items-center gap-2.5 rounded-2xl border border-amber-200 bg-white/70 px-2.5 transition-all dark:border-amber-400/25">
+                <img src={item.product.imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5 dark:bg-white/[0.08]" />
+                <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{item.label}</span>
+                <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">{t('Từ bài KOC')}</span>
+              </div>
+            ))}
           </div>
         </details>
 
         <details className="mx-5 mt-3 rounded-2xl border border-black/[0.06] bg-black/[0.025]">
-          <summary className="cursor-pointer list-none px-4 py-3 text-xs font-bold text-ink/65">Tùy chọn ảnh</summary>
+          <summary className="cursor-pointer list-none px-4 py-3 text-xs font-bold text-ink/65">{t('Tùy chọn ảnh')}</summary>
           <div className="flex items-center justify-between border-t border-black/[0.05] px-4 py-3">
             <label className="flex cursor-pointer select-none items-center gap-2 text-xs font-semibold text-ink">
               <input
@@ -305,7 +306,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 onChange={(event) => setPreservePoseFront(event.target.checked)}
                 className="size-4 rounded border-black/20 text-ink focus:ring-ink"
               />
-              <span>Giữ dáng trước</span>
+              <span>{t('Giữ dáng trước')}</span>
             </label>
             <div className="h-4 w-px bg-black/10" />
             <label className="flex cursor-pointer select-none items-center gap-2 text-xs font-semibold text-ink">
@@ -315,29 +316,13 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 onChange={(event) => setPreservePoseBack(event.target.checked)}
                 className="size-4 rounded border-black/20 text-ink focus:ring-ink"
               />
-              <span>Giữ dáng sau</span>
-            </label>
-          </div>
-          <div className="border-t border-black/[0.05] px-4 py-3">
-            <label className="flex cursor-pointer select-none items-start gap-2 text-xs font-semibold text-ink">
-              <input
-                type="checkbox"
-                checked={keepBackground}
-                onChange={(event) => setKeepBackground(event.target.checked)}
-                className="mt-0.5 size-4 rounded border-black/20 text-ink focus:ring-ink"
-              />
-              <span>
-                Giữ background ảnh gốc
-                <span className="mt-0.5 block text-[10.5px] font-medium leading-4 text-ink/45">
-                  {keepBackground ? 'Giữ nguyên bối cảnh trong ảnh của bạn.' : 'Tắt: dùng nền studio xám trơn.'}
-                </span>
-              </span>
+              <span>{t('Giữ dáng sau')}</span>
             </label>
           </div>
         </details>
 
         <div className="mx-5 mt-3 rounded-2xl border border-black/[0.06] bg-black/[0.025] p-3.5">
-          <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-ink"><ShieldCheck size={14} className="text-ink/60" /> Xác nhận sử dụng ảnh</div>
+          <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-ink"><ShieldCheck size={14} className="text-ink/60" />{' '}{t('Xác nhận sử dụng ảnh')}</div>
           <label className={'flex items-start gap-2.5 text-[11px] leading-5 ' + (personImage ? 'cursor-pointer text-ink/75' : 'cursor-not-allowed text-ink/35')}>
             <input
               type="checkbox"
@@ -346,7 +331,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
               disabled={!personImage}
               className="mt-1 size-4 rounded border-black/20 text-ink focus:ring-ink"
             />
-            <span>Tôi xác nhận đây là ảnh của mình và đồng ý gửi ảnh tới dịch vụ AI để tạo kết quả thử đồ.</span>
+            <span>{t('Tôi xác nhận đây là ảnh của mình và đồng ý gửi ảnh tới dịch vụ AI để tạo kết quả thử đồ.')}</span>
           </label>
         </div>
       </div>
@@ -354,8 +339,8 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
       <div id="generate-try-on" className="scroll-mt-28 border-t border-black/[0.05] bg-white/50 p-5 backdrop-blur-sm">
         {creditStatus && !creditStatus.unlimited && creditStatus.remaining === 0 && (
           <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
-            <div className="flex items-start gap-2.5"><Coins size={16} className="mt-0.5 shrink-0"/><div><p className="text-xs font-bold">Bạn đã dùng hết lượt tạo ảnh</p><p className="mt-1 text-[10px] leading-4 text-amber-800/75">Đăng ký thêm để tiếp tục tạo ảnh và mở rộng kho lưu trữ.</p></div></div>
-            <button type="button" onClick={onOpenPlans} className="mt-3 w-full rounded-xl bg-amber-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-black">Xem các gói đăng ký</button>
+            <div className="flex items-start gap-2.5"><Coins size={16} className="mt-0.5 shrink-0"/><div><p className="text-xs font-bold">{t('Bạn đã dùng hết lượt tạo ảnh')}</p><p className="mt-1 text-[10px] leading-4 text-amber-800/75">{t('Đăng ký thêm để tiếp tục tạo ảnh và mở rộng kho lưu trữ.')}</p></div></div>
+            <button type="button" onClick={onOpenPlans} className="mt-3 w-full rounded-xl bg-amber-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-black">{t('Xem các gói đăng ký')}</button>
           </div>
         )}
         <button
@@ -376,11 +361,11 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             <LoaderCircle size={18} className="animate-spin text-white" />
           )}
           <span className="tracking-wide">
-            {isGenerating ? 'Đang tạo ảnh…' : 'Tạo ảnh thử đồ'}
+            {isGenerating ? t('Đang tạo ảnh…') : t('Tạo ảnh thử đồ')}
           </span>
         </button>
         <p className="mt-2 text-center text-[10px] leading-4 text-ink/40 font-medium">
-          {!hasCredits ? 'Cần đăng ký thêm để tiếp tục tạo ảnh.' : !personImage ? 'Cần tải ảnh toàn thân trước.' : !privacyConsent ? 'Cần tích chọn xác nhận quyền riêng tư.' : selectedCount === 0 ? 'Cần chọn ít nhất 1 món đồ trong tủ đồ.' : ''}
+          {!hasCredits ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.') : !personImage ? t('Cần tải ảnh toàn thân trước.') : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.') : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.') : ''}
         </p>
       </div>
 
@@ -388,17 +373,17 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
         <ImageLightbox
           open={isPreviewOpen}
           src={personImage.imageUrl}
-          alt="Phóng to"
+          alt={t('Phóng to')}
           onClose={() => setIsPreviewOpen(false)}
         />
       )}
 
       <ConfirmDialog
         open={isDeleteConfirmOpen}
-        title="Gỡ ảnh toàn thân?"
-        description="Chỉ ảnh bạn đã tải lên bị gỡ. Các outfit và kết quả thử đồ đã tạo vẫn được giữ lại."
-        confirmLabel="Gỡ ảnh"
-        cancelLabel="Giữ lại"
+        title={t('Gỡ ảnh toàn thân?')}
+        description={t('Chỉ ảnh bạn đã tải lên bị gỡ. Các outfit và kết quả thử đồ đã tạo vẫn được giữ lại.')}
+        confirmLabel={t('Gỡ ảnh')}
+        cancelLabel={t('Giữ lại')}
         isBusy={isDeleting}
         onCancel={() => setIsDeleteConfirmOpen(false)}
         onConfirm={() => void deletePersonImage()}
@@ -406,10 +391,10 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
 
       <ConfirmDialog
         open={Boolean(pendingHistoryDelete)}
-        title="Xoá ảnh khỏi lịch sử?"
-        description="Ảnh toàn thân này sẽ bị xoá. Outfit đã lưu từ ảnh này vẫn được giữ trong Bộ đồ của tôi."
-        confirmLabel="Xoá ảnh"
-        cancelLabel="Giữ lại"
+        title={t('Xoá ảnh khỏi lịch sử?')}
+        description={t('Ảnh toàn thân này sẽ bị xoá. Outfit đã lưu từ ảnh này vẫn được giữ trong Bộ đồ của tôi.')}
+        confirmLabel={t('Xoá ảnh')}
+        cancelLabel={t('Giữ lại')}
         isBusy={Boolean(historyBusyId)}
         onCancel={() => setPendingHistoryDelete(null)}
         onConfirm={() => void deleteFromHistory()}

@@ -9,22 +9,34 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import type { KocFeedPost } from '../../../server/koc/types'
 import type { SocialProfileView, SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import { Avatar } from '../../shared/components/Avatar'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { KocPostDetailDialog } from './KocPostDetailDialog'
 import { OutfitGrid, ProfileFeed } from './ProfileFeed'
+import { usernameHandle } from '../../shared/social/username'
+import { t } from '../../i18n'
 
 const pill = 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-50'
 const primary = `${pill} bg-[#16171b] text-white hover:bg-black`
 const outline = `${pill} border border-black/[0.12] bg-white text-ink hover:border-black/30`
 
+/**
+ * koc: người xem là KOL/KOC, không theo dõi, kết bạn hay chấp nhận lời mời (vẫn từ chối, bỏ theo dõi được).
+ * onRemix: "Phối lại" từ chi tiết một bài KOC trên hồ sơ (App đưa món vào phòng thử).
+ */
 export function UserProfilePage({
   id,
   onBack,
+  onRemix,
+  koc = false,
 }: {
   id: string
   onBack: () => void
+  onRemix?: (post: KocFeedPost) => void
+  koc?: boolean
 }) {
   const targetId = id || (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('id') ?? '' : '')
   const [view, setView] = useState<SocialProfileView | null>(null)
@@ -33,6 +45,7 @@ export function UserProfilePage({
   const [busy, setBusy] = useState(false)
   const [tab, setTab] = useState<'posts' | 'outfits'>('posts')
   const [zoom, setZoom] = useState<string | null>(null)
+  const [kocPostId, setKocPostId] = useState<string | null>(null)
   const [showUnfriendConfirm, setShowUnfriendConfirm] = useState(false)
   const [showUnfollowConfirm, setShowUnfollowConfirm] = useState(false)
   const [requestSent, setRequestSent] = useState(false)
@@ -45,7 +58,7 @@ export function UserProfilePage({
 
   const load = useCallback(async () => {
     if (!targetId) {
-      setError('Không tìm thấy tài khoản.')
+      setError(t('Không tìm thấy tài khoản.'))
       return
     }
     try {
@@ -54,10 +67,10 @@ export function UserProfilePage({
         socialApi.snapshot(),
       ])
       if (profileRes.status === 'fulfilled') setView(profileRes.value)
-      else setError(profileRes.reason instanceof Error ? profileRes.reason.message : 'Hồ sơ không khả dụng.')
+      else setError(profileRes.reason instanceof Error ? profileRes.reason.message : t('Hồ sơ không khả dụng.'))
       if (snapshotRes.status === 'fulfilled') setSnapshot(snapshotRes.value)
     } catch {
-      setError('Hồ sơ không khả dụng.')
+      setError(t('Hồ sơ không khả dụng.'))
     }
   }, [targetId])
 
@@ -107,15 +120,13 @@ export function UserProfilePage({
         onClick={onBack}
         className="mb-5 inline-flex items-center gap-2 rounded-full border border-black/[0.08] bg-white/80 px-3.5 py-2 text-xs font-bold text-ink/70 shadow-xs backdrop-blur-sm transition hover:bg-white hover:text-ink active:scale-95"
       >
-        <ArrowLeft size={14} />
-        Quay lại
-      </button>
+        <ArrowLeft size={14} />{t('Quay lại')}</button>
 
       {!view ? (
         <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center text-sm text-ink/45" role="status">
           {error
             ? <><Lock size={30} className="text-ink/25" /><p className="mt-1 font-semibold text-ink">{error}</p></>
-            : <><Loader2 size={26} className="animate-spin" /><p>Đang tải hồ sơ…</p></>}
+            : <><Loader2 size={26} className="animate-spin" /><p>{t('Đang tải hồ sơ…')}</p></>}
         </div>
       ) : (
         <fieldset disabled={busy} className="block">
@@ -148,25 +159,30 @@ export function UserProfilePage({
                       </h1>
                       {creator && <BadgeCheck size={20} className="text-violet-500" aria-label="KOL/KOC" />}
                     </div>
-                    <p className="mt-0.5 text-xs font-semibold text-sage-800 dark:text-sage-300">
-                      @{view.person.username}
-                    </p>
+                    {usernameHandle(view.person.username) && (
+                      <p className="mt-0.5 text-xs font-semibold text-sage-800 dark:text-sage-300">
+                        {usernameHandle(view.person.username)}
+                      </p>
+                    )}
 
                     {/* Stats */}
                     <div className="mt-3 flex flex-wrap items-center gap-5">
-                      <div className="inline-flex items-baseline gap-1.5">
-                        <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followerCount}</strong>
-                        <span className="text-xs font-medium text-ink/50">người theo dõi</span>
-                      </div>
+                      {/* Số người theo dõi chỉ có khi xem hồ sơ của chính mình. */}
+                      {view.followerCount !== undefined && (
+                        <div className="inline-flex items-baseline gap-1.5">
+                          <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followerCount}</strong>
+                          <span className="text-xs font-medium text-ink/50">{t('người theo dõi')}</span>
+                        </div>
+                      )}
                       {(!view.locked || creator) && (
                         <>
                           <div className="inline-flex items-baseline gap-1.5">
                             <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
-                            <span className="text-xs font-medium text-ink/50">đang theo dõi</span>
+                            <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
                           </div>
                           <div className="inline-flex items-baseline gap-1.5">
                             <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{postCount}</strong>
-                            <span className="text-xs font-medium text-ink/50">bài đăng</span>
+                            <span className="text-xs font-medium text-ink/50">{t('bài đăng')}</span>
                           </div>
                         </>
                       )}
@@ -177,28 +193,27 @@ export function UserProfilePage({
                 {/* Action buttons */}
                 {!self && (
                   <div className="flex flex-wrap items-center gap-2 pb-0.5">
-                    {creator && (view.following
-                      ? <button type="button" className={outline} onClick={() => setShowUnfollowConfirm(true)}>Đang theo dõi</button>
-                      : <button type="button" className={primary} onClick={() => void act('follow', { targetId: targetId })}>Theo dõi</button>)}
+                    {/* KOL/KOC không theo dõi mới, nhưng vẫn bỏ theo dõi được. */}
+                    {creator && (!koc || view.following) && (view.following
+                      ? <button type="button" className={outline} onClick={() => setShowUnfollowConfirm(true)}>{t('Đang theo dõi')}</button>
+                      : <button type="button" className={primary} onClick={() => void act('follow', { targetId: targetId })}>{t('Theo dõi')}</button>)}
                     {friend
                       ? <>
-                          <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} /> Bạn bè</span>
+                          <span className={`${pill} bg-sage-50 text-sage-800`}><Check size={13} />{' '}{t('Bạn bè')}</span>
                           <button
                             type="button"
                             className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                             onClick={() => setShowUnfriendConfirm(true)}
-                          >
-                            Huỷ kết bạn
-                          </button>
+                          >{t('Huỷ kết bạn')}</button>
                         </>
                       : incoming
                         ? <>
-                          <button type="button" className={primary} onClick={() => void act('request-response', { id: incoming.id, decision: 'accept' })}><Check size={13} /> Chấp nhận</button>
-                          <button type="button" className={outline} onClick={() => void act('request-response', { id: incoming.id, decision: 'decline' })}>Từ chối</button>
+                          {!koc && !view.person.koc && <button type="button" className={primary} onClick={() => void act('request-response', { id: incoming.id, decision: 'accept' })}><Check size={13} />{' '}{t('Chấp nhận')}</button>}
+                          <button type="button" className={outline} onClick={() => void act('request-response', { id: incoming.id, decision: 'decline' })}>{t('Từ chối')}</button>
                         </>
                         : isRequested
-                          ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" /> Đã gửi kết bạn</span>
-                          : <button type="button" className={creator ? outline : primary} onClick={() => { setRequestSent(true); void act('request', { targetId: targetId }) }}><UserPlus size={13} /> Kết bạn</button>}
+                          ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" />{' '}{t('Đã gửi kết bạn')}</span>
+                          : (koc || view.person.koc) ? null : <button type="button" className={creator ? outline : primary} onClick={() => { setRequestSent(true); void act('request', { targetId: targetId }) }}><UserPlus size={13} />{' '}{t('Kết bạn')}</button>}
                   </div>
                 )}
               </div>
@@ -209,13 +224,13 @@ export function UserProfilePage({
           {view.locked && !creator ? (
             <div className="mt-8 flex flex-col items-center gap-3 rounded-[28px] border border-dashed border-black/[0.1] bg-panel/60 px-6 py-16 text-center">
               <Lock size={30} className="text-ink/25" />
-              <p className="font-bold text-ink">Trang cá nhân này đã được giới hạn</p>
-              <p className="max-w-xs text-xs leading-5 text-ink/45">Kết bạn với {view.person.name} để xem bài đăng và outfit.</p>
+              <p className="font-bold text-ink">{t('Trang cá nhân này đã được giới hạn')}</p>
+              <p className="max-w-xs text-xs leading-5 text-ink/45">{koc ? t('Người này giới hạn ai được xem trang cá nhân.') : t('Kết bạn với {0} để xem bài đăng và outfit.', view.person.name)}</p>
             </div>
           ) : (
             <section className="mt-7">
-              <nav className="mb-5 flex border-b border-black/[0.08]" aria-label="Nội dung hồ sơ">
-                {([['posts', 'Bài đăng'], ['outfits', 'Outfits']] as const).map(([key, label]) => (
+              <nav className="mb-5 flex border-b border-black/[0.08]" aria-label={t('Nội dung hồ sơ')}>
+                {([['posts', t('Bài đăng')], ['outfits', 'Outfits']] as const).map(([key, label]) => (
                   <button
                     key={key}
                     aria-pressed={tab === key}
@@ -233,14 +248,14 @@ export function UserProfilePage({
                     <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-700 shadow-xs">
                       <Images size={26} strokeWidth={1.7} />
                     </span>
-                    <p className="mt-4 font-display text-base font-bold text-ink">Chưa có outfit nào</p>
-                    <p className="mt-1.5 text-xs text-ink/45">{view.person.name} chưa chia sẻ outfit nào.</p>
+                    <p className="mt-4 font-display text-base font-bold text-ink">{t('Chưa có outfit nào')}</p>
+                    <p className="mt-1.5 text-xs text-ink/45">{view.person.name}{' '}{t('chưa chia sẻ outfit nào.')}</p>
                   </div>
                 ) : (
                   <OutfitGrid outfits={view.outfits} onZoom={setZoom} />
                 )
               ) : (
-                <ProfileFeed polls={view.polls} posts={view.posts} onZoom={setZoom} />
+                <ProfileFeed polls={view.polls} posts={view.posts} onZoom={setZoom} onOpenKocPost={setKocPostId} />
               )}
             </section>
           )}
@@ -257,26 +272,22 @@ export function UserProfilePage({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Xác nhận huỷ kết bạn"
+            aria-label={t('Xác nhận huỷ kết bạn')}
             className="w-full max-w-sm rounded-[24px] border border-black/[0.08] bg-white p-6 shadow-2xl text-center"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-full bg-red-50 text-red-600">
               <UserMinus size={22} />
             </div>
-            <h3 className="font-display text-lg font-bold text-ink">Huỷ kết bạn</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">
-              Bạn có chắc chắn muốn huỷ kết bạn với{' '}
-              <strong className="font-semibold text-ink">{view.person.name}</strong> không?
-            </p>
+            <h3 className="font-display text-lg font-bold text-ink">{t('Huỷ kết bạn')}</h3>
+            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn huỷ kết bạn với')}{' '}
+              <strong className="font-semibold text-ink">{view.person.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowUnfriendConfirm(false)}
                 className="flex-1 rounded-full border border-black/10 bg-white py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5"
-              >
-                Giữ lại
-              </button>
+              >{t('Giữ lại')}</button>
               <button
                 type="button"
                 onClick={() => {
@@ -285,9 +296,7 @@ export function UserProfilePage({
                   void act('unfriend', { targetId: targetId })
                 }}
                 className="flex-1 rounded-full bg-red-600 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
-              >
-                Xác nhận huỷ
-              </button>
+              >{t('Xác nhận huỷ')}</button>
             </div>
           </div>
         </div>
@@ -302,26 +311,22 @@ export function UserProfilePage({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label="Xác nhận bỏ theo dõi"
+            aria-label={t('Xác nhận bỏ theo dõi')}
             className="w-full max-w-sm rounded-[24px] border border-black/[0.08] bg-white p-6 shadow-2xl text-center"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3.5 grid size-12 place-items-center rounded-full bg-amber-50 text-amber-700">
               <UserMinus size={22} />
             </div>
-            <h3 className="font-display text-lg font-bold text-ink">Bỏ theo dõi</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">
-              Bạn có chắc chắn muốn bỏ theo dõi{' '}
-              <strong className="font-semibold text-ink">{view.person.name}</strong> không?
-            </p>
+            <h3 className="font-display text-lg font-bold text-ink">{t('Bỏ theo dõi')}</h3>
+            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
+              <strong className="font-semibold text-ink">{view.person.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setShowUnfollowConfirm(false)}
                 className="flex-1 rounded-full border border-black/10 bg-white py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5"
-              >
-                Giữ lại
-              </button>
+              >{t('Giữ lại')}</button>
               <button
                 type="button"
                 onClick={() => {
@@ -329,18 +334,25 @@ export function UserProfilePage({
                   void act('unfollow', { targetId: targetId })
                 }}
                 className="flex-1 rounded-full bg-ink py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-black active:scale-95"
-              >
-                Bỏ theo dõi
-              </button>
+              >{t('Bỏ theo dõi')}</button>
             </div>
           </div>
         </div>
       )}
 
+      {kocPostId && (
+        <KocPostDetailDialog
+          key={kocPostId}
+          postId={kocPostId}
+          onClose={() => setKocPostId(null)}
+          onRemix={onRemix ? post => { setKocPostId(null); onRemix(post) } : undefined}
+        />
+      )}
+
       <ImageLightbox
         open={Boolean(zoom)}
         src={zoom ?? ''}
-        alt="Chi tiết outfit"
+        alt={t('Chi tiết outfit')}
         onClose={() => setZoom(null)}
       />
     </main>

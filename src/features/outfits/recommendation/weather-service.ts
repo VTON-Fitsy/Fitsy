@@ -1,4 +1,5 @@
 import type { RecommendationWeatherInput, WeatherCondition } from './types'
+import { t } from '../../../i18n'
 
 export type FetchedWeather = RecommendationWeatherInput & { isFallback: boolean }
 
@@ -15,7 +16,7 @@ export async function fetchCurrentWeather(latitude?: number, longitude?: number)
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m`
     const signal = typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(6000) : undefined
     const res = await fetch(url, signal ? { signal } : undefined)
-    if (!res.ok) throw new Error('Không thể tải dữ liệu thời tiết')
+    if (!res.ok) throw new Error(t('Không thể tải dữ liệu thời tiết'))
     const data = (await res.json()) as {
       current?: {
         temperature_2m?: number
@@ -25,7 +26,7 @@ export async function fetchCurrentWeather(latitude?: number, longitude?: number)
       }
     }
 
-    if (!data?.current) throw new Error('Dữ liệu thời tiết không hợp lệ')
+    if (!data?.current) throw new Error(t('Dữ liệu thời tiết không hợp lệ'))
 
     const rawTemp = data.current.temperature_2m
     const temp = typeof rawTemp === 'number' && Number.isFinite(rawTemp) ? Math.round(rawTemp) : 25

@@ -17,7 +17,7 @@ import type { CreditReservation } from '../credits/types.js'
 import { AuthError } from '../auth/auth-service.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { GarmentColorCache } from './garment-colors.js'
-import { defaultAttributesFor, sanitizeGarmentAttributes } from './garment-attributes.js'
+import { defaultAttributesFor, sanitizeGarmentAttributes, mergeReanalyzedAttributes } from './garment-attributes.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
 
 const upload = createImageUpload(4)
@@ -50,7 +50,7 @@ const parseAttributesField = (raw: unknown, category: GarmentCategory) => {
   }
 }
 
-const toResponse = (record: GarmentRecord, images: ImageStorage): GarmentResponse => ({
+export const toResponse = (record: GarmentRecord, images: ImageStorage): GarmentResponse => ({
   id: record.id,
   name: record.name,
   category: record.category,
@@ -303,7 +303,8 @@ export function createGarmentRouter(
           console.warn(`[AI Tag] Could not analyze garment ${garment.id}: ${error instanceof Error ? error.message : 'unknown'}`)
         }
         if (!attributes) continue
-        const saved = await repository.update(request.authUser.id, garment.id, { attributes })
+        // Phân tích lại món phiên bản 1: giữ liên kết bộ gốc và phần người dùng tự chỉnh.
+        const saved = await repository.update(request.authUser.id, garment.id, { attributes: mergeReanalyzedAttributes(garment.attributes ?? null, attributes) })
         if (saved) updated.push(toResponse(saved, images))
       }
       const remaining = updated.length < batch.length

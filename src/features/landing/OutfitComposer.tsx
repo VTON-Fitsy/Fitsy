@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { Shuffle, Check } from 'lucide-react'
+import { t as tx } from '../../i18n'
 
 export type GarmentCategory = 'tops' | 'bottoms' | 'shoes'
 
@@ -11,24 +12,24 @@ export type GarmentItem = {
 }
 
 export const COMPOSER_TOPS: GarmentItem[] = [
-  { id: 'plaid-shirt', name: 'Sơ mi caro', image: '/showcase/plaid-shirt.webp', category: 'tops' },
-  { id: 'black-croptop', name: 'Croptop đen', image: '/showcase/black-croptop.webp', category: 'tops' },
-  { id: 'white-tee', name: 'Áo thun trắng', image: '/showcase/white-tee.webp', category: 'tops' },
-  { id: 'turtleneck', name: 'Áo cổ lọ', image: '/showcase/turtleneck.webp', category: 'tops' },
+  { id: 'plaid-shirt', name: tx('Sơ mi caro'), image: '/showcase/plaid-shirt.webp', category: 'tops' },
+  { id: 'black-croptop', name: tx('Croptop đen'), image: '/showcase/black-croptop.webp', category: 'tops' },
+  { id: 'white-tee', name: tx('Áo thun trắng'), image: '/showcase/white-tee.webp', category: 'tops' },
+  { id: 'turtleneck', name: tx('Áo cổ lọ'), image: '/showcase/turtleneck.webp', category: 'tops' },
   { id: 'cardigan', name: 'Cardigan', image: '/showcase/cardigan.webp', category: 'tops' },
-  { id: 'bomber', name: 'Áo bomber', image: '/showcase/bomber.webp', category: 'tops' },
+  { id: 'bomber', name: tx('Áo bomber'), image: '/showcase/bomber.webp', category: 'tops' },
 ]
 
 export const COMPOSER_BOTTOMS: GarmentItem[] = [
-  { id: 'black-skirt', name: 'Chân váy đen', image: '/showcase/black-skirt.webp', category: 'bottoms' },
-  { id: 'white-shorts', name: 'Quần short trắng', image: '/showcase/white-shorts.webp', category: 'bottoms' },
-  { id: 'wide-pants', name: 'Quần ống rộng', image: '/showcase/wide-pants.webp', category: 'bottoms' },
+  { id: 'black-skirt', name: tx('Chân váy đen'), image: '/showcase/black-skirt.webp', category: 'bottoms' },
+  { id: 'white-shorts', name: tx('Quần short trắng'), image: '/showcase/white-shorts.webp', category: 'bottoms' },
+  { id: 'wide-pants', name: tx('Quần ống rộng'), image: '/showcase/wide-pants.webp', category: 'bottoms' },
 ]
 
 export const COMPOSER_SHOES: GarmentItem[] = [
   { id: 'sneakers', name: 'Sneaker', image: '/showcase/sneakers.webp', category: 'shoes' },
-  { id: 'chunky-sneakers', name: 'Sneaker đế dày', image: '/showcase/chunky-sneakers.webp', category: 'shoes' },
-  { id: 'loafers', name: 'Giày lười', image: '/showcase/loafers.webp', category: 'shoes' },
+  { id: 'chunky-sneakers', name: tx('Sneaker đế dày'), image: '/showcase/chunky-sneakers.webp', category: 'shoes' },
+  { id: 'loafers', name: tx('Giày lười'), image: '/showcase/loafers.webp', category: 'shoes' },
 ]
 
 export type ComposerOccasionPreset = {
@@ -45,42 +46,42 @@ export type ComposerOccasionPreset = {
 export const COMPOSER_OCCASIONS: ComposerOccasionPreset[] = [
   {
     id: 'work',
-    label: 'Đi làm',
+    label: tx('Đi làm'),
     icon: '💼',
     topId: 'cardigan',
     bottomId: 'wide-pants',
     shoeId: 'loafers',
-    reason: 'Gọn gàng, dễ di chuyển và thanh lịch nơi công sở.',
+    reason: tx('Gọn gàng, dễ di chuyển và thanh lịch nơi công sở.'),
     bgGradient: 'from-[#1e1b4b]/80 via-[#2e1065]/50 to-[#0f172a]/90',
   },
   {
     id: 'outing',
-    label: 'Đi chơi',
+    label: tx('Đi chơi'),
     icon: '☀️',
     topId: 'white-tee',
     bottomId: 'white-shorts',
     shoeId: 'sneakers',
-    reason: 'Trẻ trung, thoáng mát cho ngày năng động.',
+    reason: tx('Trẻ trung, thoáng mát cho ngày năng động.'),
     bgGradient: 'from-[#0f172a]/90 via-[#1e293b]/60 to-[#0369a1]/30',
   },
   {
     id: 'casual',
-    label: 'Dạo phố',
+    label: tx('Dạo phố'),
     icon: '☕',
     topId: 'bomber',
     bottomId: 'wide-pants',
     shoeId: 'chunky-sneakers',
-    reason: 'Cá tính, phóng khoáng khi dạo phố cuối tuần.',
+    reason: tx('Cá tính, phóng khoáng khi dạo phố cuối tuần.'),
     bgGradient: 'from-[#3b0764]/70 via-[#18181b]/90 to-[#27272a]/90',
   },
   {
     id: 'party',
-    label: 'Dự tiệc',
+    label: tx('Dự tiệc'),
     icon: '✨',
     topId: 'black-croptop',
     bottomId: 'black-skirt',
     shoeId: 'loafers',
-    reason: 'Nổi bật, quyến rũ và cuốn hút trong ánh đèn tiệc.',
+    reason: tx('Nổi bật, quyến rũ và cuốn hút trong ánh đèn tiệc.'),
     bgGradient: 'from-[#4c0519]/70 via-[#18181b]/90 to-[#1e1b4b]/60',
   },
 ]
@@ -275,7 +276,7 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
     setSelectedShoe(nextShoe)
     setIsAiGenerated(true)
     setSelectedOccasionId(null)
-    setActiveReason('Bản phối ngẫu nhiên ngẫu hứng tạo nét riêng cho bạn.')
+    setActiveReason(tx('Bản phối ngẫu nhiên ngẫu hứng tạo nét riêng cho bạn.'))
     setSweepKey((prev) => prev + 1)
     setShuffleKey((prev) => prev + 1)
     setChangedSlotKey(`random-${Date.now()}`)
@@ -292,18 +293,16 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
     <div className="w-full max-w-5xl mx-auto space-y-5">
       {/* Screen reader live region */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
-        {`Bản phối hiện tại: ${selectedTop.name}, ${selectedBottom.name}, ${selectedShoe.name}`}
+        {tx('Bản phối hiện tại: {0}, {1}, {2}', selectedTop.name, selectedBottom.name, selectedShoe.name)}
       </div>
 
       {/* HÀNG CHIP DỊP: Đi làm, Đi chơi, Dạo phố, Dự tiệc */}
       <div
         className="flex items-center justify-center gap-2 sm:gap-3 overflow-x-auto pb-1 scrollbar-none"
         role="group"
-        aria-label="Chọn bộ theo dịp"
+        aria-label={tx('Chọn bộ theo dịp')}
       >
-        <span className="text-[11px] font-semibold text-white/50 uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">
-          Gợi ý dịp:
-        </span>
+        <span className="text-[11px] font-semibold text-white/50 uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">{tx('Gợi ý dịp:')}</span>
         {COMPOSER_OCCASIONS.map((occ) => {
           const isSelected = selectedOccasionId === occ.id
           return (
@@ -342,9 +341,7 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
           {isAiGenerated && (
             <div className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 rounded-full bg-[#FFF1F3] border border-[#FF5A6E]/30 px-3 py-1 shadow-2xs">
               <span className="size-1.5 rounded-full bg-[#FF5A6E] motion-safe:animate-pulse" />
-              <span className="text-[10px] sm:text-[11px] font-bold text-[#FF5A6E] tracking-wide">
-                Tạo bởi AI
-              </span>
+              <span className="text-[10px] sm:text-[11px] font-bold text-[#FF5A6E] tracking-wide">{tx('Tạo bởi AI')}</span>
             </div>
           )}
 
@@ -362,21 +359,21 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
           <div className="flex flex-row md:flex-col gap-2.5 sm:gap-3.5 flex-1 justify-center items-center md:items-stretch my-1 sm:my-2 relative z-10">
             <StageSlot
               item={selectedTop}
-              label="Áo"
+              label={tx('Áo')}
               slotIndex={0}
               shuffleKey={shuffleKey}
               changedSlotKey={changedSlotKey}
             />
             <StageSlot
               item={selectedBottom}
-              label="Quần / Váy"
+              label={tx('Quần / Váy')}
               slotIndex={1}
               shuffleKey={shuffleKey}
               changedSlotKey={changedSlotKey}
             />
             <StageSlot
               item={selectedShoe}
-              label="Giày"
+              label={tx('Giày')}
               slotIndex={2}
               shuffleKey={shuffleKey}
               changedSlotKey={changedSlotKey}
@@ -398,12 +395,10 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
           <div className="space-y-4 sm:space-y-5">
             {/* Row 1: Áo (Tops) */}
             <div>
-              <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">
-                Áo
-              </span>
+              <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">{tx('Áo')}</span>
               <div
                 role="group"
-                aria-label="Áo"
+                aria-label={tx('Áo')}
                 className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory py-1 px-0.5"
               >
                 {COMPOSER_TOPS.map((item) => {
@@ -440,12 +435,10 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
 
             {/* Row 2: Quần và váy (Bottoms) */}
             <div>
-              <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">
-                Quần và váy
-              </span>
+              <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">{tx('Quần và váy')}</span>
               <div
                 role="group"
-                aria-label="Quần và váy"
+                aria-label={tx('Quần và váy')}
                 className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory py-1 px-0.5"
               >
                 {COMPOSER_BOTTOMS.map((item) => {
@@ -482,12 +475,10 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
 
             {/* Row 3: Giày (Shoes) */}
             <div>
-              <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">
-                Giày
-              </span>
+              <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">{tx('Giày')}</span>
               <div
                 role="group"
-                aria-label="Giày"
+                aria-label={tx('Giày')}
                 className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto scrollbar-none snap-x snap-mandatory py-1 px-0.5"
               >
                 {COMPOSER_SHOES.map((item) => {
@@ -531,7 +522,7 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-bold text-[#111114] uppercase tracking-wider transition hover:bg-stone-200 hover:shadow-[0_4px_16px_rgba(255,255,255,0.2)] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] min-h-[44px]"
             >
               <Shuffle size={14} className="text-[#111114]" />
-              <span>Phối ngẫu nhiên</span>
+              <span>{tx('Phối ngẫu nhiên')}</span>
             </button>
             {onTryNow && (
               <button
@@ -539,7 +530,7 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
                 onClick={onTryNow}
                 className="inline-flex items-center justify-center gap-2 rounded-full border border-white/30 bg-white/10 px-5 py-3 text-xs font-bold text-white uppercase tracking-wider transition hover:bg-white/20 hover:border-white/60 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] min-h-[44px]"
               >
-                <span>Thử ngay</span>
+                <span>{tx('Thử ngay')}</span>
               </button>
             )}
           </div>

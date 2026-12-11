@@ -9,8 +9,9 @@ import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { outfitScoreLabel, type RecommendedOutfit } from '@/services/recommendation';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
+import { t } from '@/i18n';
 
 type SlotCategory = 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes';
 type TileCategory = SlotCategory | 'accessories';
@@ -24,12 +25,12 @@ type OutfitPreviewProps = {
 };
 
 const CATEGORY_NAMES: Record<TileCategory, string> = {
-  tops: 'áo',
-  onepiece: 'đồ một mảnh',
-  bottoms: 'quần/váy',
-  outerwear: 'áo khoác',
-  shoes: 'giày',
-  accessories: 'phụ kiện',
+  tops: t('áo'),
+  onepiece: t('đồ một mảnh'),
+  bottoms: t('quần/váy'),
+  outerwear: t('áo khoác'),
+  shoes: t('giày'),
+  accessories: t('phụ kiện'),
 };
 
 /** Một hàng tối đa 4 ô để vừa màn 320pt; món còn lại hiện dạng "+N món". */
@@ -42,15 +43,14 @@ const tileStyle: ViewStyle = {
   aspectRatio: 1,
   borderRadius: radius.md,
   borderCurve: 'continuous',
-  backgroundColor: colors.surface,
   borderWidth: 1,
-  borderColor: colors.separator,
   overflow: 'hidden',
   alignItems: 'center',
   justifyContent: 'center',
 };
 
 export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipInitialAnimation = false }: OutfitPreviewProps) {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
   const reduceMotion = useReducedMotion();
@@ -107,12 +107,12 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
               <PressableScale
                 key={category}
                 accessibilityRole="button"
-                accessibilityLabel={`Đổi ${label}, đang là ${garment.name}`}
-                accessibilityHint="Chạm để đổi món khác trong tủ đồ"
+                accessibilityLabel={t('Đổi {0}, đang là {1}', label, garment.name)}
+                accessibilityHint={t('Chạm để đổi món khác trong tủ đồ')}
                 scaleTo={0.97}
                 hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 onPress={() => handleSwap(category)}
-                style={tileStyle}>
+                style={[tileStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
                 {tileImage(garment)}
               </PressableScale>
             );
@@ -124,7 +124,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
               accessible
               accessibilityRole="image"
               accessibilityLabel={`${label}: ${garment.name}`}
-              style={tileStyle}>
+              style={[tileStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
               {tileImage(garment)}
             </View>
           );
@@ -140,9 +140,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
           {/* Bộ gốc: các món tách từ cùng một ảnh outfit, mặc lại nguyên bộ. */}
           {outfit.isOriginalSet && (
             <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, backgroundColor: brand.primary }}>
-              <AppText variant="caption" numberOfLines={1} style={{ fontWeight: '700', color: colors.onBrand, fontSize: 12 }}>
-                Bộ gốc
-              </AppText>
+              <AppText variant="caption" numberOfLines={1} style={{ fontWeight: '700', color: colors.onBrand, fontSize: 12 }}>{t('Bộ gốc')}</AppText>
             </View>
           )}
           {scoreLabel && (
@@ -164,18 +162,17 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: showDetail }}
-              accessibilityLabel={showDetail ? 'Ẩn lý do gợi ý' : 'Xem lý do gợi ý'}
+              accessibilityLabel={showDetail ? t('Ẩn lý do gợi ý') : t('Xem lý do gợi ý')}
               hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
               onPress={() => setShowDetail((value) => !value)}>
               <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700', fontSize: 12 }}>
-                {showDetail ? 'Thu gọn' : 'Xem thêm'}
+                {showDetail ? t('Thu gọn') : t('Xem thêm')}
               </AppText>
             </Pressable>
           ) : null}
           {hiddenCount > 0 && (
             <AppText variant="caption" style={{ color: colors.secondaryLabel, fontSize: 12 }}>
-              +{hiddenCount} món
-            </AppText>
+              +{hiddenCount}{' '}{t('món')}</AppText>
           )}
         </View>
         {showDetail && (

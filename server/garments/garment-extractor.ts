@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { GARMENT_CATEGORIES, type GarmentCategory } from './garment.js'
-import { sanitizeGarmentAttributes, type GarmentAttributes } from './garment-attributes.js'
+import { GARMENT_SUBTYPES, sanitizeGarmentAttributes, type GarmentAttributes } from './garment-attributes.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, aiImageSemaphore } from '../providers/ai-concurrency.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
@@ -55,6 +55,14 @@ export type ExtractTargetsOptions = {
   extractOutfit?: boolean
   extractAccessories?: boolean
   maxItems?: number
+}
+
+/** Loại dễ bị model gọi lẫn nhau: chọn "Áo" mà model thấy áo khoác (hoặc váy liền) vẫn nhận, giữ loại người dùng chọn. */
+const RELATED_CATEGORIES: Partial<Record<GarmentCategory, readonly GarmentCategory[]>> = {
+  tops: ['outerwear', 'onepiece'],
+  outerwear: ['tops'],
+  onepiece: ['tops', 'bottoms'],
+  bottoms: ['onepiece'],
 }
 
 const DEFAULT_CATEGORY_NAMES: Record<GarmentCategory, string> = {
@@ -152,6 +160,8 @@ export type GarmentTarget = {
   pair?: boolean
   /** Món mặc định khi bước nhận diện không ra kết quả (không phải món AI thật sự thấy). */
   isFallback?: boolean
+  /** Model vision được cấu hình nhưng lỗi lúc chạy (HTTP lỗi, trả rỗng, JSON hỏng): khác với "xem rồi không thấy gì". */
+  visionFailed?: boolean
   /** Thuộc tính thô model vision trả về; được làm sạch khi tạo kết quả. */
   rawAttributes?: unknown
 }
@@ -165,7 +175,13 @@ const ATTRIBUTE_INSTRUCTIONS = `For each item also return "attributes":
 - "pattern": one of "solid","striped","checked","floral","graphic","print","other".
 - "seasons": any of "spring","summer","autumn","winter" the item suits.
 - "coverage": body zones the item occupies, from "head","neck","torso","arms","waist","legs","feet","hands","carry" (carry = bags held/worn). A dress or kimono is ["torso","arms","legs"]; a belt or obi is ["waist"]; a hat is ["head"].
-- "layer": for items covering the torso only: "base" (worn against the body: shirt, t-shirt, dress), "mid" (sweater, vest, cardigan worn over a base), "outer" (jacket, coat, haori). Use null for bottoms, shoes and accessories.`
+- "layer": for items covering the torso only: "base" (worn against the body: shirt, t-shirt, dress), "mid" (sweater, vest, cardigan worn over a base), "outer" (jacket, coat, haori). Use null for bottoms, shoes and accessories.
+- "subType": the single closest of ${GARMENT_SUBTYPES.map((value) => `"${value}"`).join(',')}. Use "other" only when nothing fits.
+- "fit": "tight","regular" or "loose" (how close it sits to the body).
+- "length": for tops/outerwear/onepieces: "crop" (above the waist), "regular" (hip), "long" (past the hips/knees); for bottoms: "long" only when the hem reaches or drags on the floor, otherwise "regular" ("crop" for cropped/short legs).
+- "material": one of "linen","cotton","denim","wool","leather","silk","synthetic","knit","fleece","other".
+- "waterproof": true only when the item is clearly water-resistant (rain jacket, rubber boots); otherwise false.
+- "patternScale": "solid", "small" (fine stripes, small dots) or "large" (big florals, bold graphics).`
 
 
 /**
@@ -263,6 +279,13 @@ function parseBox2d(val: unknown): [number, number, number, number] | undefined 
  */
 const QUOTA_ERROR_PATTERN = /key limit|limit exceeded|insufficient (credits|balance)|out of credits|credit limit|requires more credits/i
 
+/** Model vision lỗi lúc chạy (cả hai luồng): lỗi tạm thời, máy chủ hoàn toàn bộ lượt đã giữ. */
+const visionUnavailableError = () => new ImageProviderError(
+  'provider_unavailable',
+  503,
+  'Chưa nhận diện được ảnh lúc này. Lượt của bạn đã được hoàn lại, vui lòng thử lại sau.',
+)
+
 const quotaError = (source: string, status: number, detail: string) => {
   console.error(`[AI Extract] ${source} quota exhausted (HTTP ${status}): ${detail}. Raise the OpenRouter key limit or add credits.`)
   return new ImageProviderError(
@@ -336,7 +359,18 @@ export class GarmentExtractorService {
       // Thêm đúng 1 món theo loại người dùng chọn: ảnh có lộ món khác (quần, giày…) cũng bỏ qua.
       // Vẫn nhận diện cả ảnh để lấy tên, mô tả và khung đúng của món thuộc loại đó.
       const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory)
-      targets = [detected.find((target) => target.category === defaultCategory) ?? this.createFallbackTarget(defaultCategory)]
+      const seen = detected.filter((target) => !target.isFallback)
+      // Model đã xem ảnh: chỉ nhận món đúng loại (hoặc loại gần, vd. áo ↔ áo khoác), giữ loại người dùng chọn.
+      // Không thấy món nào phù hợp thì báo lại, không lấy cả ảnh để FLUX tự vẽ ra một món không có thật.
+      // Model vision lỗi lúc chạy: dừng và hoàn lượt (người dùng thử lại), không lấy cả ảnh cho FLUX tự vẽ.
+      // Chỉ khi máy chủ không cấu hình model vision (môi trường dev) mới dùng cả ảnh như trước.
+      if (seen.length === 0 && detected.some((target) => target.visionFailed)) throw visionUnavailableError()
+      const match = seen.find((target) => target.category === defaultCategory)
+        ?? seen.find((target) => RELATED_CATEGORIES[defaultCategory]?.includes(target.category))
+      if (!match && (detected.length === 0 || seen.length > 0)) {
+        return { items: [], failed: [{ category: defaultCategory, name: 'Món đồ trong ảnh', reason: 'not_detected' }] }
+      }
+      targets = [match ? { ...match, category: defaultCategory } : this.createFallbackTarget(defaultCategory)]
     } else if (extractOptions && (extractOptions.extractOutfit !== undefined || extractOptions.extractAccessories !== undefined)) {
       targets = this.getTargetGarments(defaultCategory, extractOptions)
     } else {
@@ -344,6 +378,8 @@ export class GarmentExtractorService {
       // Tách cả bộ mà AI không nhận ra món nào: đừng bịa một "Áo trong" từ cả ảnh (FLUX gần như
       // chắc chắn hỏng hoặc bị chặn vì ảnh có người). Báo lại để người dùng thử ảnh khác.
       if (targets.every((target) => target.isFallback)) {
+        // Model vision lỗi lúc chạy: báo "thử lại sau" (lượt được hoàn), không nói nhầm là ảnh không có đồ.
+        if (targets.some((target) => target.visionFailed)) throw visionUnavailableError()
         return { items: [], failed: [{ category: defaultCategory, name: 'Món đồ trong ảnh', reason: 'not_detected' }] }
       }
     }
@@ -441,7 +477,7 @@ export class GarmentExtractorService {
     const systemPrompt = `You are a fashion catalog tagger. The image shows ONE product from a user's wardrobe.
 Its category is "${category}" and its name is "${name.slice(0, 80)}".
 ${ATTRIBUTE_INSTRUCTIONS}
-Return strictly a JSON object: { "attributes": { "styles": [], "formality": 1, "warmth": 1, "colors": [], "pattern": "solid", "seasons": [], "coverage": [], "layer": null } }`
+Return strictly a JSON object: { "attributes": { "styles": [], "formality": 1, "warmth": 1, "colors": [], "pattern": "solid", "seasons": [], "coverage": [], "layer": null, "subType": "other", "fit": "regular", "length": "regular", "material": "cotton", "waterproof": false, "patternScale": "solid" } }`
 
     const res = await this.fetchImpl(OPENROUTER_CHAT_API_URL, {
       method: 'POST',
@@ -529,10 +565,11 @@ CRITICAL RULES:
    - Items that come as a PAIR (shoes, sandals, boots, socks, earrings, gloves) are ONE item: one entry with "pair": true, never one entry per piece.
    - Several identical copies of the same design (e.g. two identical rings) are ONE item.
    - Different items of the same category ARE separate items: e.g. an open shirt worn over a T-shirt, or a tote bag plus a clutch.
-5. DO NOT PAD: Return only items that are really in the photo. Returning fewer than ${limit} items is correct when the photo has fewer; never invent or repeat items to reach the maximum.
-6. PRECISE BOUNDING BOXES (box_2d): For each item, provide its exact 2D bounding box as [ymin, xmin, ymax, xmax] normalized on a 0-1000 scale. For a pair whose two pieces are close together (shoes, socks, gloves, a flat-lay of earrings), the box must enclose BOTH pieces. For earrings worn on a person, box only the most clearly visible piece.
-7. Provide concise Vietnamese for "name" (e.g. "Áo khoác kẻ caro", "Chân váy đen", "Túi xách da nâu", "Đồng hồ dây da", "Giày loafer nâu").
-8. Provide precise English for "description" detailing color, pattern, material, and cut for studio product photography.
+5. REAL HUMAN FASHION ONLY: Detect only clothing, shoes and accessories made for people — worn by a person, on a mannequin/hanger, or laid out as a product. IGNORE clothes on stuffed toys, plush animals, dolls, figurines and pets; patterns or prints on bedding, curtains, blinds, cushions, rugs, posters or screens; and furniture or household objects. If the photo has no such item (e.g. a room, a desk, a landscape), return {"items": []}.
+6. DO NOT PAD: Return only items that are really in the photo. Returning fewer than ${limit} items is correct when the photo has fewer; never invent or repeat items to reach the maximum.
+7. PRECISE BOUNDING BOXES (box_2d): For each item, provide its exact 2D bounding box as [ymin, xmin, ymax, xmax] normalized on a 0-1000 scale. For a pair whose two pieces are close together (shoes, socks, gloves, a flat-lay of earrings), the box must enclose BOTH pieces. For earrings worn on a person, box only the most clearly visible piece.
+8. Provide concise Vietnamese for "name" (e.g. "Áo khoác kẻ caro", "Chân váy đen", "Túi xách da nâu", "Đồng hồ dây da", "Giày loafer nâu").
+9. Provide precise English for "description" detailing color, pattern, material, and cut for studio product photography.
 
 ${ATTRIBUTE_INSTRUCTIONS}
 
@@ -545,12 +582,12 @@ Return strictly a JSON object:
       "description": "precise English description",
       "box_2d": [ymin, xmin, ymax, xmax],
       "pair": false,
-      "attributes": { "styles": [], "formality": 1, "warmth": 1, "colors": [], "pattern": "solid", "seasons": [], "coverage": [], "layer": null }
+      "attributes": { "styles": [], "formality": 1, "warmth": 1, "colors": [], "pattern": "solid", "seasons": [], "coverage": [], "layer": null, "subType": "other", "fit": "regular", "length": "regular", "material": "cotton", "waterproof": false, "patternScale": "solid" }
     }
   ]
 }`
 
-    const userPrompt = `Identify and locate up to ${limit} individual clothing items and fashion accessories in this photo with their box_2d, most prominent first. Each physical item once; a pair counts as one item; return fewer if the photo has fewer. The user is adding this under category: "${defaultCategory}". If only 1 item is shown, output only that 1 item.`
+    const userPrompt = `Identify and locate up to ${limit} individual clothing items and fashion accessories in this photo with their box_2d, most prominent first. Each physical item once; a pair counts as one item; return fewer if the photo has fewer. The user is adding this under category: "${defaultCategory}". If only 1 item is shown, output only that 1 item. If there is no real clothing or accessory for people in the photo, return {"items": []}.`
 
     try {
       const res = await this.fetchImpl(OPENROUTER_CHAT_API_URL, {
@@ -593,7 +630,7 @@ Return strictly a JSON object:
         const detail = await readErrorDetail(res)
         if (res.status === 402 || QUOTA_ERROR_PATTERN.test(detail)) throw quotaError('Vision', res.status, detail)
         console.warn(`[Vision AI] HTTP ${res.status} from ${model}: ${detail}. Falling back to single target.`)
-        return [this.createFallbackTarget(defaultCategory)]
+        return [this.createFallbackTarget(defaultCategory, true)]
       }
 
       const json = (await res.json()) as {
@@ -602,7 +639,7 @@ Return strictly a JSON object:
       const rawContent = json.choices?.[0]?.message?.content
       if (!rawContent) {
         console.warn(`[Vision AI] ${model} returned no content (finish_reason=${json.choices?.[0]?.finish_reason ?? 'unknown'}). Falling back to single target.`)
-        return [this.createFallbackTarget(defaultCategory)]
+        return [this.createFallbackTarget(defaultCategory, true)]
       }
 
       let cleanJson = rawContent.trim()
@@ -625,6 +662,11 @@ Return strictly a JSON object:
           continue
         }
 
+        // Không có cả tên lẫn mô tả: model không chắc đó là món đồ thật (vd. áo của thú bông), bỏ qua.
+        if (!raw.name?.trim() && !raw.description?.trim()) {
+          console.warn(`[Vision AI] Skipped "${cat}" item without name or description`)
+          continue
+        }
         const name = (raw.name || DEFAULT_CATEGORY_NAMES[cat] || 'Món đồ').trim()
         const description = (raw.description || DEFAULT_CATEGORY_DESCRIPTIONS[cat] || 'clothing item').trim()
         const box_2d = parseBox2d(raw.box_2d ?? raw.box)
@@ -643,8 +685,9 @@ Return strictly a JSON object:
       }
 
       if (validTargets.length === 0) {
-        console.warn(`[Vision AI] No usable items in response (${rawList.length} raw). Falling back to single target.`)
-        return [this.createFallbackTarget(defaultCategory)]
+        // Model đã xem ảnh và không thấy món nào: trả rỗng để nơi gọi báo "không nhận ra", không bịa món.
+        console.warn(`[Vision AI] No usable items in response (${rawList.length} raw).`)
+        return []
       }
 
       // Reorder so that the target matching defaultCategory is placed at index 0 (primary item)
@@ -658,14 +701,15 @@ Return strictly a JSON object:
     } catch (error) {
       if (error instanceof ImageProviderError) throw error
       console.warn(`[AI Extract] Vision detection failed (${error instanceof Error ? `${error.name}: ${error.message}` : 'unknown'}); using default category`)
-      return [this.createFallbackTarget(defaultCategory)]
+      return [this.createFallbackTarget(defaultCategory, true)]
     }
   }
 
-  private createFallbackTarget(category: GarmentCategory): GarmentTarget {
+  private createFallbackTarget(category: GarmentCategory, visionFailed = false): GarmentTarget {
     return {
       category,
       isFallback: true,
+      ...(visionFailed ? { visionFailed: true } : {}),
       name: DEFAULT_CATEGORY_NAMES[category] || 'Món đồ chính',
       description: DEFAULT_CATEGORY_DESCRIPTIONS[category] || 'clothing item',
     }

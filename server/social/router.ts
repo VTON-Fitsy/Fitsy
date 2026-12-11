@@ -3,6 +3,7 @@ import sharp from 'sharp'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { SocialService } from './social-service.js'
+import type { SharedOutfit, SocialProfileView, SocialSnapshot } from './types.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 
 const avatarUpload = createImageUpload(1).single('avatar')
@@ -12,22 +13,61 @@ const imageKeyFromUrl = (value: string) => {
   try { return decodeURIComponent(value.slice('/uploads/'.length)) } catch { return null }
 }
 
+export type SocialRouterHooks = {
+  /**
+   * Xoá bài KOC (koc_posts + dòng social_posts + ảnh) khi id là bài của KOC Studio.
+   * Trả true nếu đã xử lý; false để router xoá bài mạng xã hội như thường.
+   */
+  deleteKocPost?: (userId: string, postId: string) => Promise<boolean>
+  /** false: luồng KOC chưa ra mắt, ẩn bài, hồ sơ KOC và nguồn cảm hứng KOC khỏi phản hồi. Mặc định true. */
+  kocEnabled?: boolean | (() => boolean | Promise<boolean>)
+}
+
+const REVIEW_KINDS = new Set(['koc-post-approved', 'koc-post-rejected', 'product-approved', 'product-rejected', 'koc-post-report-hidden'])
+const dropInspiration = (outfit: SharedOutfit): SharedOutfit => {
+  if (!outfit.inspiration) return outfit
+  const { inspiration: _inspiration, ...rest } = outfit
+  return rest
+}
+/** Bỏ mọi dấu vết KOC khỏi snapshot mạng xã hội khi luồng KOC đang tắt. */
+export const withoutKocSnapshot = (snapshot: SocialSnapshot): SocialSnapshot => ({
+  ...snapshot,
+  posts: snapshot.posts.filter(post => !post.owner.koc),
+  creatorFeed: snapshot.creatorFeed.filter(post => !post.owner.koc),
+  creators: snapshot.creators.filter(creator => !creator.person.koc),
+  following: snapshot.following.filter(person => !person.koc),
+  followingIds: snapshot.followingIds.filter(id => !snapshot.following.some(person => person.id === id && person.koc)),
+  notifications: snapshot.notifications.filter(item => !REVIEW_KINDS.has(item.kind)),
+  polls: snapshot.polls.map(poll => ({ ...poll, outfits: poll.outfits.map(dropInspiration) })),
+})
+const withoutKocProfile = (view: SocialProfileView): SocialProfileView => ({
+  ...view,
+  posts: view.posts.filter(post => !post.owner.koc),
+  outfits: view.outfits.map(dropInspiration),
+  polls: view.polls.map(poll => ({ ...poll, outfits: poll.outfits.map(dropInspiration) })),
+})
+
 export function createSocialRouter(
   store: SocialService,
   images: ImageStorage,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
+  hooks: SocialRouterHooks = {},
 ) {
   const router = Router()
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next() })
-  router.get('/', async (req,res,next) => { try { res.json(await store.snapshot(req.authUser.id)) } catch (error) { next(error) } })
-  router.get('/search', async (req,res,next) => { try { res.json(await store.search(req.authUser.id, String(req.query.q ?? ''))) } catch (error) { next(error) } })
+  const kocOn = async () => (typeof hooks.kocEnabled === 'function' ? await hooks.kocEnabled() : hooks.kocEnabled ?? true)
+  const out = async (snapshot: SocialSnapshot) => ((await kocOn()) ? snapshot : withoutKocSnapshot(snapshot))
+  router.get('/', async (req,res,next) => { try { const snapshot = await store.snapshot(req.authUser.id); res.json(await out(snapshot)) } catch (error) { next(error) } })
+  router.get('/search', async (req,res,next) => { try { const people = await store.search(req.authUser.id, String(req.query.q ?? '')); res.json((await kocOn()) ? people : people.filter(person => !person.koc)) } catch (error) { next(error) } })
   router.get('/invite', async (req,res,next) => { try { res.json(await store.resolveInvite(req.authUser.id, String(req.query.code ?? ''))) } catch (error) { next(error) } })
-  router.get('/followers', async (req,res,next) => { try {
-    const offset = Math.max(0, Math.floor(Number(req.query.offset ?? 0)) || 0)
-    const limit = Math.min(50, Math.max(1, Math.floor(Number(req.query.limit ?? 30)) || 30))
-    res.json(await store.followers(req.authUser.id, offset, limit))
-  } catch (error) { next(error) } })
-  router.get('/profile/:id', async (req,res,next) => { try { res.json(await store.profile(req.authUser.id, String(req.params.id))) } catch (error) { next(error) } })
+  router.get('/profile/:id', async (req,res,next) => {
+    try {
+      const view = await store.profile(req.authUser.id, String(req.params.id)) as SocialProfileView
+      if (await kocOn()) { res.json(view); return }
+      if (view.person.koc) { res.status(404).json({ message: 'Không tìm thấy người dùng.' }); return }
+      res.json(withoutKocProfile(view))
+    } catch (error) { next(error) }
+  })
   // Moderation lives under /api/admin/moderation (admin router), where every action is audited.
   router.post('/avatar', avatarUpload, async (req,res,next) => {
     let savedKey: string | null = null
@@ -53,7 +93,7 @@ export function createSocialRouter(
       const oldKey = imageKeyFromUrl(before.me.avatar)
       if (oldKey && oldKey !== savedKey) await discardImages(cleanup, [oldKey], 'avatar_replaced')
       savedKey = null
-      res.json(updated)
+      res.json(await out(updated))
     } catch (error) {
       await discardImages(cleanup, [savedKey], 'avatar_upload_failed')
       next(error)
@@ -63,7 +103,7 @@ export function createSocialRouter(
     try {
       const before = await store.snapshot(req.authUser.id)
       if (!before.me.avatar) {
-        res.json(before)
+        res.json(await out(before))
         return
       }
       const updated = await store.act(req.authUser.id, 'settings', {
@@ -74,7 +114,7 @@ export function createSocialRouter(
       })
       const oldKey = imageKeyFromUrl(before.me.avatar)
       await discardImages(cleanup, [oldKey], 'avatar_removed')
-      res.json(updated)
+      res.json(await out(updated))
     } catch (error) {
       next(error)
     }
@@ -111,7 +151,7 @@ export function createSocialRouter(
         recipientIds:parseIds(req.body?.recipientIds),
       })
       savedKeys.length = 0
-      res.json(updated)
+      res.json(await out(updated))
     } catch (error) {
       await discardImages(cleanup, savedKeys, 'post_upload_failed')
       next(error)
@@ -119,12 +159,17 @@ export function createSocialRouter(
   })
   router.post('/post-delete', async (req,res,next) => {
     try {
+      const postId = typeof req.body?.id === 'string' ? req.body.id : ''
+      if (postId && hooks.deleteKocPost && await hooks.deleteKocPost(req.authUser.id, postId)) {
+        res.json(await out(await store.snapshot(req.authUser.id)))
+        return
+      }
       const before = await store.snapshot(req.authUser.id)
       const post = before.posts.find(item => item.id === req.body?.id && item.owner.id === req.authUser.id)
         ?? before.creatorFeed.find(item => item.id === req.body?.id && item.owner.id === req.authUser.id)
       const updated = await store.act(req.authUser.id, 'post-delete', req.body ?? {})
       await discardImages(cleanup, (post?.imageUrls ?? []).map(imageKeyFromUrl), 'post_deleted')
-      res.json(updated)
+      res.json(await out(updated))
     } catch (error) { next(error) }
   })
   router.post('/:action', async (req,res,next) => {
@@ -134,7 +179,7 @@ export function createSocialRouter(
         res.status(404).json({ message:'Thao tác không khả dụng.' })
         return
       }
-      res.json(await store.act(req.authUser.id, action, req.body ?? {}))
+      res.json(await out(await store.act(req.authUser.id, action, req.body ?? {})))
     } catch (error) { next(error) }
   })
   return router

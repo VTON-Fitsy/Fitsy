@@ -6,8 +6,9 @@ import { PressableScale } from '@/components/pressable-scale';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { lookKey, type SavedLook } from '@/services/looks-api';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
+import { t } from '@/i18n';
 
 type SavedLooksProps = {
   looks: SavedLook[];
@@ -21,6 +22,7 @@ type SavedLooksProps = {
  * nhấn giữ để bỏ lưu. Món đã bị xoá khỏi tủ thì không hiện; bộ không còn đủ 2 món thì ẩn.
  */
 export function SavedLooks({ looks, garments, onApply, onRemove }: SavedLooksProps) {
+  const colors = useColors();
   const { session } = useAuth();
   const byId = new Map(garments.map((item) => [item.id, item]));
   const usable = looks
@@ -30,9 +32,7 @@ export function SavedLooks({ looks, garments, onApply, onRemove }: SavedLooksPro
 
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700', fontSize: 11, letterSpacing: 0.3 }}>
-        BỘ ĐÃ LƯU
-      </AppText>
+      <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700', fontSize: 11, letterSpacing: 0.3 }}>{t('BỘ ĐÃ LƯU')}</AppText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
         {usable.map(({ look, items }) => {
           const names = items.map((item) => item.name).join(', ');
@@ -41,9 +41,9 @@ export function SavedLooks({ looks, garments, onApply, onRemove }: SavedLooksPro
               // Khoá theo tập món: bộ vừa lưu đổi từ id tạm sang id thật mà không bị gắn lại.
               key={lookKey(look.garmentIds)}
               accessibilityRole="button"
-              accessibilityLabel={`Bộ đã lưu: ${names}`}
-              accessibilityHint="Chạm để chọn bộ này, nhấn giữ để bỏ lưu"
-              accessibilityActions={[{ name: 'longpress', label: 'Bỏ lưu bộ này' }]}
+              accessibilityLabel={t('Bộ đã lưu: {0}', names)}
+              accessibilityHint={t('Chạm để chọn bộ này, nhấn giữ để bỏ lưu')}
+              accessibilityActions={[{ name: 'longpress', label: t('Bỏ lưu bộ này') }]}
               onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === 'longpress') onRemove(look); }}
               scaleTo={0.97}
               delayLongPress={450}

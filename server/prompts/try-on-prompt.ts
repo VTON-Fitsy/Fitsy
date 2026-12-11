@@ -162,9 +162,17 @@ type TryOnPromptInput = {
   hasReferenceImage: boolean
   garments?: GarmentPromptInfo[]
   preservePose?: boolean
-  /** true: giữ nguyên bối cảnh/nền của ảnh gốc; false: nền studio xám trơn. */
-  keepBackground?: boolean
 }
+
+/**
+ * Nếu người trong ảnh gốc đang ngồi/tựa/đứng trên một vật thể không phải trang phục (ghế, xe máy,
+ * xe đạp, ghế sofa, bậc thang...), bỏ vật thể đó và dùng tư thế đứng mặc định thay vì giữ dáng ngồi.
+ */
+const NON_APPAREL_OBJECT_RULE = `NON-APPAREL OBJECTS (OVERRIDES POSE PRESERVATION):
+- If the person in IMAGE 1 is seated, leaning, or posed on or with any object that is not clothing (a chair, stool, sofa, motorbike, bicycle, car, bench, stairs, railing, table, or similar), do NOT keep that object and do NOT keep the pose that depends on it.
+- Instead use the DEFAULT POSE: standing upright, relaxed, facing the camera, feet on the ground, arms naturally at the sides.
+- Never draw the chair, vehicle, or any such prop in the result.
+- Only clothing and accessories worn by the person may be kept from IMAGE 1.`
 
 function buildGarmentDetails(garments?: GarmentPromptInfo[]): string {
   if (!garments || garments.length === 0) {
@@ -176,7 +184,7 @@ ${garments
   .map(
     (g, idx) =>
       `- Garment Reference ${idx + 1}
-  Name: "${g.name}"
+  Name: "${g.name}"${g.shopPhoto ? '\n  Source: shop product photo' : ''}
   Placement hint: ${getPlacementHint(g.name, g.category)}`,
   )
   .join('\n')}
@@ -189,7 +197,11 @@ HOW TO INTERPRET EACH ITEM:
 - If the item name and image differ slightly, preserve the actual visible design from the image rather than redesigning it to fit the wording.
 - Keep every supplied item separate, recognizable, and physically plausible.
 - Do not merge, duplicate, replace, or invent items.
-- Footwear and socks are always worn as one matching pair: one on the left foot and one on the right foot, mirrored versions of the same design. Never show a single shoe or a bare foot because the reference shows only one shoe.`
+- Footwear and socks are always worn as one matching pair: one on the left foot and one on the right foot, mirrored versions of the same design. Never show a single shoe or a bare foot because the reference shows only one shoe.${
+  garments.some((g) => g.shopPhoto)
+    ? '\n- A "shop product photo" may also show a model, a background, text overlays, or a collage of color variants. Take only the named item from it; never copy the model\'s face, hair, body, pose, or any other item, text, or background from that photo.'
+    : ''
+}`
 }
 
 export function buildTryOnPrompt({
@@ -198,7 +210,6 @@ export function buildTryOnPrompt({
   hasReferenceImage,
   garments,
   preservePose = true,
-  keepBackground = false,
 }: TryOnPromptInput): string {
   const garmentDetails = buildGarmentDetails(garments)
 
@@ -251,14 +262,11 @@ BACK-VIEW REQUIREMENTS:
 - If a rear detail is not visible in any reference, infer only physically necessary construction. Do not invent new logos, text, graphics, pockets, straps, or decorative elements.
 - Preserve asymmetrical item placement on the correct anatomical side.
 - Keep hair and accessories in physically natural positions; do not move them merely to expose clothing.
-${
-  keepBackground
-    ? `- Keep the SAME background, environment, and scene as the FINAL INPUT IMAGE (the generated front view). The camera stays in place and only the person turns around, so the location, objects, colors, and lighting of the scene must stay the same. Do not replace it with a studio backdrop.
-- Lighting and shadows must stay consistent with that scene. Full body visible from head to feet.`
-    : '- Plain light-gray studio background, even studio lighting, realistic shadows, full body visible from head to feet.'
-}
+- Plain light-gray studio background, even studio lighting, realistic shadows, full body visible from head to feet.
 
 ${rearPoseInstruction}
+
+${NON_APPAREL_OBJECT_RULE}
 
 ${layeringInstruction}
 
@@ -314,24 +322,18 @@ ITEM FIDELITY:
 
 ${poseInstruction}
 
+${NON_APPAREL_OBJECT_RULE}
+
 ${layeringInstruction}
 
 ${garmentDetails}
 
 ${rearSpecificInstruction}
 
-${
-  keepBackground
-    ? `SCENE:
-- Keep the original background, environment, and scene from IMAGE 1 exactly as they are: same location, objects, colors, camera position, and framing.
-- Only the person's outfit changes. Do not replace, blur, clean up, or restyle the background, and do not replace it with a studio backdrop.
-- Match the original lighting direction and color of IMAGE 1, with realistic shadows consistent with that scene.
-- Full body visible from head to feet.`
-    : `SCENE:
-- Plain light-gray studio background.
+SCENE:
+- Plain light-gray studio background. Do not keep the original background or any object from IMAGE 1's surroundings.
 - Even studio lighting and realistic shadows.
-- Full body visible from head to feet.`
-}
+- Full body visible from head to feet.
 - Natural fit, realistic folds, correct occlusion, and coherent anatomy.
 
 QUALITY / FAILURE AVOIDANCE:

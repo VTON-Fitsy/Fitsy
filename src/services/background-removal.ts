@@ -1,4 +1,5 @@
 import { wardrobePhotoMaxBytes, wardrobePhotoTypes } from '../shared/wardrobe/photo-intake'
+import { t } from '../i18n'
 
 const ALLOWED_TYPES = new Set<string>(wardrobePhotoTypes)
 const ALPHA_THRESHOLD = 12
@@ -12,9 +13,9 @@ export type VisiblePixelBounds = {
 }
 
 export const validateGarmentImage = (file: File): string | null => {
-  if (!ALLOWED_TYPES.has(file.type)) return 'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.'
-  if (!file.size) return 'Tệp ảnh không có dữ liệu.'
-  if (file.size > wardrobePhotoMaxBytes) return 'Ảnh phải nhỏ hơn hoặc bằng 10 MB.'
+  if (!ALLOWED_TYPES.has(file.type)) return t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.')
+  if (!file.size) return t('Tệp ảnh không có dữ liệu.')
+  if (file.size > wardrobePhotoMaxBytes) return t('Ảnh phải nhỏ hơn hoặc bằng 10 MB.')
   return null
 }
 
@@ -53,7 +54,7 @@ const canvasToWebpBlob = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
       if (blob) resolve(blob)
-      else reject(new Error('Không thể xuất ảnh WebP đã cắt.'))
+      else reject(new Error(t('Không thể xuất ảnh WebP đã cắt.')))
     }, 'image/webp', 0.92)
   })
 
@@ -64,7 +65,7 @@ export const cropTransparentArea = async (blob: Blob): Promise<Blob> => {
     sourceCanvas.width = bitmap.width
     sourceCanvas.height = bitmap.height
     const sourceContext = sourceCanvas.getContext('2d', { willReadFrequently: true })
-    if (!sourceContext) throw new Error('Trình duyệt không hỗ trợ xử lý canvas.')
+    if (!sourceContext) throw new Error(t('Trình duyệt không hỗ trợ xử lý canvas.'))
 
     sourceContext.drawImage(bitmap, 0, 0)
     const imageData = sourceContext.getImageData(0, 0, bitmap.width, bitmap.height)
@@ -84,7 +85,7 @@ export const cropTransparentArea = async (blob: Blob): Promise<Blob> => {
     outputCanvas.width = cropWidth
     outputCanvas.height = cropHeight
     const outputContext = outputCanvas.getContext('2d')
-    if (!outputContext) throw new Error('Trình duyệt không hỗ trợ xuất canvas.')
+    if (!outputContext) throw new Error(t('Trình duyệt không hỗ trợ xuất canvas.'))
 
     outputContext.drawImage(
       bitmap,

@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/components/app-text';
-import { colors, radius, spacing } from '@/theme';
+import { radius, spacing, useColors } from '@/theme';
+import { t } from '@/i18n';
 
 const OPEN_MS = 320;
 const CLOSE_MS = 220;
@@ -27,6 +28,7 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
   children: ReactNode;
   dismissable?: boolean;
 }) {
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
@@ -85,7 +87,7 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
       <GestureHandlerRootView style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior="padding" style={{ flex: 1, justifyContent: 'flex-end' }}>
           <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(20, 26, 60, 0.45)' }, backdropStyle]}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Đóng" onPress={requestClose} style={{ flex: 1 }}/>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Đóng')} onPress={requestClose} style={{ flex: 1 }}/>
           </Animated.View>
           <Animated.View
             accessibilityViewIsModal

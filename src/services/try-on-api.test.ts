@@ -47,3 +47,32 @@ it('reuses the request key after a timeout and recovers the exact receipt after 
   await tryOnApi.generateAngle('front', ['garment'], true, true)
   expect(requestedKey(2)).not.toBe(originalKey)
 })
+
+it('gửi món từ bài KOC và cờ ghi nguồn trong thân yêu cầu, tách khoá chống trùng theo món', async () => {
+  vi.useRealTimers()
+  const ok = () => new Response(JSON.stringify({ angle: 'front', imageUrl: '/uploads/remix.webp', createdAt: 'now' }))
+  mock.mockImplementation(async () => ok())
+  const remix = { kocItems: [{ postId: 'post-1', position: 2 }], creditInspiration: false }
+
+  await tryOnApi.generateAngle('front', [], true, true, remix)
+  expect(mock.mock.calls[0]?.[0]).toBe('/api/generations/angles/front')
+  expect(JSON.parse(String(mock.mock.calls[0]?.[1]?.body))).toEqual({
+    garmentIds: [], privacyConfirmed: true, preservePose: true,
+    kocItems: [{ postId: 'post-1', position: 2 }], creditInspiration: false,
+  })
+
+  await tryOnApi.generateAngle('front', ['garment'], true, true)
+  expect(JSON.parse(String(mock.mock.calls[1]?.[1]?.body))).not.toHaveProperty('kocItems')
+  expect(requestedKey(1)).not.toBe(requestedKey(0))
+})
+
+it('đổi cờ ghi nguồn cảm hứng của một bộ đồ', async () => {
+  vi.useRealTimers()
+  mock.mockResolvedValueOnce(new Response(JSON.stringify({ credit: false })))
+  await expect(tryOnApi.setInspirationCredit('outfit-1', false)).resolves.toBe(false)
+  expect(mock.mock.calls[0]?.[0]).toBe('/api/generations/outfits/outfit-1/inspiration')
+  expect(mock.mock.calls[0]?.[1]).toMatchObject({ method: 'PUT', body: JSON.stringify({ credit: false }) })
+
+  mock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Không tìm thấy nguồn cảm hứng.' }), { status: 404 }))
+  await expect(tryOnApi.setInspirationCredit('outfit-1', true)).rejects.toThrow('Không tìm thấy nguồn cảm hứng.')
+})

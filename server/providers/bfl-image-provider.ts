@@ -2,7 +2,7 @@ import sharp from 'sharp'
 import { buildTryOnPrompt } from '../prompts/try-on-prompt.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, aiImageSemaphore } from './ai-concurrency.js'
-import type { GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
+import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 
 /**
@@ -186,7 +186,6 @@ export class BflImageProvider implements ImageProvider {
           hasReferenceImage: Boolean(input.referenceImageUrl),
           garments: input.garments,
           preservePose: input.preservePose,
-          keepBackground: input.keepBackground,
         }),
         images,
         resolution: this.options.resolution,
@@ -282,7 +281,17 @@ export class BflImageProvider implements ImageProvider {
   }
 
   /** URL ký (R2) nếu kho ảnh hỗ trợ, ngược lại base64 đã thu nhỏ. */
-  private async referenceFor(source: string): Promise<string> {
+  private async referenceFor(source: GarmentImageSource): Promise<string> {
+    if (typeof source !== 'string') {
+      // Ảnh sản phẩm KOC đã tải sẵn trong bộ nhớ: kiểm tra lại rồi gửi base64.
+      if (source.buffer.length === 0 || source.buffer.length > MAX_INPUT_IMAGE_BYTES) {
+        throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào vượt quá 10MB hoặc không có dữ liệu.')
+      }
+      if (!ALLOWED_IMAGE_TYPES.has(source.mimeType) || detectMimeType(source.buffer) !== source.mimeType) {
+        throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào có định dạng không hợp lệ.')
+      }
+      return this.toBase64(source.buffer)
+    }
     let url: URL
     try {
       url = new URL(source, this.options.baseUrl)

@@ -8,9 +8,11 @@ import {
   type PersonImageHistoryRecord,
   type PersonImageRecord,
 } from './person-image.js'
-import type { SavedOutfitRecord } from './saved-outfit.js'
+import { parseOutfitKocItems, type OutfitInspirationSource, type SavedOutfitRecord } from './saved-outfit.js'
 import { lookKey, lookTimestamp, type SavedLookRecord, type WornDayRecord } from './saved-look.js'
 import type { FeedbackEventRecord, FeedbackKind } from './outfit-feedback.js'
+import { parseStoredStyleProfile } from '../recommendations/style-profile.js'
+import type { StyleProfile } from '../recommendations/types.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { DeletedUserData, UserDataRepository } from './user-data-repository.js'
@@ -109,6 +111,12 @@ export class SqliteUserDataRepository implements UserDataRepository {
         garment_ids_json TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, worn_on)
+      );
+
+      CREATE TABLE IF NOT EXISTS style_profiles (
+        user_id TEXT PRIMARY KEY,
+        profile_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
       );
 
       CREATE TABLE IF NOT EXISTS outfit_feedback (
@@ -225,6 +233,16 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     }
     this.database.exec('CREATE INDEX IF NOT EXISTS idx_saved_outfits_user_created ON saved_outfits(user_id, created_at DESC)')
     if (!refreshedSavedColumns.some(c => c.name === 'title')) this.database.exec('ALTER TABLE saved_outfits ADD COLUMN title TEXT')
+    // Bước 3 KOC (migration 030): món tạm từ bài KOC và nguồn cảm hứng của bộ đồ.
+    if (!refreshedSavedColumns.some(c => c.name === 'koc_items_json')) {
+      this.database.exec("ALTER TABLE saved_outfits ADD COLUMN koc_items_json TEXT NOT NULL DEFAULT '[]'")
+    }
+    if (!refreshedSavedColumns.some(c => c.name === 'inspiration_post_id')) {
+      this.database.exec('ALTER TABLE saved_outfits ADD COLUMN inspiration_post_id TEXT')
+    }
+    if (!refreshedSavedColumns.some(c => c.name === 'inspiration_credit')) {
+      this.database.exec('ALTER TABLE saved_outfits ADD COLUMN inspiration_credit INTEGER NOT NULL DEFAULT 0')
+    }
     // Ảnh đang dùng từ trước khi có lịch sử trở thành mục đầu tiên của lịch sử.
     const missingHistory = this.database.prepare(`
       SELECT p.* FROM person_image p WHERE NOT EXISTS (
@@ -417,7 +435,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     const paginated = options?.limit !== undefined
     const rows = this.database.prepare(`
       SELECT id, front_image_url, front_image_key, back_image_url, back_image_key,
-        garment_ids_json, created_at, title
+        garment_ids_json, created_at, title, koc_items_json, inspiration_post_id, inspiration_credit
       FROM saved_outfits
       WHERE user_id = ?
       ORDER BY created_at DESC
@@ -431,6 +449,9 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       title: string | null
       garment_ids_json: string
       created_at: string
+      koc_items_json: string | null
+      inspiration_post_id: string | null
+      inspiration_credit: number | null
     }>
     return rows.map((row) => ({
       id: row.id,
@@ -441,6 +462,9 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       ...(row.title === null ? {} : { title:row.title }),
       garmentIds: JSON.parse(row.garment_ids_json) as string[],
       createdAt: row.created_at,
+      kocItems: parseOutfitKocItems(row.koc_items_json),
+      inspirationPostId: row.inspiration_post_id ?? null,
+      inspirationCredit: Boolean(row.inspiration_post_id) && Boolean(row.inspiration_credit),
     }))
   }
 
@@ -460,13 +484,14 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
   }
 
   saveOutfit(userId: string, record: SavedOutfitRecord): void {
+    // Cột KOC không có trong record (undefined) thì giữ giá trị cũ khi cập nhật (lần lưu góc sau).
     this.database.prepare(`
       INSERT INTO saved_outfits (
         id, user_id, front_image_url, front_image_key, back_image_url, back_image_key,
-        garment_ids_json, created_at
+        garment_ids_json, created_at, koc_items_json, inspiration_post_id, inspiration_credit
       ) VALUES (
         @id, @userId, @frontImageUrl, @frontImageKey, @backImageUrl, @backImageKey,
-        @garmentIdsJson, @createdAt
+        @garmentIdsJson, @createdAt, COALESCE(@kocItemsJson, '[]'), @inspirationPostId, COALESCE(@inspirationCredit, 0)
       )
       ON CONFLICT(id) DO UPDATE SET
         front_image_url = excluded.front_image_url,
@@ -474,8 +499,24 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
         back_image_url = excluded.back_image_url,
         back_image_key = excluded.back_image_key,
         garment_ids_json = excluded.garment_ids_json,
-        created_at = excluded.created_at
-    `).run({ userId, ...record, garmentIdsJson: JSON.stringify(record.garmentIds) })
+        created_at = excluded.created_at,
+        koc_items_json = COALESCE(@kocItemsJson, saved_outfits.koc_items_json),
+        inspiration_post_id = CASE WHEN @hasInspirationPost = 1 THEN excluded.inspiration_post_id ELSE saved_outfits.inspiration_post_id END,
+        inspiration_credit = COALESCE(@inspirationCredit, saved_outfits.inspiration_credit)
+    `).run({
+      id: record.id,
+      userId,
+      frontImageUrl: record.frontImageUrl,
+      frontImageKey: record.frontImageKey,
+      backImageUrl: record.backImageUrl,
+      backImageKey: record.backImageKey,
+      createdAt: record.createdAt,
+      garmentIdsJson: JSON.stringify(record.garmentIds),
+      kocItemsJson: record.kocItems === undefined ? null : JSON.stringify(record.kocItems),
+      inspirationPostId: this.existingKocPostId(record.inspirationPostId ?? null),
+      inspirationCredit: record.inspirationCredit === undefined ? null : record.inspirationCredit ? 1 : 0,
+      hasInspirationPost: record.inspirationPostId === undefined ? 0 : 1,
+    })
   }
 
   saveOutfitIfBelowLimit(userId: string, record: SavedOutfitRecord, maxItems: number): boolean {
@@ -499,6 +540,39 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     const outfit = this.listSavedOutfits(userId).find((item) => item.id === id) ?? null
     if (outfit) this.database.prepare('DELETE FROM saved_outfits WHERE user_id = ? AND id = ?').run(userId, id)
     return outfit
+  }
+
+  setInspirationCredit(userId: string, id: string, credit: boolean): boolean {
+    return this.database.prepare(
+      'UPDATE saved_outfits SET inspiration_credit = ? WHERE user_id = ? AND id = ? AND inspiration_post_id IS NOT NULL',
+    ).run(credit ? 1 : 0, userId, id).changes === 1
+  }
+
+  /**
+   * Như câu PostgreSQL `(SELECT k.id FROM koc_posts k WHERE k.id = $10)`: bài không còn thì lưu null.
+   * Chưa có bảng koc_posts (tệp thử chỉ có dữ liệu người dùng) thì giữ nguyên id.
+   */
+  private existingKocPostId(postId: string | null): string | null {
+    if (!postId) return null
+    const table = this.database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'koc_posts'").get()
+    if (!table) return postId
+    return this.database.prepare('SELECT 1 FROM koc_posts WHERE id = ?').get(postId) ? postId : null
+  }
+
+  inspirationSources(postIds: string[]): Record<string, OutfitInspirationSource> {
+    const ids = [...new Set(postIds.filter((id) => typeof id === 'string' && id.length > 0))]
+    if (!ids.length) return {}
+    // koc_posts do SqliteKocRepository tạo, users do AuthStore tạo (cùng tệp fitting-room.sqlite).
+    const tables = new Set((this.database.prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('koc_posts', 'users')",
+    ).all() as Array<{ name: string }>).map((row) => row.name))
+    if (!tables.has('koc_posts')) return {}
+    const name = tables.has('users') ? '(SELECT u.display_name FROM users u WHERE u.id = k.owner_id)' : 'NULL'
+    const rows = this.database.prepare(`SELECT k.id, k.owner_id, k.status, ${name} AS display_name FROM koc_posts k
+      WHERE k.id IN (${ids.map(() => '?').join(',')})`).all(...ids) as Array<{ id: string; owner_id: string; status: string; display_name: string | null }>
+    return Object.fromEntries(rows.map((row) => [row.id, {
+      kocId: row.owner_id, kocName: row.display_name?.trim() || null, published: row.status === 'published',
+    }]))
   }
 
   isImageKeySaved(userId: string, key: string): boolean {
@@ -623,6 +697,19 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     return result.changes === 1
   }
 
+  getStyleProfile(userId: string): StyleProfile | null {
+    const row = this.database.prepare('SELECT profile_json FROM style_profiles WHERE user_id = ?').get(userId) as { profile_json: string } | undefined
+    return row ? parseStoredStyleProfile(row.profile_json) : null
+  }
+
+  saveStyleProfile(userId: string, profile: StyleProfile): StyleProfile {
+    this.database.prepare(`
+      INSERT INTO style_profiles (user_id, profile_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET profile_json = excluded.profile_json, updated_at = excluded.updated_at
+    `).run(userId, JSON.stringify(profile), new Date().toISOString())
+    return profile
+  }
+
   clearAllUserData(userId: string): DeletedUserData {
     const clear = this.database.transaction(() => {
       const personImageKey = this.getPersonImage(userId)?.imageKey ?? null
@@ -641,6 +728,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       this.database.prepare('DELETE FROM saved_looks WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM style_profiles WHERE user_id = ?').run(userId)
       return {
         personImageKey,
         resultImageKeys: [...new Set([

@@ -5,8 +5,9 @@ import { AppText } from '@/components/app-text';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { colors, radius, spacing, useBrandColors } from '@/theme';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PersonImageHistoryItem } from '@/types/api';
+import { t } from '@/i18n';
 
 type Props = {
   items: PersonImageHistoryItem[];
@@ -22,33 +23,34 @@ type Props = {
  * giữ lâu để xoá khỏi lịch sử. Chỉ hiện khi có từ 2 ảnh trở lên.
  */
 export function PersonImageHistoryStrip({ items, max, busyId, disabled, onSelect, onDelete }: Props) {
+  const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
   if (items.length < 2) return null;
   const confirmDelete = (item: PersonImageHistoryItem) => {
     haptic.warning();
     Alert.alert(
-      'Xoá ảnh khỏi lịch sử?',
+      t('Xoá ảnh khỏi lịch sử?'),
       item.active
-        ? 'Đây là ảnh đang dùng. Outfit đã lưu vẫn được giữ trong mục Outfit.'
-        : 'Outfit đã lưu từ ảnh này vẫn được giữ trong mục Outfit.',
+        ? t('Đây là ảnh đang dùng. Outfit đã lưu vẫn được giữ trong mục Outfit.')
+        : t('Outfit đã lưu từ ảnh này vẫn được giữ trong mục Outfit.'),
       [
-        { text: 'Huỷ', style: 'cancel' },
-        { text: 'Xoá ảnh', style: 'destructive', onPress: () => onDelete(item) },
+        { text: t('Huỷ'), style: 'cancel' },
+        { text: t('Xoá ảnh'), style: 'destructive', onPress: () => onDelete(item) },
       ],
     );
   };
   return <View style={{ gap: spacing.xs }}>
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-      <AppText variant="caption" style={{ flex: 1, fontWeight: '700', color: colors.label }}>Ảnh đã dùng</AppText>
+      <AppText variant="caption" style={{ flex: 1, fontWeight: '700', color: colors.label }}>{t('Ảnh đã dùng')}</AppText>
       <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{items.length}/{max}</AppText>
     </View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
       {items.map((item) => <Pressable
         key={item.id}
         accessibilityRole="button"
-        accessibilityLabel={item.active ? 'Ảnh đang dùng' : item.hasResults ? 'Dùng lại ảnh này, kèm kết quả thử đồ cũ' : 'Dùng lại ảnh này'}
-        accessibilityHint="Giữ lâu để xoá khỏi lịch sử"
+        accessibilityLabel={item.active ? t('Ảnh đang dùng') : item.hasResults ? t('Dùng lại ảnh này, kèm kết quả thử đồ cũ') : t('Dùng lại ảnh này')}
+        accessibilityHint={t('Giữ lâu để xoá khỏi lịch sử')}
         accessibilityState={{ selected: item.active, disabled: disabled && !item.active, busy: busyId === item.id }}
         disabled={disabled}
         onPress={() => { if (!item.active) { haptic.select(); onSelect(item); } }}
@@ -64,6 +66,6 @@ export function PersonImageHistoryStrip({ items, max, busyId, disabled, onSelect
         </View>}
       </Pressable>)}
     </ScrollView>
-    <AppText variant="caption">Chạm để dùng lại ảnh cũ và kết quả thử đồ của nó. Giữ lâu để xoá.</AppText>
+    <AppText variant="caption">{t('Chạm để dùng lại ảnh cũ và kết quả thử đồ của nó. Giữ lâu để xoá.')}</AppText>
   </View>;
 }

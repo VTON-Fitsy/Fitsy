@@ -1,5 +1,20 @@
 import type { MaybePromise } from '../storage/maybe-promise.js'
-import type { SocialPerson, SocialSnapshot } from './types.js'
+import type { ReviewNotificationKind, SocialPerson, SocialSnapshot } from './types.js'
+
+/** Bài KOC đã duyệt, đăng lên social_posts với cùng id (công khai, không nhóm). */
+export type CreatorPostPublication = {
+  id: string
+  ownerId: string
+  caption: string
+  imageUrls: string[]
+  createdAt: number
+}
+
+/**
+ * Quan hệ của một người xem: KOL/KOC đang theo dõi và người có chặn với họ.
+ * `blockedIds` gồm cả hai chiều (người tôi chặn và người chặn tôi).
+ */
+export type SocialRelations = { followingIds: string[]; blockedIds: string[] }
 
 export type ModerationReport = {
   id: string
@@ -22,8 +37,6 @@ export interface SocialService {
   search(userId: string, query: string): MaybePromise<SocialPerson[]>
   resolveInvite(userId: string, code: string): MaybePromise<SocialPerson>
   profile(userId: string, targetId: string): MaybePromise<unknown>
-  /** Người đang theo dõi `userId`, mới nhất trước. */
-  followers(userId: string, offset: number, limit: number): MaybePromise<{ items: SocialPerson[]; total: number; nextOffset: number | null }>
   trackTemporaryImage(userId: string, key: string): MaybePromise<void>
   canReadImage(userId: string, key: string): MaybePromise<boolean>
   /** Image keys referenced by the user's social content (avatar, posts, polls, temporary images). */
@@ -35,6 +48,21 @@ export interface SocialService {
   hideUserPosts?(userId: string): MaybePromise<number>
   /** Starts periodic background maintenance, when the implementation needs it. */
   startMaintenance?(intervalMs?: number): void
+  /** Đăng bài KOC đã duyệt: chèn dòng social_posts cùng id, visibility 'public', group_ids rỗng. */
+  publishCreatorPost?(post: CreatorPostPublication): MaybePromise<void>
+  /** Gỡ bài KOC khỏi social_posts. Không dọn ảnh (koc_posts vẫn giữ ảnh). */
+  removeCreatorPost?(postId: string): MaybePromise<void>
+  /** Gửi thông báo kết quả duyệt từ ngoài luồng act() (admin duyệt bài/sản phẩm). */
+  notify?(userId: string, actorId: string, kind: ReviewNotificationKind, targetId: string): MaybePromise<void>
+  /** Theo dõi và chặn (hai chiều) của người xem; bảng tin "Cảm hứng" dùng để lọc (SQLite cần). */
+  relations?(viewerId: string): MaybePromise<SocialRelations>
+  /** Tên, username, ảnh đại diện của các tài khoản (id không có thì bỏ qua). Không có email. */
+  publicPeople?(userIds: string[]): MaybePromise<Record<string, SocialPerson>>
+  /**
+   * Trong các id bài KOC, những bài còn trên bảng tin (chưa bị admin ẩn / gỡ). Chỉ store không JOIN được
+   * với koc_posts (SQLite) cần cài; PostgreSQL lọc bằng JOIN social_posts.hidden_at IS NULL.
+   */
+  visibleCreatorPostIds?(postIds: string[]): MaybePromise<string[]>
   act(userId: string, action: string, body: Record<string, unknown>): MaybePromise<SocialSnapshot>
   close(): MaybePromise<void>
 }

@@ -18,6 +18,46 @@ describe('PostgresUserDataRepository: bộ đã lưu và lịch sử đã mặc'
   })
   afterEach(async () => { await test.close() })
 
+  it('bộ đồ phối lại: lưu ảnh chụp món KOC và nguồn cảm hứng, góc sau không ghi đè, đọc tên KOC', async () => {
+    const KOC = '00000000-0000-4000-8000-000000000003'
+    const POST = '00000000-0000-4000-a000-000000000001'
+    const OUTFIT = '00000000-0000-4000-b000-000000000001'
+    await test.createUser(KOC, 'koc@example.com', 'Linh KOC')
+    await test.db.query("insert into koc_posts(id, owner_id, image_urls, status, published_at) values($1, $2, array['/uploads/k.webp'], 'published', now())", [POST, KOC])
+    const kocItems = [{ postId: POST, position: 2, productId: G(9), label: 'Chân váy', title: 'Chân váy xếp ly', imageUrl: 'https://down-vn.img.susercontent.com/file/a', category: 'bottoms' as const }]
+    const base = { id: OUTFIT, frontImageUrl: '/uploads/f.webp', frontImageKey: 'f.webp', backImageUrl: null, backImageKey: null, garmentIds: [], createdAt: '2026-01-01T00:00:00.000Z' }
+    expect(await repository.saveOutfitIfBelowLimit(USER, { ...base, kocItems, inspirationPostId: POST, inspirationCredit: false }, 10)).toBe(true)
+    // Góc sau không gửi cột KOC: giữ nguyên.
+    await repository.saveOutfitIfBelowLimit(USER, { ...base, backImageUrl: '/uploads/b.webp', backImageKey: 'b.webp' }, 10)
+    const [saved] = await repository.listSavedOutfits(USER)
+    expect(saved).toMatchObject({ backImageUrl: '/uploads/b.webp', kocItems, inspirationPostId: POST, inspirationCredit: false })
+    expect(await repository.findPendingOutfit(USER, '/uploads/f.webp')).toBeNull()
+
+    expect(await repository.setInspirationCredit(USER, OUTFIT, true)).toBe(true)
+    expect(await repository.setInspirationCredit(OTHER, OUTFIT, true)).toBe(false)
+    expect((await repository.listSavedOutfits(USER))[0]?.inspirationCredit).toBe(true)
+    expect(await repository.inspirationSources([POST, 'bad'])).toEqual({ [POST]: { kocId: KOC, kocName: 'Linh KOC', published: true } })
+
+    // Bài nguồn bị xoá: cột về null (on delete set null), không còn ghi nguồn.
+    await test.db.query('delete from koc_posts where id = $1', [POST])
+    expect((await repository.listSavedOutfits(USER))[0]).toMatchObject({ inspirationPostId: null, inspirationCredit: false, kocItems })
+    expect(await repository.setInspirationCredit(USER, OUTFIT, true)).toBe(false)
+    // Ghi bộ đồ trỏ tới bài không còn: lưu null thay vì lỗi khoá ngoại.
+    await repository.saveOutfit(USER, { ...base, id: '00000000-0000-4000-b000-000000000002', frontImageUrl: '/uploads/g.webp', kocItems: [], inspirationPostId: POST, inspirationCredit: true })
+    expect((await repository.listSavedOutfits(USER)).find(item => item.frontImageUrl === '/uploads/g.webp')?.inspirationPostId).toBeNull()
+  })
+
+  it('hồ sơ gu: chưa lưu trả null, lưu rồi đọc lại và ghi đè', async () => {
+    expect(await repository.getStyleProfile(USER)).toBeNull()
+    const profile = { favoriteStyles: ['office' as const], favoriteColors: ['navy' as const], bannedStyles: [], bannedColors: ['red' as const], comfortPriority: 4 as const }
+    expect(await repository.saveStyleProfile(USER, profile)).toEqual(profile)
+    expect(await repository.getStyleProfile(USER)).toEqual(profile)
+    const changed = { ...profile, comfortPriority: 2 as const }
+    await repository.saveStyleProfile(USER, changed)
+    expect(await repository.getStyleProfile(USER)).toEqual(changed)
+    expect(await repository.getStyleProfile(OTHER)).toBeNull()
+  })
+
   it('đưa bộ cùng tập món lên đầu thay vì tạo bản trùng, và chỉ giữ số bộ mới nhất', async () => {
     await repository.addSavedLook(USER, [G(1), G(2)], 3)
     await repository.addSavedLook(USER, [G(3), G(4)], 3)

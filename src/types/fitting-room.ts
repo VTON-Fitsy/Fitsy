@@ -1,3 +1,6 @@
+import type { KocFeedItem, KocFeedProduct, OutfitInspiration, OutfitKocItem } from '../../server/koc/types'
+import { t } from '../i18n'
+
 // onepiece: đồ một mảnh che cả thân trên lẫn thân dưới (váy liền, jumpsuit, kimono, áo dài…).
 export type GarmentCategory = 'tops' | 'outerwear' | 'bottoms' | 'onepiece' | 'shoes' | 'accessories'
 
@@ -18,6 +21,8 @@ export type GarmentAttributes = {
   /** Các món tách từ cùng một ảnh outfit có chung mã bộ. */
   setId: string | null
   source: 'vision' | 'inferred' | 'user'
+  /** 2: có phom, độ dài, chất liệu… (bộ luật gợi ý dùng); thiếu hoặc 1: cần phân tích lại. */
+  version?: 1 | 2
 }
 
 export type Garment = {
@@ -94,6 +99,22 @@ export type SavedOutfit = {
   backImageUrl: string | null
   garmentIds: string[]
   createdAt: string
+  /** Món tạm từ bài KOC đã dùng khi tạo (ảnh chụp lúc tạo, không nằm trong tủ đồ). */
+  kocItems?: OutfitKocItem[]
+  /** Bộ đồ phối lại từ bài KOC; chỉ chủ bộ đồ thấy. */
+  inspiration?: OutfitInspiration | null
+}
+
+/** Một món trong khay "Từ bài KOC": luôn có sản phẩm đang bán và có ảnh. */
+export type KocTrayItem = KocFeedItem & { product: KocFeedProduct & { imageUrl: string } }
+
+/** Khay món tạm từ bài KOC trong phòng thử. Không ghi vào tủ đồ, mất khi tải lại trang. */
+export type KocTray = {
+  postId: string
+  kocName: string
+  items: KocTrayItem[]
+  /** Số món trong bài không thử được (chưa gắn sản phẩm, hết hàng hoặc thiếu ảnh). */
+  unavailableCount: number
 }
 
 export type AngleGenerationState = {
@@ -103,10 +124,10 @@ export type AngleGenerationState = {
 }
 
 export const garmentCategoryLabels: Record<GarmentCategory, string> = {
-  tops: 'Áo trong',
-  outerwear: 'Áo khoác',
-  bottoms: 'Quần',
-  onepiece: 'Đồ một mảnh',
-  shoes: 'Giày',
-  accessories: 'Phụ kiện',
+  tops: t('Áo trong'),
+  outerwear: t('Áo khoác'),
+  bottoms: t('Quần'),
+  onepiece: t('Đồ một mảnh'),
+  shoes: t('Giày'),
+  accessories: t('Phụ kiện'),
 }

@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
+import { t } from '../../i18n'
 
 type ArcItem = { src: string; title: string; caption: string }
 
 const ITEMS: ArcItem[] = [
-  { src: '/showcase/turtleneck.webp', title: 'Áo cổ lọ', caption: 'Nền tảng của mọi bản phối mùa lạnh.' },
-  { src: '/showcase/bomber.webp', title: 'Áo bomber', caption: 'Khoác ngoài gọn gàng, trẻ trung.' },
-  { src: '/showcase/white-tee.webp', title: 'Áo thun trắng', caption: 'Đơn giản mà ăn với mọi thứ.' },
-  { src: '/showcase/wide-pants.webp', title: 'Quần ống rộng', caption: 'Thoải mái, dáng đứng và hiện đại.' },
-  { src: '/showcase/black-skirt.webp', title: 'Chân váy đen', caption: 'Từ đi làm tới đi chơi chỉ cần đổi áo.' },
-  { src: '/showcase/cardigan.webp', title: 'Cardigan', caption: 'Lớp mỏng mềm cho ngày se lạnh.' },
-  { src: '/showcase/chunky-sneakers.webp', title: 'Sneaker đế dày', caption: 'Điểm nhấn cuối cùng của cả bộ.' },
+  { src: '/showcase/turtleneck.webp', title: t('Áo cổ lọ'), caption: t('Nền tảng của mọi bản phối mùa lạnh.') },
+  { src: '/showcase/bomber.webp', title: t('Áo bomber'), caption: t('Khoác ngoài gọn gàng, trẻ trung.') },
+  { src: '/showcase/white-tee.webp', title: t('Áo thun trắng'), caption: t('Đơn giản mà ăn với mọi thứ.') },
+  { src: '/showcase/wide-pants.webp', title: t('Quần ống rộng'), caption: t('Thoải mái, dáng đứng và hiện đại.') },
+  { src: '/showcase/black-skirt.webp', title: t('Chân váy đen'), caption: t('Từ đi làm tới đi chơi chỉ cần đổi áo.') },
+  { src: '/showcase/cardigan.webp', title: 'Cardigan', caption: t('Lớp mỏng mềm cho ngày se lạnh.') },
+  { src: '/showcase/chunky-sneakers.webp', title: t('Sneaker đế dày'), caption: t('Điểm nhấn cuối cùng của cả bộ.') },
 ]
 
 const STEP = 0.3 // rad giữa hai thẻ liền kề
@@ -70,16 +71,16 @@ export function ArcCarousel({ night = false }: { night?: boolean }) {
     <section id="collection" className={`border-b bg-transparent py-14 sm:py-24 ${night ? 'border-white/[0.08]' : 'border-black/[0.06]'}`}>
       <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12">
         <div className="mx-auto mb-6 max-w-2xl text-center sm:mb-10">
-          <p className={`text-[11px] font-semibold uppercase tracking-wider ${night ? 'text-[#D4A86A]' : 'text-[#8C6239]'}`}>Tủ đồ của bạn</p>
-          <h2 className="mt-3 font-display text-2xl font-bold text-current sm:text-3xl">Mỗi món một vị trí</h2>
-          <p className="mx-auto mt-2 max-w-sm text-xs opacity-65 sm:text-sm">Kéo hoặc bấm để xem từng món trong tủ đồ ảo.</p>
+          <p className={`text-[11px] font-semibold uppercase tracking-wider ${night ? 'text-[#D4A86A]' : 'text-[#8C6239]'}`}>{t('Tủ đồ của bạn')}</p>
+          <h2 className="mt-3 font-display text-2xl font-bold text-current sm:text-3xl">{t('Mỗi món một vị trí')}</h2>
+          <p className="mx-auto mt-2 max-w-sm text-xs opacity-65 sm:text-sm">{t('Kéo hoặc bấm để xem từng món trong tủ đồ ảo.')}</p>
         </div>
 
         <div
           ref={stageRef}
           role="group"
           aria-roledescription="carousel"
-          aria-label="Các món đồ trong tủ"
+          aria-label={t('Các món đồ trong tủ')}
           tabIndex={0}
           onKeyDown={onKeyDown}
           onPointerDown={onPointerDown}
@@ -124,7 +125,7 @@ export function ArcCarousel({ night = false }: { night?: boolean }) {
               type="button"
               onClick={() => go(-1)}
               disabled={active === 0}
-              aria-label="Món trước"
+              aria-label={t('Món trước')}
               className="flex size-10 items-center justify-center rounded-full border border-current/20 text-current transition hover:border-[#6E4BF2] hover:text-[#6E4BF2] active:scale-90 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]"
             >
               <ArrowLeft size={16} />
@@ -136,14 +137,14 @@ export function ArcCarousel({ night = false }: { night?: boolean }) {
               type="button"
               onClick={() => go(1)}
               disabled={active === ITEMS.length - 1}
-              aria-label="Món sau"
+              aria-label={t('Món sau')}
               className="flex size-10 items-center justify-center rounded-full border border-current/20 text-current transition hover:border-[#6E4BF2] hover:text-[#6E4BF2] active:scale-90 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]"
             >
               <ArrowRight size={16} />
             </button>
           </div>
           <p className="mt-1.5 text-xs opacity-60 sm:text-sm">{current.caption}</p>
-          <div className="mt-4 flex items-center gap-1.5" role="tablist" aria-label="Chọn món">
+          <div className="mt-4 flex items-center gap-1.5" role="tablist" aria-label={t('Chọn món')}>
             {ITEMS.map((item, index) => (
               <button
                 key={item.src}

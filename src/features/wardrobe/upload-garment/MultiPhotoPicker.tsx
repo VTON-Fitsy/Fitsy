@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { intakeCopy } from '../../../shared/wardrobe/intake-copy'
+import { extractPhotoCopy, intakeCopy } from '../../../shared/wardrobe/intake-copy'
 import { wardrobePhotoTypes } from '../../../shared/wardrobe/photo-intake'
 import type { WardrobeLanguage } from '../../../shared/wardrobe/ui-language'
 
-export function MultiPhotoPicker({ disabled, pending, current, notice, language, restore, onFiles, onSkip, onClear }: {
+/** `remaining`: số ảnh còn chọn thêm được (tối đa 5 ảnh mỗi lượt, gồm ảnh đang sửa và ảnh chờ). */
+export function MultiPhotoPicker({ disabled, remaining, pending, current, notice, language, restore, onFiles, onSkip, onClear }: {
   disabled: boolean
+  remaining: number
   pending: readonly File[]
   current: boolean
   notice: string
@@ -91,9 +93,9 @@ export function MultiPhotoPicker({ disabled, pending, current, notice, language,
           if (!unavailable && files.length) { setPasteNotice(''); onFiles(files) }
         }} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={unavailable} aria-describedby={hint} onClick={() => input.current?.click()}
+        <button type="button" disabled={unavailable || remaining <= 0} aria-describedby={hint} onClick={() => input.current?.click()}
           className="min-h-11 rounded-lg border border-current/20 px-3 font-semibold text-ink focus-visible:ring-2 focus-visible:ring-sage-600 disabled:opacity-50">
-          {copy.choose}
+          {extractPhotoCopy[language].chooseUpTo(Math.max(remaining, 1))}
         </button>
         <button type="button" disabled={unavailable} onClick={() => void pastePhoto()}
           className="min-h-11 rounded-lg px-3 font-semibold text-ink focus-visible:ring-2 focus-visible:ring-sage-600 disabled:opacity-50">

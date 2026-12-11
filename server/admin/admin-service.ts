@@ -75,20 +75,22 @@ export class AdminService{
     return this.repository.listUsers({search:query.search?.trim().slice(0,100),role,status})
   }
   async audit(actor:PublicUser){this.requireAdmin(actor);return this.repository.listAudit(100)}
-  async updateUser(actor:PublicUser,targetId:string,input:{role?:unknown;status?:unknown;creditBalance?:unknown;subscriptionPlan?:unknown}):Promise<AdminUser>{
+  async updateUser(actor:PublicUser,targetId:string,input:{role?:unknown;status?:unknown;creditBalance?:unknown;subscriptionPlan?:unknown;kocTrusted?:unknown}):Promise<AdminUser>{
     this.requireAdmin(actor)
     const role=input.role===undefined?undefined:roles.includes(input.role as UserRole)?input.role as UserRole:null
     const status=input.status===undefined?undefined:statuses.includes(input.status as UserStatus)?input.status as UserStatus:null
     const creditBalance=input.creditBalance===undefined?undefined:typeof input.creditBalance==='number'&&Number.isSafeInteger(input.creditBalance)&&input.creditBalance>=0&&input.creditBalance<=MAX_MANUAL_CREDITS?input.creditBalance:null
     const subscriptionPlan=input.subscriptionPlan===undefined?undefined:isSubscriptionPlanId(input.subscriptionPlan)?input.subscriptionPlan:null
+    const kocTrusted=input.kocTrusted===undefined?undefined:typeof input.kocTrusted==='boolean'?input.kocTrusted:null
     if(actor.id===targetId&&(role!==undefined||status!==undefined))throw new AuthError(400,'Không thể tự thay đổi quyền hoặc trạng thái của chính mình.')
-    if(role===null||status===null||creditBalance===null||subscriptionPlan===null||(role===undefined&&status===undefined&&creditBalance===undefined&&subscriptionPlan===undefined))throw new AuthError(400,'Thay đổi người dùng không hợp lệ.')
+    if(role===null||status===null||creditBalance===null||subscriptionPlan===null||kocTrusted===null||(role===undefined&&status===undefined&&creditBalance===undefined&&subscriptionPlan===undefined&&kocTrusted===undefined))throw new AuthError(400,'Thay đổi người dùng không hợp lệ.')
     const before=await this.repository.getUser(targetId)
     if(!before)throw new AuthError(404,'Không tìm thấy người dùng.')
     if(creditBalance!==undefined&&before.role==='admin')throw new AuthError(400,'Tài khoản admin có lượt tạo ảnh không giới hạn.')
+    if(kocTrusted===true&&(role??before.role)!=='koc')throw new AuthError(400,'Chỉ tài khoản KOL/KOC mới được đánh dấu tin cậy.')
     if(before.role==='admin'&&(role&&role!=='admin'||status==='suspended')&&await this.repository.countAdmins()<=1)throw new AuthError(409,'Hệ thống phải còn ít nhất một quản trị viên đang hoạt động.')
     const planCredits=subscriptionPlan===undefined?undefined:SUBSCRIPTION_PLANS[subscriptionPlan].entitlements.imageCredits
-    const updated=await this.repository.updateUser(targetId,{role:role??undefined,status:status??undefined,creditBalance:creditBalance??planCredits,subscriptionPlan:subscriptionPlan??undefined},actor.id)
+    const updated=await this.repository.updateUser(targetId,{role:role??undefined,status:status??undefined,creditBalance:creditBalance??planCredits,subscriptionPlan:subscriptionPlan??undefined,kocTrusted},actor.id)
     if(!updated)throw new AuthError(404,'Không tìm thấy người dùng.')
     this.invalidateUser(targetId)
     const now=new Date().toISOString()
@@ -97,8 +99,18 @@ export class AdminService{
     if(status&&status!==before.status)entries.push({id:randomUUID(),actorId:actor.id,actorEmail:actor.email,action:'user.status_changed',targetId,details:{from:before.status,to:status},createdAt:now})
     if(creditBalance!==undefined&&creditBalance!==before.creditBalance)entries.push({id:randomUUID(),actorId:actor.id,actorEmail:actor.email,action:'user.credits_changed',targetId,details:{from:String(before.creditBalance),to:String(creditBalance)},createdAt:now})
     if(subscriptionPlan!==undefined&&subscriptionPlan!==before.subscriptionPlan)entries.push({id:randomUUID(),actorId:actor.id,actorEmail:actor.email,action:'user.plan_changed',targetId,details:{from:before.subscriptionPlan,to:subscriptionPlan},createdAt:now})
+    if(kocTrusted!==undefined&&kocTrusted!==before.kocTrusted)entries.push({id:randomUUID(),actorId:actor.id,actorEmail:actor.email,action:'user.koc_trust_changed',targetId,details:{from:String(before.kocTrusted),to:String(kocTrusted)},createdAt:now})
     for(const entry of entries)await this.repository.addAudit(entry)
     return updated
+  }
+  /** Ghi một dòng nhật ký quản trị cho thao tác ở module khác (duyệt bài KOC, duyệt sản phẩm). */
+  async recordAudit(actor:PublicUser,action:AdminAuditEntry['action'],targetId:string,details:Record<string,string>):Promise<void>{
+    await this.repository.addAudit({id:randomUUID(),actorId:actor.id,actorEmail:actor.email,action,targetId,details,createdAt:new Date().toISOString()})
+  }
+  /** "KOC tin cậy": chỉ đúng khi tài khoản đang là KOC và được admin đánh dấu. Đọc thẳng từ CSDL, không qua cache. */
+  async isKocTrusted(userId:string):Promise<boolean>{
+    const user=await this.repository.getUser(userId)
+    return user?.role==='koc'&&user.kocTrusted===true
   }
   /**
    * Resolves or dismisses a user report, optionally hiding the reported user's posts

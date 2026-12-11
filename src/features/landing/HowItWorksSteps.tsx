@@ -5,6 +5,7 @@ import {
   Shirt,
 } from 'lucide-react'
 import { useInView } from './useInView'
+import { t } from '../../i18n'
 
 export interface StepData {
   id: number
@@ -26,11 +27,11 @@ export interface StepData {
 export const STEPS: StepData[] = [
   {
     id: 1,
-    stepNumber: 'BƯỚC 01',
+    stepNumber: t('BƯỚC 01'),
     stepCount: '01',
-    title: 'Số hoá tủ đồ',
+    title: t('Số hoá tủ đồ'),
     shortDesc:
-      'Chụp ảnh trang phục bằng điện thoại. AI tự động tách nền trong suốt và phân loại ngăn nắp theo từng danh mục.',
+      t('Chụp ảnh trang phục bằng điện thoại. AI tự động tách nền trong suốt và phân loại ngăn nắp theo từng danh mục.'),
     icon: Camera,
     accent: {
       text: 'text-[#6E4BF2]',
@@ -39,15 +40,15 @@ export const STEPS: StepData[] = [
       iconBg: 'bg-[#F5F2FF]',
       iconColor: 'text-[#6E4BF2]',
     },
-    highlightBadges: ['⚡ Tách nền 0.8s', '📐 Phân loại tự động', '✨ PNG trong suốt'],
+    highlightBadges: [t('⚡ Tách nền 0.8s'), t('📐 Phân loại tự động'), t('✨ PNG trong suốt')],
   },
   {
     id: 2,
-    stepNumber: 'BƯỚC 02',
+    stepNumber: t('BƯỚC 02'),
     stepCount: '02',
-    title: 'Đồng bộ thời tiết & sự kiện',
+    title: t('Đồng bộ thời tiết & sự kiện'),
     shortDesc:
-      'Tự động cập nhật nhiệt độ thực tế và lắng nghe hoàn cảnh bạn sắp đến (đi làm, dạo phố, đi biển hay dự tiệc).',
+      t('Tự động cập nhật nhiệt độ thực tế và lắng nghe hoàn cảnh bạn sắp đến (đi làm, dạo phố, đi biển hay dự tiệc).'),
     icon: CloudSun,
     accent: {
       text: 'text-[#6E4BF2]',
@@ -56,15 +57,15 @@ export const STEPS: StepData[] = [
       iconBg: 'bg-[#F5F2FF]',
       iconColor: 'text-[#6E4BF2]',
     },
-    highlightBadges: ['🌤️ Nhiệt độ thực tế', '📍 Định vị địa phương', '🎯 Đa dạng hoàn cảnh'],
+    highlightBadges: [t('🌤️ Nhiệt độ thực tế'), t('📍 Định vị địa phương'), t('🎯 Đa dạng hoàn cảnh')],
   },
   {
     id: 3,
-    stepNumber: 'BƯỚC 03',
+    stepNumber: t('BƯỚC 03'),
     stepCount: '03',
-    title: 'Gợi ý phối đồ hài hoà',
+    title: t('Gợi ý phối đồ hài hoà'),
     shortDesc:
-      'Tuyển chọn các món đồ sẵn có trong tủ để gợi ý những bản phối chuẩn tỷ lệ phom dáng và hòa sắc thanh lịch.',
+      t('Tuyển chọn các món đồ sẵn có trong tủ để gợi ý những bản phối chuẩn tỷ lệ phom dáng và hòa sắc thanh lịch.'),
     icon: Palette,
     accent: {
       text: 'text-[#6E4BF2]',
@@ -73,15 +74,15 @@ export const STEPS: StepData[] = [
       iconBg: 'bg-[#F5F2FF]',
       iconColor: 'text-[#6E4BF2]',
     },
-    highlightBadges: ['🎨 Bảng màu Stylist', '💡 Stylist Notes', '✨ Chuẩn tỷ lệ phối'],
+    highlightBadges: [t('🎨 Bảng màu Stylist'), '💡 Stylist Notes', t('✨ Chuẩn tỷ lệ phối')],
   },
   {
     id: 4,
-    stepNumber: 'BƯỚC 04',
+    stepNumber: t('BƯỚC 04'),
     stepCount: '04',
-    title: 'Thử đồ ảo & Lookbook',
+    title: t('Thử đồ ảo & Lookbook'),
     shortDesc:
-      'Ướm thử trang phục trực quan lên vóc dáng thật, tự tin bước ra ngoài hoặc lưu trữ thành bộ lookbook cá nhân.',
+      t('Ướm thử trang phục trực quan lên vóc dáng thật, tự tin bước ra ngoài hoặc lưu trữ thành bộ lookbook cá nhân.'),
     icon: Shirt,
     accent: {
       text: 'text-[#6E4BF2]',
@@ -90,7 +91,7 @@ export const STEPS: StepData[] = [
       iconBg: 'bg-[#F5F2FF]',
       iconColor: 'text-[#6E4BF2]',
     },
-    highlightBadges: ['📸 Poster Lookbook 2K', '👥 Bình chọn 5s', '📲 Xuất ảnh tức thì'],
+    highlightBadges: ['📸 Poster Lookbook 2K', t('👥 Bình chọn 5s'), t('📲 Xuất ảnh tức thì')],
   },
 ]
 

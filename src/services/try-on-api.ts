@@ -1,6 +1,16 @@
+import type { KocFeedPost, KocRemixRef } from '../../server/koc/types'
 import { applyOutfitCustomizations, removeOutfitCustomization } from './outfit-customizations'
 import type { CreditStatus, GeneratedTryOnResult, SavedOutfit, TryOnAngle, TryOnResult } from '../types/fitting-room'
 import { apiFetch } from './api-client'
+import { t, tServer } from '../i18n'
+
+/** Chọn quá số món của gói hiện tại (gói vừa đổi mà trang còn giữ thông tin cũ): kèm giới hạn đúng từ máy chủ. */
+export class SelectionLimitError extends Error {
+  constructor(message: string, public readonly limit: number) {
+    super(message)
+    this.name = 'SelectionLimitError'
+  }
+}
 
 const OUTFIT_CACHE_TTL_MS = 10_000
 let cachedOutfits: SavedOutfit[] | null = null
@@ -9,6 +19,8 @@ let outfitsRequest: Promise<SavedOutfit[]> | null = null
 let outfitsEpoch = 0
 const generationKeys = new Map<string, string>()
 const generationRequests = new Map<string, Promise<GeneratedTryOnResult>>()
+/** Món tạm từ bài KOC gửi kèm yêu cầu tạo ảnh (một bài, sắp theo position). */
+export type GenerationRemix = { kocItems: KocRemixRef[]; creditInspiration: boolean }
 type GenerationReceipt = { status: number | null; body?: GeneratedTryOnResult & { message?: string } }
 
 async function readGenerationReceipt(key: string): Promise<GenerationReceipt | null> {
@@ -34,9 +46,9 @@ const invalidateOutfits = () => {
 const parseError = async (response: Response) => {
   try {
     const data = await response.json() as { message?: string }
-    return data.message ?? 'Không thể tạo ảnh.'
+    return tServer(data.message) ?? t('Không thể tạo ảnh.')
   } catch {
-    return 'Không thể tạo ảnh.'
+    return t('Không thể tạo ảnh.')
   }
 }
 
@@ -59,8 +71,9 @@ export const tryOnApi = {
     return response.json() as Promise<CreditStatus>
   },
 
-  async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, keepBackground = false): Promise<GeneratedTryOnResult> {
-    const fingerprint = JSON.stringify([angle, garmentIds, preservePose, privacyConfirmed, keepBackground])
+  async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, remix?: GenerationRemix): Promise<GeneratedTryOnResult> {
+    const remixBody = remix?.kocItems.length ? { kocItems: remix.kocItems, creditInspiration: remix.creditInspiration } : null
+    const fingerprint = JSON.stringify([angle, garmentIds, preservePose, privacyConfirmed, remixBody])
     const pending = generationRequests.get(fingerprint)
     if (pending) return pending
     const key = generationKeys.get(fingerprint) ?? (crypto.randomUUID?.()
@@ -72,7 +85,7 @@ export const tryOnApi = {
         const response = await apiFetch('/api/generations/angles/' + angle, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-          body: JSON.stringify({ garmentIds, privacyConfirmed, preservePose, keepBackground }),
+          body: JSON.stringify({ garmentIds, privacyConfirmed, preservePose, ...remixBody }),
         })
         if (response.ok) {
           const result = await response.json() as GeneratedTryOnResult
@@ -80,20 +93,22 @@ export const tryOnApi = {
           if (epoch === outfitsEpoch) invalidateOutfits()
           return result
         }
-        const problem = await response.json().catch(() => ({})) as { message?: string; code?: string }
+        const problem = await response.json().catch(() => ({})) as { message?: string; code?: string; limit?: unknown }
         if (response.status < 500 && problem.code !== 'generation_in_progress') {
           generationKeys.delete(fingerprint)
-          throw new Error(problem.message ?? 'Không thể tạo ảnh.')
+          const message = tServer(problem.message) ?? t('Không thể tạo ảnh.')
+          if (problem.code === 'selection_limit' && typeof problem.limit === 'number') throw new SelectionLimitError(message, problem.limit)
+          throw new Error(message)
         }
       } catch (error) {
         if (!(error instanceof TypeError) && !(error instanceof SyntaxError)) throw error
       }
       const receipt = await readGenerationReceipt(key)
       if (receipt?.status == null || !receipt.body) {
-        throw new Error('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.')
+        throw new Error(t('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.'))
       }
       generationKeys.delete(fingerprint)
-      if (receipt.status >= 300) throw new Error(receipt.body.message ?? 'Không thể tạo ảnh.')
+      if (receipt.status >= 300) throw new Error(tServer(receipt.body.message) ?? t('Không thể tạo ảnh.'))
       if (epoch === outfitsEpoch) invalidateOutfits()
       return receipt.body
     }
@@ -132,10 +147,34 @@ export const tryOnApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ title, onlyIfUnset }),
     })
-    if (!response.ok) throw new Error('Chưa lưu được tên outfit.')
+    if (!response.ok) throw new Error(t('Chưa lưu được tên outfit.'))
     const { updated } = await response.json() as { updated: boolean }
     invalidateOutfits()
     return updated
+  },
+
+  /** Bật/tắt "Ghi nguồn cảm hứng" của một bộ đồ phối lại từ bài KOC. */
+  async setInspirationCredit(id: string, credit: boolean): Promise<boolean> {
+    const response = await apiFetch(`/api/generations/outfits/${encodeURIComponent(id)}/inspiration`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credit }),
+    })
+    if (!response.ok) {
+      const problem = await response.json().catch(() => ({})) as { message?: string }
+      throw new Error(tServer(problem.message) ?? t('Chưa đổi được cách ghi nguồn.'))
+    }
+    const body = await response.json() as { credit: boolean }
+    invalidateOutfits()
+    return body.credit
+  },
+
+  /** Bài KOC đang hiển thị (để mở lại khay "Từ bài KOC"). Bài đã ẩn trả lỗi 404. */
+  async getKocPost(id: string): Promise<KocFeedPost> {
+    const response = await fetch(`/api/koc-feed/posts/${encodeURIComponent(id)}`, { cache: 'no-store' })
+    const body = await response.json().catch(() => null) as (KocFeedPost & { message?: string }) | null
+    if (!response.ok || !body) throw new Error(tServer(body?.message) ?? t('Bài không còn hiển thị.'))
+    return body
   },
 
   async deleteOutfit(id: string): Promise<void> {

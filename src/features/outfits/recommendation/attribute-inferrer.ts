@@ -1,5 +1,6 @@
 import type { Garment } from '../../../types/fitting-room'
 import type { FormalityLevel, GarmentColorGroup, InferredAttributes } from './types'
+import { t } from '../../../i18n'
 
 /**
  * Trích xuất nhóm màu chủ đạo dựa trên tên sản phẩm tiếng Việt hoặc tiếng Anh.
@@ -8,28 +9,28 @@ export function inferColorFromName(name: string): GarmentColorGroup {
   if (!name || typeof name !== 'string') return 'other'
   const n = name.toLowerCase().trim()
 
-  if (n.includes('trắng') || n.includes('white') || n.includes('kem') || n.includes('ivory')) return 'white'
-  if (n.includes('đen') || n.includes('black') || n.includes('tối')) return 'black'
-  if (n.includes('xám') || n.includes('ghi') || n.includes('gray') || n.includes('grey')) return 'gray'
+  if (n.includes(t('trắng')) || n.includes('white') || n.includes('kem') || n.includes('ivory')) return 'white'
+  if (n.includes(t('đen')) || n.includes('black') || n.includes(t('tối'))) return 'black'
+  if (n.includes(t('xám')) || n.includes('ghi') || n.includes('gray') || n.includes('grey')) return 'gray'
   if (n.includes('be') || n.includes('beige') || n.includes('khaki') || n.includes('kaki') || n.includes('nude')) return 'beige'
-  if (n.includes('nâu') || n.includes('brown') || n.includes('caramel') || n.includes('da bò')) return 'brown'
+  if (n.includes(t('nâu')) || n.includes('brown') || n.includes('caramel') || n.includes(t('da bò'))) return 'brown'
   // Ưu tiên kiểm tra xanh lá / rêu trước xanh thông thường
-  if (n.includes('xanh lá') || n.includes('green') || n.includes('rêu') || n.includes('olive') || n.includes('lục')) return 'green'
+  if (n.includes(t('xanh lá')) || n.includes('green') || n.includes(t('rêu')) || n.includes('olive') || n.includes(t('lục'))) return 'green'
   if (
-    n.includes('xanh dương') ||
+    n.includes(t('xanh dương')) ||
     n.includes('navy') ||
     n.includes('blue') ||
-    n.includes('chàm') ||
+    n.includes(t('chàm')) ||
     n.includes('denim') ||
-    n.includes('da trời') ||
+    n.includes(t('da trời')) ||
     n.includes('lam') ||
     n.includes('xanh')
   ) {
     return 'blue'
   }
-  if (n.includes('đỏ') || n.includes('red') || n.includes('mận') || n.includes('burgundy')) return 'red'
-  if (n.includes('vàng') || n.includes('yellow') || n.includes('mustard')) return 'yellow'
-  if (n.includes('hồng') || n.includes('pink') || n.includes('rose')) return 'pink'
+  if (n.includes(t('đỏ')) || n.includes('red') || n.includes(t('mận')) || n.includes('burgundy')) return 'red'
+  if (n.includes(t('vàng')) || n.includes('yellow') || n.includes('mustard')) return 'yellow'
+  if (n.includes(t('hồng')) || n.includes('pink') || n.includes('rose')) return 'pink'
 
   return 'other'
 }
@@ -46,7 +47,7 @@ const removePhrases = (wordText: string, phrases: string[]) =>
   phrases.reduce((text, phrase) => text.split(` ${phrase} `).join(' '), wordText)
 
 /** Loại từ đứng trước danh từ chính ("Cây dù", "Chiếc ô", "Cái mũ"). */
-const CLASSIFIER_WORDS = ['cây', 'cay', 'chiếc', 'chiec', 'cái', 'cai']
+const CLASSIFIER_WORDS = [t('cây'), 'cay', t('chiếc'), 'chiec', t('cái'), 'cai']
 
 /** Danh từ chính của tên: từ đầu tiên sau loại từ ("Ô gấp gọn" → "ô", "Túi vải dù" → "túi"). */
 const headWord = (wordText: string) => wordText.trim().split(' ').find((word) => !CLASSIFIER_WORDS.includes(word)) ?? ''
@@ -74,7 +75,7 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
     const topWords = toWordText(name)
     const isTeeOrSweatshirt = hasWord(topWords, ['t shirt', 'tshirt', 'tee', 'sweat shirt']) || name.includes('sweatshirt')
     if (
-      name.includes('sơ mi') ||
+      name.includes(t('sơ mi')) ||
       (name.includes('shirt') && !isTeeOrSweatshirt) ||
       name.includes('oxford') ||
       name.includes('button')
@@ -92,15 +93,15 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
       warmth = 4
       subType = 'sweater'
       isLayerable = true
-    } else if (name.includes('hoodie') || name.includes('nỉ') || name.includes('sweatshirt')) {
+    } else if (name.includes('hoodie') || name.includes(t('nỉ')) || name.includes('sweatshirt')) {
       formality = 2
       warmth = 4
       subType = 'hoodie'
-    } else if (name.includes('ba lỗ') || name.includes('tank') || name.includes('crop') || name.includes('dây')) {
+    } else if (name.includes(t('ba lỗ')) || name.includes('tank') || name.includes('crop') || name.includes(t('dây'))) {
       formality = 1
       warmth = 1
       subType = 'tanktop'
-    } else if (name.includes('thể thao') || name.includes('gym') || name.includes('running') || name.includes('sport')) {
+    } else if (name.includes(t('thể thao')) || name.includes('gym') || name.includes('running') || name.includes('sport')) {
       formality = 1
       warmth = 1
       subType = 'sport_top'
@@ -118,7 +119,7 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
       formality = 4
       warmth = 3
       subType = 'blazer'
-    } else if (name.includes('phao') || name.includes('puffer') || name.includes('măng tô') || name.includes('trench') || name.includes('parka')) {
+    } else if (name.includes('phao') || name.includes('puffer') || name.includes(t('măng tô')) || name.includes('trench') || name.includes('parka')) {
       formality = 3
       warmth = 5
       isRainSafe = true
@@ -128,12 +129,12 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
       warmth = 4
       isRainSafe = true
       subType = 'leather_jacket'
-    } else if (name.includes('gió') || name.includes('windbreaker') || name.includes('mưa')) {
+    } else if (name.includes(t('gió')) || name.includes('windbreaker') || name.includes(t('mưa'))) {
       formality = 2
       warmth = 2
       isRainSafe = true
       subType = 'windbreaker'
-    } else if (name.includes('jeans') || name.includes('denim') || name.includes('bò')) {
+    } else if (name.includes('jeans') || name.includes('denim') || name.includes(t('bò'))) {
       formality = 2
       warmth = 3
       subType = 'denim_jacket'
@@ -145,19 +146,19 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
     }
   } else if (cat === 'bottoms') {
     // Quần / Váy (kiểm tra váy trước để tránh váy ngắn bị nhận thành shorts)
-    if (name.includes('váy') || name.includes('skirt')) {
-      formality = name.includes('ngắn') ? 2 : 3
+    if (name.includes(t('váy')) || name.includes('skirt')) {
+      formality = name.includes(t('ngắn')) ? 2 : 3
       warmth = 2
       subType = 'skirt'
-    } else if (name.includes('tây') || name.includes('âu') || name.includes('chinos') || name.includes('trouser') || name.includes('slacks')) {
+    } else if (name.includes(t('tây')) || name.includes(t('âu')) || name.includes('chinos') || name.includes('trouser') || name.includes('slacks')) {
       formality = 3
       warmth = 3
       subType = 'trousers'
-    } else if (name.includes('short') || name.includes('đùi') || name.includes('lửng') || name.includes('ngắn')) {
+    } else if (name.includes('short') || name.includes(t('đùi')) || name.includes(t('lửng')) || name.includes(t('ngắn'))) {
       formality = 2
       warmth = 1
       subType = 'shorts'
-    } else if (name.includes('thể thao') || name.includes('jogger') || name.includes('nỉ') || name.includes('sweatpants')) {
+    } else if (name.includes(t('thể thao')) || name.includes('jogger') || name.includes(t('nỉ')) || name.includes('sweatpants')) {
       formality = 1
       warmth = 3
       subType = 'joggers'
@@ -170,36 +171,36 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
   } else if (cat === 'shoes') {
     // Giày dép
     if (
-      name.includes('dép') ||
+      name.includes(t('dép')) ||
       name.includes('sandal') ||
       name.includes('flip') ||
       name.includes('crocs') ||
-      name.includes('xỏ ngón')
+      name.includes(t('xỏ ngón'))
     ) {
       formality = 1
       warmth = 1
       subType = 'sandals'
     } else if (
-      name.includes('tây') ||
-      name.includes('giày da') ||
-      name.includes('bằng da') ||
+      name.includes(t('tây')) ||
+      name.includes(t('giày da')) ||
+      name.includes(t('bằng da')) ||
       name.includes('leather') ||
       name.includes('oxford') ||
       name.includes('derby') ||
       name.includes('loafer') ||
-      name.includes('cao gót') ||
+      name.includes(t('cao gót')) ||
       name.includes('heels')
     ) {
       formality = 4
       warmth = 3
       isRainSafe = true
       subType = 'dress_shoes'
-    } else if (name.includes('boot') || name.includes('bốt')) {
+    } else if (name.includes('boot') || name.includes(t('bốt'))) {
       formality = 3
       warmth = 4
       isRainSafe = true
       subType = 'boots'
-    } else if (name.includes('chạy') || name.includes('running') || name.includes('training') || name.includes('gym')) {
+    } else if (name.includes(t('chạy')) || name.includes('running') || name.includes('training') || name.includes('gym')) {
       formality = 1
       warmth = 2
       subType = 'sport_shoes'
@@ -216,29 +217,29 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
     // Bỏ trước các cụm có chữ "tie" nhưng không phải cà vạt ("tie-dye" là hoạ tiết loang, "hair tie" là dây buộc tóc).
     const words = removePhrases(toWordText(name), ['tie dye', 'hair tie'])
     const head = headWord(words)
-    const isBag = hasWord(words, ['túi', 'tui', 'balo', 'ba lô', 'ba lo', 'bag', 'backpack', 'tote', 'clutch'])
+    const isBag = hasWord(words, [t('túi'), 'tui', 'balo', t('ba lô'), 'ba lo', 'bag', 'backpack', 'tote', 'clutch'])
     // "mu"/"non" không dấu chỉ tính khi là danh từ chính ("Non la"), để "xanh non" (màu) không thành nón.
     // "bucket" còn là kiểu túi ("Túi bucket") nên chỉ tính là mũ khi món đồ không phải túi.
     const isHat =
-      (hasWord(words, ['mũ', 'nón', 'hat']) || head === 'mu' || head === 'non' || (!isBag && hasWord(words, ['bucket']))) &&
-      !hasWord(words, ['bảo hiểm', 'bao hiem', 'helmet'])
-    const isSporty = hasWord(words, ['thể thao', 'the thao', 'sport', 'gym', 'running'])
+      (hasWord(words, [t('mũ'), t('nón'), 'hat']) || head === 'mu' || head === 'non' || (!isBag && hasWord(words, ['bucket']))) &&
+      !hasWord(words, [t('bảo hiểm'), 'bao hiem', 'helmet'])
+    const isSporty = hasWord(words, [t('thể thao'), 'the thao', 'sport', 'gym', 'running'])
     // Đồ chống nắng (găng tay, khăn, khẩu trang chống nắng/UV) dùng khi nắng nóng, không phải đồ giữ ấm.
-    const isSunProtection = hasWord(words, ['chống nắng', 'chong nang', 'che nắng', 'che nang', 'chống uv', 'chong uv'])
+    const isSunProtection = hasWord(words, [t('chống nắng'), 'chong nang', t('che nắng'), 'che nang', t('chống uv'), 'chong uv'])
     const isColdWear =
       !isSunProtection &&
-      (hasWord(words, ['khăn', 'khan', 'scarf', 'găng tay', 'gang tay', 'gloves', 'beanie']) ||
-        (isHat && hasWord(words, ['len', 'wool', 'nỉ']))) &&
-      !hasWord(words, ['lụa', 'lua', 'silk', 'bandana'])
+      (hasWord(words, [t('khăn'), 'khan', 'scarf', t('găng tay'), 'gang tay', 'gloves', 'beanie']) ||
+        (isHat && hasWord(words, ['len', 'wool', t('nỉ')]))) &&
+      !hasWord(words, [t('lụa'), 'lua', 'silk', 'bandana'])
     // Ô/dù phải là danh từ chính ("Ô gấp gọn", "Cây dù che mưa"): "vải dù" (chất liệu nylon) và
     // "kẻ ô"/"ô vuông" (hoạ tiết) trong "Túi vải dù", "Mũ bucket vải dù", "Nón kẻ ô" không biến món đồ thành ô.
-    const isUmbrella = ['ô', 'dù', 'o', 'du', 'umbrella'].includes(head) || hasWord(words, ['umbrella'])
+    const isUmbrella = [t('ô'), t('dù'), 'o', 'du', 'umbrella'].includes(head) || hasWord(words, ['umbrella'])
 
-    if (hasWord(words, ['cà vạt', 'ca vat', 'tie', 'necktie'])) {
+    if (hasWord(words, [t('cà vạt'), 'ca vat', 'tie', 'necktie'])) {
       formality = 4
       warmth = 1
       subType = 'tie'
-    } else if (hasWord(words, ['đồng hồ', 'dong ho', 'watch'])) {
+    } else if (hasWord(words, [t('đồng hồ'), 'dong ho', 'watch'])) {
       formality = 4
       warmth = 1
       subType = 'watch'
@@ -252,7 +253,7 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
       warmth = 1
       isRainSafe = true
       subType = 'umbrella'
-    } else if (hasWord(words, ['lưỡi trai', 'luoi trai', 'cap', 'snapback']) || (isHat && isSporty)) {
+    } else if (hasWord(words, [t('lưỡi trai'), 'luoi trai', 'cap', 'snapback']) || (isHat && isSporty)) {
       // Nón lưỡi trai: vừa che nắng vừa mang phong cách thể thao
       formality = 1
       warmth = 1
@@ -261,7 +262,7 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
       formality = 1
       warmth = 1
       subType = 'sport_accessory'
-    } else if (isHat || isSunProtection || hasWord(words, ['kính râm', 'kinh ram', 'kính mát', 'kinh mat', 'sunglasses'])) {
+    } else if (isHat || isSunProtection || hasWord(words, [t('kính râm'), 'kinh ram', t('kính mát'), 'kinh mat', 'sunglasses'])) {
       // Mũ, nón, kính râm, đồ chống nắng: che nắng. Chỉ "kính" thôi (kính cận, kính thời trang) thì không tính.
       formality = 2
       warmth = 1

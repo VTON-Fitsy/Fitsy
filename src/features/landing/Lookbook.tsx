@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent } from 'react'
 import { ArrowLeft, ArrowRight, Moon, Plus, Sun } from 'lucide-react'
+import { t } from '../../i18n'
 
 type Garment = { src: string; name: string }
 type Look = { title: string; note: string; items: [Garment, Garment, Garment] }
@@ -9,14 +10,14 @@ const g = (file: string, name: string): Garment => ({ src: `/showcase/${file}.we
 
 const LOOKS: Record<Mode, Look[]> = {
   day: [
-    { title: 'Cardigan nhẹ', note: 'Lớp mỏng mềm, hợp văn phòng se lạnh.', items: [g('cardigan', 'Cardigan'), g('wide-pants', 'Quần ống rộng'), g('loafers', 'Giày loafer')] },
-    { title: 'Cuối tuần', note: 'Thoải mái, gọn nhẹ cho ngày nắng.', items: [g('white-tee', 'Áo thun trắng'), g('white-shorts', 'Quần short trắng'), g('sneakers', 'Sneaker')] },
-    { title: 'Đi làm', note: 'Kẻ sọc nhã nhặn, phom đứng.', items: [g('plaid-shirt', 'Sơ mi kẻ'), g('wide-pants', 'Quần ống rộng'), g('loafers', 'Giày loafer')] },
+    { title: t('Cardigan nhẹ'), note: t('Lớp mỏng mềm, hợp văn phòng se lạnh.'), items: [g('cardigan', 'Cardigan'), g('wide-pants', t('Quần ống rộng')), g('loafers', t('Giày loafer'))] },
+    { title: t('Cuối tuần'), note: t('Thoải mái, gọn nhẹ cho ngày nắng.'), items: [g('white-tee', t('Áo thun trắng')), g('white-shorts', t('Quần short trắng')), g('sneakers', 'Sneaker')] },
+    { title: t('Đi làm'), note: t('Kẻ sọc nhã nhặn, phom đứng.'), items: [g('plaid-shirt', t('Sơ mi kẻ')), g('wide-pants', t('Quần ống rộng')), g('loafers', t('Giày loafer'))] },
   ],
   night: [
-    { title: 'Phố đêm', note: 'Tông đen cá tính, đế dày làm điểm nhấn.', items: [g('black-croptop', 'Áo croptop đen'), g('wide-pants', 'Quần ống rộng'), g('chunky-sneakers', 'Sneaker đế dày')] },
-    { title: 'Khoác bomber', note: 'Ba lớp gọn gàng cho gió đêm.', items: [g('bomber', 'Áo bomber'), g('turtleneck', 'Áo cổ lọ'), g('black-skirt', 'Chân váy đen')] },
-    { title: 'Tối giản', note: 'Đen trơn, chỉ cần đúng phom.', items: [g('turtleneck', 'Áo cổ lọ'), g('black-skirt', 'Chân váy đen'), g('loafers', 'Giày loafer')] },
+    { title: t('Phố đêm'), note: t('Tông đen cá tính, đế dày làm điểm nhấn.'), items: [g('black-croptop', t('Áo croptop đen')), g('wide-pants', t('Quần ống rộng')), g('chunky-sneakers', t('Sneaker đế dày'))] },
+    { title: t('Khoác bomber'), note: t('Ba lớp gọn gàng cho gió đêm.'), items: [g('bomber', t('Áo bomber')), g('turtleneck', t('Áo cổ lọ')), g('black-skirt', t('Chân váy đen'))] },
+    { title: t('Tối giản'), note: t('Đen trơn, chỉ cần đúng phom.'), items: [g('turtleneck', t('Áo cổ lọ')), g('black-skirt', t('Chân váy đen')), g('loafers', t('Giày loafer'))] },
   ],
 }
 
@@ -33,7 +34,7 @@ function BlindsToggle({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) =
       type="button"
       role="switch"
       aria-checked={night}
-      aria-label={night ? 'Đang xem bộ buổi tối, chạm để chuyển sang ban ngày' : 'Đang xem bộ ban ngày, chạm để chuyển sang buổi tối'}
+      aria-label={night ? t('Đang xem bộ buổi tối, chạm để chuyển sang ban ngày') : t('Đang xem bộ ban ngày, chạm để chuyển sang buổi tối')}
       onClick={() => onChange(night ? 'day' : 'night')}
       className={`relative h-12 w-[104px] shrink-0 overflow-hidden rounded-full border shadow-[inset_0_2px_6px_rgba(0,0,0,0.12),0_6px_16px_rgba(0,0,0,0.12)] transition-colors duration-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] focus-visible:ring-offset-2 motion-reduce:!transition-none ${
         night ? 'border-white/15 bg-[#5B4F45]' : 'border-black/10 bg-[#DDE8F3]'
@@ -103,10 +104,10 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
         <div className="relative flex flex-wrap items-center justify-between gap-4 px-5 pt-6 sm:px-10 sm:pt-9">
           <div>
             <p className={`text-[11px] font-semibold uppercase tracking-[0.22em] ${night ? 'text-white/55' : 'text-black/45'}`}>
-              Lookbook · {night ? 'Buổi tối' : 'Ban ngày'}
+              Lookbook · {night ? t('Buổi tối') : t('Ban ngày')}
             </p>
             <h2 className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-4xl">
-              {night ? 'Rèm hạ xuống, đèn lên.' : 'Một buổi chiều nhiều nắng.'}
+              {night ? t('Rèm hạ xuống, đèn lên.') : t('Một buổi chiều nhiều nắng.')}
             </h2>
           </div>
           <BlindsToggle mode={mode} onChange={changeMode} />
@@ -132,7 +133,7 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
             <div
               role="group"
               aria-roledescription="carousel"
-              aria-label="Các bộ phối đồ"
+              aria-label={t('Các bộ phối đồ')}
               tabIndex={0}
               onKeyDown={onKeyDown}
               className="relative h-[200px] overflow-hidden rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] sm:h-[300px] lg:h-[340px]"
@@ -191,7 +192,7 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
                     type="button"
                     onClick={() => go(-1)}
                     disabled={index === 0}
-                    aria-label="Bộ trước"
+                    aria-label={t('Bộ trước')}
                     className={`flex size-10 items-center justify-center rounded-full border transition active:scale-90 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${night ? 'border-white/25 hover:bg-white/10' : 'border-black/20 hover:bg-white'}`}
                   >
                     <ArrowLeft size={16} />
@@ -200,7 +201,7 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
                     type="button"
                     onClick={() => go(1)}
                     disabled={index === looks.length - 1}
-                    aria-label="Bộ sau"
+                    aria-label={t('Bộ sau')}
                     className={`flex size-10 items-center justify-center rounded-full border transition active:scale-90 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${night ? 'border-white/25 hover:bg-white/10' : 'border-black/20 hover:bg-white'}`}
                   >
                     <ArrowRight size={16} />
@@ -216,7 +217,7 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
                 night ? 'bg-[#F3ECE3] text-[#1B1712] focus-visible:ring-offset-[#2B221C]' : 'bg-[#1B1712] text-white focus-visible:ring-offset-[#EFEAE2]'
               }`}
             >
-              <span>Thử bộ này lên người bạn</span>
+              <span>{t('Thử bộ này lên người bạn')}</span>
               <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-1" />
             </button>
           </div>

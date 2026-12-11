@@ -2,9 +2,11 @@ const PREFIX = 'fitsy:'
 
 export const storageKeys = {
   theme: `${PREFIX}theme`,
+  lastRecommendations: (userId: string) => `${PREFIX}last-recommendations:${userId}:v2`,
   wardrobePageSize: `${PREFIX}wardrobe-page-size`,
   onboarding: (userId: string) => `${PREFIX}onboarding:${userId}:v1`,
   stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
+  notificationPrefs: `${PREFIX}notification-prefs:v1`,
 }
 
 export function readStoredValue(key: string): string | null {
