@@ -10,6 +10,7 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { t } from '../../i18n'
 
 type AvatarCropModalProps = {
@@ -259,13 +260,14 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
 
   if (!open) return null
 
-  return (
+  // Đưa lớp phủ ra document.body để không bị thanh header/khung trang che.
+  return createPortal(
     <div
       className="fixed inset-0 z-[100] flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm animate-in fade-in duration-200 sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
-        className="max-h-[100dvh] w-full max-w-[420px] space-y-4 overflow-y-auto rounded-t-[28px] border border-black/[0.08] bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[92dvh] sm:rounded-[32px] sm:p-6"
+        className="max-h-[100dvh] w-full max-w-[420px] space-y-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-t-[28px] border border-black/[0.08] bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[92dvh] sm:rounded-[32px] sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
@@ -417,6 +419,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

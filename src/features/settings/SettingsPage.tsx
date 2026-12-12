@@ -13,6 +13,7 @@ import {
   Palette,
   RotateCcw,
   Settings,
+  Shirt,
   Shield,
   Sun,
   Trash2,
@@ -46,8 +47,8 @@ type SettingsPageProps = {
   onUserUpdate: (user: AuthUser) => void
 }
 
-type SettingsSection = 'account' | 'privacy' | 'appearance' | 'notifications' | 'data' | 'about'
-const SECTION_IDS: SettingsSection[] = ['account', 'privacy', 'appearance', 'notifications', 'data', 'about']
+type SettingsSection = 'account' | 'privacy' | 'appearance' | 'style' | 'notifications' | 'data' | 'about'
+const SECTION_IDS: SettingsSection[] = ['account', 'privacy', 'appearance', 'style', 'notifications', 'data', 'about']
 
 const fieldClass = 'mt-1.5 w-full rounded-2xl border border-black/[0.09] bg-white px-4 py-3 text-sm font-medium text-ink outline-none transition focus:border-[#111114] focus:ring-2 focus:ring-black/10 dark:bg-black/15 dark:focus:border-white dark:focus:ring-white/20'
 
@@ -243,6 +244,7 @@ export function SettingsPage({
     { id: 'account', label: t('Tài khoản'), icon: UserRound },
     { id: 'privacy', label: t('Quyền riêng tư'), icon: Shield },
     { id: 'appearance', label: t('Giao diện'), icon: Palette },
+    { id: 'style', label: t('Gu phối đồ'), icon: Shirt },
     { id: 'notifications', label: t('Thông báo'), icon: Bell },
     { id: 'data', label: t('Dữ liệu'), icon: Download },
     { id: 'about', label: t('Giới thiệu'), icon: Info },
@@ -354,9 +356,7 @@ export function SettingsPage({
                             <option value="everyone">{t('Mọi người')}</option>
                           </select>
                         </label>
-                        {social.me.creator ? (
-                          <p className="mt-3 text-xs text-ink/45">{t('Hồ sơ KOL/KOC luôn công khai.')}</p>
-                        ) : (
+                        {!social.me.creator && (
                           <label className="mt-4 block text-xs font-bold text-ink/55">{t('Ai được xem trang cá nhân?')}<select name="profileVisibility" defaultValue={social.me.profileVisibility ?? 'friends'} className={fieldClass}>
                               <option value="everyone">{t('Mọi người')}</option>
                               <option value="friends">{t('Bạn bè')}</option>
@@ -407,7 +407,6 @@ export function SettingsPage({
                   <label className="flex items-center justify-between gap-4 py-4">
                     <span>
                       <span className="block text-sm font-bold text-ink">{t('Ngôn ngữ')}</span>
-                      <span className="block text-xs text-ink/50">{t('Trang sẽ tải lại để đổi ngôn ngữ.')}</span>
                     </span>
                     <select
                       value={appLanguage()}
@@ -423,11 +422,16 @@ export function SettingsPage({
                   </div>
                 </div>
               </SettingsCard>
+            </section>
+          )}
+
+          {section === 'style' && (
+            <section className="space-y-5">
               <StylePreferencesSection />
             </section>
           )}
 
-          {section === 'notifications' && <NotificationsSection />}
+          {section === 'notifications' && <NotificationsSection role={user.role} />}
           {section === 'data' && <DataSection email={user.email} />}
           {section === 'about' && <AboutSection />}
         </div>

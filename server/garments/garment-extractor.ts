@@ -168,7 +168,7 @@ export type GarmentTarget = {
 
 /** Phần prompt chung mô tả các trường thuộc tính (dùng cho cả tách đồ lẫn phân tích lại đồ cũ). */
 const ATTRIBUTE_INSTRUCTIONS = `For each item also return "attributes":
-- "styles": 1-3 of "casual","street","sport","office","formal","party","traditional","cosplay","loungewear" (e.g. a football jersey is "sport"; kimono, hakama, hanfu, áo dài are "traditional"; a suit jacket is "office"/"formal").
+- "styles": 1-3 of "casual","street","sport","office","formal","party","traditional","cosplay","loungewear" (e.g. a football jersey is "sport"; kimono, hakama, hanfu, áo dài are "traditional"; a suit jacket is "office"/"formal"). "traditional" is ONLY for ethnic/national dress. Single-occasion costumes and uniforms (graduation gowns, academic or judge robes, choir robes, mascot or stage costumes) are "cosplay", never "traditional".
 - "formality": 1 (gym/sleepwear) to 5 (black-tie / ceremonial).
 - "warmth": 1 (tank top, shorts, sandals) to 5 (down jacket, heavy winter boots).
 - "colors": up to 3 simple English color names, dominant first (e.g. "black","red","navy","beige","white").
@@ -462,12 +462,13 @@ export class GarmentExtractorService {
   /**
    * Phân tích lại thuộc tính của một món đã có trong tủ (ảnh sản phẩm đã tách nền), cho đồ thêm
    * trước khi có tính năng thuộc tính. Trả null khi không gọi được model vision; không tạo ảnh.
+   * Model chỉ nhìn ảnh: không đưa tên/loại người dùng đặt vào prompt vì chúng có thể sai.
+   * `category` chỉ dùng để lấp trường model bỏ trống khi làm sạch kết quả.
    */
   async analyzeGarment(
     imageBuffer: Buffer,
     mimeType: string,
     category: GarmentCategory,
-    name: string,
   ): Promise<GarmentAttributes | null> {
     if (this.options.isMock) return sanitizeGarmentAttributes(null, category, 'inferred')
     const apiKey = this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
@@ -475,7 +476,7 @@ export class GarmentExtractorService {
     if (!apiKey || !model) return null
 
     const systemPrompt = `You are a fashion catalog tagger. The image shows ONE product from a user's wardrobe.
-Its category is "${category}" and its name is "${name.slice(0, 80)}".
+Judge every attribute ONLY from what is visible in the image.
 ${ATTRIBUTE_INSTRUCTIONS}
 Return strictly a JSON object: { "attributes": { "styles": [], "formality": 1, "warmth": 1, "colors": [], "pattern": "solid", "seasons": [], "coverage": [], "layer": null, "subType": "other", "fit": "regular", "length": "regular", "material": "cotton", "waterproof": false, "patternScale": "solid" } }`
 

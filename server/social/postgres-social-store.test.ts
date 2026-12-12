@@ -290,6 +290,7 @@ it('requires invite codes for unknown ages and protects private profile data', a
     const view = await social.profile(U.outsider, U.creator)
     expect(view.person.creator).toBe(true)
     expect(view).not.toHaveProperty('followerCount')
+    expect(view).not.toHaveProperty('followingCount')
     expect(view.following).toBe(false)
     expect(view.posts.map(post => post.caption)).toEqual(['Look mới'])
     expect((await social.profile(U.alice, U.creator)).following).toBe(true)

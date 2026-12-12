@@ -237,7 +237,8 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
             {mode === 'feed' ? t('Bảng tin') : t('Bạn bè')}
           </h1>
         </div>
-        {mode === 'feed' && (
+        {/* Bảng tin trống đã có nút "Tải outfit đầu tiên" ở giữa, không lặp thêm nút trên đầu. */}
+        {mode === 'feed' && !!data && (data.posts.length > 0 || data.polls.length > 0) && (
           <button
             onClick={() => openComposer(true)}
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black hover:scale-[1.02]"
@@ -321,7 +322,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
               <>
                 {compose && <PostComposer data={data} allowPoll={!koc} onPublished={snapshot => { setData(snapshot); setCompose(false) }} onCancel={() => setCompose(false)} />}
 
-                {data.posts.length === 0 && data.polls.length === 0 && (
+                {!compose && data.posts.length === 0 && data.polls.length === 0 && (
                   <div className="flex flex-col items-center gap-4 rounded-[22px] border border-black/[0.07] bg-white/70 p-8 text-center backdrop-blur-sm sm:p-12">
                     <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-600">
                       <ImageIcon size={26} strokeWidth={1.5} />

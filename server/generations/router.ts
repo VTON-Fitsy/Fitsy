@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import sharp from 'sharp'
 import { randomUUID } from 'node:crypto'
 import type { GarmentRepository } from '../garments/garment-repository.js'
 import type { ImageStorage } from '../storage/image-storage.js'
@@ -13,6 +14,7 @@ import { matchOutfits } from '../closet-search/match.js'
 import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
 import { isSavedOutfitId, type SavedOutfitRecord } from '../user-data/saved-outfit.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
+import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import type { GarmentImageSource, GarmentPromptInfo } from '../providers/image-provider.js'
 import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
 
@@ -223,6 +225,46 @@ export function createGenerationRouter(
       }
       response.json({ credit })
     } catch (error) {
+      next(error)
+    }
+  })
+
+  // Ảnh tải trực tiếp thành một bộ đồ độc lập (không gắn món trong tủ đồ), dùng giới hạn lưu như bộ đồ thường.
+  const photoUpload = createImageUpload(1)
+  router.post('/outfit-photo', photoUpload.single('photo'), async (request, response, next) => {
+    let newKey: string | null = null
+    try {
+      const userId = request.authUser.id
+      if (!request.file) {
+        response.status(400).json({ message: 'Vui lòng chọn ảnh bộ đồ.' })
+        return
+      }
+      await validateImageContent(request.file)
+      const normalized = await sharp(request.file.buffer, { limitInputPixels: 24_000_000 })
+        .rotate()
+        .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 90, effort: 4 })
+        .toBuffer()
+      newKey = await images.save(normalized, 'image/webp')
+      const maxOutfits = await outfitLimit(request.authUser)
+      const record: SavedOutfitRecord = {
+        id: randomUUID(),
+        frontImageUrl: images.publicUrl(newKey),
+        frontImageKey: newKey,
+        backImageUrl: null,
+        backImageKey: null,
+        garmentIds: [],
+        createdAt: new Date().toISOString(),
+      }
+      const saved = await userData.saveOutfitIfBelowLimit(userId, record, maxOutfits)
+      if (!saved) {
+        await discardImages(cleanup, [newKey], 'outfit_photo_limit')
+        response.status(409).json({ message: `Gói hiện tại lưu tối đa ${maxOutfits} outfit.` })
+        return
+      }
+      response.status(201).json(record)
+    } catch (error) {
+      if (newKey) await discardImages(cleanup, [newKey], 'outfit_photo_upload_failed')
       next(error)
     }
   })

@@ -484,11 +484,14 @@ export class PostgresSocialStore implements SocialService {
     const header = {
       person,
       friend,
-      ...(user === target ? { followerCount: context.followerCounts.get(target) ?? 0 } : {}),
-      followingCount: state.follows.filter(([follower]) => follower === target).length,
+      // Số người theo dõi và đang theo dõi chỉ lộ cho chính chủ hồ sơ.
+      ...(user === target ? {
+        followerCount: context.followerCounts.get(target) ?? 0,
+        followingCount: state.follows.filter(([follower]) => follower === target).length,
+      } : {}),
       following: state.follows.some(([follower, creator]) => follower === user && creator === target),
     }
-    if (!allowed) return { ...header, followingCount: 0, posts: [], outfits: [], polls: [], locked: true }
+    if (!allowed) return { ...header, posts: [], outfits: [], polls: [], locked: true }
     return {
       ...header,
       locked: false,
@@ -760,7 +763,7 @@ export class PostgresSocialStore implements SocialService {
       const imageUrls = ids(body.imageUrls, 3)
       if (!imageUrls.length || imageUrls.some(url => !url.startsWith('/uploads/'))) fail('Ảnh bài đăng không hợp lệ.')
       const visibility = body.visibility
-      if (visibility !== 'private' && visibility !== 'friends' && visibility !== 'groups' && visibility !== 'public') fail('Quyền xem không hợp lệ.')
+      if (visibility !== 'private' && visibility !== 'friends' && visibility !== 'groups') fail('Quyền xem không hợp lệ.')
       const groupIds = ids(body.groupIds ?? [])
       if (visibility === 'groups' && (!groupIds.length || groupIds.some(id => !state.groups.some(group => group.id === id && group.members.includes(user))))) fail('Hãy chọn nhóm hợp lệ.')
       state.posts.push({ id: randomUUID(), ownerId: user, caption: str(body.caption ?? '', 500), imageUrls, visibility: visibility as SocialVisibility, groupIds: visibility === 'groups' ? groupIds : groupIds.filter(id => state.groups.some(group => group.id === id)), createdAt: Date.now() })
@@ -779,7 +782,7 @@ export class PostgresSocialStore implements SocialService {
       if (imageUrls.length < 2 || imageUrls.some(url => !url.startsWith('/uploads/'))) fail('Chọn 2–3 ảnh để tạo bình chọn.')
       const hours = parsePollHours(body.hours)
       const visibility = body.visibility
-      if (visibility !== 'friends' && visibility !== 'groups' && visibility !== 'public') fail('Quyền xem bình chọn không hợp lệ.')
+      if (visibility !== 'friends' && visibility !== 'groups') fail('Quyền xem bình chọn không hợp lệ.')
       const groupIds = ids(body.groupIds ?? [])
       if (visibility === 'groups' && (!groupIds.length || groupIds.some(id => !state.groups.some(group => group.id === id && group.members.includes(user))))) fail('Hãy chọn nhóm hợp lệ.')
       const supplied = ids(body.recipientIds ?? [])

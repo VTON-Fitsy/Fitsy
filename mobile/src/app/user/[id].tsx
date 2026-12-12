@@ -104,7 +104,7 @@ export default function UserProfileRoute() {
             <ProfileStat value={postCount} label={t('Bài đăng')}/>
             {/* Số người theo dõi chỉ chủ tài khoản KOL/KOC thấy; máy chủ không gửi cho người khác. */}
             {isMe && person.creator && view.followerCount !== undefined && <ProfileStat value={view.followerCount} label="Followers"/>}
-            <ProfileStat value={view.followingCount ?? 0} label="Following"/>
+            {isMe && view.followingCount !== undefined && <ProfileStat value={view.followingCount} label="Following"/>}
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>

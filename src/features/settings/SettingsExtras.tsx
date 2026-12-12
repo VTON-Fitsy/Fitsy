@@ -5,7 +5,7 @@ import { garmentApi } from '../../services/garment-api'
 import { planApi } from '../../services/plan-api'
 import { socialApi } from '../../services/social-api'
 import { tryOnApi } from '../../services/try-on-api'
-import { NOTIFICATION_GROUPS, useNotificationPrefs } from '../../shared/notification-prefs'
+import { notificationGroupsFor, useNotificationPrefs } from '../../shared/notification-prefs'
 import { appLocale, t } from '../../i18n'
 import { privacyUrl, supportEmail, termsUrl } from '../../lib/support-links'
 
@@ -36,18 +36,16 @@ export function SettingsCard({ icon: Icon, title, children, className = '' }: { 
 }
 
 /** Cài đặt → Thông báo: bật/tắt từng nhóm thông báo ở chuông trên header. */
-export function NotificationsSection() {
+export function NotificationsSection({ role }: { role: string }) {
   const { prefs, setPref } = useNotificationPrefs()
   return (
     <section className="space-y-5">
       <SettingsCard icon={Bell} title={t('Thông báo trong app')}>
-        <p className="text-xs text-ink/55">{t('Chọn loại thông báo hiện ở chuông trên đầu trang. Loại đã tắt sẽ không hiện và không tính vào số chưa đọc.')}</p>
-        <div className="mt-4 divide-y divide-black/[0.06]">
-          {NOTIFICATION_GROUPS.map((group) => (
+        <div className="divide-y divide-black/[0.06]">
+          {notificationGroupsFor(role).map((group) => (
             <label key={group.key} className="flex cursor-pointer items-center justify-between gap-4 py-3.5">
               <span className="min-w-0">
                 <span className="block text-sm font-bold text-ink">{group.title}</span>
-                <span className="block text-xs text-ink/50">{group.detail}</span>
               </span>
               <input
                 type="checkbox"
@@ -60,7 +58,6 @@ export function NotificationsSection() {
             </label>
           ))}
         </div>
-        <p className="mt-3 text-[11px] text-ink/45">{t('Lựa chọn được lưu trên trình duyệt này.')}</p>
       </SettingsCard>
     </section>
   )

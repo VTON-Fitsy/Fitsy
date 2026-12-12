@@ -40,9 +40,9 @@ export type SocialProfileView = {
   person: SocialPerson
   outfits: SharedOutfit[]
   posts: SocialPost[]
-  /** Chỉ có khi người xem là chủ hồ sơ. */
+  /** Chỉ có khi người xem là chủ hồ sơ (không lộ số người theo dõi/đang theo dõi của người khác). */
   followerCount?: number
-  followingCount: number
+  followingCount?: number
   following: boolean
   friend: boolean
   /** Bình chọn của chủ hồ sơ mà người xem được phép thấy. */

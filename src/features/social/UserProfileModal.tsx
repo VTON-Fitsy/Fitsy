@@ -73,11 +73,11 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
   const friend = view?.friend ?? data.friends.some(person => person.id === id)
   const creator = Boolean(view?.person.creator)
   const postCount = view ? view.posts.length + view.polls.length : 0
-  // Số người theo dõi chỉ có khi xem hồ sơ của chính mình.
+  // Số người theo dõi và đang theo dõi chỉ có khi xem hồ sơ của chính mình.
   const stats: [string, string | number][] = view ? [
     [t('Bài đăng'), (view.locked && !creator) ? '–' : postCount],
     ...(view.followerCount !== undefined ? [['Followers', view.followerCount] as [string, number]] : []),
-    ['Following', (view.locked && !creator) ? '–' : view.followingCount],
+    ...(view.followingCount !== undefined ? [['Following', view.followingCount] as [string, number]] : []),
   ] : []
 
   return (

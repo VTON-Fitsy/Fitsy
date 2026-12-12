@@ -69,6 +69,9 @@ export function outfitViolation(slots: OutfitSlots, ctx: EngineContext): RuleCod
   for (const style of ['traditional', 'cosplay'] as const) {
     if (core.some((item) => hasStyle(item, style)) && !core.every((item) => hasStyle(item, style))) return 'HC-12'
   }
+  // HC-12 đồ một mảnh truyền thống (kimono, áo dài…) chỉ khoác áo cùng bộ gốc: tránh ghép lẫn văn hoá
+  // hay áo choàng nghi lễ bị gắn nhầm "traditional" (kimono + áo choàng tốt nghiệp).
+  if (onepiece && outerwear && hasStyle(onepiece, 'traditional') && !(onepiece.setId && onepiece.setId === outerwear.setId)) return 'HC-12'
 
   // HC-05 biên độ trang trọng ≤ 1; sneaker tối giản được đi với smart casual/suit trẻ.
   const sneakerException = shoes && isSubType(shoes, 'sneakers') && attrs(shoes).formality === 2

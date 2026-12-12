@@ -31,9 +31,10 @@ describe('Voting UI',()=>{
   expect(screen.queryByText(/người được xem/)).not.toBeInTheDocument()
   expect(screen.getByTitle('Quyền riêng tư')).toHaveTextContent('Bạn bè')
   fireEvent.click(screen.getByRole('button',{name:'Đổi quyền riêng tư'}))
-  fireEvent.click(screen.getByRole('radio',{name:/Công khai/}))
+  expect(screen.queryByRole('radio',{name:/Công khai/})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio',{name:/Bạn bè cụ thể/}))
   fireEvent.click(screen.getByRole('button',{name:'Lưu'}))
-  await waitFor(()=>expect(act).toHaveBeenCalledWith('poll-audience',{id:'poll',audience:'public'}))
+  await waitFor(()=>expect(act).toHaveBeenCalledWith('poll-audience',{id:'poll',audience:'specific',recipientIds:[]}))
  })
  it('hides the privacy label from non-owners',()=>{
   render(<PollCard poll={{...poll,audience:undefined}} me="b" act={vi.fn()} onZoom={()=>{}}/>)

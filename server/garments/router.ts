@@ -296,7 +296,7 @@ export function createGarmentRouter(
             .resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true })
             .webp({ quality: 85, effort: 3 })
             .toBuffer()
-          attributes = await activeExtractor.analyzeGarment(prepared, 'image/webp', garment.category, garment.name)
+          attributes = await activeExtractor.analyzeGarment(prepared, 'image/webp', garment.category)
         } catch (error) {
           // Hết hạn mức OpenRouter: dừng cả lượt, các món sau cũng sẽ lỗi.
           if (error instanceof ImageProviderError) throw error

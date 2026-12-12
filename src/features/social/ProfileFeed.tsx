@@ -74,9 +74,10 @@ export function ProfileFeed({ polls, posts, onZoom, onOpenKocPost, empty = t('Ch
                 title={label}
                 aria-label={kocPost ? t('Xem bài: {0}', label) : undefined}
               >
-                <img {...thumbnailProps(post.imageUrls[0]!)} alt={label} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-cover transition group-hover:scale-[1.02]" />
+                <img {...thumbnailProps(post.imageUrls[0]!)} alt={label} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-contain transition group-hover:scale-[1.02]" />
+                {post.caption && <span className="line-clamp-2 block px-3 py-2 text-left text-xs leading-5 text-ink/75">{post.caption}</span>}
                 {post.imageUrls.length > 1 && <span className="absolute right-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white">{post.imageUrls.length}{' '}{t('ảnh')}</span>}
-                {kocPost && itemCount > 0 && <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white"><ShoppingBag size={10} aria-hidden="true" />{itemCount}{' '}{t('món')}</span>}
+                {kocPost && itemCount > 0 && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white"><ShoppingBag size={10} aria-hidden="true" />{itemCount}{' '}{t('món')}</span>}
               </button>
             )
           })}

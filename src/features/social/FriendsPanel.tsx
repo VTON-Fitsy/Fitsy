@@ -157,13 +157,11 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
           <Card>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
               <Search size={15} className="text-ink/40" />{' '}{t('Tìm bạn bè')}</h2>
-            <p id="friend-search-help" className="mb-3 text-xs leading-5 text-ink/40">{t('Nhập tên hiển thị hoặc')}{' '}<span className="font-semibold">@username</span>{t('. Kết quả tự cập nhật sau 2 ký tự.')}</p>
             <form className="flex gap-2" onSubmit={e => { e.preventDefault(); submitSearch() }}>
               <div className="relative min-w-0 flex-1">
                 <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/30" />
                 <input
                   aria-label={t('Tìm bạn theo tên hoặc username')}
-                  aria-describedby="friend-search-help"
                   placeholder={t('Ví dụ: Nguyễn Nam hoặc @nam')}
                   value={query}
                   maxLength={50}

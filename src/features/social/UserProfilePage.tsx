@@ -176,10 +176,12 @@ export function UserProfilePage({
                       )}
                       {(!view.locked || creator) && (
                         <>
-                          <div className="inline-flex items-baseline gap-1.5">
-                            <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
-                            <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
-                          </div>
+                          {view.followingCount !== undefined && (
+                            <div className="inline-flex items-baseline gap-1.5">
+                              <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
+                              <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
+                            </div>
+                          )}
                           <div className="inline-flex items-baseline gap-1.5">
                             <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{postCount}</strong>
                             <span className="text-xs font-medium text-ink/50">{t('bài đăng')}</span>

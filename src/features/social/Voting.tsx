@@ -111,7 +111,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
                           <Check size={12} strokeWidth={3} />{t('Đã chọn')}</span>
                       )}
                       <p className={`border-t py-2 text-center text-[11px] font-bold transition-colors ${checked ? 'border-sage-700 bg-sage-800 text-white' : 'border-black/[0.05] text-ink/50'}`}>
-                        Outfit {i + 1}{checked ? t(' · Đang chọn') : ''}
+                        Outfit {i + 1}
                       </p>
                       {o.inspiration && (
                         <span className="block border-t border-black/[0.05] bg-white px-2 py-1.5 text-center">

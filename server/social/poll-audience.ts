@@ -22,7 +22,8 @@ export const parsePollHours = (value: unknown): number => {
  * - `specific`: chỉ những bạn trong `recipientIds`.
  * Client cũ chỉ gửi `recipientIds` (không có `audience`) được coi là `specific`.
  */
-export const POLL_AUDIENCES: readonly PollAudience[] = ['public', 'friends', 'friends_except', 'specific']
+// 'public' không còn được tạo mới; bình chọn cũ vẫn đọc được qua pollAudienceOf.
+export const POLL_AUDIENCES: readonly PollAudience[] = ['friends', 'friends_except', 'specific']
 export type { PollAudience }
 
 /** Bình chọn tạo trước khi lưu `audience` được hiểu theo visibility cũ. */

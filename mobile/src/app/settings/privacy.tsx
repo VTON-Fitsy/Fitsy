@@ -79,7 +79,6 @@ function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
       ['friends', t('Bạn bè')],
       ['private', t('Chỉ mình tôi')],
     ]}/>
-    {snapshot.me.creator && <AppText variant="caption">{t('Trang của tài khoản KOL/KOC luôn công khai.')}</AppText>}
     <AppButton title={t('Lưu quyền riêng tư')} loading={save.isPending} disabled={!changed} onPress={() => {
       setFeedback(null);
       save.mutate();
