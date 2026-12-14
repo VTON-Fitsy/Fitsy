@@ -271,9 +271,29 @@ export function createApp(
 
   // Check the current sharing policy before signing each URL.
   // Ảnh bài KOC chưa đăng (nháp, chờ duyệt, bị từ chối, hẹn giờ): chủ bài và admin/moderator xem được.
-  const canReadImage = async (user: Express.Request['authUser'], key: string): Promise<boolean> => isSampleImageKey(key) || (social
+  // P1: kiểm quyền một ảnh của người khác tốn nhiều truy vấn, mà bảng tin tải hàng chục ảnh mỗi lần. Nhớ kết quả
+  // "được xem" theo (người xem, khoá ảnh) trong thời gian ngắn hơn thời gian trình duyệt đã được phép giữ chính
+  // lượt chuyển hướng đó (Cache-Control ở dưới), nên không mở thêm quyền nào; kết quả "không được xem" không nhớ.
+  const imageGrantTtlMs = Math.min(60_000, Math.max(0, (signedImageTtlSeconds - 30) * 1000))
+  const imageGrants = new Map<string, number>()
+  const canReadImageUncached = async (user: Express.Request['authUser'], key: string): Promise<boolean> => isSampleImageKey(key) || (social
     ? await social.canReadImage(user.id, key)
     : (await getOwnImageKeys(user.id)).has(key)) || Boolean(await kocService?.canReadImage(user, key))
+  const canReadImage = async (user: Express.Request['authUser'], key: string): Promise<boolean> => {
+    const cacheKey = `${user.id}\n${key}`
+    const now = Date.now()
+    const until = imageGrants.get(cacheKey)
+    if (until !== undefined) {
+      if (until > now) return true
+      imageGrants.delete(cacheKey)
+    }
+    const allowed = await canReadImageUncached(user, key)
+    if (allowed && imageGrantTtlMs > 0) {
+      if (imageGrants.size >= 20_000) imageGrants.delete(imageGrants.keys().next().value as string)
+      imageGrants.set(cacheKey, now + imageGrantTtlMs)
+    }
+    return allowed
+  }
 
   app.get('/uploads/:key', requireAuth, async (request, response, next) => {
     try {
