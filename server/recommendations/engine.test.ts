@@ -115,7 +115,9 @@ describe('swapOutfitSlot', () => {
       garment('sneakers', 'shoes', { subType: 'sneakers', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }),
     ]
     const ctx = context({ profile: { ...context().profile, favoriteColors: ['navy'], favoriteStyles: ['street'] } })
-    const { outfits } = recommendOutfits(items, ctx, 5, { timeBudgetMs: 0 })
+    // -1: hết giờ ngay sau thân bộ đầu tiên, bất kể máy nhanh hay chậm. Với 0, máy nhanh xong nhiều thân bộ
+    // trong cùng 1ms, các bộ áo + quần điểm cao đẩy váy ra khỏi 5 bộ đầu nên test chập chờn.
+    const { outfits } = recommendOutfits(items, ctx, 5, { timeBudgetMs: -1 })
     expect(outfits.some((item) => item.slots.onepiece?.id === 'dress')).toBe(true)
   })
 
