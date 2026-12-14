@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Ban, EyeOff, Flag, Loader2, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
@@ -37,12 +37,34 @@ export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete,
   const notice = localNotice
   const setNotice = (text: string) => (onNotice ? onNotice(text) : setLocalNotice(text))
   const wrapper = useRef<HTMLDivElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  // Menu và dòng báo nằm trong portal, đặt cố định theo nút "…", để không bị khung thẻ (overflow-hidden,
+  // bo góc) cắt mất. Không đủ chỗ phía dưới thì lật lên trên nút.
+  const [place, setPlace] = useState<CSSProperties>({})
   const isOwner = ownerId === me
+  const floating = open || Boolean(notice)
+
+  useLayoutEffect(() => {
+    if (!floating) return
+    const position = () => {
+      const button = wrapper.current?.getBoundingClientRect()
+      if (!button) return
+      const height = menu.current?.offsetHeight ?? 0
+      const right = Math.max(8, window.innerWidth - button.right)
+      setPlace(button.bottom + 4 + height > window.innerHeight - 8 && button.top - 4 - height >= 8
+        ? { position: 'fixed', right, bottom: window.innerHeight - button.top + 4 }
+        : { position: 'fixed', right, top: button.bottom + 4 })
+    }
+    position()
+    window.addEventListener('resize', position)
+    window.addEventListener('scroll', position, true)
+    return () => { window.removeEventListener('resize', position); window.removeEventListener('scroll', position, true) }
+  }, [floating, open])
 
   useEffect(() => {
     if (!open) return
     const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !wrapper.current?.contains(event.target as Node)) setOpen(false)
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !wrapper.current?.contains(event.target as Node) && !menu.current?.contains(event.target as Node)) setOpen(false)
     }
     document.addEventListener('mousedown', close)
     document.addEventListener('keydown', close)
@@ -63,7 +85,7 @@ export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete,
     <button type="button" onClick={() => setOpen(value => !value)} aria-haspopup="menu" aria-expanded={open} aria-label={t('Tuỳ chọn khác')} className="grid size-9 place-items-center rounded-full text-ink/45 hover:bg-black/[0.05] hover:text-ink">
       <MoreHorizontal size={18}/>
     </button>
-    {open && <div role="menu" className="absolute right-0 top-10 z-30 w-56 rounded-2xl border border-black/[0.08] bg-white p-1.5 shadow-xl">
+    {open && createPortal(<div ref={menu} role="menu" style={place} className="z-[95] w-56 rounded-2xl border border-black/[0.08] bg-white p-1.5 text-ink shadow-xl">
       {isOwner
         ? <button type="button" role="menuitem" onClick={() => choose('delete')} className={`${item} text-red-600 hover:bg-red-50`}><Trash2 size={16}/>{deleteLabel ?? t('Xoá bài đăng')}</button>
         : <>
@@ -74,8 +96,8 @@ export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete,
             <button type="button" role="menuitem" onClick={() => choose('report')} className={item}><Flag size={16}/>{t('Báo cáo')}</button>
             <button type="button" role="menuitem" onClick={() => choose('block')} className={`${item} text-red-600 hover:bg-red-50`}><Ban size={16}/>{t('Chặn {0}', ownerName)}</button>
           </>}
-    </div>}
-    {notice && <p role="status" className="absolute right-0 top-10 z-30 w-60 rounded-2xl bg-[#16171b] px-4 py-3 text-xs font-semibold text-white shadow-xl">{notice}</p>}
+    </div>, document.body)}
+    {notice && createPortal(<p role="status" style={place} className="z-[95] w-60 rounded-2xl bg-[#16171b] px-4 py-3 text-xs font-semibold text-white shadow-xl">{notice}</p>, document.body)}
 
     <ConfirmDialog
       open={dialog === 'delete'}
