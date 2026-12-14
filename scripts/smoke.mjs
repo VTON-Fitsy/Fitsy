@@ -168,7 +168,11 @@ try {
     const { browserSmoke } = await import('./browser-smoke.mjs')
     await browserSmoke(base, { cookie, userId: registered.user.id }, { cookie: otherHeaders.Cookie, userId: otherUserId })
   }
-  const removed = await request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation: 'DELETE' }) })
+  // T4: xoá tài khoản phải nhập lại mật khẩu.
+  const deleteAccount = body => request('/api/auth/account', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  assert.equal((await deleteAccount({ confirmation: 'DELETE' })).status, 400)
+  assert.equal((await deleteAccount({ confirmation: 'DELETE', password: 'sai-mat-khau' })).status, 400)
+  const removed = await deleteAccount({ confirmation: 'DELETE', password: 'smoke-password-123' })
   assert.equal(removed.status, 204, await removed.text())
   assert.equal((await request('/api/generations/outfits')).status, 401)
   console.info('Smoke passed: built UI, auth, uploads, mock try-on, one credit for a replayed request, cross-device closet and outfit titles, private catalog search and account deletion.')
