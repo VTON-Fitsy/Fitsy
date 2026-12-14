@@ -66,6 +66,14 @@ export class PostgresSocialStore implements SocialService {
 
   constructor(private readonly pool: PostgresPool) {}
 
+  /** Chạy song song trên pool; tuần tự trên một PoolClient (giao dịch) vì pg không cho query chồng nhau trên cùng client. */
+  private async all<T extends (() => Promise<unknown>)[]>(db: Db, tasks: [...T]): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+    if (db === this.pool) return Promise.all(tasks.map(task => task())) as never
+    const results: unknown[] = []
+    for (const task of tasks) results.push(await task())
+    return results as never
+  }
+
   async close(): Promise<void> {
     if (this.maintenanceTimer) clearInterval(this.maintenanceTimer)
     this.maintenanceTimer = null
@@ -159,25 +167,25 @@ export class PostgresSocialStore implements SocialService {
     const cache = !extra.transactional
     await this.ensureProfiles(db, focus, cache)
 
-    const [friendRows, requestRows, groupRows, blockRows, followRows, pollIdRows, noticeRows] = await Promise.all([
-      db.query<{ user_a: string; user_b: string; a_since: Date | null; b_since: Date | null }>('SELECT user_a, user_b, a_since, b_since FROM friendships WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])', [focus]),
-      db.query<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>('SELECT id, from_id, to_id, created_at, share_past_15d FROM friend_requests WHERE from_id = ANY($1::uuid[]) OR to_id = ANY($1::uuid[])', [focus]),
-      db.query<{ id: string; owner_id: string; name: string; members: string[] }>(
+    const [friendRows, requestRows, groupRows, blockRows, followRows, pollIdRows, noticeRows] = await this.all(db, [
+      () => db.query<{ user_a: string; user_b: string; a_since: Date | null; b_since: Date | null }>('SELECT user_a, user_b, a_since, b_since FROM friendships WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])', [focus]),
+      () => db.query<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>('SELECT id, from_id, to_id, created_at, share_past_15d FROM friend_requests WHERE from_id = ANY($1::uuid[]) OR to_id = ANY($1::uuid[])', [focus]),
+      () => db.query<{ id: string; owner_id: string; name: string; members: string[] }>(
         `SELECT g.id, g.owner_id, g.name, array_agg(m.user_id::text ORDER BY m.position, m.user_id) AS members
          FROM friend_groups g JOIN friend_group_members m ON m.group_id = g.id
          WHERE g.id IN (SELECT group_id FROM friend_group_members WHERE user_id = ANY($1::uuid[]))
          GROUP BY g.id`, [focus]),
-      db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) OR blocked_id = ANY($1::uuid[])', [focus]),
+      () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) OR blocked_id = ANY($1::uuid[])', [focus]),
       // Follows made by focus users; a creator's full follower list is loaded only when asked for
       // (addressing a public poll), since it can run to thousands of rows.
-      db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) OR creator_id = ANY($2::uuid[])', [focus, (extra.followersOf ?? []).filter(isUuid)]),
-      db.query<{ id: string }>(
+      () => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) OR creator_id = ANY($2::uuid[])', [focus, (extra.followersOf ?? []).filter(isUuid)]),
+      () => db.query<{ id: string }>(
         `SELECT id FROM (
            SELECT id, created_at FROM social_polls WHERE owner_id = ANY($1::uuid[])
            UNION
            SELECT p.id, p.created_at FROM social_polls p JOIN social_poll_recipients r ON r.poll_id = p.id WHERE r.user_id = ANY($1::uuid[])
          ) visible ORDER BY created_at DESC LIMIT ${POLL_LOAD_LIMIT}`, [focus]),
-      db.query<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>(
+      () => db.query<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>(
         `(SELECT id, user_id, actor_id, kind, target_id, read, created_at FROM social_notifications
             WHERE user_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT ${NOTICE_LOAD_LIMIT})
          UNION
@@ -202,9 +210,9 @@ export class PostgresSocialStore implements SocialService {
     const myGroupIds = state.groups.map(group => group.id)
     const pollIds = uniq([...pollIdRows.rows.map(row => row.id), ...(extra.pollIds ?? []).filter(isUuid)])
 
-    const [polls, postRows, creatorRows] = await Promise.all([
-      this.loadPolls(db, pollIds),
-      db.query<{ id: string; owner_id: string; caption: string; image_urls: string[]; visibility: SocialVisibility; group_ids: string[]; hidden_at: Date | null; created_at: Date }>(
+    const [polls, postRows, creatorRows] = await this.all(db, [
+      () => this.loadPolls(db, pollIds),
+      () => db.query<{ id: string; owner_id: string; caption: string; image_urls: string[]; visibility: SocialVisibility; group_ids: string[]; hidden_at: Date | null; created_at: Date }>(
         `SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM (
            (SELECT * FROM social_posts WHERE owner_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
            UNION
@@ -219,7 +227,7 @@ export class PostgresSocialStore implements SocialService {
            (SELECT * FROM social_posts WHERE id = ANY($5::uuid[]))
          ) posts`,
         [focus, friendIds, followedCreators, myGroupIds, (extra.postIds ?? []).filter(isUuid)]),
-      db.query<{ id: string }>(`SELECT id FROM profiles WHERE role IN ('koc','admin') ORDER BY created_at LIMIT ${CREATOR_LIMIT}`),
+      () => db.query<{ id: string }>(`SELECT id FROM profiles WHERE role IN ('koc','admin') ORDER BY created_at LIMIT ${CREATOR_LIMIT}`),
     ])
     state.polls = polls
     state.posts = postRows.rows.map(row => ({
@@ -240,20 +248,20 @@ export class PostgresSocialStore implements SocialService {
     await this.ensureProfiles(db, related, cache)
     const outfitOwners = uniq([...focus, ...state.polls.map(poll => poll.ownerId)])
 
-    const [profileRows, pairRows, blockPairRows, followPairRows, outfitRows, policyRows, followerRows] = await Promise.all([
-      db.query<{ id: string; name: string; role: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
+    const [profileRows, pairRows, blockPairRows, followPairRows, outfitRows, policyRows, followerRows] = await this.all(db, [
+      () => db.query<{ id: string; name: string; role: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
         `SELECT p.id, p.display_name AS name, p.role, s.username, s.avatar, to_char(s.birth_date, 'YYYY-MM-DD') AS birth_date,
                 s.invite_code, s.invite_policy, s.default_visibility, s.profile_visibility
          FROM profiles p JOIN social_profiles s ON s.user_id = p.id WHERE p.id = ANY($1::uuid[])`, [related]),
-      db.query<{ user_a: string; user_b: string }>('SELECT user_a, user_b FROM friendships WHERE user_a = ANY($1::uuid[]) AND user_b = ANY($1::uuid[])', [related]),
-      db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])', [related]),
-      db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) AND creator_id = ANY($1::uuid[])', [related]),
-      db.query<{ id: string; user_id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null; back_image_key: string | null; garment_ids: string[]; created_at: Date; inspiration_post_id: string | null; inspiration_credit: boolean | null }>(
+      () => db.query<{ user_a: string; user_b: string }>('SELECT user_a, user_b FROM friendships WHERE user_a = ANY($1::uuid[]) AND user_b = ANY($1::uuid[])', [related]),
+      () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])', [related]),
+      () => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) AND creator_id = ANY($1::uuid[])', [related]),
+      () => db.query<{ id: string; user_id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null; back_image_key: string | null; garment_ids: string[]; created_at: Date; inspiration_post_id: string | null; inspiration_credit: boolean | null }>(
         'SELECT id, user_id, front_image_url, front_image_key, back_image_url, back_image_key, garment_ids::text[] AS garment_ids, created_at, inspiration_post_id, inspiration_credit FROM saved_outfits WHERE user_id = ANY($1::uuid[]) ORDER BY created_at', [outfitOwners]),
-      db.query<{ outfit_id: string; owner_id: string; visibility: OutfitPolicy['visibility']; group_ids: string[]; official: boolean }>(
+      () => db.query<{ outfit_id: string; owner_id: string; visibility: OutfitPolicy['visibility']; group_ids: string[]; official: boolean }>(
         'SELECT outfit_id, owner_id, visibility, group_ids::text[] AS group_ids, official FROM outfit_policies WHERE owner_id = ANY($1::uuid[])', [outfitOwners]),
       // Số người theo dõi chỉ trả cho chính chủ, nên chỉ cần đếm cho focus users.
-      db.query<{ creator_id: string; count: string }>('SELECT creator_id, count(*)::text AS count FROM creator_follows WHERE creator_id = ANY($1::uuid[]) GROUP BY creator_id', [focus]),
+      () => db.query<{ creator_id: string; count: string }>('SELECT creator_id, count(*)::text AS count FROM creator_follows WHERE creator_id = ANY($1::uuid[]) GROUP BY creator_id', [focus]),
     ])
 
     state.profiles = profileRows.rows.map(row => ({
@@ -311,12 +319,12 @@ export class PostgresSocialStore implements SocialService {
 
   private async loadPolls(db: Db, pollIds: string[]): Promise<Poll[]> {
     if (!pollIds.length) return []
-    const [pollRows, recipientRows, voteRows, optionRows] = await Promise.all([
-      db.query<{ id: string; owner_id: string; title: string; outfit_ids: string[]; visibility: SocialVisibility | null; audience: PollAudience | null; group_ids: string[]; created_at: Date; expires_at: Date; closed: boolean; winner_id: string | null; notified: boolean }>(
+    const [pollRows, recipientRows, voteRows, optionRows] = await this.all(db, [
+      () => db.query<{ id: string; owner_id: string; title: string; outfit_ids: string[]; visibility: SocialVisibility | null; audience: PollAudience | null; group_ids: string[]; created_at: Date; expires_at: Date; closed: boolean; winner_id: string | null; notified: boolean }>(
         'SELECT id, owner_id, title, outfit_ids::text[] AS outfit_ids, visibility, audience, group_ids::text[] AS group_ids, created_at, expires_at, closed, winner_id, notified FROM social_polls WHERE id = ANY($1::uuid[])', [pollIds]),
-      db.query<{ poll_id: string; user_id: string }>('SELECT poll_id, user_id FROM social_poll_recipients WHERE poll_id = ANY($1::uuid[])', [pollIds]),
-      db.query<{ poll_id: string; user_id: string; option_id: string }>('SELECT poll_id, user_id, option_id FROM social_poll_votes WHERE poll_id = ANY($1::uuid[]) ORDER BY voted_at', [pollIds]),
-      db.query<{ id: string; poll_id: string; image_url: string }>('SELECT id, poll_id, image_url FROM social_poll_options WHERE poll_id = ANY($1::uuid[]) ORDER BY position', [pollIds]),
+      () => db.query<{ poll_id: string; user_id: string }>('SELECT poll_id, user_id FROM social_poll_recipients WHERE poll_id = ANY($1::uuid[])', [pollIds]),
+      () => db.query<{ poll_id: string; user_id: string; option_id: string }>('SELECT poll_id, user_id, option_id FROM social_poll_votes WHERE poll_id = ANY($1::uuid[]) ORDER BY voted_at', [pollIds]),
+      () => db.query<{ id: string; poll_id: string; image_url: string }>('SELECT id, poll_id, image_url FROM social_poll_options WHERE poll_id = ANY($1::uuid[]) ORDER BY position', [pollIds]),
     ])
     return pollRows.rows.map(row => {
       const options = optionRows.rows.filter(option => option.poll_id === row.id).map(option => ({ id: option.id, imageUrl: option.image_url }))
