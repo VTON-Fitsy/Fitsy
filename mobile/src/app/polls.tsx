@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInDown, interpolate, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -23,6 +23,9 @@ import type { SocialPoll, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
 
 const SWIPE_DISTANCE = 110;
+
+/** Một dòng trong danh sách kết quả: tiêu đề nhóm hoặc thẻ kết quả bình chọn. */
+type ResultRow = { key: string; title: string } | { key: string; poll: SocialPoll; owner: boolean };
 
 export default function PollsRoute() {
   const colors = useColors();
@@ -59,39 +62,45 @@ export default function PollsRoute() {
 
   return <>
     <Stack.Screen options={{ title: t('Bình chọn') }}/>
-    <ScrollView
+    {/* P11: FlatList chỉ dựng các thẻ kết quả gần màn hình thay vì dựng hết một lần. */}
+    <FlatList<ResultRow>
+      data={[
+        ...(mine.length > 0 ? [{ key: 'h-mine', title: t('Bình chọn của bạn') } as ResultRow] : []),
+        ...mine.map((poll) => ({ key: poll.id, poll, owner: true }) as ResultRow),
+        ...(voted.length > 0 ? [{ key: 'h-voted', title: t('Bạn đã chọn') } as ResultRow] : []),
+        ...voted.map((poll) => ({ key: poll.id, poll, owner: false }) as ResultRow),
+      ]}
+      keyExtractor={(row) => row.key}
+      renderItem={({ item: row }) => 'title' in row
+        ? <AppText variant="headline" style={{ marginTop: spacing.lg - spacing.sm }}>{row.title}</AppText>
+        : row.owner
+          ? <ResultCard poll={row.poll} now={now} owner
+              onClose={active(row.poll) ? () => act.mutate({ action: 'poll-close', body: { id: row.poll.id } }) : undefined}/>
+          : <ResultCard poll={row.poll} now={now}/>}
+      extraData={now}
+      initialNumToRender={6}
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.background }}
       refreshControl={<RefreshControl refreshing={social.isRefetching} onRefresh={() => void social.refetch()}/>}
-      contentContainerStyle={{ padding: spacing.md, gap: spacing.lg, paddingBottom: spacing.xxl }}>
-      {isKoc
-        ? <Notice tone="info" text={t('Tài khoản KOL/KOC không dùng được bình chọn.')}/>
-        : current
-        ? <View style={{ gap: spacing.sm }}>
-            <AppText variant="caption" style={{ textAlign: 'center' }}>{toVote.length}{' '}{t('bình chọn đang chờ · quẹt phải để chọn, quẹt trái để xem bộ khác')}</AppText>
-            <SwipeCard key={current.id} poll={current} now={now} onVote={(outfitId) => vote(current, outfitId)}/>
-          </View>
-        : <Animated.View entering={FadeIn.duration(240)} style={{ alignItems: 'center', gap: spacing.xs, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.surface }}>
-            <AppText style={{ fontSize: 34 }}>🎉</AppText>
-            <AppText variant="headline">{t('Bạn đã chọn hết rồi')}</AppText>
-            <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Khi bạn bè nhờ chọn outfit, thẻ sẽ hiện ở đây.')}</AppText>
-          </Animated.View>}
+      contentContainerStyle={{ padding: spacing.md, gap: spacing.sm, paddingBottom: spacing.xxl }}
+      ListHeaderComponent={<View style={{ gap: spacing.lg }}>
+        {isKoc
+          ? <Notice tone="info" text={t('Tài khoản KOL/KOC không dùng được bình chọn.')}/>
+          : current
+          ? <View style={{ gap: spacing.sm }}>
+              <AppText variant="caption" style={{ textAlign: 'center' }}>{toVote.length}{' '}{t('bình chọn đang chờ · quẹt phải để chọn, quẹt trái để xem bộ khác')}</AppText>
+              <SwipeCard key={current.id} poll={current} now={now} onVote={(outfitId) => vote(current, outfitId)}/>
+            </View>
+          : <Animated.View entering={FadeIn.duration(240)} style={{ alignItems: 'center', gap: spacing.xs, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.surface }}>
+              <AppText style={{ fontSize: 34 }}>🎉</AppText>
+              <AppText variant="headline">{t('Bạn đã chọn hết rồi')}</AppText>
+              <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Khi bạn bè nhờ chọn outfit, thẻ sẽ hiện ở đây.')}</AppText>
+            </Animated.View>}
 
-      {act.error && <Notice tone="error" text={act.error instanceof Error ? act.error.message : t('Chưa thể gửi bình chọn.')} onDismiss={() => act.reset()}/>}
+        {act.error && <Notice tone="error" text={act.error instanceof Error ? act.error.message : t('Chưa thể gửi bình chọn.')} onDismiss={() => act.reset()}/>}
 
-      {!isKoc && <AppButton title={t('Nhờ bạn bè chọn giúp')} icon="plus" onPress={() => router.push('/poll-create')}/>}
-
-      {mine.length > 0 && <View style={{ gap: spacing.sm }}>
-        <AppText variant="headline">{t('Bình chọn của bạn')}</AppText>
-        {mine.map((poll) => <ResultCard key={poll.id} poll={poll} now={now} owner
-          onClose={active(poll) ? () => act.mutate({ action: 'poll-close', body: { id: poll.id } }) : undefined}/>)}
-      </View>}
-
-      {voted.length > 0 && <View style={{ gap: spacing.sm }}>
-        <AppText variant="headline">{t('Bạn đã chọn')}</AppText>
-        {voted.map((poll) => <ResultCard key={poll.id} poll={poll} now={now}/>)}
-      </View>}
-    </ScrollView>
+        {!isKoc && <AppButton title={t('Nhờ bạn bè chọn giúp')} icon="plus" onPress={() => router.push('/poll-create')}/>}
+      </View>}/>
   </>;
 }
 
