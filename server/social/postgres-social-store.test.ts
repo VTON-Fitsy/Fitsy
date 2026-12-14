@@ -105,6 +105,17 @@ it('requires invite codes for unknown ages and protects private profile data', a
     await expect(social.act(U.bob, 'vote', { id: p.id, outfitId: OUTFIT.one })).rejects.toThrow()
   })
 
+  it('notifications() trả đúng danh sách như snapshot, kể cả kết quả bình chọn vừa hết hạn', async () => {
+    const p = await poll()
+    for (const name of ['alice', 'bob', 'carol'] as const) expect(await social.notifications(U[name])).toEqual((await social.snapshot(U[name])).notifications)
+    await test.db.query("update social_polls set expires_at = now() - interval '1 second' where id = $1", [p.id])
+    const fresh = await social.notifications(U.bob)
+    expect(fresh.some(item => item.kind === 'result')).toBe(true)
+    expect(fresh).toEqual((await social.snapshot(U.bob)).notifications)
+    await social.act(U.alice, 'block', { targetId: U.bob })
+    expect(await social.notifications(U.bob)).toEqual([])
+  })
+
   it('blocks requests and removes notifications without notifying blocked user', async () => {
     await poll(); await social.act(U.alice, 'block', { targetId: U.bob })
     expect((await social.snapshot(U.bob)).notifications).toHaveLength(0)

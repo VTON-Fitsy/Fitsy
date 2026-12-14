@@ -65,9 +65,9 @@ export function NotificationBell() {
     let active = true
     const refresh = async () => {
       try {
-        const data = await socialApi.snapshot({ force: true })
+        const notifications = await socialApi.notifications()
         if (active) {
-          setNotifications(data.notifications)
+          setNotifications(notifications)
           setError('')
         }
       } catch {

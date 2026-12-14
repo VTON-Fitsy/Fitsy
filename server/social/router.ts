@@ -58,6 +58,12 @@ export function createSocialRouter(
   const kocOn = async () => (typeof hooks.kocEnabled === 'function' ? await hooks.kocEnabled() : hooks.kocEnabled ?? true)
   const out = async (snapshot: SocialSnapshot) => ((await kocOn()) ? snapshot : withoutKocSnapshot(snapshot))
   router.get('/', async (req,res,next) => { try { const snapshot = await store.snapshot(req.authUser.id); res.json(await out(snapshot)) } catch (error) { next(error) } })
+  router.get('/notifications', async (req,res,next) => {
+    try {
+      const list = store.notifications ? await store.notifications(req.authUser.id) : (await store.snapshot(req.authUser.id)).notifications
+      res.json({ notifications: (await kocOn()) ? list : list.filter(item => !REVIEW_KINDS.has(item.kind)) })
+    } catch (error) { next(error) }
+  })
   router.get('/search', async (req,res,next) => { try { const people = await store.search(req.authUser.id, String(req.query.q ?? '')); res.json((await kocOn()) ? people : people.filter(person => !person.koc)) } catch (error) { next(error) } })
   router.get('/invite', async (req,res,next) => { try { res.json(await store.resolveInvite(req.authUser.id, String(req.query.code ?? ''))) } catch (error) { next(error) } })
   router.get('/profile/:id', async (req,res,next) => {
