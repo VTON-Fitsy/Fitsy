@@ -85,7 +85,9 @@ describe('PostgresUserDataRepository: tín hiệu hành vi', () => {
     await repository.addFeedbackEvent(USER, { kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' }, keepSince, 3)
     const events = await repository.listFeedbackSince(USER, keepSince, 100)
     expect(events).toHaveLength(3)
-    expect(events[0]).toMatchObject({ kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' })
+    // PGlite có thể ghi hai sự kiện cùng mốc created_at (id là uuid nên thứ tự lúc trùng là ngẫu nhiên):
+    // chỉ kiểm tra sự kiện mới nhất vẫn được giữ.
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' }))
     await repository.clearAllUserData(USER)
     expect(await repository.listFeedbackSince(USER, keepSince, 100)).toEqual([])
   })
