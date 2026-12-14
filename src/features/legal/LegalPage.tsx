@@ -149,7 +149,8 @@ export function LegalPage({ kind, onBack }: { kind: LegalPageKind; onBack: () =>
     <main className="min-h-[100dvh] bg-canvas px-5 py-10 text-ink">
       <article className="mx-auto max-w-2xl">
         <button type="button" onClick={onBack} className="inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-ink/60 hover:text-ink"><ArrowLeft size={16} />{t('Về trang chủ')}</button>
-        <BrandMark className="mt-6 size-10" label="Fitsy" />
+        {/* Khối riêng để logo nằm dưới nút quay lại, không đứng cùng dòng và đè lên chữ. */}
+        <div className="mt-6"><BrandMark className="size-10" label="Fitsy" /></div>
         <h1 className="mt-4 font-display text-3xl font-bold">{doc.title}</h1>
         <p className="mt-1 text-xs text-ink/45">{doc.updated}</p>
         {doc.sections.map(section => (
