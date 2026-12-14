@@ -1,7 +1,7 @@
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { AuthSessionTimeoutError, getSessionWithTimeout, supabase } from './supabase';
-import { t, tServer } from '@/i18n';
+import { appLanguage, t, tServer } from '@/i18n';
 
 const configuredApiUrl = process.env.EXPO_PUBLIC_API_URL?.trim();
 export const apiConfigurationError = !configuredApiUrl
@@ -53,6 +53,8 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
     }
     if (!isReadRequest) headers.set('X-Fitting-Room-Request', '1');
     headers.set('X-Client-Channel', clientChannel);
+    // Máy chủ trả tên món theo ngôn ngữ giao diện đang dùng.
+    headers.set('X-App-Language', appLanguage());
     const request = () => expoFetch(apiBaseUrl + path, {
       ...requestInit,
       headers,

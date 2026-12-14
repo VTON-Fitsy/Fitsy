@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3'
-import type { GarmentCategory, GarmentRecord, UpdateGarmentInput } from './garment.js'
+import { parseGarmentNames, type GarmentCategory, type GarmentRecord, type UpdateGarmentInput } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
-import { parseStoredAttributes } from './garment-attributes.js'
+import { CURRENT_ATTRIBUTES_VERSION, parseStoredAttributes } from './garment-attributes.js'
 import type { ListOptions } from '../http/pagination.js'
 
 type GarmentRow = {
@@ -15,12 +15,14 @@ type GarmentRow = {
   back_processed_key: string | null
   created_at: string
   attributes: string | null
+  name_i18n?: string | null
 }
 
 const fromRow = (row: GarmentRow): GarmentRecord => ({
   id: row.id,
   userId: row.user_id,
   name: row.name,
+  names: parseGarmentNames(row.name_i18n),
   category: row.category,
   frontOriginalKey: row.front_original_key,
   frontProcessedKey: row.front_processed_key,
@@ -95,6 +97,9 @@ export class SqliteGarmentRepository implements GarmentRepository {
     if (!finalColumns.some((column) => column.name === 'attributes')) {
       this.database.exec('ALTER TABLE garments ADD COLUMN attributes TEXT')
     }
+    if (!finalColumns.some((column) => column.name === 'name_i18n')) {
+      this.database.exec('ALTER TABLE garments ADD COLUMN name_i18n TEXT')
+    }
     this.database.exec(`
       CREATE INDEX IF NOT EXISTS idx_garments_created_at
       ON garments(created_at DESC);
@@ -129,13 +134,17 @@ export class SqliteGarmentRepository implements GarmentRepository {
       .prepare(`
         INSERT INTO garments (
           id, user_id, name, category, front_original_key, front_processed_key,
-          back_original_key, back_processed_key, created_at, attributes
+          back_original_key, back_processed_key, created_at, attributes, name_i18n
         ) VALUES (
           @id, @userId, @name, @category, @frontOriginalKey, @frontProcessedKey,
-          @backOriginalKey, @backProcessedKey, @createdAt, @attributes
+          @backOriginalKey, @backProcessedKey, @createdAt, @attributes, @nameI18n
         )
       `)
-      .run({ ...garment, attributes: garment.attributes ? JSON.stringify(garment.attributes) : null })
+      .run({
+        ...garment,
+        attributes: garment.attributes ? JSON.stringify(garment.attributes) : null,
+        nameI18n: garment.names ? JSON.stringify(garment.names) : null,
+      })
     return garment
   }
 
@@ -159,24 +168,45 @@ export class SqliteGarmentRepository implements GarmentRepository {
       name: input.name !== undefined ? input.name : existing.name,
       category: input.category !== undefined ? input.category : existing.category,
       attributes: input.attributes !== undefined ? input.attributes : existing.attributes ?? null,
+      names: input.names !== undefined ? input.names : existing.names ?? null,
     }
 
     this.database
       .prepare(`
         UPDATE garments
-        SET name = @name, category = @category, attributes = @attributes
+        SET name = @name, category = @category, attributes = @attributes, name_i18n = @nameI18n
         WHERE user_id = @userId AND id = @id
       `)
-      .run({ ...updated, attributes: updated.attributes ? JSON.stringify(updated.attributes) : null })
+      .run({
+        ...updated,
+        attributes: updated.attributes ? JSON.stringify(updated.attributes) : null,
+        nameI18n: updated.names ? JSON.stringify(updated.names) : null,
+      })
 
     return updated
   }
 
-  listMissingAttributes(userId: string, limit: number): GarmentRecord[] {
+  listMissingAttributes(userId: string, limit: number, withinRecent = Number.MAX_SAFE_INTEGER): GarmentRecord[] {
     const rows = this.database
-      .prepare("SELECT * FROM garments WHERE user_id = ? AND (attributes IS NULL OR COALESCE(json_extract(attributes, '$.version'), 1) < 2) ORDER BY created_at DESC LIMIT ?")
-      .all(userId, limit) as GarmentRow[]
+      .prepare(`
+        SELECT * FROM (SELECT * FROM garments WHERE user_id = ? ORDER BY created_at DESC LIMIT ?)
+        WHERE attributes IS NULL OR json_extract(attributes, '$.source') = 'inferred' OR COALESCE(json_extract(attributes, '$.version'), 1) < ?
+        ORDER BY created_at DESC LIMIT ?
+      `)
+      .all(userId, withinRecent, CURRENT_ATTRIBUTES_VERSION, limit) as GarmentRow[]
     return rows.map(fromRow)
+  }
+
+  findAttributesByImageHash(imageHash: string): unknown | null {
+    const row = this.database
+      .prepare(`
+        SELECT attributes FROM garments
+        WHERE json_extract(attributes, '$.imageHash') = ? AND json_extract(attributes, '$.source') = 'vision'
+          AND COALESCE(json_extract(attributes, '$.version'), 1) >= ?
+        LIMIT 1
+      `)
+      .get(imageHash, CURRENT_ATTRIBUTES_VERSION) as { attributes: string } | undefined
+    return row?.attributes ?? null
   }
 
   delete(userId: string, id: string): boolean {

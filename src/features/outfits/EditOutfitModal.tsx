@@ -185,16 +185,6 @@ export function EditOutfitModal({
             </div>
           )}
 
-          {/* Số món, ngày tạo và các món đã phối: chỉ hiện ở màn sửa, không hiện trên thẻ ngoài. */}
-          <div className="mb-5 overflow-hidden rounded-2xl border border-black/[0.06] bg-white/70">
-            <p className="px-4 pt-3 text-[11px] font-semibold text-ink/55">
-              {t('{0} món', currentOutfit.garmentIds.length + (currentOutfit.kocItems?.length ?? 0))}
-              {' · '}
-              {new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(currentOutfit.createdAt))}
-            </p>
-            <OutfitGarmentList garmentIds={currentOutfit.garmentIds} garments={garments} kocItems={currentOutfit.kocItems} />
-          </div>
-
           {/* Visual Previews - Tỉ lệ khung vừa vặn chuẩn chỉnh */}
           <div className="mb-5">
             <div className="mb-2 flex items-center justify-between">
@@ -290,11 +280,9 @@ export function EditOutfitModal({
               maxLength={60}
               className="w-full rounded-2xl border border-black/[0.08] bg-white px-4 py-2.5 text-sm text-ink outline-none transition focus:border-sage-400 focus:ring-2 focus:ring-sage-400/20"
             />
-            <p className="mt-1 text-[11px] text-ink/40">{t('Để trống sẽ sử dụng tên mặc định (')}{defaultTitle}).
-            </p>
           </div>
 
-          <div className="mb-6 border-t border-black/[0.06] pt-5">
+          <div className="mb-6">
             <label className="mb-1.5 block text-xs font-bold text-ink" htmlFor="outfit-visibility">{t('Ai được xem?')}</label>
             <select
               id="outfit-visibility"
@@ -329,6 +317,16 @@ export function EditOutfitModal({
                 )}
               </div>
             )}
+          </div>
+
+          {/* Số món, ngày tạo và các món đã phối: chỉ hiện ở màn sửa, không hiện trên thẻ ngoài. */}
+          <div className="mb-5 shrink-0 overflow-hidden rounded-2xl border border-black/[0.06] bg-white/70">
+            <p className="px-4 pt-3 text-[11px] font-semibold text-ink/55">
+              {t('{0} món', currentOutfit.garmentIds.length + (currentOutfit.kocItems?.length ?? 0))}
+              {' · '}
+              {new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(currentOutfit.createdAt))}
+            </p>
+            <OutfitGarmentList garmentIds={currentOutfit.garmentIds} garments={garments} kocItems={currentOutfit.kocItems} />
           </div>
 
           {/* Footer Actions */}

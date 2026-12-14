@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactElement } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
 import { InspirationFeed } from '@/components/inspiration-feed';
+import { SocialFeed } from '@/components/social-feed';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
@@ -31,24 +32,24 @@ type SocialAction = {
   body: Record<string, unknown>;
 };
 
-type ExploreMode = 'friends' | 'inspiration';
-const MODE_OPTIONS = [
-  { value: 'friends', label: t('Bạn bè') },
-  { value: 'inspiration', label: t('Cảm hứng') },
-] as const satisfies readonly { value: ExploreMode; label: string }[];
-// "Cảm hứng" (bài KOC) chỉ có khi luồng KOC đã bật; tắt thì tab chỉ còn Bạn bè, không có công tắc.
+type ExploreMode = 'feed' | 'friends' | 'inspiration';
+const FEED_OPTION = { value: 'feed', label: t('Bảng tin') } as const;
+const FRIENDS_OPTION = { value: 'friends', label: t('Bạn bè') } as const;
+const INSPIRATION_OPTION = { value: 'inspiration', label: t('Cảm hứng') } as const;
+// "Cảm hứng" (bài KOC) chỉ có khi luồng KOC đã bật.
 
 /**
- * Tab Khám phá: công tắc "Bạn bè" (tìm, lời mời, danh sách bạn) | "Cảm hứng" (bài đã duyệt của KOC).
+ * Tab Khám phá: công tắc "Bảng tin" (bài đăng và bình chọn của bạn bè) | "Bạn bè" (tìm, lời mời,
+ * danh sách bạn) | "Cảm hứng" (bài đã duyệt của KOC, khi luồng KOC bật).
  * Công tắc nằm đầu mỗi danh sách để tiêu đề lớn vẫn thu gọn khi cuộn.
  */
 export function FriendsScreen() {
-  const [mode, setMode] = useState<ExploreMode>('friends');
+  const [mode, setMode] = useState<ExploreMode>('feed');
   // Mở thẳng một chế độ từ màn khác: router.navigate({ pathname: '/(tabs)/friends', params: { mode: 'inspiration' } }).
   const params = useLocalSearchParams<{ mode?: string }>();
   const kocEnabled = useFeature('koc');
   const socialOn = useFeature('social');
-  const requested = (params.mode === 'inspiration' && kocEnabled) || params.mode === 'friends' ? params.mode : null;
+  const requested = (params.mode === 'inspiration' && kocEnabled) || params.mode === 'friends' || params.mode === 'feed' ? params.mode : null;
   const [applied, setApplied] = useState<ExploreMode | null>(null);
   if (requested !== applied) {
     setApplied(requested);
@@ -59,15 +60,16 @@ export function FriendsScreen() {
   }, [requested]);
   // Mở thẳng tab bằng đường dẫn khi "Mạng xã hội" đang tắt: về Thử đồ AI.
   if (!socialOn) return <Redirect href="/(tabs)/home"/>;
-  if (!kocEnabled) return <FriendsPane header={<View/>}/>;
+  const options = kocEnabled ? [FEED_OPTION, FRIENDS_OPTION, INSPIRATION_OPTION] : [FEED_OPTION, FRIENDS_OPTION];
   const header = <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm }}>
     <SegmentedControl
-      options={MODE_OPTIONS}
+      options={options}
       value={mode}
       onChange={(next) => { if (next !== mode) haptic.select(); setMode(next); }}
       stretch/>
   </View>;
-  return mode === 'inspiration' ? <InspirationFeed header={header}/> : <FriendsPane header={header}/>;
+  if (mode === 'inspiration' && kocEnabled) return <InspirationFeed header={header}/>;
+  return mode === 'friends' ? <FriendsPane header={header}/> : <SocialFeed header={header}/>;
 }
 
 function FriendsPane({ header }: { header: ReactElement }) {

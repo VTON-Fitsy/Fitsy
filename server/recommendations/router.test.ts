@@ -2,8 +2,9 @@
 import express from 'express'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PublicUser } from '../auth/auth-store.js'
+import type { GarmentAttributeAnalyzer } from '../garments/attribute-analyzer.js'
 import { sanitizeGarmentAttributes } from '../garments/garment-attributes.js'
 import type { GarmentRecord } from '../garments/garment.js'
 import { SqliteGarmentRepository } from '../garments/sqlite-garment-repository.js'
@@ -83,6 +84,18 @@ describe('outfit recommendation routes', () => {
     expect(body.outfits[0]!.slots.accessories).toEqual([])
   })
 
+  it('trả analysisConsent: null khi chưa hỏi, true sau khi đồng ý; tủ mẫu không có trường này', async () => {
+    seed()
+    const before = await (await post('', { vibe: 'everyday', weather })).json() as { analysisConsent?: boolean | null; outfits: unknown[] }
+    expect(before.analysisConsent).toBeNull()
+    expect(before.outfits.length).toBeGreaterThan(0)
+    userData.setWardrobeAnalysisConsent('user-1', true)
+    const after = await (await post('', { vibe: 'everyday', weather })).json() as { analysisConsent?: boolean | null }
+    expect(after.analysisConsent).toBe(true)
+    const sample = await (await post('', { vibe: 'everyday', weather, sample: true })).json() as Record<string, unknown>
+    expect('analysisConsent' in sample).toBe(false)
+  })
+
   it('tủ mẫu trả ít nhất một bộ dù tủ người dùng trống', async () => {
     const body = await (await post('', { vibe: 'everyday', weather, sample: true })).json() as { outfits: unknown[] }
     expect(body.outfits.length).toBeGreaterThan(0)
@@ -103,5 +116,64 @@ describe('outfit recommendation routes', () => {
     const body = await response.json() as { outfit: { slots: { tops?: { id: string }; bottoms?: { id: string } } } | null }
     expect(body.outfit?.slots.tops?.id).not.toBe('stranger-tee')
     expect(body.outfit?.slots.bottoms?.id).toBe('jeans')
+  })
+
+  it('đổi món: chỉ đọc tín hiệu hành vi khi đã cho phép phân tích tủ đồ', async () => {
+    seed()
+    const spy = vi.spyOn(userData, 'listFeedbackSince')
+    const swap = () => post('/swap', { vibe: 'everyday', weather, slot: 'tops', garmentIds: ['tee', 'jeans', 'sneakers'] })
+    expect((await swap()).status).toBe(200)
+    userData.setWardrobeAnalysisConsent('user-1', false)
+    expect((await swap()).status).toBe(200)
+    expect(spy).not.toHaveBeenCalled()
+    userData.setWardrobeAnalysisConsent('user-1', true)
+    expect((await swap()).status).toBe(200)
+    expect(spy).toHaveBeenCalled()
+  })
+})
+
+describe('outfit recommendation routes: phân tích tủ đồ cần được phép', () => {
+  let server: Server
+  let baseUrl: string
+  let garments: SqliteGarmentRepository
+  let userData: SqliteUserDataRepository
+  const schedule = vi.fn(async () => {})
+
+  beforeEach(async () => {
+    schedule.mockClear()
+    garments = new SqliteGarmentRepository(':memory:')
+    userData = new SqliteUserDataRepository(':memory:')
+    const app = express()
+    app.use(express.json())
+    app.use((request, _response, next) => { request.authUser = user; next() })
+    const analyzer = { schedule } as unknown as GarmentAttributeAnalyzer
+    app.use('/api/outfit-recommendations', createRecommendationRouter(garments, userData, images, { analyzer }))
+    server = app.listen(0)
+    await new Promise<void>((resolve) => server.once('listening', () => resolve()))
+    baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/outfit-recommendations`
+  })
+  afterEach(async () => {
+    await new Promise((resolve) => server.close(resolve))
+    garments.close()
+    userData.close()
+  })
+
+  const request = () => fetch(baseUrl, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ vibe: 'everyday', weather: { temperatureC: 24, condition: 'cloudy' } }),
+  })
+
+  it('không gọi bộ phân tích khi chưa hỏi hoặc đã từ chối', async () => {
+    expect((await request()).status).toBe(200)
+    userData.setWardrobeAnalysisConsent('user-1', false)
+    const declined = await (await request()).json() as { analysisConsent: boolean | null }
+    expect(declined.analysisConsent).toBe(false)
+    expect(schedule).not.toHaveBeenCalled()
+  })
+
+  it('gọi bộ phân tích khi đã cho phép', async () => {
+    userData.setWardrobeAnalysisConsent('user-1', true)
+    expect((await request()).status).toBe(200)
+    expect(schedule).toHaveBeenCalledTimes(1)
   })
 })

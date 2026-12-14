@@ -154,8 +154,10 @@ describe('outfitViolation', () => {
     const gown = garment('gown', 'outerwear', { styles: ['traditional', 'formal'], formality: 4 }, 'set-2')
     const haori = garment('haori', 'outerwear', { styles: ['traditional', 'formal'], formality: 4 }, 'set-1')
     const traditional = context({ vibe: 'traditional' })
-    expect(outfitViolation(outfit({ onepiece: kimono, outerwear: gown }), traditional)).toBe('HC-12')
-    expect(outfitViolation(outfit({ onepiece: kimono, outerwear: haori }), traditional)).not.toBe('HC-12')
+    // Tủ có giày nên bộ phải có giày (thiếu thì HC-04 chặn trước). Giày cùng phong cách truyền thống để không dính luật HC-12 thứ nhất.
+    const geta = sneakers({ subType: 'geta', styles: ['traditional', 'formal'], formality: 4 })
+    expect(outfitViolation(outfit({ onepiece: kimono, outerwear: gown, shoes: geta }), traditional)).toBe('HC-12')
+    expect(outfitViolation(outfit({ onepiece: kimono, outerwear: haori, shoes: geta }), traditional)).not.toBe('HC-12')
   })
 
   it('HC-12 loại đồ hóa trang lẫn đồ thường', () => {

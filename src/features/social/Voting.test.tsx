@@ -33,8 +33,11 @@ describe('Voting UI',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Đổi quyền riêng tư'}))
   expect(screen.queryByRole('radio',{name:/Công khai/})).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('radio',{name:/Bạn bè cụ thể/}))
+  // Chưa chọn ai thì nút Lưu bị khoá; chọn Bình rồi mới lưu.
+  expect(screen.getByRole('button',{name:'Lưu'})).toBeDisabled()
+  fireEvent.click(screen.getByRole('button',{name:/Bình/}))
   fireEvent.click(screen.getByRole('button',{name:'Lưu'}))
-  await waitFor(()=>expect(act).toHaveBeenCalledWith('poll-audience',{id:'poll',audience:'specific',recipientIds:[]}))
+  await waitFor(()=>expect(act).toHaveBeenCalledWith('poll-audience',{id:'poll',audience:'specific',recipientIds:['b']}))
  })
  it('hides the privacy label from non-owners',()=>{
   render(<PollCard poll={{...poll,audience:undefined}} me="b" act={vi.fn()} onZoom={()=>{}}/>)

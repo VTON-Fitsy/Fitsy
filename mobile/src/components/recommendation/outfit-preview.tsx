@@ -132,9 +132,6 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
       </View>
 
       <View style={{ gap: 4 }}>
-        <AppText variant="headline" numberOfLines={1} style={{ fontSize: 16 }}>
-          {outfit.title}
-        </AppText>
         <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm }}>
           {/* Điểm chỉ hiện khi do bộ máy tính ra; bộ dự phòng có điểm 0 nên không hiện. */}
           {/* Bộ gốc: các món tách từ cùng một ảnh outfit, mặc lại nguyên bộ. */}

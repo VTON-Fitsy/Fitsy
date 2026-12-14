@@ -17,7 +17,7 @@ type Group = { id: string; ownerId: string; name: string; members: string[] }
 type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; audience?: PollAudience; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
 type Post = { id: string; ownerId: string; caption: string; imageUrls: string[]; visibility: SocialVisibility; groupIds: string[]; createdAt: number }
 type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result' | ReviewNotificationKind; targetId: string; read: boolean; createdAt: number }
-type State = { history: FriendHistory; profiles: Profile[]; friends: [string, string][]; requests: RequestRow[]; groups: Group[]; polls: Poll[]; posts: Post[]; follows: [string, string][]; blocks: [string, string][]; reports: { id: string; from: string; target: string; reason: string; createdAt: number }[]; notices: Notice[]; policies: (OutfitPolicy & { ownerId: string })[]; temporaryImages: { key: string; ownerId: string; createdAt?: number }[] }
+type State = { history: FriendHistory; profiles: Profile[]; friends: [string, string][]; requests: RequestRow[]; groups: Group[]; polls: Poll[]; posts: Post[]; follows: [string, string][]; blocks: [string, string][]; hiddenPosts?: [string, string][]; reports: { id: string; from: string; target: string; reason: string; createdAt: number }[]; notices: Notice[]; policies: (OutfitPolicy & { ownerId: string })[]; temporaryImages: { key: string; ownerId: string; createdAt?: number }[] }
 const fresh = (): State => ({ history: {}, profiles: [], friends: [], requests: [], groups: [], polls: [], posts: [], follows: [], blocks: [], reports: [], notices: [], policies: [], temporaryImages: [] })
 const fail = (message: string, code = 400): never => { throw new AuthError(code, message) }
 const str = (v: unknown, max = 120): string => typeof v === 'string' && v.trim().length <= max ? v.trim() : fail('Dữ liệu văn bản không hợp lệ.')
@@ -136,10 +136,13 @@ export class SocialStore {
       return { ...outfit, inspiration:{ postId:o.inspirationPostId, koc:{ id:source.kocId, name:source.kocName ?? '', username } } }
     })
   }
+  private hidden(s: State, viewer: string, postId: string) { return Boolean(s.hiddenPosts?.some(([user,post]) => user === viewer && post === postId)) }
   private visiblePost(s: State, post: Post, viewer: string) {
     if (post.ownerId === viewer) return true
     if (this.blocked(s, post.ownerId, viewer)) return false
     if (post.visibility === 'public') return true
+    // Admin/KOC: bài công khai với mọi người, trừ bài họ để "Chỉ mình tôi".
+    if (post.visibility === 'private') return false
     if (this.person(s, post.ownerId).creator) return true
     if (post.visibility === 'friends') return this.friend(s, post.ownerId, viewer) && withinHistory(s.history, post.ownerId, viewer, post.createdAt)
     if (post.visibility === 'groups') return s.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer))
@@ -160,8 +163,8 @@ export class SocialStore {
         blocked:s.blocks.filter(([a]) => a === user).map(([,b]) => this.person(s,b)),
         notifications:s.notices.filter(n => n.userId === user && (isReviewNotification(n.kind) || (!this.blocked(s,user,n.actor) && (n.kind === 'request' ? s.requests.some(r => r.id === n.targetId) : s.polls.some(p => p.id === n.targetId && this.visiblePoll(s,p,user)))))).slice(-100).reverse().map(n => ({ id:n.id,kind:n.kind,targetId:n.targetId,read:n.read,createdAt:n.createdAt,text:isReviewNotification(n.kind) ? reviewNotificationText[n.kind] : n.kind === 'request' ? `${this.person(s,n.actor).name} gửi lời mời kết bạn` : n.kind === 'poll' ? `${this.person(s,n.actor).name} muốn xin ý kiến bạn` : 'Có kết quả bình chọn' })),
         policies:s.policies.filter(p => p.ownerId === user && this.outfits.listSavedOutfits(user).some(o => o.id === p.outfitId)),
-        posts:s.posts.filter(post => !this.person(s,post.ownerId).creator && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
-        creatorFeed:s.posts.filter(post => this.person(s,post.ownerId).creator && (post.ownerId===user || s.follows.some(([follower,creator])=>follower===user&&creator===post.ownerId)) && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
+        posts:s.posts.filter(post => !this.hidden(s,user,post.id) && (post.ownerId===user || this.friend(s,user,post.ownerId) || !this.person(s,post.ownerId).creator) && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
+        creatorFeed:s.posts.filter(post => !this.hidden(s,user,post.id) && this.person(s,post.ownerId).creator && (post.ownerId===user || s.follows.some(([follower,creator])=>follower===user&&creator===post.ownerId)) && this.visiblePost(s,post,user)).map(post=>this.socialPost(s,post)).sort((a,b)=>b.createdAt-a.createdAt),
         creators:s.profiles.map(profile=>this.person(s,profile.id)).filter(person=>person.creator&&!this.blocked(s,user,person.id)).map(person=>({person,following:s.follows.some(([follower,creator])=>follower===user&&creator===person.id),...(person.id===user?{followerCount:s.follows.filter(([,creator])=>creator===person.id).length}:{})})),
         followingIds:s.follows.filter(([follower])=>follower===user).map(([,creator])=>creator),
         followerCount:s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).length,
@@ -433,6 +436,10 @@ export class SocialStore {
           }
         }
         this.endExpired(s)
+      } else if(action==='post-hide'||action==='post-unhide') {
+        const post=s.posts.find(item=>item.id===body.id)
+        s.hiddenPosts=(s.hiddenPosts??[]).filter(([owner,id])=>!(owner===user&&id===body.id))
+        if(action==='post-hide'){if(!post||post.ownerId===user)fail('Bài đăng không còn tồn tại.',404);s.hiddenPosts.push([user,post!.id])}
       } else if(action==='notification-read') {
         for(const n of s.notices)if(n.userId===user&&(!body.id||n.id===body.id))n.read=true
       } else fail('Thao tác không hợp lệ.')

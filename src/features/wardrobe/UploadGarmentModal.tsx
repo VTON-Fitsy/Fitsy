@@ -74,6 +74,8 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const [isFluxRegenerated, setIsFluxRegenerated] = useState(false)
   // Thuộc tính AI của món vừa tách (gửi kèm khi lưu để bộ máy gợi ý dùng).
   const [aiAttributes, setAiAttributes] = useState<GarmentAttributes | null>(null)
+  // Cặp tên AI đặt (vi/en): máy chủ chỉ giữ khi tên lúc lưu vẫn là một trong hai.
+  const [aiNames, setAiNames] = useState<{ vi: string; en: string } | null>(null)
   const [extractedItems, setExtractedItems] = useState<ExtractedGarmentCard[]>([])
   const { credits, noCredits, refresh: refreshCredits } = useExtractCredits()
   const [zoomImage, setZoomImage] = useState<GarmentZoomImage | null>(null)
@@ -130,6 +132,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setStepMessage('')
     setIsFluxRegenerated(false)
     setAiAttributes(null)
+    setAiNames(null)
     replaceExtractedItems([])
     setZoomImage(null)
     setError(null)
@@ -220,6 +223,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       setFrontProcessed(null)
       setIsFluxRegenerated(false)
       setAiAttributes(null)
+      setAiNames(null)
       replaceExtractedItems([])
     } else {
       setBackFile(file)
@@ -301,6 +305,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               name: item.name,
               description: item.description,
               attributes: item.attributes,
+              names: item.names,
               blob: cleanedBlob,
               previewUrl: URL.createObjectURL(cleanedBlob),
               selected: true,
@@ -314,7 +319,10 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           replaceExtractedItems(multiCards)
           const matched = multiCards.find((c) => c.category === defaultCategory) ?? multiCards[0]
           setFrontProcessed(matched.blob)
-          if (!name.trim()) setName(matched.name)
+          if (!name.trim()) {
+            setName(matched.name)
+            setAiNames(matched.names ?? null)
+          }
           setIsFluxRegenerated(true)
         }
       } else if (aiItems.length === 1) {
@@ -322,6 +330,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         replaceExtractedItems([])
         const single = aiItems[0]
         setAiAttributes(single.attributes ?? null)
+        setAiNames(single.names ?? null)
         try {
           const resp = await fetch(single.studioImageUrl + (single.studioImageUrl.includes('?') ? '&proxy=1' : '?proxy=1'))
           const rawBlob = await resp.blob()
@@ -417,6 +426,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         backProcessed,
         expectedUserId: userId,
         attributes: aiAttributes,
+        names: aiNames,
       })
       onSaved(garment)
       const next = nextPhoto()
@@ -454,6 +464,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           backProcessed: null,
           expectedUserId: userId,
           attributes: item.attributes ?? null,
+          names: item.names ?? null,
         })
         savedIds.add(item.id)
         onSaved(garment)
@@ -489,6 +500,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
 
   const applyCardToForm = (item: ExtractedGarmentCard) => {
     setName(item.name)
+    setAiNames(item.names ?? null)
     setFrontProcessed(item.blob)
   }
 

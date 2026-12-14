@@ -17,7 +17,7 @@ export default function NotificationSettingsRoute() {
         {groups.map((group) => (
           <SwitchRow
             key={group.key}
-            title={group.title}
+            title={t(group.title)}
             value={prefs[group.key]}
             onChange={(next) => setPref(group.key, next)}
           />

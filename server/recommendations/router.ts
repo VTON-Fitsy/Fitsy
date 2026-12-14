@@ -1,8 +1,11 @@
 import { Router } from 'express'
-import type { GarmentRecord, GarmentResponse } from '../garments/garment.js'
+import type { GarmentNameLanguage, GarmentRecord, GarmentResponse } from '../garments/garment.js'
 import type { GarmentRepository } from '../garments/garment-repository.js'
-import { toResponse } from '../garments/router.js'
+import { nameLanguage, toResponse } from '../garments/router.js'
 import type { ImageStorage } from '../storage/image-storage.js'
+import type { GarmentAttributeAnalyzer } from '../garments/attribute-analyzer.js'
+import type { PlanService } from '../plans/plan-service.js'
+import type { PublicUser } from '../auth/auth-store.js'
 import { computeAffinity, feedbackKeepSince, MAX_FEEDBACK_EVENTS } from '../user-data/outfit-feedback.js'
 import { utcDate } from '../user-data/saved-look.js'
 import type { UserDataRepository } from '../user-data/user-data-repository.js'
@@ -67,16 +70,45 @@ const toEngineGarment = (record: GarmentRecord): EngineGarment => ({
  * Gợi ý phối đồ theo bộ luật trên máy chủ. Client chỉ gửi tính chất và thời tiết (không gửi vị trí);
  * máy chủ tự đọc tủ đồ, hồ sơ gu, điểm gu học từ hành vi và các món vừa mặc.
  */
-export function createRecommendationRouter(garments: GarmentRepository, userData: UserDataRepository, images: ImageStorage): Router {
+/** Chờ lượt chấm thuộc tính đầu tiên tối đa chừng này; quá thì gợi ý luôn, phần còn lại chạy nền. */
+const ANALYSIS_WAIT_MS = 8_000
+
+export type RecommendationRouterOptions = {
+  /** Chấm thuộc tính AI cho đồ còn thiếu, chỉ khi người dùng xin gợi ý (không chạy khi mở tủ đồ). */
+  analyzer?: GarmentAttributeAnalyzer
+  /** Giới hạn số món được chấm theo gói (N món mới nhất = số món tủ đồ của gói). */
+  plans?: PlanService
+}
+
+export function createRecommendationRouter(
+  garments: GarmentRepository,
+  userData: UserDataRepository,
+  images: ImageStorage,
+  options: RecommendationRouterOptions = {},
+): Router {
   const router = Router()
 
-  const loadContext = async (userId: string, request: ParsedRequest) => {
+  const analyzeIfNeeded = async (user: PublicUser) => {
+    if (!options.analyzer) return
+    try {
+      const withinRecent = options.plans ? (await options.plans.status(user)).entitlements.wardrobeItems : undefined
+      let timer: NodeJS.Timeout | undefined
+      const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, ANALYSIS_WAIT_MS) })
+      await Promise.race([options.analyzer.schedule(user.id, withinRecent), timeout])
+      clearTimeout(timer)
+    } catch {
+      // Không chấm được: gợi ý vẫn chạy bằng thuộc tính mặc định theo loại.
+    }
+  }
+
+  const loadContext = async (userId: string, request: ParsedRequest, analysisAllowed: boolean) => {
     const records = request.sample ? SAMPLE_GARMENT_RECORDS : await garments.list(userId)
     const [profile, events, worn] = request.sample
       ? [null, [], []]
       : await Promise.all([
           userData.getStyleProfile(userId),
-          userData.listFeedbackSince(userId, feedbackKeepSince(), MAX_FEEDBACK_EVENTS),
+          // Chưa cho phép phân tích tủ đồ thì không dùng gu học từ hành vi.
+          analysisAllowed ? userData.listFeedbackSince(userId, feedbackKeepSince(), MAX_FEEDBACK_EVENTS) : [],
           userData.listWornLog(userId, utcDate(-RECENT_WORN_DAYS)),
         ])
     const ctx: EngineContext = {
@@ -93,8 +125,8 @@ export function createRecommendationRouter(garments: GarmentRepository, userData
     return { ctx, garments: records.map(toEngineGarment), byId }
   }
 
-  const respond = (outfit: ScoredOutfit, byId: Map<string, GarmentRecord>): OutfitResponse => {
-    const show = (item: EngineGarment) => toResponse(byId.get(item.id)!, images)
+  const respond = (outfit: ScoredOutfit, byId: Map<string, GarmentRecord>, language?: GarmentNameLanguage): OutfitResponse => {
+    const show = (item: EngineGarment) => toResponse(byId.get(item.id)!, images, language)
     const slots: OutfitResponse['slots'] = { accessories: outfit.slots.accessories.map(show) }
     for (const slot of SLOTS) {
       const item = outfit.slots[slot]
@@ -115,10 +147,18 @@ export function createRecommendationRouter(garments: GarmentRepository, userData
         response.status(400).json({ message: `Số bộ gợi ý phải từ 1 đến ${MAX_LIMIT}.` })
         return
       }
-      const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed)
+      // null = chưa hỏi: gợi ý vẫn chạy (không AI, không học gu), client hỏi người dùng.
+      const analysisConsent = parsed.sample ? null : await userData.getWardrobeAnalysisConsent(request.authUser.id)
+      if (analysisConsent === true) await analyzeIfNeeded(request.authUser)
+      const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisConsent === true)
       const result = recommendOutfits(wardrobe, ctx, (rawLimit as number | undefined) ?? DEFAULT_LIMIT)
       response.setHeader('Cache-Control', 'private, no-store')
-      response.json({ outfits: result.outfits.map((outfit) => respond(outfit, byId)), gaps: result.gaps, missingShoes: result.missingShoes })
+      response.json({
+        outfits: result.outfits.map((outfit) => respond(outfit, byId, nameLanguage(request))),
+        gaps: result.gaps,
+        missingShoes: result.missingShoes,
+        ...(parsed.sample ? {} : { analysisConsent }),
+      })
     } catch (error) {
       next(error)
     }
@@ -137,7 +177,8 @@ export function createRecommendationRouter(garments: GarmentRepository, userData
         return
       }
       const ids = Array.isArray(body.garmentIds) ? body.garmentIds.filter((id): id is string => typeof id === 'string').slice(0, MAX_SWAP_IDS) : []
-      const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed)
+      const analysisAllowed = !parsed.sample && await userData.getWardrobeAnalysisConsent(request.authUser.id) === true
+      const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisAllowed)
       // Chỉ dựng bộ hiện tại từ món của chính người dùng; id lạ bị bỏ qua.
       const current: OutfitSlots = { accessories: [] }
       for (const id of ids) {
@@ -149,7 +190,7 @@ export function createRecommendationRouter(garments: GarmentRepository, userData
       }
       const swapped = swapOutfitSlot(wardrobe, current, body.slot as SlotName, ctx)
       response.setHeader('Cache-Control', 'private, no-store')
-      response.json({ outfit: swapped ? respond(swapped, byId) : null })
+      response.json({ outfit: swapped ? respond(swapped, byId, nameLanguage(request)) : null })
     } catch (error) {
       next(error)
     }

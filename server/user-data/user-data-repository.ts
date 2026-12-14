@@ -75,6 +75,10 @@ export interface UserDataRepository {
   /** Hồ sơ gu phối đồ; null khi người dùng chưa lưu lần nào. */
   getStyleProfile(userId: string): MaybePromise<StyleProfile | null>
   saveStyleProfile(userId: string, profile: StyleProfile): MaybePromise<StyleProfile>
+  /** Cho phép phân tích tủ đồ (AI chấm thuộc tính, học gu từ hành vi); null khi chưa hỏi. */
+  getWardrobeAnalysisConsent(userId: string): MaybePromise<boolean | null>
+  /** Lưu lựa chọn; không cho phép thì xoá luôn tín hiệu hành vi đã ghi. */
+  setWardrobeAnalysisConsent(userId: string, allowed: boolean): MaybePromise<boolean>
   clearAllUserData(userId: string): MaybePromise<DeletedUserData>
   close(): MaybePromise<void>
 }

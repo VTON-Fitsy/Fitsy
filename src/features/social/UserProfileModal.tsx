@@ -6,6 +6,7 @@ import { Avatar } from '../../shared/components/Avatar'
 import { OutfitGrid, ProfileFeed } from './ProfileFeed'
 import type { Act } from './SocialPage'
 import { usernameHandle } from '../../shared/social/username'
+import { ModerationMenu } from './ModerationMenu'
 import { t } from '../../i18n'
 
 const pill = 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-50'
@@ -141,6 +142,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
                     : (outgoing || requestSent)
                       ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" />{' '}{t('Đã gửi kết bạn')}</span>
                       : (koc || view.person.koc) ? null : <button className={creator ? outline : primary} onClick={() => { setRequestSent(true); void run('request', { targetId: id, ...(inviteCode ? { inviteCode } : {}) }) }}><UserPlus size={13} />{' '}{t('Kết bạn')}</button>}
+                <ModerationMenu ownerId={id} ownerName={view.person.name} me={data.me.id} subject={{ kind: 'profile' }} act={act} onBlocked={onClose}/>
               </div>
             )}
 

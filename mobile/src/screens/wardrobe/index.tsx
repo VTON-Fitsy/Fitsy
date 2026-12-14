@@ -36,9 +36,8 @@ import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/in
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
-import { needsAttributeAnalysis } from '../../../../src/shared/wardrobe/attribute-version';
 import { useFeature } from '@/hooks/use-feature-flags';
-import { appLocale, t } from '@/i18n';
+import { appLanguage, appLocale, t } from '@/i18n';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
 type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' };
@@ -90,8 +89,6 @@ const LEGACY_EXTRACT_ITEMS = 5;
 const EXTRACT_KEY = ['ai-extract'];
 const EXTRACT_TIMEOUT_MS = 300_000;
 // Bổ sung thuộc tính AI cho đồ cũ: mỗi lần mở app chỉ chạy một lần, tối đa vài lô.
-let attributeBackfillStarted = false;
-const MAX_BACKFILL_ROUNDS = 5;
 
 /** `fixedMode` khoá màn ở một chế độ và ẩn công tắc Món đồ/Outfit (segment Tủ đồ, tab Outfit). */
 export function WardrobeScreen({ fixedMode }: { fixedMode?: CatalogMode } = {}) {
@@ -248,26 +245,6 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const remainingSlots = unlimited ? Number.MAX_SAFE_INTEGER : Math.max(0, maxItems - garmentTotal);
   const localTitles = useLegacyOutfitTitles(mode === 'outfits' ? session?.user.id : undefined, outfitItems);
 
-  // Đồ thêm trước khi có thuộc tính AI: nhờ máy chủ phân tích lại (không tốn lượt), xong thì tải lại tủ.
-  const needsAttributes = garmentItems.some((item) => needsAttributeAnalysis(item.attributes));
-  useEffect(() => {
-    if (!needsAttributes || attributeBackfillStarted) return;
-    attributeBackfillStarted = true;
-    void (async () => {
-      let changed = false;
-      try {
-        for (let round = 0; round < MAX_BACKFILL_ROUNDS; round++) {
-          const result = await apiRequest<{ items: Garment[]; remaining: number }>('/api/garments/attributes/backfill', { method: 'POST', timeoutMs: 120_000 });
-          if (result.items.length > 0) changed = true;
-          if (result.remaining === 0 || result.items.length === 0) break;
-        }
-      } catch {
-        // Không bổ sung được (hết hạn mức, mất mạng…): gợi ý vẫn chạy bằng cách suy ra từ tên.
-      }
-      if (changed) void queryClient.invalidateQueries({ queryKey: ['garments'] });
-    })();
-  }, [needsAttributes, queryClient]);
-
   // Món đồ của lần tách đang chờ đã về: dọn trạng thái chờ và báo cho người dùng.
   const pendingBase = pendingExtract.data?.baseTotal;
   useEffect(() => {
@@ -295,6 +272,8 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
       const form = new FormData();
       form.append('file', imageUploadFile(draft.asset, 'garment.jpg'));
       form.append('category', singleCategory ?? 'tops');
+      // Tên món do AI đặt theo ngôn ngữ giao diện đang dùng.
+      form.append('language', appLanguage());
       // Thêm 1 món: chỉ tách đúng món thuộc loại đã chọn, kể cả khi ảnh lộ các món khác.
       if (singleCategory) form.append('mode', 'single');
       // Tách cả bộ: số món người dùng chọn; AI chỉ nhận diện và tạo chừng ấy món nổi bật nhất.

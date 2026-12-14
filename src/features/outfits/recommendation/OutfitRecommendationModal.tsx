@@ -24,7 +24,9 @@ import { thumbnailProps } from '../../../services/image-url'
 import { sendOutfitFeedback } from '../../../services/outfit-feedback-api'
 import { fetchRecommendations, readCachedRecommendations, swapRecommendation, writeCachedRecommendations } from '../../../services/recommendation-api'
 import { migrateLegacyStylePreferences } from '../../../services/style-profile-api'
-import { defaultVibe, outfitTitle, SCORE_TIER_LABELS, VIBE_OPTIONS, type Vibe } from '../../../shared/recommendation/vibes'
+import { saveWardrobeAnalysisConsent } from '../../../services/wardrobe-analysis-consent-api'
+import { defaultVibe, localizeOutfitExplanation, outfitTitle, SCORE_TIER_LABELS, VIBE_OPTIONS, type Vibe } from '../../../shared/recommendation/vibes'
+import { readWebWardrobeLanguage } from '../../../shared/wardrobe/ui-language'
 import type { Garment } from '../../../types/fitting-room'
 import type { OutfitSuggestion, SwapSlot } from '../../../types/recommendation-api'
 import { analyzeClosetGaps } from './closet-gap-analyzer'
@@ -56,10 +58,14 @@ const WEATHER_PRESETS = [
 /** Bộ gợi ý từ máy chủ kèm tên ghép để hiển thị. */
 type OutfitView = OutfitSuggestion & { title: string }
 
-const toView = (outfit: OutfitSuggestion): OutfitView => ({ ...outfit, title: outfitTitle(outfit.slots) })
+const toView = (outfit: OutfitSuggestion): OutfitView => ({
+  ...outfit,
+  title: outfitTitle(outfit.slots),
+  explanation: localizeOutfitExplanation(outfit.explanation, readWebWardrobeLanguage()),
+})
 
-/** Nhãn mức điểm theo bộ luật: Xuất sắc / Tốt / Chấp nhận được, kèm điểm. */
-const tierLabel = (rec: OutfitView) => `${SCORE_TIER_LABELS.vi[rec.tier]} · ${rec.score}`
+/** Nhãn mức điểm theo bộ luật: Xuất sắc / Tốt / Chấp nhận được (theo ngôn ngữ đang chọn), kèm điểm. */
+const tierLabel = (rec: OutfitView) => `${SCORE_TIER_LABELS[readWebWardrobeLanguage()][rec.tier]} · ${rec.score}`
 
 /** Id các món của một bộ gợi ý (để gửi tín hiệu hành vi và đổi món). */
 const outfitGarmentIds = (rec: OutfitView) =>
@@ -186,6 +192,24 @@ export function OutfitRecommendationModal({
   const [loadError, setLoadError] = useState<string | null>(null)
   const [missingShoes, setMissingShoes] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  // null = máy chủ báo người dùng chưa chọn; undefined = chưa biết hoặc kết quả tủ đồ mẫu (không hỏi).
+  const [analysisConsent, setAnalysisConsent] = useState<boolean | null | undefined>(undefined)
+  const [savingConsent, setSavingConsent] = useState(false)
+  const [consentError, setConsentError] = useState<string | null>(null)
+
+  const answerConsent = async (consent: boolean) => {
+    setSavingConsent(true)
+    setConsentError(null)
+    try {
+      setAnalysisConsent(await saveWardrobeAnalysisConsent(consent))
+      // Tải lại gợi ý để phân tích áp dụng ngay.
+      setReloadKey((key) => key + 1)
+    } catch (error) {
+      setConsentError(error instanceof Error ? error.message : tx('Không lưu được lựa chọn phân tích tủ đồ.'))
+    } finally {
+      setSavingConsent(false)
+    }
+  }
 
   useEffect(() => {
     if (!open || !hasEnoughGarments) return
@@ -206,6 +230,7 @@ export function OutfitRecommendationModal({
           if (cancelled) return
           setOutfitList(result.outfits.map(toView))
           setMissingShoes(result.missingShoes)
+          setAnalysisConsent(request.sample ? undefined : result.analysisConsent)
           setLoadError(null)
           if (userId) writeCachedRecommendations(userId, request, result)
         })
@@ -414,6 +439,31 @@ export function OutfitRecommendationModal({
           {/* TAB 1: GỢI Ý TRANG PHỤC */}
           {activeTab === 'outfits' && (
             <div id="panel-outfits" role="tabpanel" aria-labelledby="tab-outfits" className="space-y-4">
+              {/* Xin phép phân tích tủ đồ (chỉ khi máy chủ báo chưa chọn, không áp dụng cho tủ đồ mẫu) */}
+              {!useSampleWardrobe && analysisConsent === null && (
+                <div className="rounded-2xl border border-black/[0.08] bg-[#faf9f6] p-4 dark:border-white/10 dark:bg-stone-950">
+                  <h3 className="text-sm font-bold text-ink dark:text-stone-100">{tx('Cho phép Fitsy phân tích tủ đồ?')}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-ink/65 dark:text-stone-300">
+                    {tx('Ảnh món đồ được gửi cho AI để nhận diện kiểu dáng, màu và độ ấm. Fitsy học gu của bạn từ những bộ bạn áp dụng, bỏ qua hoặc đổi món. Bạn có thể đổi lựa chọn này trong Cài đặt bất cứ lúc nào.')}
+                  </p>
+                  {consentError && <p role="alert" className="mt-2 text-xs text-red-700 dark:text-red-300">{consentError}</p>}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void answerConsent(true)}
+                      disabled={savingConsent}
+                      className="inline-flex min-h-[44px] items-center rounded-full bg-[#111114] px-5 py-2 text-xs font-bold text-white transition hover:bg-black disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] dark:bg-white dark:text-black dark:hover:bg-stone-200 dark:focus-visible:ring-white"
+                    >{tx('Cho phép')}</button>
+                    <button
+                      type="button"
+                      onClick={() => void answerConsent(false)}
+                      disabled={savingConsent}
+                      className="inline-flex min-h-[44px] items-center rounded-full border border-black/15 bg-white px-5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.04] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] dark:border-white/15 dark:bg-stone-800 dark:text-stone-200 dark:hover:bg-stone-700"
+                    >{tx('Không, cảm ơn')}</button>
+                  </div>
+                </div>
+              )}
+
               {/* Chip Row: Bộ lọc / Lịch / Thời tiết gom gọn 1 hàng */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none" role="toolbar" aria-label={tx('Bộ lọc nhanh')}>
                 {/* Weather chip */}
@@ -451,7 +501,7 @@ export function OutfitRecommendationModal({
                       }`}
                       aria-pressed={isSelected}
                     >
-                      <span>{occ.label.vi}</span>
+                      <span>{occ.label[readWebWardrobeLanguage()]}</span>
                       {/* Dấu chỉ báo sự kiện lịch trình gộp vào chip cố định */}
                       {hasActiveEvent ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-500 dark:text-amber-400">
@@ -582,11 +632,6 @@ export function OutfitRecommendationModal({
                           {tierLabel(outfitList[0])}
                         </span>
                       </div>
-
-                      {/* Title */}
-                      <h3 className="text-sm font-bold text-ink dark:text-stone-100 mb-3 truncate" title={outfitList[0].title}>
-                        {outfitList[0].title}
-                      </h3>
 
                       {/* Garment Images Grid */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
@@ -803,10 +848,7 @@ export function OutfitRecommendationModal({
                                 className="rounded-xl border border-black/[0.08] dark:border-white/10 bg-white dark:bg-stone-900 p-3 flex flex-col justify-between"
                               >
                                 <div>
-                                  <div className="flex items-center justify-between gap-1 mb-2">
-                                    <h4 className="text-xs font-bold text-ink dark:text-stone-100 truncate" title={rec.title}>
-                                      {rec.title}
-                                    </h4>
+                                  <div className="flex items-center justify-end gap-1 mb-2">
                                     <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                                       {tierLabel(rec)}
                                     </span>

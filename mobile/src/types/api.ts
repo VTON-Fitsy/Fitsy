@@ -257,7 +257,7 @@ export type OutfitSuggestion = {
 
 export type ClosetGap = { slot: 'tops' | 'bottoms' | 'shoes'; message: string };
 
-export type RecommendationResponse = { outfits: OutfitSuggestion[]; gaps: ClosetGap[]; missingShoes: boolean };
+export type RecommendationResponse = { outfits: OutfitSuggestion[]; gaps: ClosetGap[]; missingShoes: boolean; analysisConsent?: boolean | null };
 
 /** Hồ sơ gu phối đồ (khớp /api/style-profile). */
 export type StyleProfile = {

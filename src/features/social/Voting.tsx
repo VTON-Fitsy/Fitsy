@@ -3,6 +3,8 @@ import { Check, Clock, ChevronRight, Trophy, Send, X, Plus, Sparkles } from 'luc
 import type { SharedOutfit, SocialPerson, SocialPoll, SocialSnapshot } from '../../../server/social/types'
 import { AudiencePicker, PollPrivacy, audienceBody, audienceCount, audienceOption, type AudienceValue } from './PollAudience'
 import { Avatar } from '../../shared/components/Avatar'
+import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
+import { ModerationMenu } from './ModerationMenu'
 import type { Act } from './SocialPage'
 import { thumbnailProps } from '../../services/image-url'
 import { usernameHandle } from '../../shared/social/username'
@@ -159,8 +161,10 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
 }
 
 /** canVote=false: tài khoản KOL/KOC không bỏ phiếu. onOpenKocPost: mở bài KOC truyền cảm hứng ngay trên trang. */
-export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVote = true, onOpenKocPost }: { poll: SocialPoll; me: string; act: Act; onZoom: (url: string) => void; friends?: SocialPerson[]; onProfile?: (id: string) => void; canVote?: boolean; onOpenKocPost?: (postId: string) => void }) {
+export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVote = true, onOpenKocPost, onNotice }: { poll: SocialPoll; me: string; act: Act; onZoom: (url: string) => void; friends?: SocialPerson[]; onProfile?: (id: string) => void; canVote?: boolean; onOpenKocPost?: (postId: string) => void; onNotice?: (text: string) => void }) {
   const owner = poll.owner.id === me
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const show = owner || !!poll.myVote || poll.closed
   const total = poll.votes.length
   const maximum = Math.max(0, ...poll.outfits.map(o => poll.votes.filter(v => v.outfitId === o.id).length))
@@ -199,6 +203,7 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
         }`}>
           {status}
         </span>
+        {!owner && <ModerationMenu ownerId={poll.owner.id} ownerName={poll.owner.name} me={me} subject={{ kind: 'poll', id: poll.id }} act={act} onNotice={onNotice} className="-mr-2 shrink-0"/>}
       </header>
 
       <div className="px-5 pb-6 pt-5 sm:px-6">
@@ -281,10 +286,23 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
                 {!poll.closed && (
                   <button onClick={() => void act('poll-close', { id: poll.id })} className={btnGhost}>{t('Đóng bình chọn')}</button>
                 )}
-                <button className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100" onClick={() => void act('poll-delete', { id: poll.id })}>{t('Xoá bình chọn')}</button>
+                <button className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-100" onClick={() => setConfirmDelete(true)}>{t('Xoá bình chọn')}</button>
               </div>
             </details>
           )}
+          <ConfirmDialog
+            open={confirmDelete}
+            title={t('Xoá bình chọn')}
+            description={t('Bình chọn và các lượt chọn sẽ bị xoá vĩnh viễn, không khôi phục được.')}
+            isBusy={deleting}
+            onCancel={() => setConfirmDelete(false)}
+            onConfirm={async () => {
+              setDeleting(true)
+              await act('poll-delete', { id: poll.id })
+              setDeleting(false)
+              setConfirmDelete(false)
+            }}
+          />
         </footer>
       </div>
     </article>

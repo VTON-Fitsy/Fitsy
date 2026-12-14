@@ -372,7 +372,7 @@ export class PostgresSocialStore implements SocialService {
     if (blocked(viewer, source.kocId) || blocked(outfit.ownerId, source.kocId)) return shared
     return { ...shared, inspiration: { postId: outfit.inspirationPostId, koc: { id: source.kocId, name: source.name, username: source.username } } }
   }
-  private visiblePost(state: State, context: Context, post: Post, viewer: string) { if (post.hidden) return false; if (post.ownerId === viewer) return true; if (this.blocked(state, post.ownerId, viewer)) return false; if (post.visibility === 'public') return true; if (context.users.some(u => u.id === post.ownerId && (u.role === 'koc' || u.role === 'admin'))) return true; if (post.visibility === 'friends') return this.friend(state, post.ownerId, viewer) && withinHistory(state.history, post.ownerId, viewer, post.createdAt); if (post.visibility === 'groups') return state.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer)); return false }
+  private visiblePost(state: State, context: Context, post: Post, viewer: string) { if (post.hidden) return false; if (post.ownerId === viewer) return true; if (this.blocked(state, post.ownerId, viewer)) return false; if (post.visibility === 'public') return true; if (post.visibility === 'private') return false; if (context.users.some(u => u.id === post.ownerId && (u.role === 'koc' || u.role === 'admin'))) return true; if (post.visibility === 'friends') return this.friend(state, post.ownerId, viewer) && withinHistory(state.history, post.ownerId, viewer, post.createdAt); if (post.visibility === 'groups') return state.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer)); return false }
   private socialPost(state: State, context: Context, post: Post): SocialPost { const owner = this.person(state, context, post.ownerId); return { id: post.id, owner, caption: post.caption, imageUrls: post.imageUrls, visibility: post.visibility, groupIds: post.groupIds, createdAt: post.createdAt, creator: Boolean(owner.creator) } }
   private canViewOutfit(state: State, context: Context, viewer: string, owner: string, outfitId: string) { if (viewer === owner) return true; if (this.blocked(state, viewer, owner)) return false; if (state.polls.some(poll => poll.ownerId === owner && !poll.imageOptions?.length && poll.outfitIds.includes(outfitId) && this.visiblePoll(state, context, poll, viewer))) return true; if (!this.friend(state, viewer, owner)) return false; const policy = state.policies.find(item => item.ownerId === owner && item.outfitId === outfitId); const visibility = policy?.visibility ?? state.profiles.find(profile => profile.id === owner)?.defaultVisibility ?? 'private'; if (visibility === 'friends') return true; if (policy?.visibility === 'groups' && state.groups.some(group => policy.groupIds.includes(group.id) && group.members.includes(owner) && group.members.includes(viewer))) return true; return state.polls.some(poll => poll.ownerId === owner && poll.outfitIds.includes(outfitId) && poll.recipients.includes(viewer) && this.visiblePoll(state, context, poll, viewer)) }
   private sever(state: State, a: string, b: string) { state.friends = state.friends.filter(([x, y]) => !((x === a && y === b) || (x === b && y === a))); state.requests = state.requests.filter(row => !((row.from === a && row.to === b) || (row.from === b && row.to === a))); for (const group of state.groups) { if (group.ownerId === a) group.members = group.members.filter(id => id !== b); if (group.ownerId === b) group.members = group.members.filter(id => id !== a) } for (const poll of state.polls) { if (poll.ownerId === a) { poll.recipients = poll.recipients.filter(id => id !== b); delete poll.votes[b] } if (poll.ownerId === b) { poll.recipients = poll.recipients.filter(id => id !== a); delete poll.votes[a] } } }
@@ -405,7 +405,39 @@ export class PostgresSocialStore implements SocialService {
       await this.processExpiredPolls(pending);
       ({ state, context } = await this.load(this.pool, [user]))
     }
-    return this.buildSnapshot(state, context, user)
+    return this.withoutHidden(this.buildSnapshot(state, context, user), user)
+  }
+
+  /** Bỏ bài người xem đã ẩn. Chưa chạy migration 033 thì coi như chưa ẩn gì, bảng tin vẫn tải được. */
+  private async withoutHidden(snapshot: SocialSnapshot, user: string): Promise<SocialSnapshot> {
+    let rows: Array<{ post_id: string }>
+    try {
+      rows = (await this.pool.query<{ post_id: string }>('SELECT post_id FROM social_hidden_posts WHERE user_id = $1', [user])).rows
+    } catch (error) {
+      if ((error as { code?: string }).code !== '42P01') throw error
+      return snapshot
+    }
+    if (!rows.length) return snapshot
+    const hidden = new Set(rows.map(row => row.post_id))
+    return { ...snapshot, posts: snapshot.posts.filter(post => !hidden.has(post.id)), creatorFeed: snapshot.creatorFeed.filter(post => !hidden.has(post.id)) }
+  }
+
+  /** "Ẩn" / "Hoàn tác ẩn" một bài của người khác khỏi bảng tin của riêng mình. */
+  private async setHidden(user: string, postId: unknown, hidden: boolean): Promise<void> {
+    if (typeof postId !== 'string' || !isUuid(postId)) fail('Bài đăng không còn tồn tại.', 404)
+    const id = postId as string
+    if (!hidden) {
+      await this.pool.query('DELETE FROM social_hidden_posts WHERE user_id = $1 AND post_id = $2', [user, id])
+      return
+    }
+    await this.ensureProfiles(this.pool, [user])
+    const inserted = await this.pool.query(
+      `INSERT INTO social_hidden_posts(user_id, post_id)
+       SELECT $1, id FROM social_posts WHERE id = $2 AND owner_id <> $1
+       ON CONFLICT (user_id, post_id) DO UPDATE SET created_at = now()`,
+      [user, id],
+    )
+    if (!inserted.rowCount) fail('Bài đăng không còn tồn tại.', 404)
   }
 
   private buildSnapshot(state: State, context: Context, user: string): SocialSnapshot {
@@ -422,7 +454,7 @@ export class PostgresSocialStore implements SocialService {
       blocked: state.blocks.filter(([a]) => a === user).map(([, b]) => this.person(state, context, b)),
       notifications: state.notices.filter(notice => notice.userId === user && (isReviewNotification(notice.kind) || (!this.blocked(state, user, notice.actor) && (notice.kind === 'request' ? state.requests.some(row => row.id === notice.targetId) : state.polls.some(poll => poll.id === notice.targetId && this.visiblePoll(state, context, poll, user)))))).slice(-100).reverse().map(notice => ({ id: notice.id, kind: notice.kind, targetId: notice.targetId, read: notice.read, createdAt: notice.createdAt, text: isReviewNotification(notice.kind) ? reviewNotificationText[notice.kind] : notice.kind === 'request' ? `${this.person(state, context, notice.actor).name} gửi lời mời kết bạn` : notice.kind === 'poll' ? `${this.person(state, context, notice.actor).name} muốn xin ý kiến bạn` : 'Có kết quả bình chọn' })),
       policies: state.policies.filter(policy => policy.ownerId === user && this.ownerOutfits(context, user).some(outfit => outfit.id === policy.outfitId)).map(({ outfitId, ownerId, visibility, groupIds, official }) => ({ outfitId, ownerId, visibility, groupIds, official })),
-      posts: state.posts.filter(post => !this.person(state, context, post.ownerId).creator && this.visiblePost(state, context, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt).slice(0, FEED_LIMIT),
+      posts: state.posts.filter(post => (post.ownerId === user || this.friend(state, user, post.ownerId) || !this.person(state, context, post.ownerId).creator) && this.visiblePost(state, context, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt).slice(0, FEED_LIMIT),
       creatorFeed: state.posts.filter(post => this.person(state, context, post.ownerId).creator && (post.ownerId === user || state.follows.some(([follower, creator]) => follower === user && creator === post.ownerId)) && this.visiblePost(state, context, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt).slice(0, FEED_LIMIT),
       creators: context.users.filter(item => item.role === 'koc' || item.role === 'admin').map(item => this.person(state, context, item.id)).filter(person => !this.blocked(state, user, person.id)).map(person => ({ person, following: state.follows.some(([follower, creator]) => follower === user && creator === person.id), ...(person.id === user ? { followerCount: context.followerCounts.get(person.id) ?? 0 } : {}) })),
       followingIds: state.follows.filter(([follower]) => follower === user).map(([, creator]) => creator),
@@ -657,6 +689,10 @@ export class PostgresSocialStore implements SocialService {
     const target = typeof body.targetId === 'string' ? body.targetId : ''
     if (target && !isUuid(target) && ['request', 'unfriend', 'block', 'unblock', 'report', 'follow', 'unfollow'].includes(action)) {
       return fail(action === 'follow' || action === 'unfollow' ? 'Nhà sáng tạo không hợp lệ.' : 'Người dùng không hợp lệ.', action === 'follow' || action === 'unfollow' ? 404 : 400)
+    }
+    if (action === 'post-hide' || action === 'post-unhide') {
+      await this.setHidden(user, body.id, action === 'post-hide')
+      return this.snapshot(user)
     }
     if (action === 'settings' && typeof body.username === 'string') {
       const taken = await this.pool.query('SELECT 1 FROM social_profiles WHERE username = $1 AND user_id <> $2', [body.username.trim().toLowerCase(), user])

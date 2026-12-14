@@ -71,8 +71,8 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
         }}>
           <option value="">{t('Phối tự do')}</option>
           {occasionGroups.map(group => (
-            <optgroup key={group.id} label={group.label}>
-              {group.contexts.map(context => <option key={context.id} value={context.id}>{context.label}</option>)}
+            <optgroup key={group.id} label={t(group.label)}>
+              {group.contexts.map(context => <option key={context.id} value={context.id}>{t(context.label)}</option>)}
             </optgroup>
           ))}
         </select>
@@ -177,10 +177,10 @@ export function StarterOutfitPreview({ catalog = STARTER_CLOSET_ITEMS }: { catal
             <dt>{copy.novelty}</dt><dd>{format(creative.novelty)}%</dd>
             {creative.repetitionPenalty > 0 && <><dt>{copy.repetition}</dt><dd>{format(creative.repetitionPenalty)}</dd></>}
           </dl>}
-          {comparison.vetoReason && <p className="text-xs">{comparison.vetoReason}</p>}
+          {comparison.vetoReason && <p className="text-xs">{t(comparison.vetoReason)}</p>}
           {comparison.criteria.length > 0 && <dl aria-label={t('Chênh lệch điểm của bộ B so với A')} className="space-y-1 text-xs">
             {comparison.criteria.map(({ label, change }) => (
-              <div key={label} className="flex justify-between gap-2"><dt>{label}</dt><dd className="tabular-nums">{change}</dd></div>
+              <div key={label} className="flex justify-between gap-2"><dt>{t(label)}</dt><dd className="tabular-nums">{change}</dd></div>
             ))}
           </dl>}
           <button type="button" className="rounded-full border px-3 py-1 text-sm font-bold" onClick={() => {

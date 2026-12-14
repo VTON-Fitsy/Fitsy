@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
@@ -11,6 +11,7 @@ import { GridEmpty, ImageGrid, PersonName, PillButton, ProfileAvatar, ProfileSta
 import { ScreenError } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
 import { useFollowAction } from '@/hooks/use-follow-action';
+import { useModeration } from '@/hooks/use-moderation';
 import { apiRequest } from '@/services/api-client';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialProfileView, SocialSnapshot } from '@/types/api';
@@ -43,6 +44,7 @@ export default function UserProfileRoute() {
     enabled: id.length > 0,
   });
   const follow = useFollowAction();
+  const moderation = useModeration();
   // KOL/KOC không theo dõi, không kết bạn (vẫn bỏ theo dõi, từ chối, huỷ lời mời cũ được).
   const isKoc = useIsKoc();
   const friendAction = useMutation({
@@ -91,7 +93,17 @@ export default function UserProfileRoute() {
   };
 
   return <>
-    <Stack.Screen options={{ title: person.name }}/>
+    <Stack.Screen options={{
+      title: person.name,
+      // Báo cáo / chặn người này. Chặn xong không còn xem được hồ sơ nên quay lại.
+      headerRight: isMe ? undefined : () => <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('Tuỳ chọn khác')}
+        hitSlop={12}
+        onPress={() => moderation.openMenu({ ownerId: person.id, ownerName: person.name, kind: 'profile' }, () => router.back())}>
+        <AppText style={{ fontSize: 22, fontWeight: '700', color: colors.label }}>…</AppText>
+      </Pressable>,
+    }}/>
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.background }}

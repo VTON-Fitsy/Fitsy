@@ -80,7 +80,7 @@ function PostGrid({ posts, kocItemCounts }: { posts: SocialPost[]; kocItemCounts
 
 const AUDIENCE_LABEL = { public: t('Công khai'), friends: t('Bạn bè'), friends_except: t('Bạn bè ngoại trừ'), specific: t('Cụ thể') } as const;
 
-function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: number; viewerId?: string }) {
+export function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: number; viewerId?: string }) {
   const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();

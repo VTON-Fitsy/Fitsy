@@ -22,7 +22,12 @@ describe('Moderation', () => {
     await test.db.query("update profiles set role='moderator' where id=$1", [MOD])
     social = new PostgresSocialStore(test.pool)
     admin = new AdminService(new PostgresAdminRepository(test.pool), [], 0)
-    await social.act(TARGET, 'post-create', { imageUrls: ['/uploads/bad.webp'], caption: 'Spam', visibility: 'public', groupIds: [] })
+    // Người báo cáo phải là bạn bè thì mới thấy bài (không còn quyền công khai); kết bạn trước khi đăng.
+    const inviteCode = (await social.snapshot(TARGET)).me.inviteCode
+    await social.act(REPORTER, 'request', { targetId: TARGET, inviteCode })
+    const request = (await social.snapshot(TARGET)).incoming.find(row => row.from.id === REPORTER)!
+    await social.act(TARGET, 'request-response', { id: request.id, decision: 'accept' })
+    await social.act(TARGET, 'post-create', { imageUrls: ['/uploads/bad.webp'], caption: 'Spam', visibility: 'friends', groupIds: [] })
     await social.act(REPORTER, 'report', { targetId: TARGET, reason: 'Nội dung spam' })
   })
   afterEach(async () => { await social.close(); await test.close() })
