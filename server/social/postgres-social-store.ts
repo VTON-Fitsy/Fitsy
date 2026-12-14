@@ -258,6 +258,8 @@ export class PostgresSocialStore implements SocialService {
     ])
     await this.ensureProfiles(db, related, cache)
     const outfitOwners = uniq([...focus, ...state.polls.map(poll => poll.ownerId)])
+    // P6: bộ đồ của người khác chỉ cần những bộ nằm trong các bình chọn đã tải, không phải mọi bộ họ đã lưu.
+    const pollOutfitIds = uniq(state.polls.filter(poll => !poll.imageOptions?.length).flatMap(poll => poll.outfitIds)).filter(isUuid)
 
     const [profileRows, pairRows, blockPairRows, followPairRows, outfitRows, policyRows, followerRows] = await this.all(db, [
       () => db.query<{ id: string; name: string; role: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
@@ -268,9 +270,9 @@ export class PostgresSocialStore implements SocialService {
       () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])', [related]),
       () => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) AND creator_id = ANY($1::uuid[])', [related]),
       () => db.query<{ id: string; user_id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null; back_image_key: string | null; garment_ids: string[]; created_at: Date; inspiration_post_id: string | null; inspiration_credit: boolean | null }>(
-        'SELECT id, user_id, front_image_url, front_image_key, back_image_url, back_image_key, garment_ids::text[] AS garment_ids, created_at, inspiration_post_id, inspiration_credit FROM saved_outfits WHERE user_id = ANY($1::uuid[]) ORDER BY created_at', [outfitOwners]),
+        'SELECT id, user_id, front_image_url, front_image_key, back_image_url, back_image_key, garment_ids::text[] AS garment_ids, created_at, inspiration_post_id, inspiration_credit FROM saved_outfits WHERE user_id = ANY($1::uuid[]) OR id = ANY($2::uuid[]) ORDER BY created_at', [focus, pollOutfitIds]),
       () => db.query<{ outfit_id: string; owner_id: string; visibility: OutfitPolicy['visibility']; group_ids: string[]; official: boolean }>(
-        'SELECT outfit_id, owner_id, visibility, group_ids::text[] AS group_ids, official FROM outfit_policies WHERE owner_id = ANY($1::uuid[])', [outfitOwners]),
+        'SELECT outfit_id, owner_id, visibility, group_ids::text[] AS group_ids, official FROM outfit_policies WHERE owner_id = ANY($1::uuid[]) OR outfit_id = ANY($2::uuid[])', [focus, pollOutfitIds]),
       // Số người theo dõi chỉ trả cho chính chủ, nên chỉ cần đếm cho focus users.
       () => lite ? noRows<{ creator_id: string; count: string }>() : db.query<{ creator_id: string; count: string }>('SELECT creator_id, count(*)::text AS count FROM creator_follows WHERE creator_id = ANY($1::uuid[]) GROUP BY creator_id', [focus]),
     ])
