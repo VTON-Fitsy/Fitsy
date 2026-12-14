@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+import { loadEnglish } from '../i18n'
+
+// Web tải từ điển tiếng Anh khi cần (P7); trong test nạp sẵn để mọi câu tiếng Anh dịch đồng bộ như trước.
+await loadEnglish()
 
 afterEach(() => {
   cleanup()
