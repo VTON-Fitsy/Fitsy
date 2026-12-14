@@ -488,6 +488,9 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
                   <img
                     src={look.image}
                     alt={slotIndex === 0 ? look.title : ''}
+                    // P9: chỉ người mẫu đang đứng trước tải ngay; các lượt sau tải khi trình duyệt rảnh.
+                    loading={slotIndex === 0 ? 'eager' : 'lazy'}
+                    decoding="async"
                     draggable={false}
                     className="relative size-full object-contain object-bottom"
                   />
