@@ -77,6 +77,20 @@ export function ProfilePage({
   const [cropFile, setCropFile] = useState<File | null>(null)
   const [isCropModalOpen, setIsCropModalOpen] = useState(false)
 
+  // Thao tác với bài của chính mình trên trang (kết thúc/xoá bình chọn, xoá bài): xong thì tải lại danh sách.
+  const actOnPost = async (action: string, body: Record<string, unknown>) => {
+    try {
+      await socialApi.act(action, body)
+      const profile = await socialApi.profile(user.id)
+      setPolls(profile.polls ?? [])
+      setPosts(profile.posts ?? [])
+      return true
+    } catch (cause) {
+      setMessage({ type: 'error', text: cause instanceof Error ? cause.message : t('Thao tác thất bại.') })
+      return false
+    }
+  }
+
   useEffect(() => {
     let current = true
     setLoading(true)
@@ -317,7 +331,7 @@ export function ProfilePage({
           </div>
 
           {tab === 'posts' ? (
-            <ProfileFeed polls={polls} posts={posts} onZoom={src => setLightboxImage({ src, alt: t('Bài đăng') })} onOpenKocPost={setKocPostId} empty={t('Chưa có bài đăng nào.')} />
+            <ProfileFeed polls={polls} posts={posts} onZoom={src => setLightboxImage({ src, alt: t('Bài đăng') })} onOpenKocPost={setKocPostId} actions={{ me: user.id, act: actOnPost }} empty={t('Chưa có bài đăng nào.')} />
           ) : sharedOutfits.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/10 bg-panel/60 p-8 text-center sm:p-12">
               <span className="grid size-12 place-items-center rounded-xl bg-stone-100 text-ink/60">

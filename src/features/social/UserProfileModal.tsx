@@ -161,7 +161,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
                 </nav>
                 <div className="mt-4">
                   {tab === 'posts'
-                    ? <ProfileFeed polls={view.polls} posts={view.posts} onZoom={onZoom} onOpenKocPost={onOpenKocPost} />
+                    ? <ProfileFeed polls={view.polls} posts={view.posts} onZoom={onZoom} onOpenKocPost={onOpenKocPost} actions={{ me: data.me.id, act: async (action, body) => { const ok = await act(action, body); if (ok) await load(); return ok }, onBlocked: onClose }} />
                     : <OutfitGrid outfits={view.outfits} onZoom={onZoom} />}
                 </div>
               </>

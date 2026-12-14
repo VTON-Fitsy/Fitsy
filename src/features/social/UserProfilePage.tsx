@@ -259,7 +259,7 @@ export function UserProfilePage({
                   <OutfitGrid outfits={view.outfits} onZoom={setZoom} />
                 )
               ) : (
-                <ProfileFeed polls={view.polls} posts={view.posts} onZoom={setZoom} onOpenKocPost={setKocPostId} />
+                <ProfileFeed polls={view.polls} posts={view.posts} onZoom={setZoom} onOpenKocPost={setKocPostId} actions={snapshot ? { me: snapshot.me.id, act, onBlocked: onBack } : undefined} />
               )}
             </section>
           )}
