@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { PublicUser } from '../auth/auth-store.js'
 import { AuthError } from '../auth/auth-service.js'
 import type { CreditRepository } from './credit-repository.js'
@@ -21,16 +22,17 @@ export class CreditService {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Số credit cần trừ không hợp lệ.')
     if (user.role === 'admin') return { amount, charged: false }
     if (this.plans) await this.plans.status(user)
-    const remaining = await this.repository.tryConsume(user.id, amount)
+    const key = randomUUID()
+    const remaining = await this.repository.tryConsume(user.id, amount, key)
     if (remaining === null) {
       throw new AuthError(402, 'Bạn đã dùng hết lượt tạo ảnh. Hãy đăng ký gói phù hợp để tiếp tục.')
     }
-    return { amount, charged: true }
+    return { amount, charged: true, key }
   }
 
   async refund(user: PublicUser, reservation: CreditReservation): Promise<void> {
     if (!reservation.charged) return
-    await this.repository.refund(user.id, reservation.amount)
+    await this.repository.refund(user.id, reservation.amount, reservation.key)
   }
 
   close() {

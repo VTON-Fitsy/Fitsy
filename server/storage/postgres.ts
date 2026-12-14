@@ -28,6 +28,12 @@ export const createPostgresPool = (connectionString: string): PostgresPool => {
   } else if (!url.searchParams.has('sslmode')) {
     url.searchParams.set('sslmode', 'verify-full')
   }
+  // T3: pooler của Supabase ở cổng 5432 là chế độ session, mỗi client giữ một kết nối thật tới khi
+  // trả về pool (giới hạn pool_size 15 của gói). Chế độ transaction (cổng 6543) chia sẻ kết nối giữa các
+  // request nên không cạn khi có vài người dùng cùng lúc.
+  if (/\.pooler\.supabase\.com$/i.test(url.hostname) && (url.port || '5432') === '5432') {
+    console.warn('[postgres] DATABASE_URL đang dùng pooler chế độ session (cổng 5432). Nên đổi sang chế độ transaction (cổng 6543) để tránh lỗi EMAXCONNSESSION.')
+  }
   const configuredPoolMax = Number(process.env.DATABASE_POOL_MAX ?? 5)
   const poolMax = Number.isInteger(configuredPoolMax) && configuredPoolMax > 0 && configuredPoolMax <= 20
     ? configuredPoolMax
