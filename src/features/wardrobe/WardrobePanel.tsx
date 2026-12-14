@@ -1,5 +1,6 @@
 import { featureEnabled } from '../../lib/features'
 import { AccountStarterCloset } from './AccountStarterCloset'
+import { starterClosetEnabled } from '../../lib/features'
 import { ArrowRight, Check, ImagePlus, LayoutGrid, LoaderCircle, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
@@ -379,7 +380,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         </div>
       </div>
 
-      {mode === 'page' && <AccountStarterCloset />}
+      {mode === 'page' && starterClosetEnabled && <AccountStarterCloset />}
       <div className="px-4 pb-3">
         <div className="mb-3">
           <SearchField label={t('Tìm trong tủ đồ')} placeholder={t('Tìm trang phục hoặc phụ kiện…')} value={query} onChange={value => {
