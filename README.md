@@ -66,7 +66,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
 | `DATABASE_URL` | trống | URI pooler của Supabase, thêm `sslmode=require` |
-| `DATABASE_POOL_MAX` | `5` (Render đặt `10`) | Số kết nối tối đa mỗi tiến trình (1 đến 20); dùng kèm transaction pooler |
+| `DATABASE_POOL_MAX` | `10` (`5` nếu dùng pooler chế độ session cổng 5432; Render đặt `10`) | Số kết nối tối đa mỗi tiến trình (1 đến 20); dùng kèm transaction pooler |
 | `DATABASE_QUERY_TIMEOUT_MS` | `20000` | Thời hạn mỗi query; query treo báo lỗi thay vì giữ kết nối |
 | `DATABASE_CA_CERT_BASE64` | trống | Base64 của Supabase database CA để xác minh TLS |
 | `SUPABASE_URL` | trống | Project URL |
