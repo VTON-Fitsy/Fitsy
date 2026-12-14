@@ -127,6 +127,11 @@ export class AuthStore {
     this.database.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(tokenHash)
   }
 
+  /** L23: đăng xuất mọi thiết bị của một người dùng. */
+  deleteSessionsForTokenOwner(tokenHash: string): void {
+    this.database.prepare('DELETE FROM auth_sessions WHERE user_id = (SELECT user_id FROM auth_sessions WHERE token_hash = ?)').run(tokenHash)
+  }
+
   deleteExpiredSessions(): void {
     this.database.prepare('DELETE FROM auth_sessions WHERE expires_at <= ?').run(new Date().toISOString())
   }

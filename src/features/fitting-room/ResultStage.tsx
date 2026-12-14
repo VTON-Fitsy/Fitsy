@@ -16,13 +16,16 @@ type ResultStageProps = {
   states: Record<TryOnAngle, AngleGenerationState>
   onRegenerate: (angle: TryOnAngle) => Promise<void>
   onSelectImage: () => void
+  /** Lý do chưa tạo được ảnh (thiếu ảnh, chưa đồng ý, chưa chọn đồ, hết lượt); null là tạo được (T14). */
+  blockedReason?: string | null
 }
 
 function GenerationPlaceholder({ label }: { label: string }) {
   return <DotMatrixRingLoader label={label} />
 }
 
-export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStageProps) {
+export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason = null }: ResultStageProps) {
+  const blocked = Boolean(blockedReason)
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
@@ -84,7 +87,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                   <>
                     <img
                       src={state.result.imageUrl}
-                      alt={t('Kết quả góc ') + angle.label.toLowerCase()}
+                      alt={t('Kết quả {0}', angle.label.toLowerCase())}
                       onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
                       className="h-full min-h-0 w-full cursor-zoom-in object-contain transition-transform duration-500 group-hover:scale-[1.015]"
                     />
@@ -92,7 +95,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                     {/* Bottom floating action bar */}
                     <div className="absolute bottom-3 inset-x-3.5 z-10 flex items-center justify-between gap-2">
                       <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-white shadow-xs backdrop-blur-md">
-                        PORTRAIT · 4:5
+                        {t('ẢNH DỌC · 4:5')}
                       </span>
 
                       <div className="flex items-center gap-2 ml-auto">
@@ -106,8 +109,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                         <button
                           type="button"
                           onClick={() => void onRegenerate(angle.key)}
-                          className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-[10px] font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md"
-                          title={t('Tạo lại góc này')}
+                          disabled={blocked}
+                          className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-[10px] font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md disabled:cursor-not-allowed disabled:opacity-45"
+                          title={blockedReason ?? t('Tạo lại góc này (trừ 1 lượt tạo ảnh)')}
                         >
                           <RefreshCw size={11} />{' '}{t('Tạo lại')}</button>
                       </div>
@@ -124,7 +128,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                     <button
                       type="button"
                       onClick={() => void onRegenerate(angle.key)}
-                      className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-1.5 text-xs font-bold text-red-700 shadow-xs transition hover:bg-red-50"
+                      disabled={blocked}
+                      title={blockedReason ?? undefined}
+                      className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-1.5 text-xs font-bold text-red-700 shadow-xs transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <RefreshCw size={12} />{' '}{t('Thử lại')}</button>
                   </div>
@@ -146,8 +152,10 @@ export function ResultStage({ states, onRegenerate, onSelectImage }: ResultStage
                         <button
                           type="button"
                           onClick={() => void onRegenerate('back')}
-                          className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-black hover:scale-105"
+                          disabled={blocked}
+                          className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-black hover:scale-105 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100"
                         >{t('Tạo góc sau')}</button>
+                        <p className="text-[10px] text-ink/40">{blockedReason ?? t('Trừ 1 lượt tạo ảnh')}</p>
                       </div>
                     ) : (
                       <div>

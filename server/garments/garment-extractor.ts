@@ -101,6 +101,10 @@ const defaultName = (category: GarmentCategory, language: NameLanguage = 'vi') =
 
 const defaultNames = (category: GarmentCategory): GarmentNames => ({ vi: defaultName(category, 'vi'), en: defaultName(category, 'en') })
 
+/** L21: tên mặc định theo loại (vd. "Áo trong", "Top") để router đánh số khi tủ đã có món trùng tên. */
+export const isDefaultGarmentName = (category: GarmentCategory, name: string) =>
+  name === defaultName(category, 'vi') || name === defaultName(category, 'en')
+
 const DEFAULT_CATEGORY_DESCRIPTIONS: Record<GarmentCategory, string> = {
   tops: 'top clothing item: shirt, t-shirt, sweater, or blouse',
   outerwear: 'outerwear garment: jacket, blazer, coat, or cardigan',

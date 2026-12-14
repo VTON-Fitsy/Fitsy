@@ -103,7 +103,7 @@ function CreatorDirectory({
             onClick={() => setCompose((current) => !current)}
             className="flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black active:scale-95"
           >
-            <Plus size={16} />{' '}{t('Tải outfit')}</button>
+            <Plus size={16} />{' '}{t('Đăng bộ đồ')}</button>
         )}
       </header>
 
@@ -242,7 +242,7 @@ function CreatorDirectory({
                   />
                 ))
               ) : (
-                <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/45">{t('Tải outfit đầu tiên để bắt đầu.')}</div>
+                <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/45">{t('Đăng bộ đồ đầu tiên để bắt đầu.')}</div>
               )}
               {creatorPolls.map((poll) => (
                 <PollCard

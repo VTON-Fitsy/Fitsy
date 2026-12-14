@@ -54,24 +54,24 @@ describe('SocialPage', () => {
   it('sends a KOC to KOC Studio instead of the social composer', async () => {
     const onOpenKocStudio = vi.fn()
     render(<SocialPage mode="feed" onCreateOutfit={() => {}} onOpenKocStudio={onOpenKocStudio} koc />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Tải outfit đầu tiên' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Đăng bộ đồ đầu tiên' }))
     expect(onOpenKocStudio).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('region', { name: 'Tải outfit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Đăng bộ đồ' })).not.toBeInTheDocument()
   })
 
   it('sends a KOC to KOC Studio from the quick action and the ?compose=1 link', async () => {
     const onOpenKocStudio = vi.fn()
     const { unmount } = render(<SocialPage mode="feed" composeSignal={1} onCreateOutfit={() => {}} onOpenKocStudio={onOpenKocStudio} koc />)
-    await screen.findByRole('button', { name: 'Tải outfit đầu tiên' })
+    await screen.findByRole('button', { name: 'Đăng bộ đồ đầu tiên' })
     expect(onOpenKocStudio).toHaveBeenCalledTimes(1)
     unmount()
 
     window.history.replaceState(null, '', '/bang-tin?compose=1')
     const fromLink = vi.fn()
     render(<SocialPage mode="feed" onCreateOutfit={() => {}} onOpenKocStudio={fromLink} koc />)
-    await screen.findByRole('button', { name: 'Tải outfit đầu tiên' })
+    await screen.findByRole('button', { name: 'Đăng bộ đồ đầu tiên' })
     expect(fromLink).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('region', { name: 'Tải outfit' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Đăng bộ đồ' })).not.toBeInTheDocument()
   })
 
   it('switches to the Cảm hứng tab, filters and loads more', async () => {
@@ -189,8 +189,8 @@ describe('SocialPage', () => {
   it('still opens the composer for regular users', async () => {
     const onOpenKocStudio = vi.fn()
     render(<SocialPage mode="feed" onCreateOutfit={() => {}} onOpenKocStudio={onOpenKocStudio} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Tải outfit đầu tiên' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Đăng bộ đồ đầu tiên' }))
     expect(onOpenKocStudio).not.toHaveBeenCalled()
-    expect(screen.getByRole('region', { name: 'Tải outfit' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Đăng bộ đồ' })).toBeInTheDocument()
   })
 })

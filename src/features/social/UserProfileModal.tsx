@@ -155,7 +155,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
             ) : (
               <>
                 <nav className="mt-6 grid grid-cols-2 border-b border-black/[0.08]" aria-label={t('Nội dung trang cá nhân')}>
-                  {([['posts', t('Bài đăng')], ['outfits', 'Outfits']] as const).map(([key, label]) => (
+                  {([['posts', t('Bài đăng')], ['outfits', t('Các bộ phối đồ')]] as const).map(([key, label]) => (
                     <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} className={`-mb-px border-b-2 py-2.5 text-sm font-bold transition ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}>{label}</button>
                   ))}
                 </nav>

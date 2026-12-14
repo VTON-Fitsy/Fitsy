@@ -270,7 +270,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
             onClick={() => openComposer(true)}
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black hover:scale-[1.02]"
           >
-            <Upload size={16} />{t('Tải outfit')}</button>
+            <Upload size={16} />{t('Đăng bộ đồ')}</button>
         )}
       </header>
 
@@ -362,7 +362,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
                       onClick={() => openComposer()}
                       className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black"
                     >
-                      <Upload size={15} />{' '}{t('Tải outfit đầu tiên')}</button>
+                      <Upload size={15} />{' '}{t('Đăng bộ đồ đầu tiên')}</button>
                   </div>
                 )}
 

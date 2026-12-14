@@ -22,7 +22,7 @@ for (let attempt = 0; attempt < 150; attempt += 1) {
   try {
     const response = await fetch(health, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
     const state = await response.json()
-    if (response.ok && state.ready === true && state.revision === revision) {
+    if (response.ok && state.ready === true && typeof state.revision === 'string' && state.revision.length >= 12 && revision.startsWith(state.revision)) {
       deployed = true
       break
     }

@@ -203,7 +203,7 @@ export function FeatureDeck({ night = false, copy }: { night?: boolean; copy: La
               className={`group absolute flex flex-col justify-between overflow-hidden rounded-[22px] p-4 shadow-[0_22px_44px_rgba(24,18,12,0.2),0_2px_6px_rgba(24,18,12,0.12)] ring-1 ring-black/10 sm:p-5 ${abs > 0.25 ? 'cursor-pointer' : ''}`}
               style={style}
             >
-              <div className="flex items-start justify-between gap-2 text-white/85">
+              <div className="flex items-start justify-between gap-2 text-white/85 transition-opacity duration-300" style={{ opacity: Math.max(0, 1 - abs * 1.6) }}>
                 <span className="text-[11px] font-medium">{card.tag}</span>
                 <span className="font-mono text-[10px] tracking-wide text-white/70">no. {card.id}</span>
               </div>
@@ -214,7 +214,8 @@ export function FeatureDeck({ night = false, copy }: { night?: boolean; copy: La
                 </div>
               </div>
 
-              <div className="text-left">
+              {/* L6: chữ của thẻ phía sau mờ dần để không chồng lên chữ thẻ đang xem. */}
+              <div className="text-left transition-opacity duration-300" style={{ opacity: Math.max(0, 1 - abs * 1.6) }}>
                 <h3 className="font-display text-lg font-bold leading-tight tracking-tight text-white sm:text-xl">{card.title}</h3>
                 <p className="mt-1.5 line-clamp-3 text-xs italic leading-relaxed text-white/80 sm:text-[13px]" style={{ fontFamily: SERIF }}>{card.desc}</p>
               </div>
