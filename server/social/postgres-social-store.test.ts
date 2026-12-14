@@ -109,9 +109,12 @@ it('requires invite codes for unknown ages and protects private profile data', a
     const p = await poll()
     for (const name of ['alice', 'bob', 'carol'] as const) expect(await social.notifications(U[name])).toEqual((await social.snapshot(U[name])).notifications)
     await test.db.query("update social_polls set expires_at = now() - interval '1 second' where id = $1", [p.id])
-    const fresh = await social.notifications(U.bob)
+    const fresh = await social.notifications(U.alice)
     expect(fresh.some(item => item.kind === 'result')).toBe(true)
-    expect(fresh).toEqual((await social.snapshot(U.bob)).notifications)
+    expect(fresh).toEqual((await social.snapshot(U.alice)).notifications)
+    // Bình chọn đã kết thúc thì ẩn với người nhận, kể cả thông báo cũ của nó.
+    expect(await social.notifications(U.bob)).toEqual([])
+    expect((await social.snapshot(U.bob)).polls).toEqual([])
     await social.act(U.alice, 'block', { targetId: U.bob })
     expect(await social.notifications(U.bob)).toEqual([])
   })
@@ -199,6 +202,40 @@ it('requires invite codes for unknown ages and protects private profile data', a
     expect((await social.snapshot(U.bob)).posts.map(post => post.caption)).toContain('Bạn bè')
     expect(await social.canReadImage(U.bob, 'friends.webp')).toBe(true)
     expect((await social.snapshot(U.outsider)).posts).toHaveLength(0)
+  })
+
+  it('báo cáo bài hoặc bình chọn thì ẩn nó với chính người báo cáo, người khác vẫn thấy', async () => {
+    const p = await poll()
+    await social.act(U.alice, 'post-create', { imageUrls: ['/uploads/report.webp'], caption: 'Báo cáo thử', visibility: 'friends', groupIds: [] })
+    const post = (await social.snapshot(U.bob)).posts[0]!
+    expect((await social.act(U.bob, 'report', { targetId: U.alice, reason: 'Spam quảng cáo', postId: post.id })).posts).toHaveLength(0)
+    const after = await social.act(U.bob, 'report', { targetId: U.alice, reason: 'Spam quảng cáo', pollId: p.id })
+    expect(after.polls).toHaveLength(0)
+    expect(after.notifications.some(item => item.targetId === p.id)).toBe(false)
+    expect((await social.snapshot(U.carol)).posts).toHaveLength(1)
+    expect((await social.snapshot(U.carol)).polls).toHaveLength(1)
+    expect((await social.snapshot(U.alice)).polls).toHaveLength(1)
+    // Không ẩn được bài của chính mình qua báo cáo.
+    await social.act(U.alice, 'report', { targetId: U.alice, reason: 'Spam thử', postId: post.id }).catch(() => null)
+    expect((await social.snapshot(U.alice)).posts).toHaveLength(1)
+  })
+
+  it('xoá thông báo: từng cái hoặc tất cả, chỉ của chính mình', async () => {
+    const p = await poll()
+    const bobNotice = (await social.snapshot(U.bob)).notifications.find(item => item.targetId === p.id)!
+    await expect(social.act(U.carol, 'notification-delete', { id: bobNotice.id })).resolves.toBeTruthy()
+    expect((await social.snapshot(U.bob)).notifications.map(item => item.id)).toContain(bobNotice.id)
+    expect((await social.act(U.bob, 'notification-delete', { id: bobNotice.id })).notifications.map(item => item.id)).not.toContain(bobNotice.id)
+    expect((await social.snapshot(U.carol)).notifications.length).toBeGreaterThan(0)
+    expect((await social.act(U.carol, 'notification-delete', {})).notifications).toEqual([])
+    await expect(social.act(U.bob, 'notification-delete', { id: 'not-a-uuid' })).rejects.toThrow()
+  })
+
+  it('bình chọn kết thúc sớm thì chỉ chủ còn thấy', async () => {
+    const p = await poll()
+    await social.act(U.alice, 'poll-close', { id: p.id })
+    expect((await social.snapshot(U.bob)).polls).toEqual([])
+    expect((await social.snapshot(U.alice)).polls.map(item => item.id)).toEqual([p.id])
   })
 
   it('ẩn bài chỉ khỏi bảng tin người ẩn và hoàn tác được', async () => {

@@ -3,7 +3,7 @@ import { apiFetch } from '../../services/api-client'
 import { thumbnailProps } from '../../services/image-url'
 import { appLocale, t } from '../../i18n'
 
-type Entry = { slug: string; expires: number }
+type Entry = { slug: string; expires: number; totals?: { A: number; B: number } }
 type Outfit = { id: string; frontImageUrl: string; createdAt: string }
 export function ShareOutfitPoll() {
   const [outfits, setOutfits] = useState<Outfit[] | null>(null)
@@ -63,6 +63,7 @@ export function ShareOutfitPoll() {
       <button type="button" disabled={busy || !consent || selected.length!==2} onClick={()=>change()} className="rounded-full bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{t('Tạo liên kết')}</button></>}
       {links.map(link=><div key={link.slug} className="flex flex-wrap items-center gap-2">
         <a className="text-sm underline" href={'/p/'+link.slug}>{t('Bình chọn ·')}{' '}{new Date(link.expires).toLocaleString(appLocale())}</a>
+        {link.totals && <span className="text-xs text-ink/55">{t('Bộ')}{' '}A · {link.totals.A}{t(' phiếu')}, {t('Bộ')}{' '}B · {link.totals.B}{t(' phiếu')}</span>}
         <button type="button" className="text-sm underline" onClick={()=>navigator.clipboard.writeText(location.origin+'/p/'+link.slug).catch(()=>setError(t('Hãy sao chép địa chỉ của liên kết.')))}>{t('Sao chép')}</button>
         <button type="button" disabled={busy} className="text-sm underline" onClick={()=>change(link.slug)}>{t('Thu hồi')}</button>
       </div>)}

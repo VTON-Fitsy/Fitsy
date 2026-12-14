@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Pressable, View } from 'react-native';
+import { Alert, Pressable, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -73,8 +73,30 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
     },
     onSuccess: (snapshot) => queryClient.setQueryData(['social'], snapshot),
   });
+  // Không truyền id: xoá hết thông báo. Có id: chỉ thông báo đó. Máy chủ chỉ xoá thông báo của chính mình.
+  const remove = useMutation({
+    mutationFn: (id?: string) => apiRequest<SocialSnapshot>('/api/social/notification-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(id ? { id } : {}),
+    }),
+    onMutate: async (id?: string) => {
+      await queryClient.cancelQueries({ queryKey: ['social'] });
+      const previous = queryClient.getQueryData<SocialSnapshot>(['social']);
+      if (previous) queryClient.setQueryData<SocialSnapshot>(['social'], { ...previous, notifications: id ? previous.notifications.filter((item) => item.id !== id) : [] });
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      if (context?.previous) queryClient.setQueryData(['social'], context.previous);
+    },
+    onSuccess: (snapshot) => queryClient.setQueryData(['social'], snapshot),
+  });
+  const confirmRemoveAll = () => Alert.alert(t('Xoá tất cả thông báo?'), undefined, [
+    { text: t('Huỷ'), style: 'cancel' },
+    { text: t('Xoá'), style: 'destructive', onPress: () => remove.mutate(undefined) },
+  ]);
 
-  return <BottomSheet visible={visible} title={unread ? t('Thông báo · ') + unread + t(' mới') : t('Thông báo')} onClose={onClose} onClosed={() => markRead.reset()}>
+  return <BottomSheet visible={visible} title={unread ? t('Thông báo · ') + unread + t(' mới') : t('Thông báo')} onClose={onClose} onClosed={() => { markRead.reset(); remove.reset(); }}>
     {notifications.length === 0
       ? <View style={{ alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl }}>
           <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.secondary }}>
@@ -104,11 +126,20 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
                 <AppText variant="caption">{timeAgo(item.createdAt)}</AppText>
               </View>
               {!item.read && <View accessibilityElementsHidden style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: brand.sparkle }}/>}
-              {!isReviewKind(item.kind) && <AppIcon name="chevronRight" size={18} color={colors.secondaryLabel}/>}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('Xoá thông báo')}
+                hitSlop={8}
+                onPress={() => remove.mutate(item.id)}
+                style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}>
+                <AppIcon name="close" size={16} color={colors.secondaryLabel}/>
+              </Pressable>
             </Pressable>
           </Animated.View>)}
         </View>}
     {markRead.error && <Notice tone="error" text={t('Không thể đánh dấu đã đọc. Vui lòng thử lại.')}/>}
+    {remove.error && <Notice tone="error" text={t('Không thể xoá thông báo. Vui lòng thử lại.')}/>}
     {unread > 0 && <AppButton title={t('Đánh dấu đã đọc hết')} icon="check" variant="secondary" loading={markRead.isPending} onPress={() => markRead.mutate(undefined)}/>}
+    {notifications.length > 0 && <AppButton title={t('Xoá tất cả')} icon="trash" variant="secondary" loading={remove.isPending} onPress={confirmRemoveAll}/>}
   </BottomSheet>;
 }

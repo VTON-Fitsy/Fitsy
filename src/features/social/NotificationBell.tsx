@@ -1,4 +1,4 @@
-import { Bell, Check, LoaderCircle, X } from 'lucide-react'
+import { Bell, Check, LoaderCircle, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { SocialNotification } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -127,6 +127,19 @@ export function NotificationBell() {
     }
   }
 
+  const removeNotifications = async (id?: string) => {
+    if (!id && !window.confirm(t('Xoá tất cả thông báo?'))) return
+    const previous = allNotifications
+    setNotifications((current) => id ? current.filter((item) => item.id !== id) : [])
+    try {
+      await socialApi.act('notification-delete', id ? { id } : {})
+      setError('')
+    } catch {
+      setNotifications(previous)
+      setError(t('Không thể xoá thông báo. Vui lòng thử lại.'))
+    }
+  }
+
   return (
     <div ref={rootRef} className="relative">
       <button type="button" title={t('Thông báo')} aria-label={t('Thông báo, {0} chưa đọc', unreadCount)} aria-expanded={isOpen} aria-haspopup="dialog" onClick={() => { setIsOpen((open) => !open); if (!isOpen) void load(true) }} className="relative grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-sage-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500">
@@ -140,6 +153,7 @@ export function NotificationBell() {
             <div><h2 className="text-sm font-bold text-ink">{t('Thông báo')}</h2><p className="mt-0.5 text-[10px] text-ink/45">{unreadCount}{' '}{t('thông báo chưa đọc')}</p></div>
             <div className="flex items-center gap-1">
               {unreadCount > 0 && <button type="button" onClick={() => void markAllAsRead()} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold text-sage-800 transition hover:bg-sage-100"><Check size={13} aria-hidden="true" />{' '}{t('Đã đọc hết')}</button>}
+              {notifications.length > 0 && <button type="button" onClick={() => void removeNotifications()} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-[10px] font-bold text-ink/55 transition hover:bg-black/[0.05] hover:text-ink"><Trash2 size={13} aria-hidden="true" />{' '}{t('Xoá tất cả')}</button>}
               <button type="button" onClick={() => setIsOpen(false)} className="grid size-7 place-items-center rounded-full text-ink/40 transition hover:bg-black/[0.05] hover:text-ink" aria-label={t('Đóng thông báo')}><X size={15} aria-hidden="true" /></button>
             </div>
           </header>
@@ -152,16 +166,20 @@ export function NotificationBell() {
             ) : notifications.length === 0 ? (
               <div className="px-6 py-10 text-center"><span className="mx-auto grid size-11 place-items-center rounded-full bg-sage-50 text-sage-700"><Bell size={19} /></span><p className="mt-3 text-sm font-semibold text-ink">{t('Chưa có thông báo')}</p><p className="mt-1 text-xs leading-5 text-ink/45">{t('Lời mời kết bạn, bình chọn và kết quả duyệt mới sẽ xuất hiện ở đây.')}</p></div>
             ) : (
+              <>
+              {error && <p role="alert" className="px-4 pt-3 text-[11px] text-red-600">{error}</p>}
               <ul className="divide-y divide-black/[0.055]">
                 {notifications.map((notification) => (
-                  <li key={notification.id}>
+                  <li key={notification.id} className="group relative">
                     <button type="button" onClick={() => void openNotification(notification)} className={`relative flex w-full gap-3 px-4 py-3.5 text-left transition hover:bg-sage-50/80 ${notification.read ? 'bg-white' : 'bg-sage-50/55'}`}>
                       <span className={`mt-1 size-2 shrink-0 rounded-full ${notification.read ? 'bg-transparent' : 'bg-sage-600'}`} aria-hidden="true" />
                       <span className="min-w-0 flex-1"><span className="flex items-start justify-between gap-3"><span className={`text-xs leading-5 text-ink ${notification.read ? 'font-medium' : 'font-bold'}`}>{notification.text}</span><span className="shrink-0 rounded-full bg-black/[0.04] px-2 py-1 text-[8px] font-bold uppercase tracking-wide text-ink/45">{notificationLabel[notification.kind]}</span></span><span className="mt-1 block text-[10px] text-ink/40">{formatTime(notification.createdAt)}</span></span>
                     </button>
+                    <button type="button" onClick={() => void removeNotifications(notification.id)} aria-label={t('Xoá thông báo')} title={t('Xoá thông báo')} className="absolute bottom-2.5 right-3 grid size-6 place-items-center rounded-full text-ink/40 opacity-100 transition hover:bg-black/[0.06] hover:text-red-600 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:opacity-0 sm:group-hover:opacity-100"><Trash2 size={13} aria-hidden="true" /></button>
                   </li>
                 ))}
               </ul>
+              </>
             )}
           </div>
           <a href="/bang-tin" className="block border-t border-black/[0.06] px-4 py-3 text-center text-[11px] font-bold text-sage-800 transition hover:bg-sage-50">{t('Xem tất cả ở Bảng tin')}</a>

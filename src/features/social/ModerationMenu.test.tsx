@@ -13,7 +13,7 @@ describe('ModerationMenu', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chặn luôn Lan' }))
     fireEvent.click(screen.getByRole('button', { name: 'Gửi báo cáo' }))
     await waitFor(() => expect(onNotice).toHaveBeenCalled())
-    expect(act).toHaveBeenNthCalledWith(1, 'report', { targetId: 'u2', reason: '[Bài đăng p9] Spam hoặc quảng cáo' })
+    expect(act).toHaveBeenNthCalledWith(1, 'report', { targetId: 'u2', reason: '[Bài đăng p9] Spam hoặc quảng cáo', postId: 'p9' })
     expect(act).toHaveBeenNthCalledWith(2, 'block', { targetId: 'u2' })
   })
 

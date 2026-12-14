@@ -50,7 +50,9 @@ it('shows only the selected photos until expiry and replaces a guest vote atomic
   await db.db.query('UPDATE public_poll_links SET expires=0 WHERE slug=$1',[slug])
   expect(await store.vote(slug,'late','A')).toBe(false)
   expect(await store.image(slug,'A')).toBeNull()
-  expect((await store.get(slug,'late'))?.totals).toEqual({A:0,B:1})
+  // Hết hạn: liên kết công khai không còn lộ kết quả; chủ xem số phiếu trong danh sách của mình.
+  expect(await store.get(slug,'late')).toMatchObject({expired:true,totals:null})
+  expect((await store.list(owner)).find(row=>row.slug===slug)?.totals).toEqual({A:0,B:1})
   expect(await store.revoke(owner,slug)).toBe(true)
   expect(await store.get(slug,'guest')).toBeNull()
   const update = 'UPDATE saved_outfits SET front_image_key=NULL,front_image_url=$2 WHERE id=$1'

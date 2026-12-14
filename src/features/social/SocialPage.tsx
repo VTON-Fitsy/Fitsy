@@ -372,7 +372,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
                   </p>
                 )}
                 {pollId && !data.polls.some(p => p.id === pollId) && (
-                  <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/50">{t('Bình chọn đã bị xoá hoặc bạn không còn quyền xem.')}</div>
+                  <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/50">{t('Bình chọn đã kết thúc hoặc không còn khả dụng.')}</div>
                 )}
 
                 {(() => {
