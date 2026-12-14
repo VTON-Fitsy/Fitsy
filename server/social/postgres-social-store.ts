@@ -194,11 +194,15 @@ export class PostgresSocialStore implements SocialService {
            SELECT p.id, p.created_at FROM social_polls p JOIN social_poll_recipients r ON r.poll_id = p.id WHERE r.user_id = ANY($1::uuid[])
          ) visible ORDER BY created_at DESC LIMIT ${POLL_LOAD_LIMIT}`, [focus]),
       () => media ? noRows<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>() : db.query<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>(
-        `(SELECT id, user_id, actor_id, kind, target_id, read, created_at FROM social_notifications
-            WHERE user_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT ${NOTICE_LOAD_LIMIT})
-         UNION
-         (SELECT id, user_id, actor_id, kind, target_id, read, created_at FROM social_notifications
-            WHERE actor_id = ANY($1::uuid[]) AND kind = 'request' AND created_at > now() - interval '1 day')`, [focus]),
+        // Thứ tự cũ trước, xác định: created_at có độ chính xác micro giây nhưng ms() chỉ giữ mili giây, nên
+        // hai thông báo cùng một mili giây vẫn giữ đúng thứ tự ghi nhờ sort ổn định bên dưới; trùng hẳn thì theo id.
+        `SELECT * FROM (
+           (SELECT id, user_id, actor_id, kind, target_id, read, created_at FROM social_notifications
+              WHERE user_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT ${NOTICE_LOAD_LIMIT})
+           UNION
+           (SELECT id, user_id, actor_id, kind, target_id, read, created_at FROM social_notifications
+              WHERE actor_id = ANY($1::uuid[]) AND kind = 'request' AND created_at > now() - interval '1 day')
+         ) notices ORDER BY created_at, id`, [focus]),
     ])
 
     for (const row of friendRows.rows) {
