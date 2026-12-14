@@ -12,7 +12,7 @@ export class PostgresAdminRepository implements AdminRepository{
     INSERT INTO profiles(id,email,display_name,created_at,role,status,last_seen_at)
     VALUES($1,$2,$3,$4,$5,'active',now())
     -- email and display_name of an existing profile are kept in sync by the
-    -- auth.users trigger (migration 001). They are not copied from the access
+    -- auth.users triggers (migration 036). They are not copied from the access
     -- token here: a token issued before a rename still carries the old name for
     -- up to an hour and would keep writing it back over the new one.
     ON CONFLICT(id) DO UPDATE SET

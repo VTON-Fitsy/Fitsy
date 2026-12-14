@@ -11,7 +11,7 @@ import {
   type PersonImageResponse,
 } from './person-image.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import type { UserDataRepository } from './user-data-repository.js'
+import { ONBOARDING_STATUSES, type OnboardingStatus, type UserDataRepository } from './user-data-repository.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { MAX_LOOK_ITEMS, MAX_SAVED_LOOKS, MIN_LOOK_ITEMS, utcDate, WORN_LOG_DAYS } from './saved-look.js'
@@ -412,6 +412,29 @@ export function createUserDataRouter(
         return
       }
       response.json({ consent: await repository.setWardrobeAnalysisConsent(request.authUser.id, allowed) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /** Trạng thái thiết lập ban đầu theo tài khoản; `status` null nghĩa là chưa hoàn tất/bỏ qua. */
+  router.get('/onboarding', async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json({ status: await repository.getOnboardingStatus(request.authUser.id) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.put('/onboarding', async (request, response, next) => {
+    try {
+      const status = (request.body as { status?: unknown } | undefined)?.status
+      if (typeof status !== 'string' || !(ONBOARDING_STATUSES as readonly string[]).includes(status)) {
+        response.status(400).json({ message: 'Trạng thái thiết lập không hợp lệ.' })
+        return
+      }
+      response.json({ status: await repository.setOnboardingStatus(request.authUser.id, status as OnboardingStatus) })
     } catch (error) {
       next(error)
     }

@@ -10,7 +10,9 @@ import { usePlanStatus } from './features/plans/usePlanStatus'
 import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailable, type AppView } from './navigation'
 import { authApi } from './services/auth-api'
 import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
+import { clearPendingLook, readPendingLook } from './features/landing/pending-look'
 import { garmentApi } from './services/garment-api'
+import { fetchOnboardingStatus } from './services/onboarding-api'
 import { personApi } from './services/person-api'
 import { socialApi } from './services/social-api'
 import { tryOnApi } from './services/try-on-api'
@@ -26,6 +28,7 @@ const LandingPage = lazy(() => import('./features/landing/LandingPage').then((mo
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((module) => ({ default: module.KocStudioPage })))
 const ShopPage = lazy(() => import('./features/shop/ShopPage').then((module) => ({ default: module.ShopPage })))
+const PendingLookCard = lazy(() => import('./features/landing/PendingLookCard').then((module) => ({ default: module.PendingLookCard })))
 const OnboardingFlow = lazy(() => import('./features/onboarding/OnboardingFlow').then((module) => ({ default: module.OnboardingFlow })))
 const OutfitHistory = lazy(() => import('./features/outfits/OutfitHistory').then((module) => ({ default: module.OutfitHistory })))
 const PersonPanel = lazy(() => import('./features/fitting-room/PersonPanel').then((module) => ({ default: module.PersonPanel })))
@@ -72,7 +75,12 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [isUploadOpen, setIsUploadOpen] = useState(false)
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false)
   const [composeSignal, setComposeSignal] = useState(0)
-  const [showOnboarding, setShowOnboarding] = useState(() => readStoredValue(storageKeys.onboarding(user.id)) !== 'complete')
+  // Không hiện hộp thiết lập ngay: nếu máy này chưa có cờ cục bộ thì hỏi máy chủ (xem useEffect bên dưới).
+  const [showOnboarding, setShowOnboarding] = useState(false)
+  // Đã biết có cần hiện hộp thiết lập hay không (cờ cục bộ, hoặc máy chủ đã trả lời / lỗi); thẻ "bộ đồ đã chọn" chờ tới lúc này.
+  const [onboardingResolved, setOnboardingResolved] = useState(() => readStoredValue(storageKeys.onboarding(user.id)) === 'complete')
+  // Bộ khách chọn ở landing: đọc một lần khi vào app.
+  const [pendingLook, setPendingLook] = useState<number | null>(readPendingLook)
   const [darkMode, setDarkMode] = useState(() => readStoredValue(storageKeys.theme) === 'dark')
   const [activeView, setActiveView] = useState<AppView>(() => resolveAppView(window.location.pathname) ?? defaultAppView())
   const [isLoggingOut, setIsLoggingOut] = useState(false)
@@ -107,6 +115,25 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   useEffect(() => {
     useFittingRoomStore.getState().setSelectionLimit(entitlements.selectedGarments)
   }, [entitlements.selectedGarments])
+
+  // Thiết lập ban đầu: cờ cục bộ đã 'complete' thì thôi; chưa có thì hỏi máy chủ (đã hoàn tất/bỏ qua trên
+  // thiết bị khác thì không hiện lại). Lỗi mạng thì không hiện, để không chặn ứng dụng.
+  useEffect(() => {
+    if (readStoredValue(storageKeys.onboarding(user.id)) === 'complete') {
+      setOnboardingResolved(true)
+      return
+    }
+    let cancelled = false
+    fetchOnboardingStatus()
+      .then((status) => {
+        if (cancelled) return
+        if (status) writeStoredValue(storageKeys.onboarding(user.id), 'complete')
+        else setShowOnboarding(true)
+        setOnboardingResolved(true)
+      })
+      .catch(() => { if (!cancelled) setOnboardingResolved(true) })
+    return () => { cancelled = true }
+  }, [user.id])
 
   // Mở Tủ đồ / Phòng thử thì tải lại gói: gói có thể vừa đổi ở trang khác (admin, nâng cấp) trong cùng tab.
   const reloadPlan = plan.reload
@@ -498,11 +525,23 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         onShop={() => navigate('shop')}
         onGoToLanding={onGoToLanding}
       />
+      {pendingLook !== null && onboardingResolved && !showOnboarding && (activeView === 'fitting' || activeView === 'wardrobe') && (
+        <Suspense fallback={null}>
+          <PendingLookCard
+            lookIndex={pendingLook}
+            userId={user.id}
+            onGarmentAdded={addGarment}
+            onDone={() => { clearPendingLook(); setPendingLook(null); navigate('fitting') }}
+            onDismiss={() => { clearPendingLook(); setPendingLook(null) }}
+          />
+        </Suspense>
+      )}
       {showOnboarding && (
         <Suspense fallback={null}>
           <OnboardingFlow
             user={user}
             hasGarments={garments.length > 0}
+            onDismiss={() => setShowOnboarding(false)}
             onComplete={(destination) => {
               setShowOnboarding(false)
               if (destination === 'upload') openGarmentUpload()
@@ -633,7 +672,8 @@ function AccountApp() {
                   window.location.pathname === '/register' ||
                   window.location.pathname === '/reset-password'
                 ) {
-                  window.history.replaceState(null, '', appViewPaths[defaultAppView()])
+                  // Khách đã chọn một bộ ở landing thì vào thẳng phòng thử để thêm bộ đó vào tủ.
+                  window.history.replaceState(null, '', appViewPaths[readPendingLook() !== null ? 'fitting' : defaultAppView()])
                 }
                 setIsLandingView(false)
               }}

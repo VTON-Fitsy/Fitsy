@@ -1,10 +1,11 @@
-import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Shirt, Users } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Shirt, Users, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
 import { BrandMark } from '../../shared/components/BrandMark'
 import { storageKeys, writeStoredValue } from '../../services/local-storage-keys'
+import { saveOnboardingStatus } from '../../services/onboarding-api'
 import { saveOnboardingStylePreferences } from '../../services/style-profile-api'
 import { t } from '../../i18n'
 
@@ -12,6 +13,8 @@ type OnboardingFlowProps = {
   user: AuthUser
   hasGarments: boolean
   onComplete: (destination: 'upload' | 'fitting') => void
+  /** Đóng hộp thiết lập (Bỏ qua / nút X / Escape), ở lại màn hình hiện tại. */
+  onDismiss: () => void
 }
 
 const TOTAL_STEPS = 6
@@ -47,7 +50,7 @@ const PRIORITY_OPTIONS = [
   { id: 'trendy', label: t('Nổi bật'), desc: t('Có điểm nhấn'), icon: '🌟' },
 ]
 
-export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlowProps) {
+export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: OnboardingFlowProps) {
   const [step, setStep] = useState(0)
   const [snapshot, setSnapshot] = useState<SocialSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -86,6 +89,75 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
   useEffect(() => {
     void load()
   }, [])
+
+  /** Bỏ qua thiết lập: nhớ trên máy và trên máy chủ (lỗi mạng bỏ qua), rồi đóng hộp. */
+  const skip = () => {
+    if (saving) return
+    writeStoredValue(storageKeys.onboarding(user.id), 'complete')
+    void saveOnboardingStatus('skipped').catch(() => undefined)
+    onDismiss()
+  }
+  const skipRef = useRef(skip)
+  // Cập nhật sau mỗi lần render (không gán trong lúc render) để Escape luôn gọi bản skip mới nhất.
+  useEffect(() => {
+    skipRef.current = skip
+  })
+
+  /** Gốc của màn hình hiện tại (đang tải / lỗi / chính): mỗi màn là một phần tử khác nhau nên dùng chung một ref. */
+  const rootRef = useRef<HTMLDivElement>(null)
+  const returnFocusRef = useRef<Element | null>(null)
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        skipRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      // Giữ Tab / Shift+Tab trong hộp thoại hiện tại.
+      const root = rootRef.current
+      if (!root) return
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'),
+      ).filter((element) => !(element as HTMLButtonElement).disabled && element.getClientRects().length > 0)
+      if (focusable.length === 0) {
+        event.preventDefault()
+        root.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      const active = document.activeElement
+      if (!root.contains(active) || active === root) {
+        event.preventDefault()
+        ;(event.shiftKey ? last : first).focus()
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // Nhớ phần tử đang focus trước khi mở để trả focus lại khi đóng.
+  useEffect(() => {
+    returnFocusRef.current = document.activeElement
+    return () => {
+      const previous = returnFocusRef.current
+      if (previous instanceof HTMLElement && document.contains(previous)) previous.focus()
+    }
+  }, [])
+
+  // Mỗi lần đổi màn (tải → lỗi/chính) gốc là phần tử mới: đưa focus vào hộp thoại nếu focus đang nằm ngoài.
+  const screen = loading ? 'loading' : snapshot ? 'main' : 'error'
+  useEffect(() => {
+    const root = rootRef.current
+    if (root && !root.contains(document.activeElement)) root.focus()
+  }, [screen])
 
   /**
    * Bước Hồ sơ: lưu username + ngày sinh ngay khi bấm Tiếp tục. Máy chủ từ chối username trùng thì báo tại bước này
@@ -132,6 +204,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
         priority: priority ?? undefined,
       }
       writeStoredValue(storageKeys.onboarding(user.id), 'complete')
+      void saveOnboardingStatus('completed').catch(() => undefined)
       // Lưu gu vừa chọn lên máy chủ (bộ máy gợi ý đọc từ đó), kể cả khi làm lại onboarding.
       // Lỗi mạng thì giữ bản trên máy để lần mở gợi ý sau đẩy lên.
       void saveOnboardingStylePreferences(stylePrefs).catch(() => {
@@ -148,27 +221,36 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
 
   if (loading) {
     return (
-      <div className="fixed inset-0 z-[100] grid place-items-center bg-canvas">
+      <div ref={rootRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Thiết lập ban đầu')} className="fixed inset-0 z-[100] grid place-items-center bg-canvas outline-none">
         <Shirt className="animate-pulse text-sage-600" />
         <span className="sr-only">{t('Đang chuẩn bị hồ sơ')}</span>
+        <button
+          type="button"
+          onClick={skip}
+          aria-label={t('Bỏ qua thiết lập')}
+          className="absolute right-4 top-4 inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink/55 hover:text-ink"
+        >
+          {t('Bỏ qua')}<X size={16} aria-hidden="true" />
+        </button>
       </div>
     )
   }
 
   if (!snapshot) {
     return (
-      <div className="fixed inset-0 z-[100] grid place-items-center bg-canvas p-5">
+      <div ref={rootRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="onboarding-error-title" className="fixed inset-0 z-[100] grid place-items-center bg-canvas p-5 outline-none">
         <div className="max-w-sm rounded-[28px] bg-panel p-6 text-center shadow-soft">
-          <p className="font-bold text-ink">{t('Chưa thể chuẩn bị hồ sơ')}</p>
+          <p id="onboarding-error-title" className="font-bold text-ink">{t('Chưa thể chuẩn bị hồ sơ')}</p>
           <p className="mt-2 text-sm text-red-600">{error}</p>
-          <button onClick={() => void load()} className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white">{t('Thử lại')}</button>
+          <button type="button" onClick={() => void load()} className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white">{t('Thử lại')}</button>
+          <button type="button" onClick={skip} className="ml-2 mt-5 rounded-full px-5 py-2.5 text-sm font-bold text-ink/55">{t('Bỏ qua')}</button>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="fixed inset-0 z-[100] overflow-y-auto bg-canvas/95 p-0 backdrop-blur-xl sm:p-6">
+    <div ref={rootRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t('Thiết lập ban đầu')} className="fixed inset-0 z-[100] overflow-y-auto bg-canvas/95 outline-none p-0 backdrop-blur-xl sm:p-6">
       <div className="mx-auto flex min-h-full max-w-3xl items-center">
         <section className="min-h-[100dvh] w-full overflow-hidden border border-black/[0.07] bg-panel shadow-[0_30px_90px_rgba(23,33,29,0.18)] sm:min-h-0 sm:rounded-[32px]">
           <div className="h-1.5 bg-black/[0.05]">
@@ -178,7 +260,18 @@ export function OnboardingFlow({ user, hasGarments, onComplete }: OnboardingFlow
             <div className="mb-7 flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sage-700">{t('Thiết lập')}{' '}{step + 1}/{TOTAL_STEPS}
               </span>
-              <span className="text-xs font-semibold text-ink/35">Fitsy</span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-ink/35">Fitsy</span>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={skip}
+                  aria-label={t('Bỏ qua thiết lập')}
+                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink/55 hover:text-ink disabled:opacity-40"
+                >
+                  {t('Bỏ qua')}<X size={16} aria-hidden="true" />
+                </button>
+              </div>
             </div>
 
             {step === 0 && (

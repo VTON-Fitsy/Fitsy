@@ -15,7 +15,7 @@ import { parseStoredStyleProfile } from '../recommendations/style-profile.js'
 import type { StyleProfile } from '../recommendations/types.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
-import type { DeletedUserData, UserDataRepository } from './user-data-repository.js'
+import type { DeletedUserData, OnboardingStatus, UserDataRepository } from './user-data-repository.js'
 import type { ListOptions } from '../http/pagination.js'
 
 type PersonImageRow = {
@@ -122,6 +122,12 @@ export class SqliteUserDataRepository implements UserDataRepository {
       CREATE TABLE IF NOT EXISTS wardrobe_analysis_consents (
         user_id TEXT PRIMARY KEY,
         allowed INTEGER NOT NULL,
+        decided_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS onboarding_states (
+        user_id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
         decided_at TEXT NOT NULL
       );
 
@@ -730,6 +736,19 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       if (!allowed) this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
     })()
     return allowed
+  }
+
+  getOnboardingStatus(userId: string): OnboardingStatus | null {
+    const row = this.database.prepare('SELECT status FROM onboarding_states WHERE user_id = ?').get(userId) as { status: OnboardingStatus } | undefined
+    return row?.status ?? null
+  }
+
+  setOnboardingStatus(userId: string, status: OnboardingStatus): OnboardingStatus {
+    this.database.prepare(`
+      INSERT INTO onboarding_states (user_id, status, decided_at) VALUES (?, ?, ?)
+      ON CONFLICT(user_id) DO UPDATE SET status = excluded.status, decided_at = excluded.decided_at
+    `).run(userId, status, new Date().toISOString())
+    return status
   }
 
   clearAllUserData(userId: string): DeletedUserData {

@@ -16,7 +16,7 @@ import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { PostgresPool } from '../storage/postgres.js'
 import type { ListOptions } from '../http/pagination.js'
-import type { DeletedUserData, UserDataRepository } from './user-data-repository.js'
+import type { DeletedUserData, OnboardingStatus, UserDataRepository } from './user-data-repository.js'
 
 const iso = (value: Date | string): string => new Date(value).toISOString()
 
@@ -510,6 +510,19 @@ export class PostgresUserDataRepository implements UserDataRepository {
       client.release()
     }
     return allowed
+  }
+
+  async getOnboardingStatus(userId: string): Promise<OnboardingStatus | null> {
+    const result = await this.pool.query<{ status: OnboardingStatus }>('SELECT status FROM onboarding_states WHERE user_id=$1', [userId])
+    return result.rows[0]?.status ?? null
+  }
+
+  async setOnboardingStatus(userId: string, status: OnboardingStatus): Promise<OnboardingStatus> {
+    await this.pool.query(`
+      INSERT INTO onboarding_states (user_id, status, decided_at) VALUES ($1, $2, now())
+      ON CONFLICT (user_id) DO UPDATE SET status=EXCLUDED.status, decided_at=EXCLUDED.decided_at
+    `, [userId, status])
+    return status
   }
 
   async clearAllUserData(userId: string): Promise<DeletedUserData> {

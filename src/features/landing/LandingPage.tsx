@@ -11,6 +11,7 @@ import type { AppView } from '../../navigation'
 import { BrandLogo } from '../../shared/components/BrandMark'
 import { FeatureDeck } from './FeatureDeck'
 import { RunwayShowcase } from './RunwayShowcase'
+import { savePendingLook } from './pending-look'
 import { GiantWordmark, MeshCta } from './LandingClosing'
 import { Magnetic, ScrollProgress, WordRise } from './LandingMotion'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
@@ -152,7 +153,9 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
     document.getElementById(id)?.scrollIntoView?.({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'start' })
   }
 
-  const handleTryNow = () => {
+  const handleTryNow = (lookIndex?: number) => {
+    // Nhớ bộ khách vừa chọn để sau đăng ký/đăng nhập app còn đề nghị thêm các món vào tủ đồ.
+    if (typeof lookIndex === 'number') savePendingLook(lookIndex)
     if (currentUser) {
       onGoToApp?.('fitting')
     } else {
