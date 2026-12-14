@@ -40,6 +40,8 @@ export const socialApi = {
     void pending.then(clearPending, clearPending)
     return pending
   },
+  /** Chỉ danh sách thông báo, nhẹ hơn snapshot (chuông tải lại định kỳ). */
+  notifications: () => request<{ notifications: SocialSnapshot['notifications'] }>('/notifications').then((data) => data.notifications),
   act: (action: string, body: Record<string, unknown>) => {
     const epoch = ++snapshotEpoch
     snapshotRequest = null

@@ -1,5 +1,5 @@
 import type { MaybePromise } from '../storage/maybe-promise.js'
-import type { ReviewNotificationKind, SocialPerson, SocialSnapshot } from './types.js'
+import type { ReviewNotificationKind, SocialPerson, SocialSnapshot, SocialNotification } from './types.js'
 
 /** Bài KOC đã duyệt, đăng lên social_posts với cùng id (công khai, không nhóm). */
 export type CreatorPostPublication = {
@@ -34,6 +34,8 @@ export type ModerationResolution = {
 
 export interface SocialService {
   snapshot(userId: string): MaybePromise<SocialSnapshot>
+  /** Chỉ danh sách thông báo; không có thì router lấy từ snapshot. */
+  notifications?(userId: string): MaybePromise<SocialNotification[]>
   search(userId: string, query: string): MaybePromise<SocialPerson[]>
   resolveInvite(userId: string, code: string): MaybePromise<SocialPerson>
   profile(userId: string, targetId: string): MaybePromise<unknown>

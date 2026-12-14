@@ -3,12 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { socialApi } from '../../services/social-api'
 import { NotificationBell } from './NotificationBell'
 
-vi.mock('../../services/social-api', () => ({
-  socialApi: {
-    snapshot: vi.fn(),
-    act: vi.fn(),
-  },
-}))
+vi.mock('../../services/social-api', () => {
+  const snapshot = vi.fn()
+  return {
+    socialApi: {
+      snapshot,
+      notifications: vi.fn(async () => (await snapshot()).notifications),
+      act: vi.fn(),
+    },
+  }
+})
 
 const snapshot = {
   me: { id: 'me', name: 'An', username: 'an', avatar: '🌿', birthDate: null, inviteCode: 'code', invitePolicy: 'known' as const, defaultVisibility: 'private' as const, profileVisibility: 'friends' as const },
