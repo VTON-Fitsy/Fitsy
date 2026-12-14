@@ -28,13 +28,20 @@ type ApiRequestInit = RequestInit & {
 
 const readTimeoutMs = 30_000;
 const writeTimeoutMs = 150_000;
+// P10: máy chủ gói thấp ngủ sau ~15 phút không có request và cần 30–60 giây để thức dậy. Khi chưa nhận
+// phản hồi nào trong khoảng đó, lượt đọc được chờ lâu hơn thay vì báo lỗi mạng sau 30 giây.
+const coldReadTimeoutMs = 75_000;
+const possiblyAsleepAfterMs = 14 * 60_000;
+let lastResponseAt = 0;
 
 export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   if (apiConfigurationError) throw new ApiError(apiConfigurationError, 503, 'configuration_missing');
   const { timeoutMs: configuredTimeoutMs, expectedUserId, ...requestInit } = init;
   const method = (requestInit.method ?? 'GET').toUpperCase();
   const isReadRequest = ['GET', 'HEAD', 'OPTIONS'].includes(method);
-  const timeoutMs = configuredTimeoutMs ?? (isReadRequest ? readTimeoutMs : writeTimeoutMs);
+  const serverMayBeAsleep = Date.now() - lastResponseAt > possiblyAsleepAfterMs;
+  const timeoutMs = configuredTimeoutMs
+    ?? (isReadRequest ? (serverMayBeAsleep ? coldReadTimeoutMs : readTimeoutMs) : writeTimeoutMs);
   const isMultipartUpload = requestInit.body instanceof FormData;
   const controller = new AbortController();
   const onExternalAbort = () => controller.abort();
@@ -61,6 +68,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
       signal: controller.signal,
     });
     response = await request();
+    lastResponseAt = Date.now();
     if (response.status === 401 && data.session?.refresh_token) {
       const refreshed = await supabase.auth.refreshSession({
         refresh_token: data.session.refresh_token,

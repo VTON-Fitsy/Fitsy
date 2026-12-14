@@ -4,6 +4,7 @@ import { Camera, LoaderCircle, Shirt } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
 import { BrandMark } from './shared/components/BrandMark'
+import { ServerWakeNotice } from './shared/components/ServerWakeNotice'
 import { MobileNavigation, QuickActionSheet } from './shared/layout/MobileNavigation'
 import type { PersonPanelHandle } from './features/fitting-room/PersonPanel'
 import { useTryOnGeneration } from './features/fitting-room/useTryOnGeneration'
@@ -284,6 +285,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
   return (
     <div className="min-h-[100dvh] bg-canvas pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-ink bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(215,223,212,0.32),transparent_70%),radial-gradient(circle_at_bottom_right,rgba(235,230,220,0.35),transparent_50%)] lg:pb-0">
+      <ServerWakeNotice />
       <Header
         activeView={activeView}
         historyCount={generation.history.length}
