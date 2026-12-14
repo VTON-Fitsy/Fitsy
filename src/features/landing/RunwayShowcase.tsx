@@ -3,7 +3,6 @@ import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import type { LandingCopy, LandingLanguage } from './landing-copy'
 import { runwayNames } from './runway-copy'
-import { t as tx } from '../../i18n'
 
 /**
  * Section "Sàn diễn" theo bố cục lookbook Odaline:
@@ -26,54 +25,54 @@ const items = (n: number, list: [slug: string, name: string][]): RunwayItem[] =>
 
 export const RUNWAY_LOOKS: RunwayLook[] = [
   {
-    title: tx('Sơ mi kẻ hồng'),
+    title: 'Sơ mi kẻ hồng',
     image: look(1),
-    items: items(1, [['shirt', tx('Sơ mi kẻ sọc hồng')], ['tie', tx('Cà vạt sọc nâu kem')], ['joggers', tx('Quần jogger kaki nâu')], ['sneakers', tx('Giày vải cổ cao')]]),
+    items: items(1, [['shirt', 'Sơ mi kẻ sọc hồng'], ['tie', 'Cà vạt sọc nâu kem'], ['joggers', 'Quần jogger kaki nâu'], ['sneakers', 'Giày vải cổ cao']]),
   },
   {
-    title: tx('Kaki & ren trắng'),
+    title: 'Kaki & ren trắng',
     image: look(2),
-    items: items(2, [['jacket', tx('Áo khoác kaki viền caro')], ['skirt', tx('Chân váy ren trắng')], ['cap', tx('Mũ nồi dạ')], ['tie', tx('Cà vạt họa tiết đỏ gạch')], ['scarf', tx('Khăn lụa chấm bi')], ['bag', tx('Túi da nâu')], ['boots', tx('Bốt da lộn')]]),
+    items: items(2, [['jacket', 'Áo khoác kaki viền caro'], ['skirt', 'Chân váy ren trắng'], ['cap', 'Mũ nồi dạ'], ['tie', 'Cà vạt họa tiết đỏ gạch'], ['scarf', 'Khăn lụa chấm bi'], ['bag', 'Túi da nâu'], ['boots', 'Bốt da lộn']]),
   },
   {
     title: 'Polo len kem',
     image: look(3),
-    items: items(3, [['polo', tx('Áo polo len dệt kim')], ['trousers', tx('Quần âu xếp ly màu kem')], ['sneakers', tx('Giày sneaker trắng')]]),
+    items: items(3, [['polo', 'Áo polo len dệt kim'], ['trousers', 'Quần âu xếp ly màu kem'], ['sneakers', 'Giày sneaker trắng']]),
   },
   {
-    title: tx('Cổ lọ nâu & quần ống loe'),
+    title: 'Cổ lọ nâu & quần ống loe',
     image: look(4),
-    items: items(4, [['turtleneck', tx('Áo len cổ lọ gân')], ['trousers', tx('Quần âu cạp cao ống loe')], ['pumps', tx('Giày mũi nhọn đen')]]),
+    items: items(4, [['turtleneck', 'Áo len cổ lọ gân'], ['trousers', 'Quần âu cạp cao ống loe'], ['pumps', 'Giày mũi nhọn đen']]),
   },
   {
-    title: tx('Măng tô đen & quần âu'),
+    title: 'Măng tô đen & quần âu',
     image: look(5),
-    items: items(5, [['coat', tx('Áo măng tô dạ đen')], ['sweater', tx('Áo len vắt chéo')], ['trousers', tx('Quần âu ống rộng')], ['belt', tx('Thắt lưng da nâu')], ['bag', tx('Túi đeo vai da nâu')], ['heels', tx('Giày cao gót mũi nhọn')]]),
+    items: items(5, [['coat', 'Áo măng tô dạ đen'], ['sweater', 'Áo len vắt chéo'], ['trousers', 'Quần âu ống rộng'], ['belt', 'Thắt lưng da nâu'], ['bag', 'Túi đeo vai da nâu'], ['heels', 'Giày cao gót mũi nhọn']]),
   },
   {
-    title: tx('Hanbok đương đại'),
+    title: 'Hanbok đương đại',
     image: look(6),
-    items: items(6, [['jeogori', tx('Áo jeogori đen')], ['sash', tx('Nơ thắt eo đen')], ['pants', tx('Quần váy xếp ly kem')], ['shoes', tx('Giày da buộc dây')]]),
+    items: items(6, [['jeogori', 'Áo jeogori đen'], ['sash', 'Nơ thắt eo đen'], ['pants', 'Quần váy xếp ly kem'], ['shoes', 'Giày da buộc dây']]),
   },
   {
-    title: tx('Kimono hoa tím'),
+    title: 'Kimono hoa tím',
     image: look(7),
-    items: items(7, [['kimono', tx('Kimono họa tiết mẫu đơn')], ['robe', tx('Áo lót trắng')], ['hakama', tx('Quần váy trắng')], ['obi', tx('Đai obi trắng')], ['sandals', tx('Dép zori')]]),
+    items: items(7, [['kimono', 'Kimono họa tiết mẫu đơn'], ['robe', 'Áo lót trắng'], ['hakama', 'Quần váy trắng'], ['obi', 'Đai obi trắng'], ['sandals', 'Dép zori']]),
   },
   {
-    title: tx('Lệch vai & bốt nâu'),
+    title: 'Lệch vai & bốt nâu',
     image: look(8),
-    items: items(8, [['shirt', tx('Sơ mi trễ vai')], ['tie', tx('Cà vạt nâu')], ['skirt', tx('Chân váy chữ A nâu')], ['boots', tx('Bốt da cao cổ')]]),
+    items: items(8, [['shirt', 'Sơ mi trễ vai'], ['tie', 'Cà vạt nâu'], ['skirt', 'Chân váy chữ A nâu'], ['boots', 'Bốt da cao cổ']]),
   },
   {
-    title: tx('Henley & quần túi hộp'),
+    title: 'Henley & quần túi hộp',
     image: look(9),
-    items: items(9, [['henley', tx('Áo henley dài tay')], ['cargo', tx('Quần túi hộp ống rộng')], ['shoes', tx('Giày da buộc dây')]]),
+    items: items(9, [['henley', 'Áo henley dài tay'], ['cargo', 'Quần túi hộp ống rộng'], ['shoes', 'Giày da buộc dây']]),
   },
   {
-    title: tx('Khuy đôi & jeans cong'),
+    title: 'Khuy đôi & jeans cong',
     image: look(10),
-    items: items(10, [['jacket', tx('Áo khoác hai hàng khuy')], ['top', tx('Áo thun dài tay đen')], ['jeans', tx('Quần jeans ống cong')], ['cap', tx('Mũ beret')], ['bag', tx('Túi xích')]]),
+    items: items(10, [['jacket', 'Áo khoác hai hàng khuy'], ['top', 'Áo thun dài tay đen'], ['jeans', 'Quần jeans ống cong'], ['cap', 'Mũ beret'], ['bag', 'Túi xích']]),
   },
 ]
 
@@ -144,7 +143,9 @@ function splitGraphemes(text: string): string[] {
 /** Tên bộ hiện dần từng chữ (mờ → rõ, trồi nhẹ), chạy lại mỗi lần đổi bộ. */
 function LetterReveal({ text, reduce }: { text: string; reduce: boolean }) {
   return (
-    <span key={text} aria-label={text} className="inline-block">
+    <span key={text} className="inline-block">
+      {/* L7: trình đọc màn hình đọc cả tên một lần, không đọc từng chữ. */}
+      <span className="sr-only">{text}</span>
       {splitGraphemes(text).map((char, index) => (
         <span
           key={index}
@@ -159,10 +160,13 @@ function LetterReveal({ text, reduce }: { text: string; reduce: boolean }) {
   )
 }
 
-export function RunwayShowcase({ onTryNow, copy, language }: {
+export function RunwayShowcase({ onTryNow, copy, language, night = false, suspended = false }: {
   onTryNow?: (lookIndex?: number) => void
   copy: LandingCopy
   language: LandingLanguage
+  night?: boolean
+  /** L5: dừng tự chuyển khi có hộp thoại phủ lên trang. */
+  suspended?: boolean
 }) {
   const translated = language === 'vi' ? null : runwayNames[language]
   const looks = RUNWAY_LOOKS.map((look, index) => {
@@ -280,10 +284,10 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
 
   // Tự chuyển bộ liên tục theo nhịp video mẫu (chỉ dừng khi rê vào nút Thử bộ này).
   useEffect(() => {
-    if (paused || interacting || drag !== null || reduce) return
+    if (paused || suspended || interacting || drag !== null || reduce) return
     const id = window.setTimeout(next, AUTOPLAY_MS)
     return () => window.clearTimeout(id)
-  }, [active, paused, interacting, drag, reduce, next])
+  }, [active, paused, suspended, interacting, drag, reduce, next])
 
   const baseH = stage.h * 0.9
   const baseW = baseH * 0.46
@@ -366,8 +370,8 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
 
   return (
     <section id="try-on-demo" className="flex sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 pb-24 pt-10 sm:px-6 sm:pb-28 sm:pt-12">
-      <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[1.25rem] border border-black/[0.06] bg-[#F7F5F1] text-[#1C1A17] shadow-[0_24px_64px_rgba(30,24,16,0.10)] sm:rounded-[1.5rem]">
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-black/[0.08] px-4 text-sm font-semibold sm:px-6">
+      <div className={`mx-auto w-full max-w-6xl overflow-hidden rounded-[1.25rem] border bg-[#F7F5F1] text-[#1C1A17] transition-colors duration-700 sm:rounded-[1.5rem] ${night ? 'border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)]' : 'border-black/[0.06] shadow-[0_24px_64px_rgba(30,24,16,0.10)]'}`}>
+        <div className={`flex min-h-12 flex-wrap items-center justify-between gap-2 border-b px-4 text-sm font-semibold transition-colors duration-700 sm:px-6 ${night ? 'border-white/10 bg-[#1B1A18] text-[#F5F5F5]' : 'border-black/[0.08]'}`}>
           <h2>{copy.runway}</h2>
           {!reduce && <button
             type="button"
@@ -401,6 +405,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                       transform: inLook ? 'scale(1)' : 'scale(0.95)',
                     }}
                     aria-hidden={!inLook}
+                    role={inLook ? undefined : 'presentation'}
                   >
                     <div className="mx-auto flex h-[112px] w-full items-center justify-center px-2 py-2">
                       <img src={entry.src} alt="" loading="lazy" draggable={false} className="max-h-full max-w-full object-contain drop-shadow-[0_6px_10px_rgba(40,30,20,0.12)]" />
@@ -511,7 +516,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                   {copy.tryLook}
                 </button>
                 {/* Thanh tiến độ phân đoạn giống video gốc */}
-                <div className="flex items-center gap-1" role="tablist" aria-label={copy.chooseLook}>
+                <div className="flex items-center gap-0 sm:gap-1" role="tablist" aria-label={copy.chooseLook}>
                   {looks.map((entry, idx) => {
                     const isActive = idx === shown
                     return (
@@ -522,7 +527,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                         aria-selected={isActive}
                         aria-label={`${copy.look} ${idx + 1} · ${entry.title}`}
                         onClick={(event) => { event.stopPropagation(); goTo(idx) }}
-                        className="group py-1.5 focus-visible:outline-none"
+                        className="group flex min-h-[32px] min-w-[24px] items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1A17]/40 sm:min-h-0 sm:min-w-0 sm:py-1.5"
                       >
                         <span className={`relative block h-[2px] overflow-hidden rounded-full transition-all duration-500 ${isActive ? 'w-5 bg-black/20' : 'w-2 bg-black/15 group-hover:bg-black/35'}`}>
                           {isActive && (
@@ -531,7 +536,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
                               className="absolute inset-0 origin-left bg-[#1C1A17]"
                               style={{
                                 transform: 'scaleX(0)',
-                                animation: !reduce && !paused && !interacting ? `runway-progress ${AUTOPLAY_MS}ms linear forwards` : 'none',
+                                animation: !reduce && !paused && !suspended && !interacting ? `runway-progress ${AUTOPLAY_MS}ms linear forwards` : 'none',
                               }}
                             />
                           )}

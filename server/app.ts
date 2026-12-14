@@ -180,7 +180,8 @@ export function createApp(
   app.get('/api/health', async (_request, response) => {
     try {
       await readinessCheck?.()
-      response.json({ status: 'ok', ready: true, revision: process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT ?? null })
+      // L2: chỉ trả 12 ký tự đầu của commit, đủ để script deploy đối chiếu.
+      response.json({ status: 'ok', ready: true, revision: (process.env.RENDER_GIT_COMMIT ?? process.env.GIT_COMMIT)?.slice(0, 12) ?? null })
     } catch {
       response.status(503).json({ status: 'degraded', ready: false })
     }
@@ -340,7 +341,13 @@ export function createApp(
     }
   })
   // Link mua công khai (chia sẻ ra ngoài được), nằm ngoài /api nên đăng ký trước SPA fallback.
-  app.get('/go/:id', feature('shop'), ...createShopRedirectHandler(shopProducts, kocService ? (productId, postId, position) => kocService.recordClick(productId, postId, position) : undefined))
+  // L4: link mua khi cửa hàng đang tắt cũng là "không còn bán" (404), không phải lỗi máy chủ (503).
+  app.get('/go/:id', async (_request, response, next) => {
+    try {
+      if (await featureFlags.isEnabled('shop')) { next(); return }
+      response.status(404).type('text/plain; charset=utf-8').send('Sản phẩm không còn bán trên Fitsy.')
+    } catch (error) { next(error) }
+  }, ...createShopRedirectHandler(shopProducts, kocService ? (productId, postId, position) => kocService.recordClick(productId, postId, position) : undefined))
   app.use('/api/shop', requireAuth, feature('shop'), createShopRouter(shopProducts))
   app.use('/api/public-polls', publicPollReader(userDataRepository.publicPolls, images, secureCookies))
   app.use('/api/shared-polls', requireAuth, publicPollOwner(userDataRepository.publicPolls))
@@ -369,7 +376,7 @@ export function createApp(
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
   // Tắt "Thanh toán" chỉ chặn tạo đơn mới; webhook và tra cứu đơn cũ vẫn chạy.
   app.post('/api/billing/checkout', requireAuth, feature('billing'))
-  if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits))
+  if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits, admin ? user => admin.recordAudit(user, 'billing.ledger_exported', user.id, {}) : undefined))
   app.use('/api/plans', requireAuth, createPlanRouter(plans))
   // Một router, hai cổng: trong app (đã đăng nhập) và ở trang chủ (khách, phải nhập email liên hệ).
   const feedbackRouter = createFeedbackRouter(createSmtpMailer(), { to: process.env.FEEDBACK_TO_EMAIL, rateLimits: sharedRateLimits })

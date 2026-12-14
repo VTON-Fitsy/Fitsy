@@ -32,7 +32,9 @@ const OAUTH_COOKIE_MAX_AGE_MS = 10 * 60 * 1000
 
 /** Only same-site paths are allowed after sign-in, never `//host` or absolute URLs (open redirect). */
 const safeNextPath = (value: unknown): string => {
-  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\') || value.startsWith('/api/')) return '/'
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/api/')) return '/'
+  // Trình duyệt bỏ tab/xuống dòng và coi "\\" như "/" trong URL, nên "/\\evil.com" hay "/\t/evil.com" thành "//evil.com" (T2).
+  if (/[\\\u0000-\u001f\u007f]/.test(value)) return '/'
   return value.slice(0, 200)
 }
 
@@ -234,7 +236,7 @@ export function createAuthRouter(
       const code = flow.provider + '_' + reason
       response.clearCookie(OAUTH_COOKIE, oauthCookieOptions)
       if (pending?.client === 'mobile') sendMobileReturnPage(response, withParam(pending.redirectTo, 'auth_error', code), false)
-      else response.redirect(303, '/?auth_error=' + encodeURIComponent(code))
+      else response.redirect(303, '/login?auth_error=' + encodeURIComponent(code))
     }
     try {
       pending = await oauthStore.finish(typeof request.query.state === 'string' ? request.query.state : null)
@@ -288,7 +290,7 @@ export function createAuthRouter(
   for (const provider of OAUTH_PROVIDER_NAMES) {
     if (enabled(provider)) continue
     router.get('/oauth/' + provider, (_request, response) => {
-      response.redirect(303, '/?auth_error=' + provider + '_unavailable')
+      response.redirect(303, '/login?auth_error=' + provider + '_unavailable')
     })
   }
 
@@ -462,6 +464,11 @@ export function createAuthRouter(
       }
       if (!auth.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
       const token = readAccessToken(request)
+      // T4: xác thực lại (mật khẩu, hoặc vừa đăng nhập lại Google) trước khi xoá.
+      if (auth.confirmIdentity) {
+        const password = typeof request.body?.password === 'string' ? request.body.password : ''
+        await auth.confirmIdentity(user.id, { password }, token)
+      }
       if (deleteAccountData) await deleteAccountData(user, token)
       else await auth.deleteAccount(user.id, token)
       response.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'lax', secure: secureCookies, path: '/' })
@@ -474,7 +481,7 @@ export function createAuthRouter(
 
   router.post('/logout', async (request, response, next) => {
     try {
-      await auth.logout(readAccessToken(request))
+      await auth.logout(readAccessToken(request), { everywhere: request.body?.everywhere === true })
     } catch (error) {
       next(error)
       return

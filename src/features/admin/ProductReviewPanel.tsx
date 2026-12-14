@@ -4,6 +4,7 @@ import type { KocProductReview, KocQueueProduct } from '../../../server/koc/type
 import { formatVnd } from '../../services/shop-api'
 import { formatDateTime, QueueState, ReasonForm, ReviewImage } from './review-ui'
 import { t } from '../../i18n'
+import { safeExternalHref } from '../../lib/safe-url'
 
 /** Hàng chờ sản phẩm KOC đề xuất. Chỉ sản phẩm được duyệt mới hiện trong cửa hàng và gắn được vào bài. */
 export function ProductReviewPanel({ products, loading, error, onRetry, onReview }: {
@@ -58,7 +59,7 @@ function ProductCard({ product, onReview }: { product: KocQueueProduct; onReview
           <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-ink/40">
             <span>{formatDateTime(product.createdAt)}</span>
             {product.subId && <span>Sub_id: {product.subId}</span>}
-            <a href={product.affiliateUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sage-700 hover:underline">
+            <a href={safeExternalHref(product.affiliateUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sage-700 hover:underline">
               <ExternalLink size={11} />{t('Xem trên Shopee')}</a>
           </p>
         </div>

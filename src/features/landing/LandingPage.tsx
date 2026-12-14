@@ -20,6 +20,7 @@ import { landingLanguages, type LandingCopy, type LandingLanguage } from './land
 import { privacyUrl, supportEmail, termsUrl } from '../../lib/support-links'
 import { SupportDialog } from '../support/SupportDialog'
 import './landing-theme.css'
+import { initialDarkMode, saveDarkMode } from '../../lib/theme'
 
 type LandingPageProps = {
   onOpenAuth: (mode?: 'login' | 'register') => void
@@ -39,7 +40,7 @@ const sections = [
 
 export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageProps) {
   const [isScrolled, setIsScrolled] = useState(false)
-  const [isNightMode, setIsNightMode] = useState(false)
+  const [isNightMode, setIsNightMode] = useState(initialDarkMode)
   const [supportOpen, setSupportOpen] = useState(false)
   const [activePage, setActivePage] = useState(0)
   const { language, copy, setLanguage } = useLandingLanguage()
@@ -280,7 +281,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                 </button>
               </>
             )}
-            <BlindsToggle label={copy.theme} lightLabel={copy.lightMode} darkLabel={copy.darkMode} night={isNightMode} onToggle={() => setIsNightMode((v) => !v)} />
+            <BlindsToggle label={copy.theme} lightLabel={copy.lightMode} darkLabel={copy.darkMode} night={isNightMode} onToggle={() => { const next = !isNightMode; saveDarkMode(next); setIsNightMode(next) }} />
           </div>
         </div>
       </header>
@@ -384,7 +385,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
           4. INTERACTIVE TRY-ON SHOWCASE (Demo thử đồ duy nhất)
           Auto-switches every 3.4s, progress indicator, keyboard navigation
           ==================================================================== */}
-      <RunwayShowcase onTryNow={handleTryNow} copy={copy} language={language} />
+      <RunwayShowcase onTryNow={handleTryNow} copy={copy} language={language} night={isNightMode} suspended={supportOpen} />
 
       {/* ====================================================================
           5. UNIFIED HOW IT WORKS & CORE FEATURES (Quote-Deck Showcard)
@@ -395,7 +396,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
           7. CLOSING CTA & FOOTER
           ==================================================================== */}
       <div id="closing-section">
-        <MeshCta copy={copy} night={isNightMode} />
+        <MeshCta copy={copy} night={isNightMode} onAction={() => handleTryNow()} />
 
         {/* ====================================================================
             8. FOOTER: link gạch chân + chữ FITSY khổng lồ mờ dần

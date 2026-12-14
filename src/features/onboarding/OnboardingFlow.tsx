@@ -60,6 +60,9 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
   const [usernameError, setUsernameError] = useState('')
   const [checkingProfile, setCheckingProfile] = useState(false)
   const [username, setUsername] = useState(() => usernameFrom(user.displayName, user.id))
+  // T19: không tự xoá ký tự người dùng gõ; báo rõ định dạng và khoá Tiếp tục khi sai.
+  const usernameValid = /^[a-z0-9_]{3,40}$/.test(username)
+  const shownUsernameError = usernameError || (username && !usernameValid ? t('Tên người dùng chỉ gồm chữ thường a-z, số 0-9 và dấu _, dài 3–40 ký tự.') : '')
   const [birthDate, setBirthDate] = useState('')
   const [defaultVisibility, setDefaultVisibility] = useState<'private' | 'friends'>('private')
   const [invitePolicy, setInvitePolicy] = useState<'known' | 'code'>('known')
@@ -289,26 +292,31 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                 <div className="mt-6 grid gap-4 sm:grid-cols-[160px_1fr]">
                   <div>
                     <p className="mb-2 text-xs font-bold text-ink/55">{t('Ảnh đại diện')}</p>
-                    <div className="grid size-24 place-items-center rounded-2xl bg-gradient-to-br from-stone-100 to-stone-200 font-display text-2xl font-bold text-ink">
-                      {user.displayName.trim().slice(0, 2).toUpperCase()}
-                    </div>
+                    {snapshot.me.avatar ? (
+                      <img src={snapshot.me.avatar} alt={t('Ảnh đại diện')} className="size-24 rounded-2xl object-cover" />
+                    ) : (
+                      <div className="grid size-24 place-items-center rounded-2xl bg-gradient-to-br from-stone-100 to-stone-200 font-display text-2xl font-bold text-ink">
+                        {user.displayName.trim().slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
                   </div>
                   <div className="space-y-4">
                     <label className="block text-xs font-bold text-ink/55">
-                      Username
+                      {t('Tên người dùng')}
                       <input
                         value={username}
                         onChange={(event) => {
                           setUsernameError('')
-                          setUsername(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 40))
+                          setUsername(event.target.value.toLowerCase().slice(0, 40))
                         }}
                         pattern="[a-z0-9_]{3,40}"
+                        maxLength={40}
                         required
-                        aria-invalid={usernameError ? true : undefined}
-                        aria-describedby={usernameError ? 'onboarding-username-error' : undefined}
-                        className={`mt-1.5 w-full rounded-2xl border bg-white px-4 py-3 text-sm text-ink outline-none focus:ring-2 ${usernameError ? 'border-red-400 focus:ring-red-200' : 'border-black/10 focus:ring-sage-400'}`}
+                        aria-invalid={shownUsernameError ? true : undefined}
+                        aria-describedby={shownUsernameError ? 'onboarding-username-error' : undefined}
+                        className={`mt-1.5 w-full rounded-2xl border bg-white px-4 py-3 text-sm text-ink outline-none focus:ring-2 ${shownUsernameError ? 'border-red-400 focus:ring-red-200' : 'border-black/10 focus:ring-sage-400'}`}
                       />
-                      {usernameError && <span id="onboarding-username-error" role="alert" className="mt-1.5 block text-xs font-semibold text-red-600">{usernameError}</span>}
+                      {shownUsernameError && <span id="onboarding-username-error" role="alert" className="mt-1.5 block text-xs font-semibold text-red-600">{shownUsernameError}</span>}
                     </label>
                     <label className="block text-xs font-bold text-ink/55">{t('Ngày sinh')}<input
                         type="date"
@@ -318,6 +326,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                         onChange={(event) => setBirthDate(event.target.value)}
                         className="mt-1.5 w-full rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 disabled:opacity-60"
                       />
+                      {snapshot.me.birthDate && <span className="mt-1.5 block text-xs font-medium text-ink/45">{t('Ngày sinh đã lưu và chỉ đặt được một lần.')}</span>}
                     </label>
                   </div>
                 </div>
@@ -521,7 +530,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                   <ArrowLeft size={16} />{' '}{t('Quay lại')}</button>
                 <button
                   disabled={
-                    checkingProfile || (step === 1 && (username.length < 3 || (!birthDate && !snapshot.me.birthDate)))
+                    checkingProfile || (step === 1 && (!usernameValid || (!birthDate && !snapshot.me.birthDate)))
                   }
                   onClick={() => (step === 1 ? void continueFromProfile() : setStep((current) => current + 1))}
                   className="btn-mobile-squish btn-mobile-press inline-flex min-h-[44px] items-center gap-1 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"

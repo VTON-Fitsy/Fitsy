@@ -118,23 +118,23 @@ describe('Google sign-in through our own domain', () => {
   it('refuses a callback from another browser, and a state replayed later', async () => {
     const { state, cookie } = await start()
     const forged = await fetch(`${baseUrl}/api/auth/oauth/callback?code=good-code&state=${state}`, { redirect: 'manual' })
-    expect(forged.headers.get('location')).toBe('/?auth_error=google_expired')
+    expect(forged.headers.get('location')).toBe('/login?auth_error=google_expired')
     expect(cookieValue(forged, SESSION_COOKIE)).toBeUndefined()
     expect(redeemed).toEqual([])
 
     // The forged attempt consumed the state, so even the real browser has to start over.
     const replay = await fetch(`${baseUrl}/api/auth/oauth/callback?code=good-code&state=${state}`, { redirect: 'manual', headers: { Cookie: cookie! } })
-    expect(replay.headers.get('location')).toBe('/?auth_error=google_expired')
+    expect(replay.headers.get('location')).toBe('/login?auth_error=google_expired')
   })
 
   it('reports a cancelled or rejected sign-in without a session', async () => {
     const cancelled = await start().then(({ state, cookie }) =>
       fetch(`${baseUrl}/api/auth/oauth/callback?error=access_denied&state=${state}`, { redirect: 'manual', headers: { Cookie: cookie! } }))
-    expect(cancelled.headers.get('location')).toBe('/?auth_error=google_cancelled')
+    expect(cancelled.headers.get('location')).toBe('/login?auth_error=google_cancelled')
 
     const { state, cookie } = await start()
     const failed = await fetch(`${baseUrl}/api/auth/oauth/callback?code=stolen-code&state=${state}`, { redirect: 'manual', headers: { Cookie: cookie! } })
-    expect(failed.headers.get('location')).toBe('/?auth_error=google_failed')
+    expect(failed.headers.get('location')).toBe('/login?auth_error=google_failed')
     expect(cookieValue(failed, SESSION_COOKIE)).toBeUndefined()
     expect(identities).toEqual([])
   })
@@ -235,6 +235,6 @@ describe('without Google credentials', () => {
     expect(await (await fetch(`${baseUrl}/api/auth/providers`)).json()).toEqual({ google: false })
     const start = await fetch(`${baseUrl}/api/auth/oauth/google`, { redirect: 'manual' })
     expect(start.status).toBe(303)
-    expect(start.headers.get('location')).toBe('/?auth_error=google_unavailable')
+    expect(start.headers.get('location')).toBe('/login?auth_error=google_unavailable')
   })
 })

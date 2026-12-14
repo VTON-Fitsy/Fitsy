@@ -4,7 +4,7 @@ import type { AdminAuditEntry, AdminSummary, AdminUser, SubscriptionPlanId, User
 import type { KocPostReview, KocProductReview, KocQueuePost, KocQueueProduct } from '../../../server/koc/types'
 import type { ModerationReport } from '../../../server/social/social-service'
 import type { AppView } from '../../navigation'
-import { adminApi, type AdminUserChanges, type KocPostQueue, type ModerationDecision } from '../../services/admin-api'
+import { ADMIN_USER_PAGE, adminApi, type AdminUserChanges, type KocPostQueue, type ModerationDecision } from '../../services/admin-api'
 import type { AuthUser } from '../../types/auth'
 import { KocPostReviewPanel } from './KocPostReviewPanel'
 import { FeatureFlagsPanel } from './FeatureFlagsPanel'
@@ -21,6 +21,18 @@ export function AdminPage({user,onNavigate}:{user:AuthUser;onNavigate:(view:AppV
   const [tab,setTab]=useState<AdminTab>('overview')
   const [summary,setSummary]=useState<AdminSummary|null>(null)
   const [users,setUsers]=useState<AdminUser[]>([])
+  const [hasMoreUsers,setHasMoreUsers]=useState(false)
+  const [loadingMoreUsers,setLoadingMoreUsers]=useState(false)
+  // Danh sách người dùng tải theo trang (T15).
+  const loadMoreUsers=async()=>{
+    setLoadingMoreUsers(true)
+    try{
+      const next=await adminApi.users({q:query.trim(),role,status,offset:users.length})
+      setUsers(current=>[...current,...next.filter(item=>!current.some(existing=>existing.id===item.id))])
+      setHasMoreUsers(next.length>=ADMIN_USER_PAGE)
+    }catch(cause){setError(cause instanceof Error?cause.message:t('Không thể tải trang quản trị.'))}
+    finally{setLoadingMoreUsers(false)}
+  }
   const [audit,setAudit]=useState<AdminAuditEntry[]>([])
   const [reports,setReports]=useState<ModerationReport[]>([])
   const [query,setQuery]=useState('')
@@ -46,7 +58,7 @@ export function AdminPage({user,onNavigate}:{user:AuthUser;onNavigate:(view:AppV
         adminApi.moderationReports(),
         user.role==='admin'?adminApi.audit():Promise.resolve([]),
       ])
-      setSummary(nextSummary);setUsers(nextUsers);setReports(nextReports);setAudit(nextAudit)
+      setSummary(nextSummary);setUsers(nextUsers);setHasMoreUsers(nextUsers.length>=ADMIN_USER_PAGE);setReports(nextReports);setAudit(nextAudit)
     }catch(cause){setError(cause instanceof Error?cause.message:t('Không thể tải trang quản trị.'))}
     finally{setLoading(false)}
   },[query,role,status,user.role])
@@ -107,7 +119,7 @@ export function AdminPage({user,onNavigate}:{user:AuthUser;onNavigate:(view:AppV
       </section>
 
       <nav className="mt-5 flex gap-2 overflow-x-auto rounded-[22px] border border-black/[0.06] bg-panel p-2 shadow-sm" aria-label={t('Quản trị')}>
-        {([{id:'overview',label:t('Tổng quan'),icon:Activity},{id:'users',label:t('Người dùng'),icon:Users},{id:'moderation',label:t('Báo cáo{0}', reports.length?` (${reports.length})`:''),icon:Flag},...(featureEnabled('koc')?[{id:'kocPosts',label:t('Duyệt bài KOC{0}', kocPostCount?` (${kocPostCount})`:''),icon:Sparkles},{id:'products',label:t('Duyệt sản phẩm{0}', pendingProducts?.length?` (${pendingProducts.length})`:''),icon:Package}]:[]),...(user.role==='admin'?[{id:'features',label:t('Tính năng'),icon:ToggleRight},{id:'audit',label:'Audit log',icon:ShieldCheck}]:[])] as Array<{id:AdminTab;label:string;icon:typeof Users}>).map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>setTab(item.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${tab===item.id?'bg-ink text-white shadow':'text-ink/50 hover:bg-black/[0.04]'}`}><Icon size={15}/>{item.label}</button>})}
+        {([{id:'overview',label:t('Tổng quan'),icon:Activity},{id:'users',label:t('Người dùng'),icon:Users},{id:'moderation',label:t('Báo cáo{0}', reports.length?` (${reports.length})`:''),icon:Flag},...(featureEnabled('koc')?[{id:'kocPosts',label:t('Duyệt bài KOC{0}', kocPostCount?` (${kocPostCount})`:''),icon:Sparkles},{id:'products',label:t('Duyệt sản phẩm{0}', pendingProducts?.length?` (${pendingProducts.length})`:''),icon:Package}]:[]),...(user.role==='admin'?[{id:'features',label:t('Tính năng'),icon:ToggleRight},{id:'audit',label:t('Nhật ký quản trị'),icon:ShieldCheck}]:[])] as Array<{id:AdminTab;label:string;icon:typeof Users}>).map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>setTab(item.id)} className={`inline-flex shrink-0 items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-bold transition ${tab===item.id?'bg-ink text-white shadow':'text-ink/50 hover:bg-black/[0.04]'}`}><Icon size={15}/>{item.label}</button>})}
       </nav>
 
       {error&&<div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
@@ -115,6 +127,7 @@ export function AdminPage({user,onNavigate}:{user:AuthUser;onNavigate:(view:AppV
         <div key={tab} className="app-page-transition mt-5">
           {tab==='overview'&&summary&&<Overview summary={summary} onUsers={()=>setTab('users')} canExportPayments={user.role==='admin'}/>}
           {tab==='users'&&<UsersPanel currentUser={user} users={users} query={query} role={role} status={status} busyId={busyId} onQuery={setQuery} onRole={setRole} onStatus={setStatus} onUpdate={update}/>}
+          {tab==='users'&&hasMoreUsers&&<div className="mt-4 text-center"><button type="button" onClick={()=>void loadMoreUsers()} disabled={loadingMoreUsers} className="inline-flex items-center gap-2 rounded-xl border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink disabled:opacity-50">{loadingMoreUsers&&<Loader2 size={13} className="animate-spin"/>}{t('Xem thêm người dùng')}</button></div>}
           {tab==='moderation'&&<ModerationPanel reports={reports} busyId={busyId} canSuspend={user.role==='admin'} onResolve={resolveReport}/>}
           {tab==='kocPosts'&&<KocPostReviewPanel queue={kocQueue} onQueue={setKocQueue} pending={pendingPosts} sampled={sampledPosts} loading={reviewLoading} error={reviewError} onRetry={()=>void refreshReview()} onReview={reviewPost} onReviewProduct={reviewProduct}/>}
           {tab==='products'&&<ProductReviewPanel products={pendingProducts} loading={reviewLoading} error={reviewError} onRetry={()=>void refreshReview()} onReview={(product,review)=>reviewProduct(product.id,review)}/>}
@@ -151,7 +164,7 @@ function CreditEditor({target,disabled,onSave}:{target:AdminUser;disabled:boolea
   return <div className="flex items-center gap-1.5 rounded-xl border border-black/[0.07] bg-white p-1.5"><Coins size={14} className="ml-1 text-amber-600"/><label><span className="sr-only">{t('Credit của')}{' '}{target.email}</span><input type="number" min="0" max="1000000" step="1" value={value} disabled={disabled} onChange={event=>setValue(event.target.value)} className="w-16 bg-transparent px-1 text-center text-xs font-bold text-ink outline-none disabled:opacity-50"/></label><button type="button" aria-label={t('Lưu credit của {0}', target.email)} disabled={disabled||!valid||parsed===target.creditBalance} onClick={()=>onSave(parsed)} className="grid size-7 place-items-center rounded-lg bg-ink text-white transition hover:bg-black disabled:bg-black/10 disabled:text-ink/25"><Save size={12}/></button></div>
 }
 
-const auditLabels:Record<AdminAuditEntry['action'],string>={'user.role_changed':t('Thay đổi role'),'user.status_changed':t('Thay đổi trạng thái'),'user.credits_changed':t('Thay đổi credit'),'user.plan_changed':t('Thay đổi gói'),'user.posts_hidden':t('Ẩn bài đăng'),'report.resolved':t('Xử lý báo cáo'),'report.dismissed':t('Bỏ qua báo cáo'),'koc_post.approved':t('Duyệt bài KOC'),'koc_post.rejected':t('Từ chối bài KOC'),'koc_post.unpublished':t('Gỡ bài KOC'),'koc_post.sample_passed':t('Bài KOC đạt kiểm tra mẫu'),'shop_product.approved':t('Duyệt sản phẩm'),'shop_product.rejected':t('Từ chối sản phẩm'),'user.koc_trust_changed':t('Đổi KOC tin cậy'),'feature_flag.changed':t('Đổi cờ tính năng')}
+const auditLabels:Record<AdminAuditEntry['action'],string>={'user.role_changed':t('Thay đổi role'),'user.status_changed':t('Thay đổi trạng thái'),'user.credits_changed':t('Thay đổi credit'),'user.plan_changed':t('Thay đổi gói'),'user.posts_hidden':t('Ẩn bài đăng'),'report.resolved':t('Xử lý báo cáo'),'report.dismissed':t('Bỏ qua báo cáo'),'koc_post.approved':t('Duyệt bài KOC'),'koc_post.rejected':t('Từ chối bài KOC'),'koc_post.unpublished':t('Gỡ bài KOC'),'koc_post.sample_passed':t('Bài KOC đạt kiểm tra mẫu'),'shop_product.approved':t('Duyệt sản phẩm'),'shop_product.rejected':t('Từ chối sản phẩm'),'user.koc_trust_changed':t('Đổi KOC tin cậy'),'feature_flag.changed':t('Đổi cờ tính năng'),'billing.ledger_exported':t('Tải sổ giao dịch')}
 const auditDetail=(details:Record<string,string>)=>details.from!==undefined||details.to!==undefined?`${details.from??''} → ${details.to??''}`:details.reason??details.note??''
 function AuditPanel({entries}:{entries:AdminAuditEntry[]}){return <section className="rounded-[28px] border border-black/[0.06] bg-panel p-5 shadow-sm sm:p-6"><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-sage-700">{t('Bảo mật')}</p><h2 className="mt-1 font-display text-xl font-bold text-ink">{t('Lịch sử thao tác')}</h2><div className="mt-5 space-y-2">{entries.length===0?<p className="rounded-2xl border border-dashed border-black/10 p-10 text-center text-sm text-ink/40">{t('Chưa có thay đổi quản trị.')}</p>:entries.map(entry=><article key={entry.id} className="flex gap-3 rounded-2xl bg-black/[0.025] p-4"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sage-100 text-sage-700"><UserCog size={15}/></span><div className="min-w-0"><p className="text-xs font-bold text-ink">{auditLabels[entry.action]}</p><p className="mt-1 text-xs text-ink/45">{entry.actorEmail}{auditDetail(entry.details)?` · ${auditDetail(entry.details)}`:''}</p><p className="mt-1 text-[10px] text-ink/30">{t('Đối tượng')}{' '}{entry.targetId} · {new Date(entry.createdAt).toLocaleString(appLocale())}</p></div></article>)}</div></section>}
 function AccessDenied({onBack}:{onBack:()=>void}){return <main className="grid min-h-[70vh] place-items-center p-6"><div className="max-w-md rounded-[28px] border border-black/[0.06] bg-panel p-8 text-center shadow-soft"><ShieldCheck size={34} className="mx-auto text-ink/20"/><h1 className="mt-4 text-xl font-bold text-ink">{t('Không có quyền truy cập')}</h1><p className="mt-2 text-sm text-ink/45">{t('Tài khoản này không thuộc nhóm quản trị hoặc kiểm duyệt.')}</p><button onClick={onBack} className="mt-6 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white">{t('Về trang chủ')}</button></div></main>}

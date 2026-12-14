@@ -1,4 +1,5 @@
 import { featureEnabled } from './lib/features'
+import { applyDarkMode, initialDarkMode, saveDarkMode } from './lib/theme'
 import { Camera, LoaderCircle, Shirt } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
@@ -22,6 +23,8 @@ import type { KocFeedPost } from '../server/koc/types'
 import type { AuthUser } from './types/auth'
 import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
 import { t } from './i18n'
+import { LegalPage, NotFoundPage } from './features/legal/LegalPage'
+import { resolveLegalPage, type LegalPageKind } from './lib/legal-paths'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
@@ -81,7 +84,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [onboardingResolved, setOnboardingResolved] = useState(() => readStoredValue(storageKeys.onboarding(user.id)) === 'complete')
   // Bộ khách chọn ở landing: đọc một lần khi vào app.
   const [pendingLook, setPendingLook] = useState<number | null>(readPendingLook)
-  const [darkMode, setDarkMode] = useState(() => readStoredValue(storageKeys.theme) === 'dark')
+  const [darkMode, setDarkMode] = useState(initialDarkMode)
+  const changeDarkMode = (next: boolean) => { saveDarkMode(next); setDarkMode(next) }
   const [activeView, setActiveView] = useState<AppView>(() => resolveAppView(window.location.pathname) ?? defaultAppView())
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
@@ -147,8 +151,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }, [activeView])
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode)
-    writeStoredValue(storageKeys.theme, darkMode ? 'dark' : 'light')
+    applyDarkMode(darkMode)
   }, [darkMode])
 
   useEffect(() => {
@@ -230,10 +233,10 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
-  const logout = async () => {
+  const logout = async (everywhere = false) => {
     setIsLoggingOut(true)
     try {
-      await authApi.logout()
+      await authApi.logout(everywhere)
       garmentApi.clearCache()
       socialApi.clearCache()
       tryOnApi.clearCache()
@@ -405,6 +408,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   states={generation.states}
                   onRegenerate={generation.regenerate}
                   onSelectImage={() => personPanelRef.current?.chooseImage()}
+                  blockedReason={
+                    !personImage ? t('Cần tải ảnh toàn thân trước.')
+                      : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.')
+                      : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.')
+                      : generation.creditStatus && !generation.creditStatus.unlimited && (generation.creditStatus.remaining ?? 0) <= 0 ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.')
+                      : null
+                  }
                 />
               </div>
               <div className="order-1 min-h-0 lg:order-2">
@@ -477,9 +487,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             user={user}
             isLoggingOut={isLoggingOut}
             onNavigate={navigate}
-            onLogout={() => void logout()}
+            onLogout={(everywhere) => void logout(everywhere)}
             darkMode={darkMode}
-            onDarkModeChange={setDarkMode}
+            onDarkModeChange={changeDarkMode}
             onReplayOnboarding={() => setShowOnboarding(true)}
             onUserUpdate={onUserUpdate}
           />
@@ -555,8 +565,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 }
 
 type GuestRoute = {
-  view: 'landing' | 'auth'
-  mode?: 'login' | 'register'
+  view: 'landing' | 'auth' | 'legal' | 'not-found'
+  mode?: 'login' | 'register' | 'forgot'
+  legal?: LegalPageKind
 }
 
 const resolveGuestRoute = (): GuestRoute => {
@@ -578,9 +589,20 @@ const resolveGuestRoute = (): GuestRoute => {
     return { view: 'auth', mode: 'register' }
   }
 
+  if (path === '/forgot-password') {
+    return { view: 'auth', mode: 'forgot' }
+  }
+
   if (path === '/login' || searchParams.has('auth_error')) {
     return { view: 'auth', mode: 'login' }
   }
+
+  const legal = resolveLegalPage(path)
+  if (legal) return { view: 'legal', legal }
+
+  // Đường dẫn lạ có trang 404 riêng thay vì hiện trang chủ (T9). Đường dẫn của app (sau đăng nhập)
+  // vẫn về trang chủ khi chưa đăng nhập, như trước.
+  if (path !== '/' && !resolveAppView(path) && !path.startsWith('/ho-so')) return { view: 'not-found' }
 
   return { view: 'landing' }
 }
@@ -637,6 +659,16 @@ function AccountApp() {
 
   if (user === undefined) {
     return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/40"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
+  }
+
+  // Chính sách/điều khoản mở được cả khi đã đăng nhập; trang 404 cho đường dẫn lạ (T9, T10, L19).
+  if (guestRoute.view === 'legal' && guestRoute.legal) {
+    return <LegalPage kind={guestRoute.legal} onBack={handleBackToLanding} />
+  }
+  if (guestRoute.view === 'not-found') {
+    return user
+      ? <NotFoundPage onHome={() => { setGuestRoute({ view: 'landing' }); handleGoToApp(defaultAppView()) }} homeLabel={t('Về trang của bạn')} />
+      : <NotFoundPage onHome={handleBackToLanding} />
   }
 
   // If user navigated to landing page (either as guest or logged-in)

@@ -124,16 +124,20 @@ export const authApi = {
     return ((await response.json()) as { user: AuthUser }).user
   },
 
-  async logout(): Promise<void> {
-    const response = await apiFetch('/api/auth/logout', { method: 'POST' })
+  /** everywhere: đăng xuất mọi thiết bị (L23). */
+  async logout(everywhere = false): Promise<void> {
+    const response = await apiFetch('/api/auth/logout', everywhere
+      ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ everywhere: true }) }
+      : { method: 'POST' })
     if (!response.ok) throw new Error(await parseError(response))
   },
 
-  async deleteAccount(): Promise<void> {
+  /** Xoá tài khoản; tài khoản có mật khẩu phải gửi kèm mật khẩu (T4). */
+  async deleteAccount(password = ''): Promise<void> {
     const response = await apiFetch('/api/auth/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation: 'DELETE' }),
+      body: JSON.stringify({ confirmation: 'DELETE', password }),
     })
     if (!response.ok) throw new Error(await parseError(response))
   },

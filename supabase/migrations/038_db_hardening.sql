@@ -87,3 +87,12 @@ create index if not exists public_poll_links_option_a_idx on public.public_poll_
 create index if not exists public_poll_links_option_b_idx on public.public_poll_links(option_b);
 create index if not exists shop_product_events_user_idx on public.shop_product_events(user_id);
 create index if not exists social_hidden_posts_post_idx on public.social_hidden_posts(post_id);
+
+-- T15. Nhật ký admin ghi thêm mỗi lần tải sổ giao dịch.
+alter table public.admin_audit_logs drop constraint if exists admin_audit_logs_action_check;
+alter table public.admin_audit_logs add constraint admin_audit_logs_action_check
+  check (action in ('user.role_changed', 'user.status_changed', 'user.credits_changed', 'user.plan_changed',
+                    'user.posts_hidden', 'report.resolved', 'report.dismissed',
+                    'koc_post.approved', 'koc_post.rejected', 'koc_post.unpublished', 'koc_post.sample_passed',
+                    'shop_product.approved', 'shop_product.rejected', 'user.koc_trust_changed',
+                    'feature_flag.changed', 'billing.ledger_exported'));

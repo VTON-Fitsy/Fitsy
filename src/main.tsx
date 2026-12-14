@@ -3,8 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { appLanguage } from './i18n'
 import App from './App'
 import { loadFeatureFlags } from './lib/features'
+import { applyDarkMode, initialDarkMode } from './lib/theme'
 import { AppErrorBoundary } from './shared/components/AppErrorBoundary'
 import './styles/index.css'
+
+// T12: áp chế độ tối ngay từ đầu để trang đăng nhập / đăng ký cũng theo lựa chọn đã lưu hoặc hệ điều hành.
+applyDarkMode(initialDarkMode())
 
 document.documentElement.lang = appLanguage()
 

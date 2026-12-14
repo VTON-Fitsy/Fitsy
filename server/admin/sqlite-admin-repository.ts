@@ -27,12 +27,12 @@ export class SqliteAdminRepository implements AdminRepository {
     this.database.prepare("UPDATE users SET email=?,display_name=?,last_seen_at=?,role=CASE WHEN ?=1 THEN 'admin' ELSE role END WHERE id=?").run(user.email,user.displayName,new Date().toISOString(),bootstrapAdmin?1:0,user.id)
     const current=this.getUser(user.id);if(!current)throw new Error('Không thể đồng bộ người dùng admin.');return current
   }
-  listUsers(query:{search?:string;role?:UserRole;status?:UserStatus}):AdminUser[]{
+  listUsers(query:{search?:string;role?:UserRole;status?:UserStatus;limit?:number;offset?:number}):AdminUser[]{
     const clauses:string[]=[],params:string[]=[]
     if(query.search){clauses.push('(lower(email) LIKE ? OR lower(display_name) LIKE ?)');const value='%'+query.search.toLowerCase()+'%';params.push(value,value)}
     if(query.role){clauses.push('role=?');params.push(query.role)}
     if(query.status){clauses.push('status=?');params.push(query.status)}
-    const sql='SELECT id,email,display_name,role,status,credit_balance,subscription_plan,created_at,last_seen_at,koc_trusted FROM users '+(clauses.length?'WHERE '+clauses.join(' AND '):'')+' ORDER BY created_at DESC LIMIT 200'
+    const sql='SELECT id,email,display_name,role,status,credit_balance,subscription_plan,created_at,last_seen_at,koc_trusted FROM users '+(clauses.length?'WHERE '+clauses.join(' AND '):'')+' ORDER BY created_at DESC, id LIMIT '+(query.limit??200)+' OFFSET '+(query.offset??0)
     return (this.database.prepare(sql).all(...params) as UserRow[]).map(fromUserRow)
   }
   getUser(id:string):AdminUser|null{const row=this.database.prepare('SELECT id,email,display_name,role,status,credit_balance,subscription_plan,created_at,last_seen_at,koc_trusted FROM users WHERE id=?').get(id) as UserRow|undefined;return row?fromUserRow(row):null}
