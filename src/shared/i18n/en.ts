@@ -1,5 +1,8 @@
 /** Bản dịch tiếng Anh, khoá là câu gốc tiếng Việt. Dùng chung cho web và app mobile. */
 export const en: Record<string, string> = {
+  "Đã sao chép liên kết.": "Link copied.",
+  "Không sao chép được liên kết.": "Couldn't copy the link.",
+  "Kết thúc bình chọn": "End poll",
   "Máy chủ đang khởi động, chờ khoảng nửa phút…": "The server is starting up, about half a minute…",
   " (tính cả món từ bài KOC)": " (including items from the KOC post)",
   " (từ bài KOC)": " (from KOC post)",

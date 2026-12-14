@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Ban, EyeOff, Flag, Loader2, MoreHorizontal, Trash2, X } from 'lucide-react'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
@@ -23,13 +23,19 @@ type Props = {
   /** Có (bài trên bảng tin): thêm mục "Ẩn bài đăng"; gọi sau khi ẩn xong để hiện nút hoàn tác. */
   onHidden?: (postId: string) => void
   className?: string
+  /** Ghi đè kiểu nút "…" (vd. nút nổi trên ảnh). */
+  buttonClassName?: string
+  /** Mục thêm ở đầu menu (vd. sao chép liên kết, kết thúc bình chọn); trả về chuỗi thì hiện thành dòng báo. */
+  extraItems?: MenuItem[]
 }
+
+export type MenuItem = { label: string; icon: ReactNode; onSelect: () => void | string | Promise<void | string> }
 
 /**
  * Nút "…" trên bài đăng, bình chọn hay trang cá nhân. Chủ nội dung: Xoá (có xác nhận).
  * Người khác: Báo cáo (chọn lý do, gửi cho admin) và Chặn (có xác nhận).
  */
-export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete, deleteLabel, onNotice, onBlocked, onHidden, className = '' }: Props) {
+export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete, deleteLabel, onNotice, onBlocked, onHidden, className = '', buttonClassName, extraItems = [] }: Props) {
   const [open, setOpen] = useState(false)
   const [dialog, setDialog] = useState<'report' | 'block' | 'delete' | null>(null)
   const [busy, setBusy] = useState(false)
@@ -77,17 +83,22 @@ export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete,
     return () => window.clearTimeout(timer)
   }, [notice])
 
-  if (isOwner && !onDelete) return null
+  if (isOwner && !onDelete && !extraItems.length) return null
   const choose = (next: typeof dialog) => { setOpen(false); setDialog(next) }
   const item = 'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-sm font-semibold hover:bg-black/[0.05]'
 
   return <div ref={wrapper} className={`relative ${className}`}>
-    <button type="button" onClick={() => setOpen(value => !value)} aria-haspopup="menu" aria-expanded={open} aria-label={t('Tuỳ chọn khác')} className="grid size-9 place-items-center rounded-full text-ink/45 hover:bg-black/[0.05] hover:text-ink">
+    <button type="button" onClick={() => setOpen(value => !value)} aria-haspopup="menu" aria-expanded={open} aria-label={t('Tuỳ chọn khác')} className={buttonClassName ?? 'grid size-9 place-items-center rounded-full text-ink/45 hover:bg-black/[0.05] hover:text-ink'}>
       <MoreHorizontal size={18}/>
     </button>
     {open && createPortal(<div ref={menu} role="menu" style={place} className="z-[95] w-56 rounded-2xl border border-black/[0.08] bg-white p-1.5 text-ink shadow-xl">
+      {extraItems.map(entry => <button key={entry.label} type="button" role="menuitem" onClick={async () => {
+        setOpen(false)
+        const text = await entry.onSelect()
+        if (text) setNotice(text)
+      }} className={item}>{entry.icon}{entry.label}</button>)}
       {isOwner
-        ? <button type="button" role="menuitem" onClick={() => choose('delete')} className={`${item} text-red-600 hover:bg-red-50`}><Trash2 size={16}/>{deleteLabel ?? t('Xoá bài đăng')}</button>
+        ? onDelete && <button type="button" role="menuitem" onClick={() => choose('delete')} className={`${item} text-red-600 hover:bg-red-50`}><Trash2 size={16}/>{deleteLabel ?? t('Xoá bài đăng')}</button>
         : <>
             {onHidden && subject.kind === 'post' && subject.id && <button type="button" role="menuitem" onClick={async () => {
               setOpen(false)
