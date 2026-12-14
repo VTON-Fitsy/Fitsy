@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import { appLanguage, setAppLanguageLive } from '../../i18n'
+import { useCallback, useEffect, useState } from 'react'
+import { appLanguage, englishReady, loadEnglish, setAppLanguageLive } from '../../i18n'
+import type { WardrobeLanguage } from '../../shared/wardrobe/ui-language'
 import { landingCopy } from './landing-copy'
 
 /**
@@ -17,5 +18,11 @@ export function useLandingLanguage() {
     return () => { root.lang = previous }
   }, [language])
 
-  return { language, copy: landingCopy[language], setLanguage }
+  // P7: từ điển tiếng Anh tải riêng; đổi sang tiếng Anh thì chờ tải xong rồi mới đổi để chữ không lẫn hai thứ tiếng.
+  const choose = useCallback((next: WardrobeLanguage) => {
+    if (next === 'en' && !englishReady()) void loadEnglish().catch(() => undefined).then(() => setLanguage(next))
+    else setLanguage(next)
+  }, [])
+
+  return { language, copy: landingCopy[language], setLanguage: choose }
 }

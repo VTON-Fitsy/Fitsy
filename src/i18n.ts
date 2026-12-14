@@ -1,4 +1,4 @@
-import { localeOf, translate } from './shared/i18n/translate'
+import { translateWith } from './shared/i18n/format'
 import { readWebWardrobeLanguage, webWardrobeLanguageKey, type WardrobeLanguage } from './shared/wardrobe/ui-language'
 
 /**
@@ -6,6 +6,25 @@ import { readWebWardrobeLanguage, webWardrobeLanguageKey, type WardrobeLanguage 
  * để cả những câu khai báo sẵn ở cấp module cũng đổi theo.
  */
 let current: WardrobeLanguage | null = null
+
+// P7: từ điển tiếng Anh (~200 KB mã nguồn) nằm ở chunk riêng, chỉ tải khi dùng tiếng Anh.
+// main.tsx chờ tải xong trước khi nạp App, nên các câu khai báo ở cấp module vẫn được dịch.
+let english: Record<string, string> | null = null
+let englishRequest: Promise<void> | null = null
+
+export function loadEnglish(): Promise<void> {
+  if (english) return Promise.resolve()
+  englishRequest ??= import('./shared/i18n/en').then((module) => { english = module.en })
+  return englishRequest
+}
+
+/** Từ điển tiếng Anh đã sẵn sàng (đổi ngôn ngữ ngay, không phải chờ). */
+export const englishReady = () => english !== null
+
+/** Tải từ điển nếu ngôn ngữ đã lưu là tiếng Anh (gọi trước khi vẽ app). */
+export function prepareAppLanguage(): Promise<void> {
+  return appLanguage() === 'en' ? loadEnglish() : Promise.resolve()
+}
 
 export function appLanguage(): WardrobeLanguage {
   if (current === null) current = readWebWardrobeLanguage()
@@ -18,12 +37,12 @@ export function tServer(message: string | null | undefined): string | undefined 
 }
 
 export function t(source: string, ...args: unknown[]): string {
-  return translate(appLanguage(), source, args)
+  return translateWith(appLanguage() === 'en' ? english : null, source, args)
 }
 
 /** Locale cho Intl / toLocaleString theo ngôn ngữ đang dùng. */
 export function appLocale() {
-  return localeOf(appLanguage())
+  return appLanguage() === 'en' ? 'en-US' : 'vi-VN'
 }
 
 /** Đổi ngôn ngữ ngay trong trang (landing) mà không tải lại. */
