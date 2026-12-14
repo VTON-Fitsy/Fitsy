@@ -225,11 +225,13 @@ export class PostgresSocialStore implements SocialService {
         `SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM (
            (SELECT * FROM social_posts WHERE owner_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
            UNION
-           (SELECT * FROM social_posts WHERE hidden_at IS NULL AND (
-              (owner_id = ANY($2::uuid[]) AND visibility IN ('friends','public'))
-              OR (owner_id = ANY($3::uuid[]) AND visibility = 'public')
-              OR (visibility = 'groups' AND group_ids && $4::uuid[])
-            ) ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
+           -- P5: mỗi nguồn một nhánh riêng để dùng được index (owner_id, created_at) và GIN(group_ids);
+           -- gộp bằng OR thì Postgres phải quét rồi sắp xếp cả bảng.
+           (SELECT * FROM social_posts WHERE hidden_at IS NULL AND owner_id = ANY($2::uuid[]) AND visibility IN ('friends','public') ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
+           UNION
+           (SELECT * FROM social_posts WHERE hidden_at IS NULL AND owner_id = ANY($3::uuid[]) AND visibility = 'public' ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
+           UNION
+           (SELECT * FROM social_posts WHERE hidden_at IS NULL AND visibility = 'groups' AND group_ids && $4::uuid[] ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
            UNION
            (SELECT * FROM social_posts WHERE hidden_at IS NULL AND visibility = 'public' ORDER BY created_at DESC LIMIT ${FEED_LIMIT})
            UNION
