@@ -84,7 +84,7 @@ export function SocialFeed({ header }: { header: ReactElement }) {
           style={{ alignSelf: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator }}>
           <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{t('Xem thêm')}</AppText>
         </Pressable>
-      : null}/>;
+      : undefined}/>;
 }
 
 function FeedPostCard({ post, me, now }: { post: SocialPost; me?: string; now: number }) {
