@@ -3,6 +3,7 @@ import type { KocPublicPost } from '../../../server/koc/types'
 import { formatVnd } from '../../services/shop-api'
 import { tagLabel } from '../koc/koc-post-utils'
 import { t } from '../../i18n'
+import { safeExternalHref } from '../../lib/safe-url'
 
 /** Công bố tiếp thị liên kết, hiện ngay dưới tên KOC. */
 export function KocDisclosure({ koc }: { koc: KocPublicPost }) {
@@ -45,7 +46,7 @@ export function KocPostDetails({ koc, imageCount }: { koc: KocPublicPost; imageC
                   </div>
                   {item.product && (
                     <a
-                      href={item.product.buyUrl}
+                      href={safeExternalHref(item.product.buyUrl)}
                       target="_blank"
                       rel="noopener noreferrer sponsored"
                       className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[11px] font-bold text-white hover:bg-black"

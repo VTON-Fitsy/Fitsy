@@ -11,6 +11,7 @@ import { tagLabel } from '../koc/koc-post-utils'
 import { KocItemReportSheet } from './KocItemReportSheet'
 import { useDialogLayer } from './use-dialog-layer'
 import { t } from '../../i18n'
+import { safeExternalHref } from '../../lib/safe-url'
 
 export type KocPostDetailProps = {
   postId: string
@@ -256,7 +257,7 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                                 )}
                                 {item.product && (
                                   <a
-                                    href={item.product.buyUrl}
+                                    href={safeExternalHref(item.product.buyUrl)}
                                     target="_blank"
                                     rel="noopener noreferrer sponsored"
                                     className={`${pill} min-h-8 bg-ink px-3 text-[11px] text-white hover:bg-black`}

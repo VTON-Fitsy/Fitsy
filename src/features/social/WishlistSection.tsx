@@ -4,6 +4,7 @@ import type { WishlistItem } from '../../../server/koc/types'
 import { kocApi } from '../../services/koc-api'
 import { formatVnd } from '../../services/shop-api'
 import { t } from '../../i18n'
+import { safeExternalHref } from '../../lib/safe-url'
 
 /**
  * "Muốn mua": sản phẩm người dùng đã bấm "Lưu" trong bài KOC, mới lưu nhất trước.
@@ -84,7 +85,7 @@ export function WishlistSection({ reloadKey = 0, onOpenPost }: { reloadKey?: num
                   <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1.5">
                     {item.available && (
                       <a
-                        href={item.buyUrl}
+                        href={safeExternalHref(item.buyUrl)}
                         target="_blank"
                         rel="noopener noreferrer sponsored"
                         aria-label={t('Mua {0} (mở tab mới)', item.title)}

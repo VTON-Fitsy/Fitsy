@@ -40,7 +40,7 @@ type SettingsPageProps = {
   user: AuthUser
   isLoggingOut: boolean
   onNavigate: (view: AppView) => void
-  onLogout: () => void
+  onLogout: (everywhere?: boolean) => void
   darkMode: boolean
   onDarkModeChange: (enabled: boolean) => void
   onReplayOnboarding: () => void
@@ -89,6 +89,7 @@ export function SettingsPage({
   const [destructionActive, setDestructionActive] = useState(false)
   const [deletingAccount, setDeletingAccount] = useState(false)
   const [deleteMessage, setDeleteMessage] = useState<Message>(null)
+  const [deletePassword, setDeletePassword] = useState('')
 
   const loadSocialSettings = useCallback(async () => {
     setSocialLoading(true)
@@ -150,8 +151,15 @@ export function SettingsPage({
     event.preventDefault()
     if (!social) return
     const values = new FormData(event.currentTarget)
+    // T20: tự kiểm tra định dạng (không để trình duyệt chặn im lặng) và xoá thông báo cũ trước mỗi lần lưu.
+    setSocialMessage(null)
+    const username = String(values.get('username') ?? '').trim().toLowerCase()
+    if (!/^[a-z0-9_]{3,40}$/.test(username)) {
+      setSocialMessage({ type: 'error', text: t('Tên người dùng chỉ gồm chữ thường a-z, số 0-9 và dấu _, dài 3–40 ký tự.') })
+      return
+    }
     const saved = await socialAct('settings', {
-      username: values.get('username'),
+      username,
       birthDate: social.me.birthDate ?? values.get('birthDate'),
       invitePolicy: social.me.invitePolicy,
       defaultVisibility: social.me.defaultVisibility,
@@ -232,7 +240,7 @@ export function SettingsPage({
     setDeletingAccount(true)
     setDeleteMessage(null)
     try {
-      await authApi.deleteAccount()
+      await authApi.deleteAccount(deletePassword)
       window.location.assign('/')
     } catch (cause) {
       setDeleteMessage({ type: 'error', text: cause instanceof Error ? cause.message : t('Không thể xóa tài khoản.') })
@@ -275,7 +283,8 @@ export function SettingsPage({
             <section className="grid gap-5 lg:grid-cols-2">
               <SettingsCard icon={UserRound} title={t('Thông tin cá nhân')}>
                 <form onSubmit={(event) => void saveName(event)}>
-                  <label className="text-xs font-bold text-ink/55">{t('Tên hiển thị')}<input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 50))} minLength={2} maxLength={50} required className={fieldClass} />
+                  <label className="text-xs font-bold text-ink/55">{t('Tên hiển thị')}<input value={displayName} onChange={(event) => { setNameMessage(null); setDisplayName(event.target.value.slice(0, 50)) }} minLength={2} maxLength={50} required aria-describedby="display-name-count" className={fieldClass} />
+                    <span id="display-name-count" className="mt-1 block text-right text-[11px] font-medium text-ink/40">{t('{0}/50 ký tự', displayName.length)}</span>
                   </label>
                   <Feedback message={nameMessage} />
                   <button type="submit" disabled={savingName || displayName.trim() === user.displayName} className={`${buttonClass} mt-4`}>{savingName && <Loader2 size={13} className="animate-spin" />}{' '}{t('Lưu tên')}</button>
@@ -283,9 +292,9 @@ export function SettingsPage({
 
                 <div className="my-5 border-t border-black/[0.06]" />
                 {socialLoading ? <Loader2 size={18} className="animate-spin text-ink/35" /> : social && (
-                  <form key={`${social.me.id}-${social.me.birthDate ?? 'none'}`} onSubmit={(event) => void saveSocialProfile(event)}>
-                    <label className="text-xs font-bold text-ink/55">Username
-                      <input name="username" defaultValue={social.me.username} pattern="[a-z0-9_]{3,40}" required className={fieldClass} />
+                  <form noValidate key={`${social.me.id}-${social.me.birthDate ?? 'none'}`} onSubmit={(event) => void saveSocialProfile(event)}>
+                    <label className="text-xs font-bold text-ink/55">{t('Tên người dùng')}
+                      <input name="username" defaultValue={social.me.username} maxLength={40} required onChange={() => setSocialMessage(null)} className={fieldClass} />
                     </label>
                     <label className="mt-3 block text-xs font-bold text-ink/55">{t('Ngày sinh')}<input type="date" name="birthDate" defaultValue={social.me.birthDate ?? ''} disabled={Boolean(social.me.birthDate)} max={new Date().toISOString().slice(0, 10)} className={`${fieldClass} disabled:opacity-50`} />
                     </label>
@@ -331,11 +340,23 @@ export function SettingsPage({
               <section className="flex flex-col gap-4 rounded-[26px] border border-red-100 bg-red-50/70 p-5 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
                 <div>
                   <h2 className="text-sm font-bold text-red-900">{t('Tài khoản')}</h2>
+                  {user.hasPassword === false ? (
+                    <p className="mt-1 text-xs text-red-900/70">
+                      {t('Để xoá tài khoản, hãy đăng nhập lại bằng Google rồi xoá trong vòng 10 phút.')}{' '}
+                      <a href="/api/auth/oauth/google?next=%2Fcai-dat" className="font-bold underline">{t('Đăng nhập lại bằng Google')}</a>
+                    </p>
+                  ) : (
+                    <label className="mt-2 block text-xs font-bold text-red-900/70">{t('Mật khẩu để xoá tài khoản')}
+                      <input type="password" value={deletePassword} onChange={event => setDeletePassword(event.target.value)} autoComplete="current-password" className={`${fieldClass} max-w-xs`} />
+                    </label>
+                  )}
                   <Feedback message={deleteMessage} />
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={onLogout} disabled={isLoggingOut || deletingAccount} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50">{isLoggingOut ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}{' '}{t('Đăng xuất')}</button>
-                  <button type="button" onClick={() => setDeleteDialogOpen(true)} disabled={deletingAccount} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-50"><Trash2 size={13} />{' '}{t('Xóa tài khoản')}</button>
+                  <button type="button" onClick={() => onLogout()} disabled={isLoggingOut || deletingAccount} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50">{isLoggingOut ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}{' '}{t('Đăng xuất')}</button>
+                  {/* L23: thu hồi mọi phiên; thiết bị khác bị đăng xuất khi phiên hiện tại của chúng hết hạn (tối đa khoảng 1 giờ). */}
+                  <button type="button" onClick={() => onLogout(true)} disabled={isLoggingOut || deletingAccount} title={t('Các thiết bị khác sẽ bị đăng xuất trong vòng khoảng 1 giờ.')} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50"><LogOut size={13} />{' '}{t('Đăng xuất mọi thiết bị')}</button>
+                  <button type="button" onClick={() => setDeleteDialogOpen(true)} disabled={deletingAccount || (user.hasPassword !== false && !deletePassword)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-50"><Trash2 size={13} />{' '}{t('Xóa tài khoản')}</button>
                 </div>
               </section>
             </section>

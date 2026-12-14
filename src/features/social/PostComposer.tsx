@@ -7,10 +7,11 @@ import { t } from '../../i18n'
 /** allowPoll=false: tài khoản KOL/KOC chỉ đăng ảnh, không tạo bình chọn. */
 type Props = { data: SocialSnapshot; onPublished: (snapshot: SocialSnapshot) => void; onCancel: () => void; initialVisibility?: SocialVisibility; allowPoll?: boolean }
 
-export function PostComposer({ data, onPublished, onCancel, initialVisibility = 'friends', allowPoll = true }: Props) {
+export function PostComposer({ data, onPublished, onCancel, initialVisibility, allowPoll = true }: Props) {
   const [files, setFiles] = useState<File[]>([])
   const [kind, setKind] = useState<'post'|'poll'>('post')
-  const [visibility, setVisibility] = useState<SocialVisibility>(initialVisibility)
+  // T22: mặc định theo quyền riêng tư người dùng đã chọn trong Cài đặt; không có thì "Chỉ mình tôi".
+  const [visibility, setVisibility] = useState<SocialVisibility>(initialVisibility ?? data.me.defaultVisibility ?? 'private')
   const [groupIds, setGroupIds] = useState<string[]>([])
   const [caption, setCaption] = useState('')
   const [hours, setHours] = useState(24)
@@ -19,11 +20,13 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility = 
   const previews = useMemo(() => files.map(file => URL.createObjectURL(file)), [files])
   useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews])
 
+  // L24: chọn thêm lần sau thì nối vào danh sách (tối đa 3), không thay ảnh cũ.
   const chooseFiles = (list: FileList | null) => {
-    const next = Array.from(list ?? []).filter(file => file.type.startsWith('image/')).slice(0, 3)
-    setFiles(next)
+    const picked = Array.from(list ?? []).filter(file => file.type.startsWith('image/'))
+    setFiles(current => [...current, ...picked].slice(0, 3))
     setError('')
   }
+  const removeFile = (index: number) => setFiles(current => current.filter((_, position) => position !== index))
   const setPostKind = (next: 'post'|'poll') => {
     setKind(next)
     if (next === 'poll' && visibility === 'private') setVisibility('friends')
@@ -50,15 +53,19 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility = 
     finally { setBusy(false) }
   }
 
-  return <section className="mb-6 rounded-[26px] border border-black/[0.08] bg-white p-4 shadow-sm sm:p-6" aria-label={t('Tải outfit')}>
+  return <section className="mb-6 rounded-[26px] border border-black/[0.08] bg-white p-4 shadow-sm sm:p-6" aria-label={t('Đăng bộ đồ')}>
     <div className="mb-4 flex items-center justify-between">
-      <h2 className="font-display text-xl font-bold">{t('Tải outfit')}</h2>
+      <h2 className="font-display text-xl font-bold">{t('Đăng bộ đồ')}</h2>
       <button type="button" onClick={onCancel} className="grid size-9 place-items-center rounded-full bg-black/[0.05]" aria-label={t('Đóng')}><X size={18}/></button>
     </div>
-    <label className="grid min-h-44 cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-black/10 bg-sage-50/60 p-3 text-center transition hover:border-sage-500">
-      <input className="sr-only" type="file" accept="image/*" multiple onChange={event => chooseFiles(event.target.files)}/>
-      {previews.length ? <span className={`grid w-full gap-2 ${previews.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>{previews.map((src,index)=><img key={src} src={src} alt={t('Ảnh outfit {0}', index+1)} className="h-48 w-full rounded-xl object-contain"/>)}</span> : <span><ImagePlus className="mx-auto mb-2 text-sage-700"/><b className="block text-sm">{t('Chọn 1–3 ảnh outfit')}</b></span>}
-    </label>
+    {previews.length > 0 && <div className={`mb-3 grid w-full gap-2 ${previews.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>{previews.map((src,index)=><div key={src} className="relative">
+      <img src={src} alt={t('Ảnh outfit {0}', index+1)} className="h-48 w-full rounded-xl bg-sage-50/60 object-contain"/>
+      <button type="button" onClick={()=>removeFile(index)} className="absolute right-2 top-2 grid size-9 place-items-center rounded-full bg-black/60 text-white" aria-label={t('Bỏ ảnh outfit {0}', index+1)}><X size={16}/></button>
+    </div>)}</div>}
+    {files.length < 3 && <label className={`grid cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-black/10 bg-sage-50/60 p-3 text-center transition hover:border-sage-500 ${files.length ? 'min-h-20' : 'min-h-44'}`}>
+      <input className="sr-only" type="file" accept="image/*" multiple onChange={event => { chooseFiles(event.target.files); event.target.value = '' }}/>
+      <span><ImagePlus className="mx-auto mb-2 text-sage-700"/><b className="block text-sm">{files.length ? t('Thêm ảnh ({0}/3)', files.length) : t('Chọn 1–3 ảnh outfit')}</b></span>
+    </label>}
     {allowPoll && <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-black/[0.04] p-1">
       <button type="button" onClick={()=>setPostKind('post')} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${kind==='post'?'bg-white shadow-sm':'text-ink/50'}`}><ImagePlus size={16}/>{t('Đăng ảnh')}</button>
       <button type="button" onClick={()=>setPostKind('poll')} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${kind==='poll'?'bg-white shadow-sm':'text-ink/50'}`}><BarChart3 size={16}/>{t('Tạo bình chọn')}</button>

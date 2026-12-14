@@ -1,4 +1,7 @@
 import type { AdminAuditEntry, AdminSummary, AdminUser, SubscriptionPlanId, UserRole, UserStatus } from '../../server/admin/types'
+
+/** Số người dùng mỗi trang ở trang quản trị (máy chủ giới hạn tối đa 100). */
+export const ADMIN_USER_PAGE=50
 import type { KocPost, KocPostReview, KocProductReview, KocQueuePost, KocQueueProduct } from '../../server/koc/types'
 import type { ShopProduct } from '../../server/shop/types'
 import type { ModerationReport } from '../../server/social/social-service'
@@ -20,8 +23,10 @@ export type KocPostQueue='pending'|'sampled'
 
 export const adminApi={
   summary:()=>request<AdminSummary>('/summary',{cache:'no-store'}),
-  users:(filters:{q?:string;role?:UserRole|'';status?:UserStatus|''})=>{
+  users:(filters:{q?:string;role?:UserRole|'';status?:UserStatus|'';offset?:number})=>{
     const params=new URLSearchParams()
+    params.set('limit',String(ADMIN_USER_PAGE))
+    if(filters.offset)params.set('offset',String(filters.offset))
     if(filters.q)params.set('q',filters.q)
     if(filters.role)params.set('role',filters.role)
     if(filters.status)params.set('status',filters.status)

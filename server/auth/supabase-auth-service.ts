@@ -19,6 +19,10 @@ const displayNameFromMetadata = (metadata: Record<string, unknown> | undefined, 
   return local.length >= 2 ? local : 'Người dùng'
 }
 
+/** Thời gian tối đa từ lần đăng nhập Google gần nhất tới lúc xoá tài khoản (T4). */
+const REAUTH_WINDOW_MS = 10 * 60 * 1000
+export const REAUTH_REQUIRED_MESSAGE = 'Hãy đăng nhập lại bằng Google rồi xoá tài khoản trong vòng 10 phút.'
+
 /** Accounts created through Google have no password until they set one. */
 const hasPasswordFrom = (appMetadata: Record<string, unknown> | undefined): boolean | undefined => {
   const providers = Array.isArray(appMetadata?.providers) ? appMetadata.providers : appMetadata?.provider ? [appMetadata.provider] : null
@@ -293,13 +297,15 @@ export class SupabaseAuthService implements AuthBackend {
     return this.fromSession(data.user, data.session.access_token, data.session.refresh_token, data.session.expires_at)
   }
 
-  async logout(token: string | null): Promise<void> {
+  async logout(token: string | null, options: { everywhere?: boolean } = {}): Promise<void> {
     if (!token) return
+    const owner = this.verifiedTokens.get(token)?.user.id
     this.verifiedTokens.delete(token)
+    if (owner && options.everywhere) for (const [cachedToken, entry] of this.verifiedTokens) if (entry.user.id === owner) this.verifiedTokens.delete(cachedToken)
     // Revoke this session's refresh token at Supabase so a copied cookie cannot be
     // used after sign-out. Best effort: the caller clears the cookies either way.
     try {
-      await this.fetch(`${this.url.replace(/\/+$/, '')}/auth/v1/logout?scope=local`, {
+      await this.fetch(`${this.url.replace(/\/+$/, '')}/auth/v1/logout?scope=${options.everywhere ? 'global' : 'local'}`, {
         method: 'POST',
         headers: { apikey: this.publishableKey, Authorization: `Bearer ${token}` },
       })
@@ -318,9 +324,14 @@ export class SupabaseAuthService implements AuthBackend {
     if (!result.user || result.user.id !== userId) {
       throw new AuthError(400, 'Không thể cập nhật tên hiển thị. Vui lòng đăng nhập lại rồi thử lại.')
     }
-    // The access token still carries the old name until it is refreshed.
+    // T21: the access token still carries the old name until it is refreshed, so keep the
+    // fresh profile for this token's lifetime; otherwise /api/auth/me keeps returning the old name.
+    const fresh = toPublicUser(result.user)
+    const claims = (await this.client.auth.getClaims(token)).data?.claims as Record<string, unknown> | undefined
+    const expiresAt = typeof claims?.exp === 'number' ? claims.exp * 1000 : Date.now() + TOKEN_CACHE_TTL_MS
     this.verifiedTokens.delete(token)
-    return toPublicUser(result.user)
+    if (expiresAt > Date.now()) this.verifiedTokens.set(token, { user: fresh, expiresAt })
+    return fresh
   }
 
   async changeEmail(userId: string, input: { newEmail: string; password: string }, token?: string | null): Promise<PublicUser> {
@@ -353,6 +364,22 @@ export class SupabaseAuthService implements AuthBackend {
           ? 'Mật khẩu mới quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.'
           : 'Không thể đổi mật khẩu. Vui lòng thử lại sau.')
     }
+  }
+
+  async confirmIdentity(userId: string, input: { password: string }, token?: string | null): Promise<void> {
+    if (!token) throw new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.')
+    const { data, error } = await this.client.auth.getUser(token)
+    if (error || !data.user || data.user.id !== userId) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.')
+    if (hasPasswordFrom(data.user.app_metadata) !== false) {
+      if (!input.password) throw new AuthError(400, 'Hãy nhập mật khẩu để xác nhận.')
+      await this.verifyCurrentPassword(userId, input.password, token, 'Mật khẩu không đúng.')
+      return
+    }
+    // Tài khoản chỉ có Google: không có mật khẩu để hỏi, nên yêu cầu lần đăng nhập gần nhất (claim amr) còn mới.
+    const claims = (await this.client.auth.getClaims(token)).data?.claims as Record<string, unknown> | undefined
+    const amr = Array.isArray(claims?.amr) ? claims.amr as Array<{ timestamp?: unknown }> : []
+    const lastSignIn = Math.max(0, ...amr.map(entry => typeof entry?.timestamp === 'number' ? entry.timestamp * 1000 : 0))
+    if (Date.now() - lastSignIn > REAUTH_WINDOW_MS) throw new AuthError(403, REAUTH_REQUIRED_MESSAGE)
   }
 
   async deleteAccount(userId: string, token?: string | null): Promise<void> {

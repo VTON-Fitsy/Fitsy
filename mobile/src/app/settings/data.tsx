@@ -7,6 +7,8 @@ import { Alert, Platform } from 'react-native';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { DestructionCountdownBar } from '@/components/destruction-countdown-bar';
+import { TextField } from '@/components/text-field';
+import { useHasPassword } from '@/hooks/use-has-password';
 import { errorMessage, type Feedback, FeedbackMessage, SettingsCard, SettingsScreen } from '@/components/settings-ui';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
@@ -82,11 +84,14 @@ export default function DataSettingsRoute() {
     onError: (error) => setFeedback({ tone: 'error', text: errorMessage(error, t('Không thể xuất dữ liệu.')) }),
   });
 
+  // Tài khoản có mật khẩu phải nhập lại mật khẩu; tài khoản Google phải vừa đăng nhập lại (máy chủ kiểm tra).
+  const hasPassword = useHasPassword();
+  const [deletePassword, setDeletePassword] = useState('');
   const deleteAccount = useMutation({
     mutationFn: () => apiRequest('/api/auth/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation: 'DELETE' }),
+      body: JSON.stringify({ confirmation: 'DELETE', password: deletePassword }),
     }),
     onSuccess: async () => {
       await supabase.auth.signOut({ scope: 'local' });
@@ -107,11 +112,14 @@ export default function DataSettingsRoute() {
 
     <SettingsCard title={t('Xóa tài khoản')}>
       <AppText variant="subhead">{t('Xóa hồ sơ, ảnh, tủ đồ, outfit và nội dung đã đăng. Hành động này không thể hoàn tác. Bạn nên tải dữ liệu về trước.')}</AppText>
+      {hasPassword !== false
+        ? <TextField label={t('Mật khẩu để xoá tài khoản')} value={deletePassword} onChangeText={setDeletePassword} maxLength={128} secureTextEntry autoCapitalize="none" autoComplete="current-password"/>
+        : <AppText variant="caption">{t('Để xoá tài khoản, hãy đăng nhập lại bằng Google rồi xoá trong vòng 10 phút.')}</AppText>}
       <AppButton
         title={t('Xóa vĩnh viễn tài khoản')}
         variant="destructive"
         loading={deleteAccount.isPending}
-        disabled={destructionActive}
+        disabled={destructionActive || (hasPassword !== false && !deletePassword)}
         onPress={() => Alert.alert(
           t('Xóa vĩnh viễn tài khoản?'),
           t('Dữ liệu cá nhân và nội dung đã đăng sẽ bị xóa. Giao dịch bắt buộc lưu sẽ được ẩn danh.'),

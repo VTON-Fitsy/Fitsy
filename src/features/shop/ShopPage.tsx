@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { formatVnd, shopApi, type ManagedShopProduct, type ManagedShopProductStatus, type ShopImportResult, type ShopProduct } from '../../services/shop-api'
 import type { AuthUser } from '../../types/auth'
 import { t } from '../../i18n'
+import { safeExternalHref } from '../../lib/safe-url'
 
 const emptyForm = { affiliateUrl: '', title: '', priceVnd: '', imageUrl: '', subId: '' }
 
@@ -86,7 +87,7 @@ function ProductCard({ product }: { product: ShopProduct }) {
         {price && <p className="mt-1.5 text-base font-bold text-[#ee4d2d]">{price}</p>}
         <div className="mt-auto pt-3">
           <a
-            href={product.buyUrl}
+            href={safeExternalHref(product.buyUrl)}
             target="_blank"
             rel="noopener noreferrer sponsored"
             className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[#ee4d2d] py-2 text-xs font-bold text-white transition hover:bg-[#d73211] active:scale-95"
@@ -280,7 +281,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
                     {formatVnd(item.priceVnd) && <span>{formatVnd(item.priceVnd)}</span>}
                     <span className="flex items-center gap-1"><MousePointerClick size={11} />{item.clickCount} click</span>
                     {item.subId && <span>Sub_id: {item.subId}</span>}
-                    <a href={item.affiliateUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:text-ink"><Link2 size={11} />Link</a>
+                    <a href={safeExternalHref(item.affiliateUrl)} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:text-ink"><Link2 size={11} />Link</a>
                   </p>
                 </div>
                 <button

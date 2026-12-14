@@ -4,7 +4,7 @@ import type { AdminAuditEntry, AdminSummary, AdminUser, SubscriptionPlanId, User
 
 export interface AdminRepository {
   syncUser(user: PublicUser, bootstrapAdmin: boolean): MaybePromise<AdminUser>
-  listUsers(query: { search?: string; role?: UserRole; status?: UserStatus }): MaybePromise<AdminUser[]>
+  listUsers(query: { search?: string; role?: UserRole; status?: UserStatus; limit?: number; offset?: number }): MaybePromise<AdminUser[]>
   getUser(id: string): MaybePromise<AdminUser | null>
   updateUser(id: string, changes: { role?: UserRole; status?: UserStatus; creditBalance?: number; subscriptionPlan?: SubscriptionPlanId; kocTrusted?: boolean }, actorId?: string): MaybePromise<AdminUser | null>
   countAdmins(): MaybePromise<number>

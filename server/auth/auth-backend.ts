@@ -25,11 +25,17 @@ export interface AuthBackend {
   }): Promise<AuthResult>
   authenticate(token: string | null): MaybePromise<PublicUser | null>
   refresh?(refreshToken: string | null): Promise<AuthResult | null>
-  logout(token: string | null): MaybePromise<void>
+  /** everywhere: thu hồi mọi phiên của người dùng (L23), không chỉ phiên này. */
+  logout(token: string | null, options?: { everywhere?: boolean }): MaybePromise<void>
   updateProfile?(userId: string, input: { displayName: string }, token?: string | null): Promise<PublicUser>
   changeEmail?(userId: string, input: { newEmail: string; password: string }, token?: string | null): Promise<PublicUser>
   changePassword?(userId: string, input: { currentPassword: string; newPassword: string }, token?: string | null): Promise<void>
   deleteAccount?(userId: string, token?: string | null): Promise<void>
+  /**
+   * Xác thực lại trước thao tác không hoàn tác được (xoá tài khoản, T4): tài khoản có mật khẩu phải nhập đúng
+   * mật khẩu; tài khoản chỉ đăng nhập Google phải vừa đăng nhập lại trong ít phút.
+   */
+  confirmIdentity?(userId: string, input: { password: string }, token?: string | null): Promise<void>
   /** Trades a provider's ID token (obtained by this server) for an application session. */
   signInWithIdToken?(provider: OAuthProvider, idToken: string): Promise<AuthResult>
 }

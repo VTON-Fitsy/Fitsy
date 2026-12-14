@@ -16,6 +16,10 @@ const isDeletedAuthUser=(error:unknown)=>{
   return pgError?.code==='23503'&&pgError.constraint==='profiles_id_fkey'
 }
 
+const USER_PAGE_DEFAULT=50
+const USER_PAGE_MAX=100
+/** "nguyenvana@gmail.com" -> "ng•••@gmail.com". */
+export const maskEmail=(email:string)=>{const at=email.indexOf('@');if(at<1)return email;return email.slice(0,Math.min(2,at))+'•••'+email.slice(at)}
 const roles:UserRole[]=['user','koc','moderator','admin']
 const statuses:UserStatus[]=['active','suspended']
 
@@ -68,11 +72,20 @@ export class AdminService{
   private canRead(user:PublicUser){if(user.role!=='admin'&&user.role!=='moderator')throw new AuthError(403,'Bạn không có quyền truy cập khu vực quản trị.')}
   private requireAdmin(user:PublicUser){if(user.role!=='admin')throw new AuthError(403,'Chỉ quản trị viên được thực hiện thao tác này.')}
   async summary(actor:PublicUser){this.canRead(actor);return this.repository.summary()}
-  async users(actor:PublicUser,query:{search?:string;role?:string;status?:string}){
+  /**
+   * Danh sách người dùng theo trang (T15): mặc định 50, tối đa 100 dòng mỗi lần.
+   * Moderator chỉ thấy email đã che bớt; email đầy đủ chỉ dành cho admin.
+   */
+  async users(actor:PublicUser,query:{search?:string;role?:string;status?:string;limit?:unknown;offset?:unknown}){
     this.canRead(actor)
     const role=query.role&&roles.includes(query.role as UserRole)?query.role as UserRole:undefined
     const status=query.status&&statuses.includes(query.status as UserStatus)?query.status as UserStatus:undefined
-    return this.repository.listUsers({search:query.search?.trim().slice(0,100),role,status})
+    const limitValue=Number(query.limit??USER_PAGE_DEFAULT)
+    const limit=Number.isInteger(limitValue)&&limitValue>=1?Math.min(limitValue,USER_PAGE_MAX):USER_PAGE_DEFAULT
+    const offsetValue=Number(query.offset??0)
+    const offset=Number.isInteger(offsetValue)&&offsetValue>=0?Math.min(offsetValue,100_000):0
+    const users=await this.repository.listUsers({search:query.search?.trim().slice(0,100),role,status,limit,offset})
+    return actor.role==='admin'?users:users.map(user=>({...user,email:maskEmail(user.email)}))
   }
   async audit(actor:PublicUser){this.requireAdmin(actor);return this.repository.listAudit(100)}
   async updateUser(actor:PublicUser,targetId:string,input:{role?:unknown;status?:unknown;creditBalance?:unknown;subscriptionPlan?:unknown;kocTrusted?:unknown}):Promise<AdminUser>{

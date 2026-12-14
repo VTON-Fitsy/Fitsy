@@ -242,7 +242,7 @@ export function OutfitHistory({
           <div>
             <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Bộ đồ của tôi')}</h2>
             <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-sage-800">
-              <a href="/bang-tin?compose=1" className="underline">{t('Tải outfit →')}</a>
+              <a href="/bang-tin?compose=1" className="underline">{t('Đăng bộ đồ →')}</a>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
@@ -298,7 +298,7 @@ export function OutfitHistory({
               </label>
             )}
             <span className="rounded-full border border-black/[0.07] bg-black/[0.035] px-3 py-2 text-xs font-bold text-ink/65">
-              {outfits.length}/{maxSavedOutfits}{' '}{t('bộ')}</span>
+              {maxSavedOutfits >= 100_000 ? t('{0} bộ · Không giới hạn', outfits.length) : <>{outfits.length}/{maxSavedOutfits}{' '}{t('bộ')}</>}</span>
             <button
               type="button"
               onClick={onBack}
