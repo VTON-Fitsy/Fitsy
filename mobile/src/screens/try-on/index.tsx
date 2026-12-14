@@ -500,9 +500,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     ? t('Mục Outfit đã đầy ({0} bộ). Xoá bớt hoặc nâng gói để tạo thêm.', outfitLimit)
     : !personItem
     ? t('Thêm ảnh toàn thân để bắt đầu.')
-    : totalSelected === 0
-      ? t('Chọn món đồ bên dưới để phối.')
-      : !privacyConsent
+    : !privacyConsent
         ? t('Tích ô đồng ý ở trên để tạo outfit.')
         : null;
 

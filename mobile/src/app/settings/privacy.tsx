@@ -6,8 +6,10 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
-import { ChoiceRow, errorMessage, type Feedback, FeedbackMessage, SettingsCard, SettingsScreen } from '@/components/settings-ui';
+import { ChoiceRow, errorMessage, type Feedback, FeedbackMessage, SettingsCard, SettingsScreen, SwitchRow } from '@/components/settings-ui';
 import { apiRequest } from '@/services/api-client';
+import { recommendationsQueryKey } from '@/services/recommendation';
+import { fetchWardrobeConsent, saveWardrobeConsent, wardrobeConsentQueryKey } from '@/services/wardrobe-consent';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { usernameHandle } from '../../../../src/shared/social/username';
@@ -23,8 +25,45 @@ export default function PrivacySettingsRoute() {
   if (social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải quyền riêng tư…')}/>;
   return <SettingsScreen>
     <PrivacyCard snapshot={social.data}/>
+    <WardrobeConsentCard/>
     <BlockedCard snapshot={social.data}/>
   </SettingsScreen>;
+}
+
+/** Công tắc cho phép phân tích tủ đồ bằng AI: cập nhật lạc quan, lỗi thì trả lại; tắt khi đang tải/lưu hoặc tải lỗi. */
+function WardrobeConsentCard() {
+  const queryClient = useQueryClient();
+  const [feedback, setFeedback] = useState<Feedback>(null);
+  const consent = useQuery({ queryKey: wardrobeConsentQueryKey, queryFn: ({ signal }) => fetchWardrobeConsent(signal) });
+  const save = useMutation({
+    mutationFn: (next: boolean) => saveWardrobeConsent(next),
+    onMutate: async (next) => {
+      setFeedback(null);
+      await queryClient.cancelQueries({ queryKey: wardrobeConsentQueryKey });
+      const previous = queryClient.getQueryData<boolean | null>(wardrobeConsentQueryKey);
+      queryClient.setQueryData(wardrobeConsentQueryKey, next);
+      return { previous };
+    },
+    onSuccess: (saved) => {
+      queryClient.setQueryData(wardrobeConsentQueryKey, saved);
+      void queryClient.invalidateQueries({ queryKey: recommendationsQueryKey });
+    },
+    onError: (error, _next, context) => {
+      queryClient.setQueryData(wardrobeConsentQueryKey, context?.previous ?? null);
+      setFeedback({ tone: 'error', text: errorMessage(error, t('Không lưu được lựa chọn phân tích tủ đồ.')) });
+    },
+  });
+  const loadFailed = consent.isError;
+  return <SettingsCard>
+    <SwitchRow
+      title={t('Phân tích tủ đồ bằng AI')}
+      detail={t('Gửi ảnh món đồ cho AI nhận diện và học gu từ các bộ bạn chọn.')}
+      value={consent.data === true}
+      disabled={consent.isPending || loadFailed || save.isPending}
+      onChange={(next) => save.mutate(next)}/>
+    {loadFailed && <FeedbackMessage feedback={{ tone: 'error', text: t('Không tải được lựa chọn phân tích tủ đồ.') }}/>}
+    <FeedbackMessage feedback={feedback} onDismiss={() => setFeedback(null)}/>
+  </SettingsCard>;
 }
 
 function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
@@ -79,7 +118,6 @@ function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
       ['friends', t('Bạn bè')],
       ['private', t('Chỉ mình tôi')],
     ]}/>
-    {snapshot.me.creator && <AppText variant="caption">{t('Trang của tài khoản KOL/KOC luôn công khai.')}</AppText>}
     <AppButton title={t('Lưu quyền riêng tư')} loading={save.isPending} disabled={!changed} onPress={() => {
       setFeedback(null);
       save.mutate();

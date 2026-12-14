@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -45,11 +45,13 @@ import {
 import { sendOutfitFeedback } from '@/services/feedback-api';
 import {
   getDefaultVibe,
+  recommendationsQueryKey,
   swapSlotGarment,
   useOutfitRecommendations,
   type RecommendedOutfit,
   type Vibe,
 } from '@/services/recommendation';
+import { saveWardrobeConsent, wardrobeConsentQueryKey } from '@/services/wardrobe-consent';
 import { CITIES, DEFAULT_CITY, describeWeather, fetchWeather, type City, type WeatherNow } from '@/services/weather';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
@@ -374,6 +376,7 @@ export function WeatherCard({
     outfits,
     gapInsights,
     missingShoes,
+    analysisConsent,
     isLoading: outfitsLoading,
     isStale: outfitsStale,
     isError: outfitsFailed,
@@ -385,6 +388,31 @@ export function WeatherCard({
     // Chờ thời tiết lần đầu (hoặc biết chắc là không có) rồi mới gọi, để không gọi hai lần lúc mở thẻ.
     Boolean(weather.data) || weather.isError || !(cityId === null || initialLocating || weather.isLoading || weather.isPending),
   );
+
+  // Xin phép phân tích tủ đồ: hỏi tối đa một lần mỗi lần mở thẻ, chỉ khi máy chủ vừa báo chưa chọn
+  // (bản đã lưu không tính). Đóng hộp thoại mà không chọn thì lần mở sau hỏi lại.
+  const consentAskedRef = useRef(false);
+  useEffect(() => {
+    if (analysisConsent !== null || consentAskedRef.current) return;
+    consentAskedRef.current = true;
+    const answer = (consent: boolean) => {
+      void saveWardrobeConsent(consent)
+        .then((saved) => {
+          queryClient.setQueryData(wardrobeConsentQueryKey, saved);
+          void queryClient.invalidateQueries({ queryKey: recommendationsQueryKey });
+        })
+        .catch(() => setLookNotice(t('Không lưu được lựa chọn phân tích tủ đồ.')));
+    };
+    Alert.alert(
+      t('Cho phép Fitsy phân tích tủ đồ?'),
+      t('Ảnh món đồ được gửi cho AI để nhận diện kiểu dáng, màu và độ ấm. Fitsy học gu của bạn từ những bộ bạn áp dụng, bỏ qua hoặc đổi món. Bạn có thể đổi lựa chọn này trong Cài đặt bất cứ lúc nào.'),
+      [
+        { text: t('Không, cảm ơn'), style: 'cancel', onPress: () => answer(false) },
+        { text: t('Cho phép'), onPress: () => answer(true) },
+      ],
+      { cancelable: true },
+    );
+  }, [analysisConsent, queryClient]);
 
   // Tính bộ đang xem ngay trong render: tìm theo id đã chọn, không còn thì về bộ tốt nhất.
   const selectedIndex = Math.max(0, outfits.findIndex((item) => item.id === selectedBaseId));

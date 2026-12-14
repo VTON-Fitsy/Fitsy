@@ -24,7 +24,7 @@ export type OutfitSuggestion = {
 
 export type ClosetGap = { slot: 'tops' | 'bottoms' | 'shoes'; message: string }
 
-export type RecommendationResponse = { outfits: OutfitSuggestion[]; gaps: ClosetGap[]; missingShoes: boolean }
+export type RecommendationResponse = { outfits: OutfitSuggestion[]; gaps: ClosetGap[]; missingShoes: boolean; analysisConsent?: boolean | null }
 
 export type RecommendationWeather = { temperatureC: number; condition: string; humidity?: number; windKph?: number }
 

@@ -17,6 +17,7 @@ import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { KocPostDetailDialog } from './KocPostDetailDialog'
 import { OutfitGrid, ProfileFeed } from './ProfileFeed'
 import { usernameHandle } from '../../shared/social/username'
+import { ModerationMenu } from './ModerationMenu'
 import { t } from '../../i18n'
 
 const pill = 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-50'
@@ -176,10 +177,12 @@ export function UserProfilePage({
                       )}
                       {(!view.locked || creator) && (
                         <>
-                          <div className="inline-flex items-baseline gap-1.5">
-                            <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
-                            <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
-                          </div>
+                          {view.followingCount !== undefined && (
+                            <div className="inline-flex items-baseline gap-1.5">
+                              <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
+                              <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
+                            </div>
+                          )}
                           <div className="inline-flex items-baseline gap-1.5">
                             <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{postCount}</strong>
                             <span className="text-xs font-medium text-ink/50">{t('bài đăng')}</span>
@@ -214,6 +217,7 @@ export function UserProfilePage({
                         : isRequested
                           ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" />{' '}{t('Đã gửi kết bạn')}</span>
                           : (koc || view.person.koc) ? null : <button type="button" className={creator ? outline : primary} onClick={() => { setRequestSent(true); void act('request', { targetId: targetId }) }}><UserPlus size={13} />{' '}{t('Kết bạn')}</button>}
+                    {snapshot && <ModerationMenu ownerId={targetId} ownerName={view.person.name} me={snapshot.me.id} subject={{ kind: 'profile' }} act={act} onBlocked={onBack}/>}
                   </div>
                 )}
               </div>

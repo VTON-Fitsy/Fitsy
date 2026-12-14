@@ -55,8 +55,7 @@ describe('SocialPage', () => {
     const onOpenKocStudio = vi.fn()
     render(<SocialPage mode="feed" onCreateOutfit={() => {}} onOpenKocStudio={onOpenKocStudio} koc />)
     fireEvent.click(await screen.findByRole('button', { name: 'Tải outfit đầu tiên' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Tải outfit' }))
-    expect(onOpenKocStudio).toHaveBeenCalledTimes(2)
+    expect(onOpenKocStudio).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('region', { name: 'Tải outfit' })).not.toBeInTheDocument()
   })
 
@@ -190,8 +189,7 @@ describe('SocialPage', () => {
   it('still opens the composer for regular users', async () => {
     const onOpenKocStudio = vi.fn()
     render(<SocialPage mode="feed" onCreateOutfit={() => {}} onOpenKocStudio={onOpenKocStudio} />)
-    await screen.findByRole('button', { name: 'Tải outfit đầu tiên' })
-    fireEvent.click(screen.getByRole('button', { name: 'Tải outfit' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải outfit đầu tiên' }))
     expect(onOpenKocStudio).not.toHaveBeenCalled()
     expect(screen.getByRole('region', { name: 'Tải outfit' })).toBeInTheDocument()
   })

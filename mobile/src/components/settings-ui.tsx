@@ -84,7 +84,7 @@ export function SettingsRow({ icon, title, value, onPress, destructive = false, 
   );
 }
 
-export function SwitchRow({ title, detail, value, onChange }: { title: string; detail?: string; value: boolean; onChange: (next: boolean) => void }) {
+export function SwitchRow({ title, detail, value, onChange, disabled = false }: { title: string; detail?: string; value: boolean; onChange: (next: boolean) => void; disabled?: boolean }) {
   const colors = useColors();
   const brand = useBrandColors();
   return (
@@ -96,6 +96,7 @@ export function SwitchRow({ title, detail, value, onChange }: { title: string; d
       <Switch
         accessibilityLabel={title}
         value={value}
+        disabled={disabled}
         onValueChange={(next) => { haptic.select(); onChange(next); }}
         trackColor={{ false: colors.separator, true: brand.accent }}
         thumbColor={colors.surface}
@@ -141,7 +142,7 @@ export function ChoiceRow<T extends string>({
   );
 }
 
-export function FeedbackMessage({ feedback, onDismiss }: { feedback: Feedback; onDismiss: () => void }) {
+export function FeedbackMessage({ feedback, onDismiss }: { feedback: Feedback; onDismiss?: () => void }) {
   if (!feedback) return null;
   return <Notice key={feedback.text} tone={feedback.tone} text={feedback.text} onDismiss={feedback.tone === 'success' ? onDismiss : undefined} autoHideMs={feedback.tone === 'success' ? 4000 : undefined}/>;
 }

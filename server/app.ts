@@ -7,6 +7,7 @@ import type { GarmentRepository } from './garments/garment-repository.js'
 import type { ImageStorage } from './storage/image-storage.js'
 import type { UserDataRepository } from './user-data/user-data-repository.js'
 import { createGarmentRouter } from './garments/router.js'
+import { GarmentAttributeAnalyzer } from './garments/attribute-analyzer.js'
 import { createUserDataRouter } from './user-data/router.js'
 import { historyImageKeys } from './user-data/person-image.js'
 import { createGenerationRouter } from './generations/router.js'
@@ -166,7 +167,15 @@ export function createApp(
       openrouterApiKey: process.env.OPENROUTER_API_KEY,
       fluxModel: process.env.OPENROUTER_IMAGE_MODEL,
       visionModel: process.env.OPENROUTER_VISION_MODEL,
+      taggingModel: process.env.OPENROUTER_TAGGING_MODEL,
+      taggingReasoning: process.env.OPENROUTER_TAGGING_REASONING,
     })
+  const attributeAnalyzer = new GarmentAttributeAnalyzer(
+    repository,
+    images,
+    () => extractor,
+    async (userId) => await userDataRepository.getWardrobeAnalysisConsent(userId) === true,
+  )
 
   app.get('/api/health', async (_request, response) => {
     try {
@@ -390,8 +399,8 @@ export function createApp(
     app.post('/api/garments/ai-extract', requireAuth, aiDailyBudget)
     app.post('/api/generations/angles/:angle', requireAuth, aiDailyBudget)
   }
-  app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images))
-  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup))
+  app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images, { analyzer: attributeAnalyzer, plans }))
+  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup))
   // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
   const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher(), isEnabled: kocEnabled } : undefined

@@ -175,6 +175,11 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     }
   }, [garmentIds, hasItems, history.length, maxSavedOutfits, refreshHistory, remix, runAngle, states.front.status])
 
+  const uploadOutfitPhoto = useCallback(async (file: File) => {
+    await tryOnApi.uploadOutfitPhoto(file)
+    await refreshHistory()
+  }, [refreshHistory])
+
   const deleteOutfit = useCallback(async (id: string) => {
     await tryOnApi.deleteOutfit(id)
     removeOutfitCustomization(id)
@@ -196,6 +201,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     historyError,
     creditStatus,
     deleteOutfit,
+    uploadOutfitPhoto,
     updateOutfit,
     clearResults: () => setStates(createInitialState()),
     /** Sau khi chọn lại ảnh toàn thân cũ: server đã đưa kết quả của ảnh đó về, tải lại ô kết quả. */

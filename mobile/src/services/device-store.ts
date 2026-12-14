@@ -61,20 +61,25 @@ export async function writeWeatherCity(id: string) {
 const WEATHER_PLACE_KEY = 'fitsy.weather-place';
 export type SavedPlace = { name: string; latitude: number; longitude: number; savedAt: number };
 
+/** Tên dự phòng khi không xác định được địa danh. Luôn lưu theo nguồn tiếng Việt, dịch lúc hiển thị. */
+export const UNNAMED_PLACE = 'Vị trí của bạn';
+
 /** Vị trí gần nhất đã lấy cho thẻ thời tiết (làm tròn ~1 km), để mở app không phải chờ GPS. */
 export async function readWeatherPlace(): Promise<SavedPlace | null> {
   const raw = await authStorage.getItem(WEATHER_PLACE_KEY).catch(() => null);
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as Partial<SavedPlace>;
-    return typeof value.latitude === 'number' && typeof value.longitude === 'number'
-      ? { name: value.name || t('Vị trí của bạn'), latitude: value.latitude, longitude: value.longitude, savedAt: value.savedAt ?? 0 }
-      : null;
+    if (typeof value.latitude !== 'number' || typeof value.longitude !== 'number') return null;
+    // Bản lưu cũ có thể đã chứa tên dự phòng dạng tiếng Việt đã dịch sẵn: coi như không có tên và dịch lại.
+    const named = value.name && value.name !== UNNAMED_PLACE && value.name !== t(UNNAMED_PLACE) ? value.name : null;
+    return { name: named ?? t(UNNAMED_PLACE), latitude: value.latitude, longitude: value.longitude, savedAt: value.savedAt ?? 0 };
   } catch { return null; }
 }
 
 export async function writeWeatherPlace(place: SavedPlace) {
-  await authStorage.setItem(WEATHER_PLACE_KEY, JSON.stringify(place)).catch(() => undefined);
+  const name = place.name === t(UNNAMED_PLACE) ? UNNAMED_PLACE : place.name;
+  await authStorage.setItem(WEATHER_PLACE_KEY, JSON.stringify({ ...place, name })).catch(() => undefined);
 }
 
 const WEATHER_LOCATION_ASKED_KEY = 'fitsy.weather-location-asked';

@@ -402,6 +402,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             isLoading={generation.isHistoryLoading}
             error={generation.historyError}
             onDelete={generation.deleteOutfit}
+            onUploadPhoto={generation.uploadOutfitPhoto}
             onUpdateOutfit={generation.updateOutfit}
             onBack={() => navigate('fitting')}
             onEditInFitting={(outfit, remixPost) => {

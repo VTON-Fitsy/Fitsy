@@ -12,6 +12,9 @@ export const AUDIENCE_OPTIONS: { id: PollAudience; label: string; hint: string; 
   { id: 'specific', label: t('Bạn bè cụ thể'), hint: t('Chỉ những người bạn chọn'), Icon: UserCheck },
 ]
 
+/** Lựa chọn tạo mới; 'Công khai' vẫn có trong AUDIENCE_OPTIONS để hiển thị bình chọn cũ. */
+export const PICKABLE_AUDIENCES = AUDIENCE_OPTIONS.filter(option => option.id !== 'public')
+
 export const audienceOption = (audience: PollAudience | undefined) => AUDIENCE_OPTIONS.find(option => option.id === audience) ?? AUDIENCE_OPTIONS[3]
 
 export type AudienceValue = { audience: PollAudience; excludedIds: string[]; recipientIds: string[] }
@@ -40,7 +43,7 @@ export function AudiencePicker({ value, onChange, friends }: { value: AudienceVa
   return (
     <div className="space-y-2">
       <div role="radiogroup" aria-label={t('Ai được xem bình chọn')} className="grid gap-1.5 sm:grid-cols-2">
-        {AUDIENCE_OPTIONS.map(({ id, label, hint, Icon }) => {
+        {PICKABLE_AUDIENCES.map(({ id, label, hint, Icon }) => {
           const active = value.audience === id
           return (
             <button

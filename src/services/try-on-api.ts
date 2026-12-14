@@ -177,6 +177,16 @@ export const tryOnApi = {
     return body
   },
 
+  /** Tải một ảnh bộ đồ lên trực tiếp (không gắn món trong tủ đồ). Máy chủ nén ảnh và lưu như bộ đồ thường. */
+  async uploadOutfitPhoto(file: File): Promise<SavedOutfit> {
+    const form = new FormData()
+    form.append('photo', file)
+    const response = await apiFetch('/api/generations/outfit-photo', { method: 'POST', body: form })
+    if (!response.ok) throw new Error(await parseError(response))
+    invalidateOutfits()
+    return response.json() as Promise<SavedOutfit>
+  },
+
   async deleteOutfit(id: string): Promise<void> {
     const epoch = outfitsEpoch
     const response = await apiFetch(`/api/generations/outfits/${encodeURIComponent(id)}`, {

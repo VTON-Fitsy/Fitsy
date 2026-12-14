@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import type { ImageStorage } from '../storage/image-storage.js'
-import { GarmentExtractorService, cropGarmentBox, normalizeGarmentCategory } from './garment-extractor.js'
+import { GarmentExtractorService, cropGarmentBox, normalizeGarmentCategory, reasoningParam } from './garment-extractor.js'
 
 const samplePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -517,5 +517,57 @@ describe('GarmentExtractorService', () => {
     const meta = await sharp(cropped).metadata()
     expect(meta.width).toBeGreaterThan(0)
     expect(meta.height).toBeGreaterThan(0)
+  })
+})
+
+describe('GarmentExtractorService.analyzeGarments', () => {
+  const tagger = (content: unknown) => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+      choices: [{ message: { content: JSON.stringify(content) } }],
+    }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
+    const extractor = new GarmentExtractorService({} as ImageStorage, {
+      openrouterApiKey: 'test-or-key',
+      visionModel: 'test-vision',
+      taggingModel: 'test-tagger',
+      taggingReasoning: 'minimal',
+      fetchImpl,
+    })
+    return { extractor, fetchImpl }
+  }
+  const input = (category: 'tops' | 'shoes', fields: Array<'styles' | 'fit'> = ['styles', 'fit']) =>
+    ({ buffer: Buffer.from('img'), mimeType: 'image/webp', category, fields })
+
+  it('một lần gọi cho nhiều ảnh, dùng model chấm riêng, chỉ hỏi trường cần và ghép kết quả theo index', async () => {
+    const { extractor, fetchImpl } = tagger({ items: [
+      { index: 2, attributes: { styles: ['sport'] } },
+      { index: 1, attributes: { styles: ['office'], fit: 'loose' } },
+    ] })
+    const results = await extractor.analyzeGarments([input('tops'), input('shoes')])
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    const body = JSON.parse(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0]![1].body))
+    expect(body.model).toBe('test-tagger')
+    expect(body.reasoning).toEqual({ effort: 'minimal', exclude: true })
+    expect(body.messages[0].content).toContain('"fit"')
+    expect(body.messages[0].content).not.toContain('"material"')
+    expect(body.messages[1].content.filter((part: { type: string }) => part.type === 'image_url')).toHaveLength(2)
+    expect(results[0]).toMatchObject({ styles: ['office'], fit: 'loose', source: 'vision' })
+    expect(results[1]).toMatchObject({ styles: ['sport'], coverage: ['feet'] })
+  })
+
+  it('model thiếu món nào thì món đó null; JSON hỏng thì tất cả null', async () => {
+    expect(await tagger({ items: [{ index: 1, attributes: { styles: ['casual'] } }] }).extractor.analyzeGarments([input('tops'), input('tops')]))
+      .toEqual([expect.objectContaining({ styles: ['casual'] }), null])
+    const broken = tagger('not json')
+    expect(await broken.extractor.analyzeGarments([input('tops')])).toEqual([null])
+  })
+})
+
+describe('reasoningParam', () => {
+  it('đổi mức cấu hình thành tham số OpenRouter; trống hoặc lạ thì không gửi', () => {
+    expect(reasoningParam('none')).toEqual({ enabled: false, exclude: true })
+    expect(reasoningParam(' LOW ')).toEqual({ effort: 'low', exclude: true })
+    expect(reasoningParam('')).toBeUndefined()
+    expect(reasoningParam('turbo')).toBeUndefined()
+    expect(reasoningParam(undefined)).toBeUndefined()
   })
 })

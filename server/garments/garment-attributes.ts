@@ -77,7 +77,22 @@ export type GarmentAttributes = {
   material?: GarmentMaterial
   waterproof?: boolean
   patternScale?: PatternScale
+  /**
+   * SHA-256 của ảnh máy chủ đã phân tích (chỉ máy chủ ghi, client không gửi được): món khác có ảnh
+   * giống hệt dùng lại kết quả, khỏi gọi model.
+   */
+  imageHash?: string
 }
+
+/** Các trường model chấm, theo phiên bản ra đời: lên phiên bản mới chỉ cần hỏi phần mới. */
+export const ATTRIBUTE_FIELDS_BY_VERSION = {
+  1: ['styles', 'formality', 'warmth', 'colors', 'pattern', 'seasons', 'coverage', 'layer'],
+  2: ['subType', 'fit', 'length', 'material', 'waterproof', 'patternScale'],
+} as const satisfies Record<number, readonly (keyof GarmentAttributes)[]>
+export type AttributeField = (typeof ATTRIBUTE_FIELDS_BY_VERSION)[keyof typeof ATTRIBUTE_FIELDS_BY_VERSION][number]
+export const ALL_ATTRIBUTE_FIELDS: AttributeField[] = Object.values(ATTRIBUTE_FIELDS_BY_VERSION).flat()
+
+const IMAGE_HASH_PATTERN = /^[a-f0-9]{64}$/
 
 const pickAll = <T extends string>(allowed: readonly T[], value: unknown, max: number): T[] => {
   if (!Array.isArray(value)) return []
@@ -178,6 +193,30 @@ export const sanitizeGarmentAttributes = (
   }
 }
 
+/**
+ * Thuộc tính sau khi người dùng đổi loại đồ, theo nguồn gốc của thuộc tính đang có:
+ * - inferred (chưa được AI chấm): mặc định của loại mới, vẫn chờ AI chấm.
+ * - vision (AI đã chấm theo loại cũ): giữ phần đọc từ ảnh (phong cách, màu, hoa văn, chất liệu, độ ấm…),
+ *   đặt lại phần phụ thuộc loại (vùng cơ thể, lớp áo, kiểu món, dáng, độ dài) và đánh dấu inferred
+ *   để AI chấm lại theo loại mới khi người dùng cho phép phân tích tủ đồ.
+ * - user (người dùng tự chỉnh): giữ giá trị họ đặt, chỉ đổi vùng cơ thể và lớp áo theo loại mới.
+ * Luôn giữ mã bộ (setId); bỏ imageHash vì kết quả cũ không còn khớp loại mới.
+ */
+export const attributesAfterCategoryChange = (previous: GarmentAttributes, category: string): GarmentAttributes => {
+  const fallback = defaultAttributesFor(category)
+  const { imageHash: _imageHash, ...rest } = previous
+  if (previous.source === 'user') return { ...rest, coverage: fallback.coverage, layer: fallback.layer }
+  if (previous.source === 'inferred') return { ...fallback, setId: previous.setId }
+  const { subType: _subType, fit: _fit, length: _length, ...fromImage } = rest
+  return {
+    ...fromImage,
+    coverage: fallback.coverage,
+    layer: fallback.layer,
+    source: 'inferred',
+    version: CURRENT_ATTRIBUTES_VERSION,
+  }
+}
+
 /** Đọc lại từ cột JSON trong DB; dữ liệu hỏng thì coi như chưa có. */
 export const parseStoredAttributes = (raw: unknown, category: string): GarmentAttributes | null => {
   if (raw === null || raw === undefined || raw === '') return null
@@ -193,22 +232,50 @@ export const parseStoredAttributes = (raw: unknown, category: string): GarmentAt
   const record = value as Record<string, unknown>
   const source = pickOne(ATTRIBUTE_SOURCES, record.source) ?? 'inferred'
   const parsed = sanitizeGarmentAttributes(record, category, source, typeof record.setId === 'string' ? record.setId : null)
-  // Bản lưu trước phiên bản 2 không có trường version: giữ nhãn 1 để backfill phân tích lại.
-  return record.version === CURRENT_ATTRIBUTES_VERSION ? parsed : { ...parsed, version: 1 }
+  // sanitize bỏ imageHash (để client không gửi được); bản lưu trong DB do máy chủ ghi thì giữ lại.
+  if (typeof record.imageHash === 'string' && IMAGE_HASH_PATTERN.test(record.imageHash)) parsed.imageHash = record.imageHash
+  // Bản lưu cũ hơn phiên bản hiện tại: giữ đúng số phiên bản (thiếu thì 1) để backfill chỉ hỏi trường mới.
+  const version = typeof record.version === 'number' && Number.isInteger(record.version) && record.version >= 1 && record.version <= CURRENT_ATTRIBUTES_VERSION
+    ? record.version as GarmentAttributes['version']
+    : 1
+  return { ...parsed, version }
 }
 
 /**
- * Gộp kết quả phân tích lại (backfill) vào thuộc tính đang có: luôn giữ liên kết bộ gốc (setId);
- * thuộc tính người dùng tự chỉnh (source 'user') chỉ được bổ sung các trường phiên bản 2 còn thiếu.
+ * Trường cần model chấm cho một món: chưa có thuộc tính hoặc chỉ là mặc định suy ra → tất cả;
+ * đã có từ model hoặc người dùng chỉnh → chỉ các trường ra đời sau phiên bản đang lưu.
  */
-export function mergeReanalyzedAttributes(previous: GarmentAttributes | null, fresh: GarmentAttributes): GarmentAttributes {
-  if (!previous) return fresh
-  if (previous.source === 'user') {
-    const extras: Partial<GarmentAttributes> = {}
-    for (const key of ['subType', 'fit', 'length', 'material', 'waterproof', 'patternScale'] as const) {
-      if (previous[key] === undefined && fresh[key] !== undefined) (extras as Record<string, unknown>)[key] = fresh[key]
+export function fieldsToAnalyze(previous: GarmentAttributes | null): AttributeField[] {
+  if (!previous || previous.source === 'inferred') return ALL_ATTRIBUTE_FIELDS
+  const fields = Object.entries(ATTRIBUTE_FIELDS_BY_VERSION)
+    .filter(([version]) => Number(version) > previous.version)
+    .flatMap(([, list]) => list as readonly AttributeField[])
+  // Người dùng tự chỉnh: không ghi đè trường họ đã có giá trị.
+  return previous.source === 'user' ? fields.filter((field) => previous[field] === undefined) : fields
+}
+
+/**
+ * Gộp kết quả model vào thuộc tính đang có, chỉ lấy các trường đã hỏi. Luôn giữ liên kết bộ gốc (setId);
+ * `imageHash` gắn khi kết quả đến từ model để món khác có ảnh giống hệt dùng lại.
+ */
+export function mergeAnalyzedAttributes(
+  previous: GarmentAttributes | null,
+  fresh: GarmentAttributes,
+  fields: AttributeField[],
+  imageHash?: string,
+): GarmentAttributes {
+  const full = !previous || fields.length === ALL_ATTRIBUTE_FIELDS.length
+  const merged: GarmentAttributes = full
+    ? { ...fresh, setId: previous?.setId ?? fresh.setId }
+    : { ...previous }
+  if (!full) {
+    for (const field of fields) {
+      if (fresh[field] !== undefined) (merged as unknown as Record<string, unknown>)[field] = fresh[field]
     }
-    return { ...previous, ...extras, version: CURRENT_ATTRIBUTES_VERSION }
   }
-  return { ...fresh, setId: previous.setId ?? fresh.setId }
+  merged.version = CURRENT_ATTRIBUTES_VERSION
+  // Chỉ kết quả trọn vẹn từ model mới được dùng lại cho món khác.
+  if (imageHash && merged.source === 'vision') merged.imageHash = imageHash
+  else delete merged.imageHash
+  return merged
 }

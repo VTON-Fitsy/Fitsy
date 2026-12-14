@@ -119,6 +119,12 @@ export class SqliteUserDataRepository implements UserDataRepository {
         updated_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS wardrobe_analysis_consents (
+        user_id TEXT PRIMARY KEY,
+        allowed INTEGER NOT NULL,
+        decided_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS outfit_feedback (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id TEXT NOT NULL,
@@ -710,6 +716,22 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     return profile
   }
 
+  getWardrobeAnalysisConsent(userId: string): boolean | null {
+    const row = this.database.prepare('SELECT allowed FROM wardrobe_analysis_consents WHERE user_id = ?').get(userId) as { allowed: number } | undefined
+    return row ? row.allowed === 1 : null
+  }
+
+  setWardrobeAnalysisConsent(userId: string, allowed: boolean): boolean {
+    this.database.transaction(() => {
+      this.database.prepare(`
+        INSERT INTO wardrobe_analysis_consents (user_id, allowed, decided_at) VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET allowed = excluded.allowed, decided_at = excluded.decided_at
+      `).run(userId, allowed ? 1 : 0, new Date().toISOString())
+      if (!allowed) this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
+    })()
+    return allowed
+  }
+
   clearAllUserData(userId: string): DeletedUserData {
     const clear = this.database.transaction(() => {
       const personImageKey = this.getPersonImage(userId)?.imageKey ?? null
@@ -729,6 +751,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM style_profiles WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM wardrobe_analysis_consents WHERE user_id = ?').run(userId)
       return {
         personImageKey,
         resultImageKeys: [...new Set([

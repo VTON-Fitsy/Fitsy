@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDatabase, type TestDatabase } from '../__tests__/pglite-pool.js'
-import { defaultAttributesFor, mergeReanalyzedAttributes, parseStoredAttributes, sanitizeGarmentAttributes } from './garment-attributes.js'
+import { ALL_ATTRIBUTE_FIELDS, ATTRIBUTE_FIELDS_BY_VERSION, attributesAfterCategoryChange, defaultAttributesFor, fieldsToAnalyze, mergeAnalyzedAttributes, parseStoredAttributes, sanitizeGarmentAttributes } from './garment-attributes.js'
 import type { GarmentRecord } from './garment.js'
 import { PostgresGarmentRepository } from './postgres-garment-repository.js'
 import { SqliteGarmentRepository } from './sqlite-garment-repository.js'
@@ -110,7 +110,10 @@ describe('SqliteGarmentRepository: thuộc tính và đồ một mảnh', () => 
     repository.create(record('none', { createdAt: '2026-01-03T00:00:00.000Z' }))
     repository.create(record('v1', { createdAt: '2026-01-02T00:00:00.000Z', attributes: legacy as unknown as GarmentRecord['attributes'] }))
     repository.create(record('v2', { attributes: sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision') }))
-    expect(repository.listMissingAttributes('user-1', 10).map((item) => item.id)).toEqual(['none', 'v1'])
+    // Món tách đồ chỉ có thuộc tính mặc định (inferred) vẫn chờ AI chấm, giữ được mã bộ.
+    repository.create(record('extracted', { createdAt: '2026-01-01T00:00:00.000Z', attributes: { ...sanitizeGarmentAttributes(null, 'tops', 'inferred'), setId: 'set-1' } }))
+    repository.create(record('user-edited', { attributes: sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'user') }))
+    expect(repository.listMissingAttributes('user-1', 10).map((item) => item.id)).toEqual(['none', 'v1', 'extracted'])
     repository.close()
   })
 
@@ -173,25 +176,124 @@ describe('PostgresGarmentRepository: thuộc tính và đồ một mảnh', () =
     const { version: _version, ...legacy } = sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision')
     await repository.create(record(id(3), { userId: USER, createdAt: '2026-01-02T00:00:00.000Z', attributes: legacy as unknown as GarmentRecord['attributes'] }))
     await repository.create(record(id(4), { userId: USER, attributes: sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision') }))
-    expect((await repository.listMissingAttributes(USER, 10)).map((item) => item.id)).toEqual([id(3)])
+    await repository.create(record(id(8), { userId: USER, createdAt: '2026-01-01T00:00:00.000Z', attributes: sanitizeGarmentAttributes(null, 'tops', 'inferred') }))
+    expect((await repository.listMissingAttributes(USER, 10)).map((item) => item.id)).toEqual([id(3), id(8)])
+  })
+
+  it('chỉ xét N món mới nhất và tìm thuộc tính model theo mã băm ảnh', async () => {
+    await repository.create(record(id(5), { userId: USER, createdAt: '2026-01-01T00:00:00.000Z' }))
+    await repository.create(record(id(6), { userId: USER, createdAt: '2026-01-03T00:00:00.000Z' }))
+    await repository.create(record(id(7), {
+      userId: USER,
+      createdAt: '2026-01-02T00:00:00.000Z',
+      attributes: { ...sanitizeGarmentAttributes({ styles: ['sport'] }, 'tops', 'vision'), imageHash: HASH },
+    }))
+    expect((await repository.listMissingAttributes(USER, 10, 2)).map((item) => item.id)).toEqual([id(6)])
+    expect((await repository.listMissingAttributes(USER, 10)).map((item) => item.id)).toEqual([id(6), id(5)])
+    expect(parseStoredAttributes(await repository.findAttributesByImageHash(HASH), 'tops')?.styles).toEqual(['sport'])
+    expect(await repository.findAttributesByImageHash('b'.repeat(64))).toBeNull()
   })
 })
 
-describe('mergeReanalyzedAttributes', () => {
-  it('giữ liên kết bộ gốc khi phân tích lại', () => {
-    const previous = { ...sanitizeGarmentAttributes({ styles: ['traditional'] }, 'bottoms', 'vision', 'set-7'), version: 1 as const }
-    const fresh = sanitizeGarmentAttributes({ styles: ['traditional'], fit: 'loose' }, 'bottoms', 'vision')
-    expect(mergeReanalyzedAttributes(previous, fresh)).toMatchObject({ setId: 'set-7', fit: 'loose', version: 2 })
+const HASH = 'a'.repeat(64)
+
+describe('attributesAfterCategoryChange', () => {
+  const HASH = 'c'.repeat(64)
+
+  it('chưa được AI chấm: lấy mặc định của loại mới, giữ mã bộ, vẫn chờ AI chấm', () => {
+    const before = { ...sanitizeGarmentAttributes(null, 'tops', 'inferred'), setId: 'set-1' }
+    const after = attributesAfterCategoryChange(before, 'outerwear')
+    expect(after).toEqual({ ...defaultAttributesFor('outerwear'), setId: 'set-1' })
+    expect(fieldsToAnalyze(after)).toEqual(ALL_ATTRIBUTE_FIELDS)
   })
 
-  it('thuộc tính người dùng tự chỉnh chỉ được bổ sung trường mới, không bị ghi đè', () => {
+  it('AI đã chấm: giữ phần đọc từ ảnh, đặt lại phần theo loại và chờ AI chấm lại', () => {
+    const before = {
+      ...sanitizeGarmentAttributes({ styles: ['sport'], colors: ['red'], warmth: 1, material: 'synthetic', subType: 't_shirt', fit: 'loose', length: 'crop' }, 'tops', 'vision', 'set-2'),
+      imageHash: HASH,
+    }
+    const after = attributesAfterCategoryChange(before, 'bottoms')
+    expect(after).toMatchObject({ styles: ['sport'], colors: ['red'], warmth: 1, material: 'synthetic', coverage: ['legs'], layer: null, setId: 'set-2', source: 'inferred' })
+    expect(after.subType).toBeUndefined()
+    expect(after.fit).toBeUndefined()
+    expect(after.length).toBeUndefined()
+    expect(after.imageHash).toBeUndefined()
+    expect(fieldsToAnalyze(after)).toEqual(ALL_ATTRIBUTE_FIELDS)
+  })
+
+  it('người dùng tự chỉnh: giữ giá trị họ đặt, chỉ đổi vùng cơ thể và lớp áo', () => {
+    const before = { ...sanitizeGarmentAttributes({ styles: ['office'], formality: 4, subType: 'shirt' }, 'tops', 'user'), imageHash: HASH }
+    const after = attributesAfterCategoryChange(before, 'onepiece')
+    expect(after).toMatchObject({ styles: ['office'], formality: 4, subType: 'shirt', coverage: ['torso', 'legs'], layer: 'base', source: 'user' })
+    expect(after.imageHash).toBeUndefined()
+  })
+})
+
+describe('fieldsToAnalyze', () => {
+  it('chưa có thuộc tính hoặc chỉ là mặc định suy ra thì hỏi tất cả', () => {
+    expect(fieldsToAnalyze(null)).toEqual(ALL_ATTRIBUTE_FIELDS)
+    expect(fieldsToAnalyze(defaultAttributesFor('tops'))).toEqual(ALL_ATTRIBUTE_FIELDS)
+  })
+
+  it('đã có từ model ở phiên bản cũ thì chỉ hỏi trường mới', () => {
+    const v1 = { ...sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision'), version: 1 as const }
+    expect(fieldsToAnalyze(v1)).toEqual([...ATTRIBUTE_FIELDS_BY_VERSION[2]])
+    expect(fieldsToAnalyze(sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision'))).toEqual([])
+  })
+
+  it('người dùng tự chỉnh thì bỏ qua trường họ đã có', () => {
+    const v1 = { ...sanitizeGarmentAttributes({ styles: ['office'], fit: 'loose' }, 'tops', 'user'), version: 1 as const }
+    expect(fieldsToAnalyze(v1)).not.toContain('fit')
+    expect(fieldsToAnalyze(v1)).toContain('material')
+  })
+})
+
+describe('mergeAnalyzedAttributes', () => {
+  it('chỉ hỏi trường mới: giữ phần cũ và liên kết bộ gốc, gắn mã băm ảnh', () => {
+    const previous = { ...sanitizeGarmentAttributes({ styles: ['traditional'], formality: 4 }, 'bottoms', 'vision', 'set-7'), version: 1 as const }
+    const fresh = sanitizeGarmentAttributes({ styles: ['casual'], formality: 1, fit: 'loose' }, 'bottoms', 'vision')
+    expect(mergeAnalyzedAttributes(previous, fresh, fieldsToAnalyze(previous), HASH))
+      .toMatchObject({ styles: ['traditional'], formality: 4, setId: 'set-7', fit: 'loose', version: 2, imageHash: HASH })
+  })
+
+  it('thuộc tính người dùng tự chỉnh không bị ghi đè và không được dùng lại cho món khác', () => {
     const previous = { ...sanitizeGarmentAttributes({ styles: ['office'], formality: 4 }, 'tops', 'user'), version: 1 as const }
     const fresh = sanitizeGarmentAttributes({ styles: ['casual'], formality: 2, fit: 'regular' }, 'tops', 'vision')
-    expect(mergeReanalyzedAttributes(previous, fresh)).toMatchObject({ styles: ['office'], formality: 4, fit: 'regular', source: 'user', version: 2 })
+    const merged = mergeAnalyzedAttributes(previous, fresh, fieldsToAnalyze(previous), HASH)
+    expect(merged).toMatchObject({ styles: ['office'], formality: 4, fit: 'regular', source: 'user', version: 2 })
+    expect(merged.imageHash).toBeUndefined()
   })
 
-  it('chưa có thuộc tính thì lấy bản mới', () => {
+  it('hỏi tất cả thì lấy bản mới, vẫn giữ bộ gốc', () => {
+    const previous = defaultAttributesFor('tops')
     const fresh = sanitizeGarmentAttributes({ styles: ['sport'] }, 'tops', 'vision')
-    expect(mergeReanalyzedAttributes(null, fresh)).toEqual(fresh)
+    expect(mergeAnalyzedAttributes({ ...previous, setId: 'set-1' }, fresh, ALL_ATTRIBUTE_FIELDS)).toEqual({ ...fresh, setId: 'set-1' })
+    expect(mergeAnalyzedAttributes(null, fresh, ALL_ATTRIBUTE_FIELDS)).toEqual(fresh)
+  })
+})
+
+describe('imageHash', () => {
+  it('client không gửi được mã băm; bản máy chủ lưu thì đọc lại được', () => {
+    expect(sanitizeGarmentAttributes({ styles: ['casual'], imageHash: HASH }, 'tops', 'vision').imageHash).toBeUndefined()
+    const stored = { ...sanitizeGarmentAttributes({ styles: ['casual'] }, 'tops', 'vision'), imageHash: HASH }
+    expect(parseStoredAttributes(JSON.stringify(stored), 'tops')?.imageHash).toBe(HASH)
+    expect(parseStoredAttributes(JSON.stringify({ ...stored, imageHash: 'not-a-hash' }), 'tops')?.imageHash).toBeUndefined()
+  })
+})
+
+describe('SqliteGarmentRepository: giới hạn theo gói và dùng lại theo mã băm', () => {
+  it('chỉ xét N món mới nhất và tìm thuộc tính model theo mã băm ảnh', () => {
+    const repository = new SqliteGarmentRepository(':memory:')
+    repository.create(record('old', { createdAt: '2026-01-01T00:00:00.000Z' }))
+    repository.create(record('new', { createdAt: '2026-01-03T00:00:00.000Z' }))
+    repository.create(record('tagged', {
+      createdAt: '2026-01-02T00:00:00.000Z',
+      attributes: { ...sanitizeGarmentAttributes({ styles: ['sport'] }, 'tops', 'vision'), imageHash: HASH },
+    }))
+    expect(repository.listMissingAttributes('user-1', 10, 2).map((item) => item.id)).toEqual(['new'])
+    expect(repository.listMissingAttributes('user-1', 10).map((item) => item.id)).toEqual(['new', 'old'])
+    expect(parseStoredAttributes(repository.findAttributesByImageHash(HASH), 'tops')?.styles).toEqual(['sport'])
+    expect(repository.findAttributesByImageHash('b'.repeat(64))).toBeNull()
+    repository.close()
   })
 })

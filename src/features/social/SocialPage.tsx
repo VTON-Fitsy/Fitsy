@@ -12,6 +12,7 @@ import { PollCard } from './Voting'
 import { PostComposer } from './PostComposer'
 import { PostCard } from './PostCard'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
+import { FEED_PAGE_SIZE, mergeFeed } from '../../shared/social/feed'
 import './social.css'
 import { t } from '../../i18n'
 
@@ -60,6 +61,20 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
   const [feedTab, setFeedTab] = useState<FeedTab>(() => mode === 'feed' ? readFeedTab() : 'feed')
   const [kocPostId, setKocPostId] = useState<string | null>(readKocParam)
   const [overrides, setOverrides] = useState<InspirationOverrides>({})
+  // Số mục bảng tin đang hiện; "Xem thêm" tăng dần để không vẽ cả trăm bài một lúc.
+  const [visibleCount, setVisibleCount] = useState(FEED_PAGE_SIZE)
+  const [notice, setNotice] = useState('')
+  const [hiddenPostId, setHiddenPostId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!hiddenPostId) return
+    const timer = window.setTimeout(() => setHiddenPostId(null), 6_000)
+    return () => window.clearTimeout(timer)
+  }, [hiddenPostId])
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 4_000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   // Vị trí cuộn lúc mở hộp thoại: Back đóng hộp thoại thì trả lại (App cuộn lên đầu khi có popstate).
   const kocScroll = useRef<number | null>(null)
   const kocOpen = useRef(kocPostId !== null)
@@ -174,10 +189,21 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
     try { setData(await socialApi.snapshot()); setError('') } catch (e) { setError(e instanceof Error ? e.message : t('Không thể tải dữ liệu.')) }
   }, [])
 
+  // Tải lại khi quay lại tab (dữ liệu có thể đã cũ) và định kỳ 2 phút khi tab đang mở,
+  // thay vì 30 giây/lần: mỗi lần tải là cả snapshot mạng xã hội.
   useEffect(() => {
     void refresh()
-    const timer = window.setInterval(() => { if (!document.hidden) void refresh() }, 30_000)
-    return () => window.clearInterval(timer)
+    let last = Date.now()
+    const reload = () => { last = Date.now(); void refresh() }
+    const onVisible = () => { if (!document.hidden && Date.now() - last > 15_000) reload() }
+    const timer = window.setInterval(() => { if (!document.hidden) reload() }, 120_000)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onVisible)
+    }
   }, [refresh])
 
   useEffect(() => {
@@ -206,6 +232,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
     if (data && location.hash.startsWith('#poll-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' })
   }, [data?.polls.length])
 
+  // Chỉ chặn bấm trùng khi đang gửi; không khoá cả trang.
   const act: Act = async (action, body) => {
     if (busy) return false
     setBusy(true); setError('')
@@ -237,7 +264,8 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
             {mode === 'feed' ? t('Bảng tin') : t('Bạn bè')}
           </h1>
         </div>
-        {mode === 'feed' && (
+        {/* Bảng tin trống đã có nút "Tải outfit đầu tiên" ở giữa, không lặp thêm nút trên đầu. */}
+        {mode === 'feed' && !!data && (data.posts.length > 0 || data.polls.length > 0) && (
           <button
             onClick={() => openComposer(true)}
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black hover:scale-[1.02]"
@@ -297,7 +325,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
           </div>
         </div>
       ) : (
-        <fieldset disabled={busy} className="block">
+        <div className="block" aria-busy={busy}>
           <div className="min-w-0">
             {mode === 'friends' ? (
               <>
@@ -321,7 +349,7 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
               <>
                 {compose && <PostComposer data={data} allowPoll={!koc} onPublished={snapshot => { setData(snapshot); setCompose(false) }} onCancel={() => setCompose(false)} />}
 
-                {data.posts.length === 0 && data.polls.length === 0 && (
+                {!compose && data.posts.length === 0 && data.polls.length === 0 && (
                   <div className="flex flex-col items-center gap-4 rounded-[22px] border border-black/[0.07] bg-white/70 p-8 text-center backdrop-blur-sm sm:p-12">
                     <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-600">
                       <ImageIcon size={26} strokeWidth={1.5} />
@@ -338,8 +366,6 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
                   </div>
                 )}
 
-                {!pollId && data.posts.map(post => <PostCard key={post.id} post={post} me={data.me.id} onZoom={setZoom} onDelete={id=>void act('post-delete',{id})} onProfile={id=>openProfile(id)}/>)}
-
                 {pollId && (
                   <p className="mb-4">
                     <a href="/bang-tin" className="inline-flex items-center gap-1 text-xs font-semibold text-sage-700 underline underline-offset-4">{t('← Tất cả bình chọn')}</a>
@@ -349,13 +375,27 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
                   <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/50">{t('Bình chọn đã bị xoá hoặc bạn không còn quyền xem.')}</div>
                 )}
 
-                {data.polls.filter(p => !pollId || p.id === pollId).map(p => (
-                  <PollCard key={p.id} poll={p} me={data.me.id} act={act} onZoom={setZoom} friends={data.friends} onProfile={id => openProfile(id)} canVote={!koc} onOpenKocPost={openKocPost} />
-                ))}
+                {(() => {
+                  // Bài và bình chọn xếp chung theo thời gian; bình chọn còn mở đang chờ mình chọn lên đầu.
+                  const entries = pollId
+                    ? mergeFeed([], data.polls.filter(p => p.id === pollId))
+                    : mergeFeed(data.posts, data.polls, p => !koc && !p.closed && !p.myVote && p.owner.id !== data.me.id && p.expiresAt > Date.now())
+                  const shown = entries.slice(0, visibleCount)
+                  return <>
+                    {shown.map(entry => entry.kind === 'post'
+                      ? <PostCard key={`post-${entry.id}`} post={entry.post} me={data.me.id} act={act} onNotice={setNotice} onHidden={setHiddenPostId} onZoom={setZoom} onDelete={id => act('post-delete', { id })} onProfile={id => openProfile(id)}/>
+                      : <PollCard key={`poll-${entry.id}`} poll={entry.poll} me={data.me.id} act={act} onNotice={setNotice} onZoom={setZoom} friends={data.friends} onProfile={id => openProfile(id)} canVote={!koc} onOpenKocPost={openKocPost}/>)}
+                    {entries.length > shown.length && (
+                      <button type="button" onClick={() => setVisibleCount(count => count + FEED_PAGE_SIZE)} className="mx-auto mt-2 block rounded-full border border-black/[0.1] bg-white px-6 py-2.5 text-sm font-bold text-ink shadow-sm hover:bg-black/[0.03]">
+                        {t('Xem thêm')}
+                      </button>
+                    )}
+                  </>
+                })()}
               </>
             )}
           </div>
-        </fieldset>
+        </div>
       )}
       </div>
       )}
@@ -374,6 +414,15 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
           onSavedChange={(id, saved) => setOverrides(current => ({ ...current, [id]: { ...current[id], saved } }))}
           onHidden={id => setOverrides(current => ({ ...current, [id]: { ...current[id], hidden: true } }))}
         />
+      )}
+
+      {notice && <p role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#16171b] px-5 py-3 text-sm font-semibold text-white shadow-xl sm:bottom-8">{notice}</p>}
+
+      {hiddenPostId && (
+        <div role="status" className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 whitespace-nowrap rounded-full bg-[#16171b] px-5 py-3 text-sm font-semibold text-white shadow-xl sm:bottom-8">
+          {t('Đã ẩn bài đăng.')}
+          <button type="button" className="font-bold underline underline-offset-4" onClick={() => { const id = hiddenPostId; setHiddenPostId(null); void act('post-unhide', { id }) }}>{t('Hoàn tác')}</button>
+        </div>
       )}
 
       <ImageLightbox

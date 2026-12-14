@@ -69,7 +69,7 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility = 
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <label className="text-xs font-semibold text-ink/60">{t('Quyền riêng tư')}<select value={visibility} onChange={event=>setVisibility(event.target.value as SocialVisibility)} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm text-ink">
           {kind==='post'&&<option value="private">{t('Chỉ mình tôi')}</option>}
-          <option value="friends">{t('Bạn bè')}</option><option value="groups">{t('Nhóm đã chọn')}</option><option value="public">{t('Công khai')}</option>
+          <option value="friends">{t('Bạn bè')}</option><option value="groups">{t('Nhóm đã chọn')}</option>
         </select>
       </label>
       {kind==='poll'&&<label className="text-xs font-semibold text-ink/60">{t('Thời hạn')}<select value={hours} onChange={event=>setHours(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm">{[1,2,3,6,12,24].map(value=><option key={value} value={value}>{value===24?t('1 ngày'):t('{0} giờ', value)}</option>)}</select>

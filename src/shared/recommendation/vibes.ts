@@ -30,6 +30,29 @@ export const SCORE_TIER_LABELS: Record<WardrobeLanguage, Record<ScoreTier, strin
   en: { excellent: 'Excellent', good: 'Good', acceptable: 'Acceptable' },
 }
 
+/** Các cụm lý do cố định của bộ máy chấm (server/recommendations/engine.ts) và bản dịch tương ứng. */
+const EXPLANATION_PHRASES_EN: Record<string, string> = {
+  'hợp thời tiết': 'fits the weather',
+  'tỷ lệ cân đối': 'well proportioned',
+  'màu sắc hài hòa': 'harmonious colors',
+  'đúng gu của bạn': 'matches your style',
+}
+
+/**
+ * Máy chủ trả lý do theo mẫu tiếng Việt cố định "<tính chất>, <điểm nổi bật>, hợp <n>°C." và phần sau giữ nguyên.
+ * Ở ngôn ngữ khác thì dịch đúng phần mẫu đó; không khớp thì trả về nguyên văn.
+ */
+export function localizeOutfitExplanation(text: string, language: WardrobeLanguage): string {
+  if (language === 'vi') return text
+  const match = /^(.+?), (.+?), hợp (-?\d+)°C\./.exec(text)
+  if (!match) return text
+  const [whole, vibeVi, phraseVi, temperature] = match
+  const vibe = VIBE_OPTIONS.find((option) => option.label.vi === vibeVi)
+  const phrase = EXPLANATION_PHRASES_EN[phraseVi]
+  if (!vibe || !phrase) return text
+  return `${vibe.label.en}, ${phrase}, suits ${temperature}°C.${text.slice(whole.length)}`
+}
+
 /** Tên ghép của một bộ: "Áo + Áo khoác phối Quần". */
 export function outfitTitle(slots: { onepiece?: { name: string } | null; tops?: { name: string } | null; outerwear?: { name: string } | null; bottoms?: { name: string } | null }): string {
   const upper = [slots.onepiece ?? slots.tops, slots.outerwear].filter((item): item is { name: string } => Boolean(item)).map((item) => item.name)

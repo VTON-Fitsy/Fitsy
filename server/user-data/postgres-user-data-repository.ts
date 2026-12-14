@@ -488,6 +488,30 @@ export class PostgresUserDataRepository implements UserDataRepository {
     return profile
   }
 
+  async getWardrobeAnalysisConsent(userId: string): Promise<boolean | null> {
+    const result = await this.pool.query<{ allowed: boolean }>('SELECT allowed FROM wardrobe_analysis_consents WHERE user_id=$1', [userId])
+    return result.rows[0] ? result.rows[0].allowed : null
+  }
+
+  async setWardrobeAnalysisConsent(userId: string, allowed: boolean): Promise<boolean> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(`
+        INSERT INTO wardrobe_analysis_consents (user_id, allowed, decided_at) VALUES ($1, $2, now())
+        ON CONFLICT (user_id) DO UPDATE SET allowed=EXCLUDED.allowed, decided_at=EXCLUDED.decided_at
+      `, [userId, allowed])
+      if (!allowed) await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined)
+      throw error
+    } finally {
+      client.release()
+    }
+    return allowed
+  }
+
   async clearAllUserData(userId: string): Promise<DeletedUserData> {
     const client = await this.pool.connect()
     try {
@@ -509,6 +533,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
       await client.query('DELETE FROM outfit_worn_log WHERE user_id=$1', [userId])
       await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
       await client.query('DELETE FROM style_profiles WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM wardrobe_analysis_consents WHERE user_id=$1', [userId])
       await client.query('COMMIT')
       return {
         personImageKey: person.rows[0]?.image_key ?? null,

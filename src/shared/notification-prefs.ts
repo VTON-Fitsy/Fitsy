@@ -13,6 +13,11 @@ export const NOTIFICATION_GROUPS: { key: NotificationGroup; title: string; detai
   { key: 'reviews', title: 'Duyệt bài và sản phẩm', detail: 'Kết quả duyệt bài KOC, sản phẩm và báo cáo.' },
 ]
 
+/** Nhóm "Duyệt bài và sản phẩm" chỉ có với KOC/quản trị viên; người dùng thường không nhận được loại này. */
+export function notificationGroupsFor(role: string | undefined) {
+  return NOTIFICATION_GROUPS.filter((group) => group.key !== 'reviews' || (role !== undefined && role !== 'user'))
+}
+
 const DEFAULT_PREFS: NotificationPrefs = { requests: true, polls: true, results: true, reviews: true }
 /** Báo cho chuông thông báo đang mở ở header cập nhật ngay khi đổi trong Cài đặt. */
 const CHANGE_EVENT = 'fitsy:notification-prefs'

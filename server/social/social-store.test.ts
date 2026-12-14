@@ -171,7 +171,8 @@ it('requires invite codes for unknown ages and protects private profile data',()
   expect(followed.creators.find(item=>item.person.id==='creator')).not.toHaveProperty('followerCount')
   expect(social.canReadImage('alice','creator.webp')).toBe(true)
   social.act('alice','follow',{targetId:'boss'})
-  const poll=social.act('boss','image-poll-create',{imageUrls:['/uploads/koc-a.webp','/uploads/koc-b.webp'],title:'Chọn look',hours:24,visibility:'public'}).polls[0]!
+  connect('alice','boss')
+  const poll=social.act('boss','image-poll-create',{imageUrls:['/uploads/koc-a.webp','/uploads/koc-b.webp'],title:'Chọn look',hours:24,visibility:'friends'}).polls[0]!
   expect(social.snapshot('alice').polls.some(item=>item.id===poll.id)).toBe(true)
   expect(()=>social.act('alice','vote',{id:poll.id,outfitId:poll.outfits[0]!.id})).not.toThrow()
  })
@@ -205,14 +206,15 @@ it('requires invite codes for unknown ages and protects private profile data',()
   const denied={statusCode:403,publicMessage:'Tài khoản KOL/KOC không dùng được tính năng này.'}
   const error=(fn:()=>unknown)=>{try{fn()}catch(caught){return caught}return null}
   social.act('alice','follow',{targetId:'boss'})
-  const bossPoll=social.act('boss','image-poll-create',{imageUrls:['/uploads/a.webp','/uploads/b.webp'],title:'Admin hỏi',hours:24,visibility:'public'}).polls[0]!
+  connect('carol','boss')
+  const bossPoll=social.act('boss','image-poll-create',{imageUrls:['/uploads/a.webp','/uploads/b.webp'],title:'Admin hỏi',hours:24,visibility:'friends'}).polls[0]!
   expect(error(()=>social.act('creator','request',{targetId:'alice',inviteCode:social.snapshot('alice').me.inviteCode}))).toMatchObject(denied)
   expect(error(()=>social.act('creator','group-save',{name:'Nhóm',memberIds:[]}))).toMatchObject(denied)
   expect(error(()=>social.act('creator','follow',{targetId:'boss'}))).toMatchObject(denied)
   expect(error(()=>social.act('creator','poll-create',{outfitIds:['one','two'],audience:'friends',hours:1}))).toMatchObject(denied)
-  expect(error(()=>social.act('creator','image-poll-create',{imageUrls:['/uploads/c.webp','/uploads/d.webp'],hours:1,visibility:'public'}))).toMatchObject(denied)
+  expect(error(()=>social.act('creator','image-poll-create',{imageUrls:['/uploads/c.webp','/uploads/d.webp'],hours:1,visibility:'friends'}))).toMatchObject(denied)
   expect(error(()=>social.act('creator','vote',{id:bossPoll.id,outfitId:bossPoll.outfits[0]!.id}))).toMatchObject(denied)
-  expect(error(()=>social.act('creator','poll-audience',{id:bossPoll.id,audience:'public'}))).toMatchObject(denied)
+  expect(error(()=>social.act('creator','poll-audience',{id:bossPoll.id,audience:'friends'}))).toMatchObject(denied)
   // Lời mời gửi trước khi tài khoản thành KOC: KOC chỉ từ chối được.
   const setRole=(id:string,role:string)=>{const db=new Database(dbPath);db.prepare('UPDATE users SET role=? WHERE id=?').run(role,id);db.close()}
   setRole('creator','user')
@@ -229,7 +231,7 @@ it('requires invite codes for unknown ages and protects private profile data',()
   social.act('boss','request',{targetId:'bob',inviteCode:social.snapshot('bob').me.inviteCode})
   social.act('alice','request',{targetId:'boss',inviteCode:social.snapshot('boss').me.inviteCode})
   social.act('boss','request-response',{id:social.snapshot('boss').incoming[0]!.id,decision:'accept'})
-  expect(social.snapshot('boss').friends.map(p=>p.id)).toEqual(['alice'])
+  expect(social.snapshot('boss').friends.map(p=>p.id).sort()).toEqual(['alice','carol'])
   expect(social.act('boss','group-save',{name:'Admin',memberIds:['alice']}).groups).toHaveLength(1)
   const alicePoll=social.act('alice','image-poll-create',{imageUrls:['/uploads/e.webp','/uploads/f.webp'],recipientIds:['boss'],title:'Hỏi admin',hours:1,visibility:'friends'}).polls.find(item=>item.title==='Hỏi admin')!
   expect(social.act('boss','vote',{id:alicePoll.id,outfitId:alicePoll.outfits[0]!.id}).polls.find(item=>item.id===alicePoll.id)?.myVote).toBe(alicePoll.outfits[0]!.id)
@@ -261,6 +263,7 @@ it('requires invite codes for unknown ages and protects private profile data',()
   const view=social.profile('outsider','creator')
   expect(view.person.creator).toBe(true)
   expect(view).not.toHaveProperty('followerCount')
+  expect(view).not.toHaveProperty('followingCount')
   expect(view.following).toBe(false)
   expect(view.posts.map(post=>post.caption)).toEqual(['Look mới'])
   expect(social.profile('alice','creator').following).toBe(true)
@@ -299,8 +302,8 @@ it('requires invite codes for unknown ages and protects private profile data',()
   expect(snapshot.followingIds).not.toContain('creator')
  })
  it('sends KOC posts through review: post-create is blocked, publish and remove go through the service',()=>{
-  expect(()=>social.act('creator','post-create',{imageUrls:['/uploads/direct.webp'],caption:'Đăng thẳng',visibility:'public',groupIds:[]})).toThrow('Tài khoản KOL/KOC không dùng được tính năng này.')
-  social.act('boss','post-create',{imageUrls:['/uploads/admin.webp'],caption:'Admin vẫn đăng được',visibility:'public',groupIds:[]})
+  expect(()=>social.act('creator','post-create',{imageUrls:['/uploads/direct.webp'],caption:'Đăng thẳng',visibility:'friends',groupIds:[]})).toThrow('Tài khoản KOL/KOC không dùng được tính năng này.')
+  social.act('boss','post-create',{imageUrls:['/uploads/admin.webp'],caption:'Admin vẫn đăng được',visibility:'friends',groupIds:[]})
   const createdAt=Date.now()-1000
   social.publishCreatorPost({id:'koc-post-4',ownerId:'creator',caption:'Đã duyệt',imageUrls:['/uploads/approved.webp'],createdAt})
   social.publishCreatorPost({id:'koc-post-4',ownerId:'creator',caption:'Đã duyệt',imageUrls:['/uploads/approved.webp'],createdAt})

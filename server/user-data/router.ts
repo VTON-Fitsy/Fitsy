@@ -143,6 +143,8 @@ export function createUserDataRouter(
 
   const recordFeedback = async (userId: string, kind: FeedbackKind, garmentIds: string[], removedId: string | null = null) => {
     try {
+      // Chưa cho phép phân tích tủ đồ thì không ghi tín hiệu hành vi.
+      if (await repository.getWardrobeAnalysisConsent(userId) !== true) return
       await repository.addFeedbackEvent(userId, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
     } catch (error) {
       console.warn(`[feedback] Could not record ${kind}: ${error instanceof Error ? error.message : 'unknown'}`)
@@ -344,6 +346,11 @@ export function createUserDataRouter(
         }
         removedId = body.removedId
       }
+      // Chưa cho phép phân tích tủ đồ thì không học gu từ hành vi.
+      if (await repository.getWardrobeAnalysisConsent(request.authUser.id) !== true) {
+        response.status(204).end()
+        return
+      }
       await repository.addFeedbackEvent(request.authUser.id, { kind, garmentIds, removedId }, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
       response.status(204).end()
     } catch (error) {
@@ -354,7 +361,8 @@ export function createUserDataRouter(
   /** Điểm gu của người dùng (từng món và từng cặp món), bộ máy gợi ý cộng vào khi xếp hạng. */
   router.get('/outfit-feedback/affinity', async (request, response, next) => {
     try {
-      const events = await repository.listFeedbackSince(request.authUser.id, feedbackKeepSince(), MAX_FEEDBACK_EVENTS)
+      const allowed = await repository.getWardrobeAnalysisConsent(request.authUser.id) === true
+      const events = allowed ? await repository.listFeedbackSince(request.authUser.id, feedbackKeepSince(), MAX_FEEDBACK_EVENTS) : []
       response.json(computeAffinity(events))
     } catch (error) {
       next(error)
@@ -378,6 +386,32 @@ export function createUserDataRouter(
         return
       }
       response.json(await repository.saveStyleProfile(request.authUser.id, result.profile))
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  /**
+   * Cho phép phân tích tủ đồ: gửi ảnh món đồ cho AI chấm thuộc tính và học gu từ hành vi.
+   * `consent` null nghĩa là chưa hỏi (client hiện lời hỏi trước lần gợi ý đầu tiên).
+   */
+  router.get('/wardrobe-analysis-consent', async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json({ consent: await repository.getWardrobeAnalysisConsent(request.authUser.id) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.put('/wardrobe-analysis-consent', async (request, response, next) => {
+    try {
+      const allowed = (request.body as { consent?: unknown } | undefined)?.consent
+      if (typeof allowed !== 'boolean') {
+        response.status(400).json({ message: 'Lựa chọn phân tích tủ đồ không hợp lệ.' })
+        return
+      }
+      response.json({ consent: await repository.setWardrobeAnalysisConsent(request.authUser.id, allowed) })
     } catch (error) {
       next(error)
     }

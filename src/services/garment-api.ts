@@ -1,6 +1,6 @@
 import type { Garment, GarmentAttributes, GarmentCategory } from '../types/fitting-room'
 import { apiFetch } from './api-client'
-import { t, tServer } from '../i18n'
+import { appLanguage, t, tServer } from '../i18n'
 
 const GARMENT_CACHE_TTL_MS = 15_000
 let cachedGarments: Garment[] | null = null
@@ -26,7 +26,11 @@ export type CreateGarmentInput = {
   expectedUserId?: string
   /** Thuộc tính AI của món (nếu lấy từ kết quả tách đồ). */
   attributes?: GarmentAttributes | null
+  /** Tên AI đặt bằng cả hai ngôn ngữ; máy chủ chỉ giữ khi `name` vẫn là một trong hai tên này. */
+  names?: GarmentNames | null
 }
+
+export type GarmentNames = { vi: string; en: string }
 
 const parseError = async (response: Response) => {
   try {
@@ -45,6 +49,7 @@ export type AiExtractedGarment = {
   studioImageUrl: string
   isAiGenerated: boolean
   attributes?: GarmentAttributes
+  names?: GarmentNames
 }
 
 export type AiExtractResponse = {
@@ -66,7 +71,7 @@ export const garmentApi = {
     if (!options?.force && cachedGarments && Date.now() < garmentsExpireAt) return cachedGarments
     if (!garmentsRequest) {
       const epoch = garmentsEpoch
-      const pending = fetch('/api/garments')
+      const pending = apiFetch('/api/garments')
         .then(async (response) => {
           if (!response.ok) throw new Error(await parseError(response))
           const items = ((await response.json()) as GarmentListResponse).items
@@ -88,6 +93,8 @@ export const garmentApi = {
     form.set('file', file)
     form.set('category', defaultCategory)
     // Chỉ tách 1 món đúng loại đã chọn, kể cả khi ảnh lộ các món khác.
+    // Tên món do AI đặt theo ngôn ngữ giao diện đang dùng.
+    form.set('language', appLanguage())
     if (options?.single) form.set('mode', 'single')
     // Lưu thẳng các món tạo được vào tủ (luồng "Thêm nhiều món từ 1 ảnh").
     if (options?.persist) form.set('persist', 'true')
@@ -120,6 +127,7 @@ export const garmentApi = {
     form.set('frontOriginal', input.frontOriginal)
     form.set('frontProcessed', input.frontProcessed, 'front-removed.webp')
     if (input.attributes) form.set('attributes', JSON.stringify(input.attributes))
+    if (input.names) form.set('names', JSON.stringify(input.names))
     if (input.backOriginal && input.backProcessed) {
       form.set('backOriginal', input.backOriginal)
       form.set('backProcessed', input.backProcessed, 'back-removed.webp')

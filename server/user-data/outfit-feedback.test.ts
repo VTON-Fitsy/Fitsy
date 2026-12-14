@@ -85,7 +85,9 @@ describe('PostgresUserDataRepository: tín hiệu hành vi', () => {
     await repository.addFeedbackEvent(USER, { kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' }, keepSince, 3)
     const events = await repository.listFeedbackSince(USER, keepSince, 100)
     expect(events).toHaveLength(3)
-    expect(events[0]).toMatchObject({ kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' })
+    // PGlite có thể ghi hai sự kiện cùng mốc created_at (id là uuid nên thứ tự lúc trùng là ngẫu nhiên):
+    // chỉ kiểm tra sự kiện mới nhất vẫn được giữ.
+    expect(events).toContainEqual(expect.objectContaining({ kind: 'swapped', garmentIds: ['p', 'q'], removedId: 'q' }))
     await repository.clearAllUserData(USER)
     expect(await repository.listFeedbackSince(USER, keepSince, 100)).toEqual([])
   })
@@ -124,7 +126,17 @@ describe('outfit feedback HTTP routes', () => {
     expect((await send('POST', '/outfit-feedback', { kind: 'applied', garmentIds: ['a', 'a'] })).status).toBe(400)
   })
 
+  it('chưa cho phép phân tích tủ đồ thì lưu bộ và ghi đã mặc không ghi tín hiệu', async () => {
+    expect((await send('POST', '/saved-looks', { garmentIds: ['shirt', 'jeans'] })).status).toBe(201)
+    expect((await send('PUT', `/worn-log/${utcDate()}`, { garmentIds: ['shirt', 'jeans'] })).status).toBe(200)
+    expect(repository.listFeedbackSince('user-1', '1970-01-01T00:00:00.000Z', 100)).toEqual([])
+    repository.setWardrobeAnalysisConsent('user-1', true)
+    const affinity = await (await send('GET', '/outfit-feedback/affinity')).json() as { eventCount: number }
+    expect(affinity.eventCount).toBe(0)
+  })
+
   it('tính điểm gu từ tín hiệu, cả lưu bộ và ghi đã mặc', async () => {
+    repository.setWardrobeAnalysisConsent('user-1', true)
     expect((await send('POST', '/outfit-feedback', { kind: 'applied', garmentIds: ['shirt', 'jeans'] })).status).toBe(204)
     expect((await send('POST', '/outfit-feedback', { kind: 'swapped', garmentIds: ['shirt', 'shorts'], removedId: 'shorts' })).status).toBe(204)
     expect((await send('POST', '/saved-looks', { garmentIds: ['shirt', 'jeans'] })).status).toBe(201)

@@ -7,9 +7,9 @@ import { apiRequest } from '@/services/api-client';
 import { readLastRecommendations, writeLastRecommendations } from '@/services/device-store';
 import type { WeatherNow } from '@/services/weather';
 import type { Garment, OutfitSuggestion, RecommendationResponse } from '@/types/api';
-import { defaultVibe, outfitTitle, SCORE_TIER_LABELS, VIBE_OPTIONS, type Vibe } from '../../../src/shared/recommendation/vibes';
+import { defaultVibe, localizeOutfitExplanation, outfitTitle, SCORE_TIER_LABELS, VIBE_OPTIONS, type Vibe } from '../../../src/shared/recommendation/vibes';
 import type { WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
-import { t } from '@/i18n';
+import { appLanguage, t } from '@/i18n';
 
 export type { ClosetGapInsight, RecommendationWeatherInput, Vibe };
 export { VIBE_OPTIONS };
@@ -25,7 +25,7 @@ export function getDefaultVibe(): Vibe {
 }
 
 /** Nhãn mức điểm của bộ luật (Xuất sắc / Tốt / Chấp nhận được), kèm điểm. */
-export function outfitScoreLabel(outfit: RecommendedOutfit, language: WardrobeLanguage = 'vi'): string {
+export function outfitScoreLabel(outfit: RecommendedOutfit, language: WardrobeLanguage = appLanguage()): string {
   return SCORE_TIER_LABELS[language][outfit.tier] + ' · ' + outfit.score;
 }
 
@@ -103,7 +103,7 @@ function appendWeatherNuance(
 const toOutfit = (outfit: OutfitSuggestion, weather: WeatherNow | null): RecommendedOutfit => ({
   ...outfit,
   title: outfitTitle(outfit.slots),
-  explanation: appendWeatherNuance(outfit.explanation, weather),
+  explanation: localizeOutfitExplanation(appendWeatherNuance(outfit.explanation, weather), appLanguage()),
 });
 
 /** Nằm dưới tiền tố 'garments': thêm/sửa/xoá đồ (invalidate ['garments']) tự làm mới gợi ý. */
@@ -114,6 +114,8 @@ export type RecommendResult = {
   /** Khoảng trống tủ đồ (phân tích trên máy) khi chưa có bộ nào. */
   gapInsights: ClosetGapInsight[];
   missingShoes: boolean;
+  /** Lựa chọn phân tích tủ đồ từ máy chủ; chỉ lấy từ kết quả mới (không phải bản đã lưu), undefined khi chưa biết. */
+  analysisConsent: boolean | null | undefined;
   isLoading: boolean;
   /** Đang hiện kết quả đã lưu vì không tải được bản mới. */
   isStale: boolean;
@@ -166,6 +168,7 @@ export function useOutfitRecommendations(garments: Garment[], vibe: Vibe, weathe
     outfits,
     gapInsights: outfits.length === 0 && query.isSuccess ? analyzeClosetGaps(garments, weatherInput) : [],
     missingShoes: query.data?.data.missingShoes ?? false,
+    analysisConsent: query.data && !query.data.stale ? query.data.data.analysisConsent : undefined,
     isLoading: query.isPending && enabled,
     isStale: Boolean(query.data?.stale),
     isError: failed,

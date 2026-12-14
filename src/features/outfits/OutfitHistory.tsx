@@ -3,7 +3,7 @@ import { matchOutfits } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'
 import { tryOnApi } from '../../services/try-on-api'
 import { ShareOutfitPoll } from '../social/ShareOutfitPoll'
-import { ArrowLeft, Images, LoaderCircle, Maximize2, Pencil, RefreshCw, Shirt, Sparkles, Trash2, Users, X } from 'lucide-react'
+import { ArrowLeft, ImagePlus, Images, LoaderCircle, Maximize2, Pencil, RefreshCw, Shirt, Sparkles, Trash2, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { KocFeedPost } from '../../../server/koc/types'
@@ -25,6 +25,8 @@ type OutfitHistoryProps = {
   isLoading: boolean
   error: string | null
   onDelete: (id: string) => Promise<void>
+  /** Tải một ảnh bộ đồ lên trực tiếp; không có = ẩn nút tải ảnh. */
+  onUploadPhoto?: (file: File) => Promise<void>
   onBack: () => void
   onUpdateOutfit?: (id: string, updates: Partial<SavedOutfit>) => void
   /**
@@ -48,6 +50,7 @@ export function OutfitHistory({
   isLoading,
   error,
   onDelete,
+  onUploadPhoto,
   onBack,
   onUpdateOutfit,
   onEditInFitting,
@@ -55,6 +58,8 @@ export function OutfitHistory({
   allowSharedPolls = true,
 }: OutfitHistoryProps) {
   const [social, setSocial] = useState<SocialSnapshot | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const [socialFailed, setSocialFailed] = useState(false)
   const [socialAttempt, setSocialAttempt] = useState(0)
   useEffect(() => {
@@ -266,6 +271,32 @@ export function OutfitHistory({
                 <span>{t('Xin ý kiến bạn bè')}</span>
               </button>
             )}
+            {onUploadPhoto && (
+              <label className={`inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-bold text-ink shadow-2xs transition hover:bg-black/5 ${uploading || outfits.length >= maxSavedOutfits ? 'pointer-events-none opacity-50' : ''}`}>
+                {uploading ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : <ImagePlus size={14} aria-hidden="true" />}
+                <span>{t('Tải ảnh lên')}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={uploading || outfits.length >= maxSavedOutfits}
+                  onChange={async (event) => {
+                    const file = event.target.files?.[0]
+                    event.target.value = ''
+                    if (!file) return
+                    setUploading(true)
+                    setUploadError(null)
+                    try {
+                      await onUploadPhoto(file)
+                    } catch (cause) {
+                      setUploadError(cause instanceof Error ? cause.message : t('Chưa tải được ảnh. Vui lòng thử lại.'))
+                    } finally {
+                      setUploading(false)
+                    }
+                  }}
+                />
+              </label>
+            )}
             <span className="rounded-full border border-black/[0.07] bg-black/[0.035] px-3 py-2 text-xs font-bold text-ink/65">
               {outfits.length}/{maxSavedOutfits}{' '}{t('bộ')}</span>
             <button
@@ -289,6 +320,11 @@ export function OutfitHistory({
           {error && (
             <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700">
               {error}
+            </div>
+          )}
+          {uploadError && (
+            <div role="alert" className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700">
+              {uploadError}
             </div>
           )}
 
@@ -322,7 +358,6 @@ export function OutfitHistory({
                   <Images size={20} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-ink">{t('Chưa có bộ đồ nào được lưu')}</h3>
-                <p className="mt-2 text-xs text-ink/60">{t('Khi bạn thử đồ trong phòng thử và bấm lưu kết quả, các bộ đồ hoàn chỉnh sẽ xuất hiện ở đây để xem lại bất cứ lúc nào.')}</p>
                 <button
                   type="button"
                   onClick={onBack}

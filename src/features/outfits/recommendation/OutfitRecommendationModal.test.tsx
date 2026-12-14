@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
 vi.mock('../../../services/recommendation-api', () => api)
 vi.mock('../../../services/outfit-feedback-api', () => ({ sendOutfitFeedback: vi.fn(), fetchOutfitAffinity: vi.fn() }))
 vi.mock('../../../services/style-profile-api', () => ({ migrateLegacyStylePreferences: vi.fn().mockResolvedValue(undefined) }))
+const consentApi = vi.hoisted(() => ({ saveWardrobeAnalysisConsent: vi.fn() }))
+vi.mock('../../../services/wardrobe-analysis-consent-api', () => consentApi)
 
 const garment = (id: string, name: string, category: Garment['category']): Garment => ({
   id, name, category,
@@ -76,7 +78,7 @@ describe('OutfitRecommendationModal', () => {
   it('hiện nhãn mức điểm Xuất sắc cho bộ tốt nhất', async () => {
     renderModal()
     expect(await screen.findByText(/Xuất sắc/)).toBeInTheDocument()
-    expect(screen.getByText(/Áo thun trắng cotton phối Quần tây xám chỉn chu/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đổi áo khác' })).toBeInTheDocument()
   })
 
   it('tủ chưa có giày hiện lời nhắc thêm giày', async () => {
@@ -90,8 +92,38 @@ describe('OutfitRecommendationModal', () => {
     api.readCachedRecommendations.mockReturnValue(response())
     renderModal()
     expect(await screen.findByRole('button', { name: /Thử lại/ })).toBeInTheDocument()
-    expect(screen.getByText(/Áo thun trắng cotton phối Quần tây xám chỉn chu/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Đổi áo khác' })).toBeInTheDocument()
     expect(api.readCachedRecommendations).toHaveBeenCalledWith('u1', expect.objectContaining({ vibe: expect.any(String) }))
+  })
+
+  it('analysisConsent null hiện thẻ xin phép; bấm Cho phép lưu true rồi tải lại gợi ý', async () => {
+    api.fetchRecommendations.mockResolvedValue(response({ analysisConsent: null }))
+    consentApi.saveWardrobeAnalysisConsent.mockResolvedValue(true)
+    renderModal()
+    expect(await screen.findByText('Cho phép Fitsy phân tích tủ đồ?')).toBeInTheDocument()
+    const callsBefore = api.fetchRecommendations.mock.calls.length
+    api.fetchRecommendations.mockResolvedValue(response({ analysisConsent: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cho phép' }))
+    await waitFor(() => expect(consentApi.saveWardrobeAnalysisConsent).toHaveBeenCalledWith(true))
+    await waitFor(() => expect(screen.queryByText('Cho phép Fitsy phân tích tủ đồ?')).toBeNull())
+    await act(async () => { await vi.advanceTimersByTimeAsync(300) })
+    expect(api.fetchRecommendations.mock.calls.length).toBeGreaterThan(callsBefore)
+  })
+
+  it('lưu lựa chọn lỗi thì giữ thẻ và hiện lỗi', async () => {
+    api.fetchRecommendations.mockResolvedValue(response({ analysisConsent: null }))
+    consentApi.saveWardrobeAnalysisConsent.mockRejectedValue(new Error('Không lưu được'))
+    renderModal()
+    fireEvent.click(await screen.findByRole('button', { name: 'Không, cảm ơn' }))
+    expect(await screen.findByText('Không lưu được')).toBeInTheDocument()
+    expect(screen.getByText('Cho phép Fitsy phân tích tủ đồ?')).toBeInTheDocument()
+  })
+
+  it.each([true, false])('analysisConsent %s thì không hiện thẻ xin phép', async (value) => {
+    api.fetchRecommendations.mockResolvedValue(response({ analysisConsent: value }))
+    renderModal()
+    expect(await screen.findByText(/Xuất sắc/)).toBeInTheDocument()
+    expect(screen.queryByText('Cho phép Fitsy phân tích tủ đồ?')).toBeNull()
   })
 
   it('bấm đổi áo gọi API đổi món với ô tops và id các món', async () => {

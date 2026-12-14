@@ -5,7 +5,7 @@ import { PressableScale } from '@/components/pressable-scale';
 import { haptic } from '@/services/haptics';
 import { VIBE_OPTIONS, type Vibe } from '@/services/recommendation';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
-import { t } from '@/i18n';
+import { appLanguage, t } from '@/i18n';
 
 type VibeChipsProps = {
   value: Vibe;
@@ -16,6 +16,7 @@ type VibeChipsProps = {
 export function VibeChips({ value, onChange, disabled = false }: VibeChipsProps) {
   const colors = useColors();
   const brand = useBrandColors();
+  const language = appLanguage();
 
   const handleSelect = (next: Vibe) => {
     if (disabled || next === value) return;
@@ -36,7 +37,7 @@ export function VibeChips({ value, onChange, disabled = false }: VibeChipsProps)
               key={item.id}
               accessibilityRole="tab"
               accessibilityState={{ selected: active, disabled }}
-              accessibilityLabel={t('Tính chất {0}', item.label.vi)}
+              accessibilityLabel={t('Tính chất {0}', item.label[language])}
               disabled={disabled}
               scaleTo={0.96}
               hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -61,7 +62,7 @@ export function VibeChips({ value, onChange, disabled = false }: VibeChipsProps)
                   color: active ? colors.onBrand : colors.label,
                   fontSize: 13,
                 }}>
-                {item.label.vi}
+                {item.label[language]}
               </AppText>
             </PressableScale>
           );

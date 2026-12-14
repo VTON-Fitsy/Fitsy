@@ -9,6 +9,8 @@ export type ExtractedGarmentCard = {
   previewUrl: string
   selected: boolean
   attributes?: GarmentAttributes
+  /** Tên AI đặt bằng cả tiếng Việt và tiếng Anh. */
+  names?: { vi: string; en: string }
 }
 
 export type GarmentZoomImage = {
