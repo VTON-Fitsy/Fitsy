@@ -108,6 +108,11 @@ export class ThumbnailService {
 
 /** Cỡ được xin nhiều nhất (lưới tủ đồ, outfit, kết quả): tạo sẵn ngay khi ảnh được lưu. */
 export const WARM_THUMBNAIL_WIDTH: ThumbnailWidth = 320
+/**
+ * P8: lưới ảnh dùng srcSet 320w/640w nên màn hình mật độ cao (hầu hết điện thoại) xin bản 640, trước đây
+ * phải tạo lúc có người xem. Tạo sẵn cả hai, lần lượt (bản 320 trước) trong hàng chờ một luồng.
+ */
+export const WARM_THUMBNAIL_WIDTHS: readonly ThumbnailWidth[] = [WARM_THUMBNAIL_WIDTH, 640]
 
 /**
  * Bọc storage để mỗi ảnh vừa lưu được tạo sẵn ảnh thu nhỏ 320px ở nền.
@@ -119,7 +124,9 @@ export function withThumbnailWarmup(storage: ImageStorage, service = new Thumbna
   const save: ImageStorage['save'] = async (buffer, mimeType) => {
     const key = await storage.save(buffer, mimeType)
     if (mimeType.startsWith('image/') && !isThumbnailKey(key)) {
-      service.ensure(key, WARM_THUMBNAIL_WIDTH).catch((error: unknown) => {
+      void (async () => {
+        for (const width of WARM_THUMBNAIL_WIDTHS) await service.ensure(key, width)
+      })().catch((error: unknown) => {
         console.warn('[thumbnail] warmup failed:', error instanceof Error ? error.message : 'Unknown error')
       })
     }
