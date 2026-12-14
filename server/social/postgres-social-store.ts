@@ -380,18 +380,23 @@ export class PostgresSocialStore implements SocialService {
     const age = today.getUTCFullYear() - date.getUTCFullYear() - (today.getUTCMonth() < date.getUTCMonth() || (today.getUTCMonth() === date.getUTCMonth() && today.getUTCDate() < date.getUTCDate()) ? 1 : 0)
     return age < 18
   }
-  private notice(state: State, userId: string, actor: string, kind: Notice['kind'], targetId: string) { state.notices.push({ id: randomUUID(), userId, actor, kind, targetId, read: false, createdAt: Date.now() }) }
+  private notice(state: State, userId: string, actor: string, kind: Notice['kind'], targetId: string) {
+    // Thời điểm tăng dần theo người nhận để thứ tự không phụ thuộc id ngẫu nhiên khi hai thông báo cùng một mili giây.
+    const last = state.notices.reduce((max, notice) => notice.userId === userId ? Math.max(max, notice.createdAt) : max, 0)
+    state.notices.push({ id: randomUUID(), userId, actor, kind, targetId, read: false, createdAt: Math.max(Date.now(), last + 1) })
+  }
   /** KOC không tham gia xin ý kiến: không nhận, không thấy bình chọn (kể cả của bạn bè cũ). */
   private isKoc(context: Context, id: string) { return context.users.some(item => item.id === id && item.role === 'koc') }
   private activeRecipients(state: State, context: Context, poll: Poll) { return poll.recipients.filter(id => !this.isKoc(context, id) && !this.blocked(state, poll.ownerId, id) && (this.friend(state, poll.ownerId, id) || Boolean(poll.visibility === 'public' && state.follows.some(([follower, creator]) => follower === id && creator === poll.ownerId)))) }
   private ownerOutfits(context: Context, ownerId: string) { return context.outfits.filter(outfit => outfit.ownerId === ownerId) }
-  private visiblePoll(state: State, context: Context, poll: Poll, user: string) { return (poll.ownerId === user || this.activeRecipients(state, context, poll).includes(user)) && (poll.imageOptions?.length ? true : poll.outfitIds.every(id => this.ownerOutfits(context, poll.ownerId).some(outfit => outfit.id === id))) }
+  /** Bình chọn đã kết thúc (hết hạn hoặc chủ kết thúc sớm) chỉ còn chủ bình chọn thấy. */
+  private pollEnded(poll: Poll) { return poll.closed || poll.expiresAt <= Date.now() }
+  private visiblePoll(state: State, context: Context, poll: Poll, user: string) { if (poll.ownerId !== user && this.pollEnded(poll)) return false; return (poll.ownerId === user || this.activeRecipients(state, context, poll).includes(user)) && (poll.imageOptions?.length ? true : poll.outfitIds.every(id => this.ownerOutfits(context, poll.ownerId).some(outfit => outfit.id === id))) }
   private pollNeedsResult(poll: Poll) { return !poll.notified && (poll.closed || poll.expiresAt <= Date.now()) }
   private endExpired(state: State, context: Context, only?: Set<string>) {
     for (const poll of state.polls) if ((!only || only.has(poll.id)) && this.pollNeedsResult(poll)) {
       poll.notified = true
       this.notice(state, poll.ownerId, poll.ownerId, 'result', poll.id)
-      for (const id of this.activeRecipients(state, context, poll)) this.notice(state, id, poll.ownerId, 'result', poll.id)
     }
   }
   private poll(state: State, context: Context, poll: Poll, viewer: string): SocialPoll {
@@ -460,21 +465,57 @@ export class PostgresSocialStore implements SocialService {
       ({ state, context } = await this.load(this.pool, [user], { mode: 'notifications' }))
     }
     if (!state.profiles.some(profile => profile.id === user)) return fail('Không tìm thấy người dùng.', 404)
-    return this.notificationList(state, context, user)
+    const hidden = await this.hiddenFor(user)
+    return this.notificationList(state, context, user).filter(item => !(item.kind === 'poll' || item.kind === 'result') || !hidden.polls.has(item.targetId))
   }
 
-  /** Bỏ bài người xem đã ẩn. Chưa chạy migration 033 thì coi như chưa ẩn gì, bảng tin vẫn tải được. */
-  private async withoutHidden(snapshot: SocialSnapshot, user: string): Promise<SocialSnapshot> {
-    let rows: Array<{ post_id: string }>
+  /** Id trong một bảng ẩn của người xem. Chưa chạy migration (033 bài, 040 bình chọn) thì coi như chưa ẩn gì. */
+  private async hiddenIds(sql: string, user: string): Promise<Set<string>> {
     try {
-      rows = (await this.pool.query<{ post_id: string }>('SELECT post_id FROM social_hidden_posts WHERE user_id = $1', [user])).rows
+      return new Set((await this.pool.query<{ id: string }>(sql, [user])).rows.map(row => row.id))
     } catch (error) {
       if ((error as { code?: string }).code !== '42P01') throw error
-      return snapshot
+      return new Set()
     }
-    if (!rows.length) return snapshot
-    const hidden = new Set(rows.map(row => row.post_id))
-    return { ...snapshot, posts: snapshot.posts.filter(post => !hidden.has(post.id)), creatorFeed: snapshot.creatorFeed.filter(post => !hidden.has(post.id)) }
+  }
+
+  /** Bài và bình chọn người xem đã ẩn (tự ẩn trên bảng tin, hoặc đã báo cáo). */
+  private async hiddenFor(user: string): Promise<{ posts: Set<string>; polls: Set<string> }> {
+    const [posts, polls] = await Promise.all([
+      this.hiddenIds('SELECT post_id AS id FROM social_hidden_posts WHERE user_id = $1', user),
+      this.hiddenIds('SELECT poll_id AS id FROM social_hidden_polls WHERE user_id = $1', user),
+    ])
+    return { posts, polls }
+  }
+
+  /** Bỏ bài và bình chọn người xem đã ẩn khỏi bảng tin, kể cả thông báo trỏ tới bình chọn đã ẩn. */
+  private async withoutHidden(snapshot: SocialSnapshot, user: string): Promise<SocialSnapshot> {
+    const hidden = await this.hiddenFor(user)
+    if (!hidden.posts.size && !hidden.polls.size) return snapshot
+    return {
+      ...snapshot,
+      posts: snapshot.posts.filter(post => !hidden.posts.has(post.id)),
+      creatorFeed: snapshot.creatorFeed.filter(post => !hidden.posts.has(post.id)),
+      polls: snapshot.polls.filter(poll => !hidden.polls.has(poll.id)),
+      notifications: snapshot.notifications.filter(item => !(item.kind === 'poll' || item.kind === 'result') || !hidden.polls.has(item.targetId)),
+    }
+  }
+
+  /** Báo cáo một bài hoặc bình chọn: ẩn luôn nội dung đó với người báo cáo (chỉ nội dung của người bị báo cáo). */
+  private async hideReported(user: string, target: string, body: Record<string, unknown>): Promise<void> {
+    const ignoreMissingTable = (error: unknown) => { if ((error as { code?: string }).code !== '42P01') throw error }
+    if (typeof body.postId === 'string' && isUuid(body.postId)) {
+      await this.pool.query(
+        `INSERT INTO social_hidden_posts(user_id, post_id)
+         SELECT $1, id FROM social_posts WHERE id = $2 AND owner_id = $3 AND owner_id <> $1
+         ON CONFLICT (user_id, post_id) DO NOTHING`, [user, body.postId, target]).catch(ignoreMissingTable)
+    }
+    if (typeof body.pollId === 'string' && isUuid(body.pollId)) {
+      await this.pool.query(
+        `INSERT INTO social_hidden_polls(user_id, poll_id)
+         SELECT $1, id FROM social_polls WHERE id = $2 AND owner_id = $3 AND owner_id <> $1
+         ON CONFLICT (user_id, poll_id) DO NOTHING`, [user, body.pollId, target]).catch(ignoreMissingTable)
+    }
   }
 
   /** "Ẩn" / "Hoàn tác ẩn" một bài của người khác khỏi bảng tin của riêng mình. */
@@ -583,12 +624,13 @@ export class PostgresSocialStore implements SocialService {
       following: state.follows.some(([follower, creator]) => follower === user && creator === target),
     }
     if (!allowed) return { ...header, posts: [], outfits: [], polls: [], locked: true }
+    const hidden = user === target ? { posts: new Set<string>(), polls: new Set<string>() } : await this.hiddenFor(user)
     return {
       ...header,
       locked: false,
-      posts: state.posts.filter(post => post.ownerId === target && this.visiblePost(state, context, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt),
+      posts: state.posts.filter(post => post.ownerId === target && !hidden.posts.has(post.id) && this.visiblePost(state, context, post, user)).map(post => this.socialPost(state, context, post)).sort((a, b) => b.createdAt - a.createdAt),
       outfits: this.ownerOutfits(context, target).filter(outfit => this.canViewOutfit(state, context, user, target, outfit.id)).map(outfit => this.sharedOutfit(state, context, outfit, user)),
-      polls: state.polls.filter(poll => poll.ownerId === target && this.visiblePoll(state, context, poll, user)).map(poll => this.poll(state, context, poll, user)).sort((a, b) => b.createdAt - a.createdAt),
+      polls: state.polls.filter(poll => poll.ownerId === target && !hidden.polls.has(poll.id) && this.visiblePoll(state, context, poll, user)).map(poll => this.poll(state, context, poll, user)).sort((a, b) => b.createdAt - a.createdAt),
     }
   }
 
@@ -717,8 +759,8 @@ export class PostgresSocialStore implements SocialService {
     await withTransaction(this.pool, async client => {
       await this.lock(client, [userId])
       await client.query(
-        `INSERT INTO social_notifications(id, user_id, actor_id, kind, target_id)
-         SELECT $1, $2, $3, $4, $5
+        `INSERT INTO social_notifications(id, user_id, actor_id, kind, target_id, created_at)
+         SELECT $1, $2, $3, $4, $5, GREATEST(now(), (SELECT max(created_at) + interval '1 millisecond' FROM social_notifications WHERE user_id = $2))
          WHERE EXISTS (SELECT 1 FROM profiles WHERE id = $2) AND EXISTS (SELECT 1 FROM profiles WHERE id = $3)`,
         [randomUUID(), userId, actorId, kind, targetId])
     })
@@ -754,6 +796,12 @@ export class PostgresSocialStore implements SocialService {
       await this.setHidden(user, body.id, action === 'post-hide')
       return this.snapshot(user)
     }
+    if (action === 'notification-delete') {
+      // Chỉ xoá thông báo gửi cho chính mình; không có id thì xoá hết.
+      if (body.id !== undefined && (typeof body.id !== 'string' || !isUuid(body.id))) fail('Thông báo không còn tồn tại.', 404)
+      await this.pool.query('DELETE FROM social_notifications WHERE user_id = $1 AND ($2::uuid IS NULL OR id = $2::uuid)', [user, body.id ?? null])
+      return this.snapshot(user)
+    }
     if (action === 'settings' && typeof body.username === 'string') {
       const taken = await this.pool.query('SELECT 1 FROM social_profiles WHERE username = $1 AND user_id <> $2', [body.username.trim().toLowerCase(), user])
       if (taken.rows.length) fail('Username đã được sử dụng.', 409)
@@ -777,10 +825,12 @@ export class PostgresSocialStore implements SocialService {
         const constraint = (error as { constraint?: string }).constraint ?? ''
         if (constraint.includes('username')) fail('Username đã được sử dụng.', 409)
         if (constraint.includes('friend_requests')) fail('Đã có lời mời đang chờ.')
-        fail('Thao tác vừa được thực hiện. Vui lòng tải lại.', 409)
-      }
-      throw error
+        // Đã có báo cáo đang mở về người này: báo cáo thêm một bài vẫn ẩn bài đó với người báo cáo.
+        const contentReport = action === 'report' && constraint.includes('user_reports') && Boolean(body.postId || body.pollId)
+        if (!contentReport) fail('Thao tác vừa được thực hiện. Vui lòng tải lại.', 409)
+      } else throw error
     }
+    if (action === 'report') await this.hideReported(user, target, body)
     return this.snapshot(user)
   }
 

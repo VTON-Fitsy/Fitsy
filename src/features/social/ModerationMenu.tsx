@@ -140,7 +140,7 @@ export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete,
       ownerName={ownerName}
       onCancel={() => setDialog(null)}
       onSubmit={async (reason, detail, alsoBlock) => {
-        const ok = await act('report', { targetId: ownerId, reason: reportReasonText(reason, subject, detail) })
+        const ok = await act('report', { targetId: ownerId, reason: reportReasonText(reason, subject, detail), ...(subject.kind === 'post' && subject.id ? { postId: subject.id } : {}), ...(subject.kind === 'poll' && subject.id ? { pollId: subject.id } : {}) })
         if (!ok) return false
         const blocked = alsoBlock && await act('block', { targetId: ownerId })
         setDialog(null)

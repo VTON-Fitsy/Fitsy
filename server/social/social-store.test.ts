@@ -141,6 +141,23 @@ it('requires invite codes for unknown ages and protects private profile data',()
   expect(()=>social.act('alice','poll-create',{outfitIds:['one'],recipientIds:['outsider'],hours:24})).toThrow()
   expect(()=>social.act('bob','poll-delete',{id:p.id})).toThrow()
  })
+ it('ẩn bài/bình chọn với người báo cáo, xoá thông báo của mình, bình chọn kết thúc chỉ chủ thấy',()=>{
+  const p=poll()
+  social.act('alice','post-create',{imageUrls:['/uploads/r.webp'],caption:'Báo cáo thử',visibility:'friends',groupIds:[]})
+  const post=social.snapshot('bob').posts[0]!
+  expect(social.act('bob','report',{targetId:'alice',reason:'Spam quảng cáo',postId:post.id}).posts).toHaveLength(0)
+  expect(social.act('bob','report',{targetId:'alice',reason:'Spam quảng cáo',pollId:p.id}).polls).toHaveLength(0)
+  expect(social.snapshot('carol').posts).toHaveLength(1)
+  expect(social.snapshot('carol').polls).toHaveLength(1)
+  const notice=social.snapshot('carol').notifications[0]!
+  social.act('bob','notification-delete',{id:notice.id})
+  expect(social.snapshot('carol').notifications.map(n=>n.id)).toContain(notice.id)
+  expect(social.act('carol','notification-delete',{id:notice.id}).notifications.map(n=>n.id)).not.toContain(notice.id)
+  social.act('alice','poll-close',{id:p.id})
+  expect(social.snapshot('carol').polls).toEqual([])
+  expect(social.snapshot('alice').polls.map(x=>x.id)).toEqual([p.id])
+  expect(social.act('carol','notification-delete',{}).notifications).toEqual([])
+ })
  it('stores reports and limits minor invitation settings',()=>{
   const result=social.act('alice','settings',{username:'alice_1',birthDate:'2015-01-01',invitePolicy:'everyone'})
   expect(result.me.invitePolicy).toBe('known')

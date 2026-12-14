@@ -39,14 +39,15 @@ export default function ReportRoute() {
   const submit = useMutation({
     mutationFn: async () => {
       if (!params.targetId || !reason) throw new Error(t('Hãy chọn lý do báo cáo.'));
-      let snapshot = await postSocial('report', { targetId: params.targetId, reason: reportReasonText(reason, { kind, id: params.id }, detail) });
+      const content = kind === 'post' && params.id ? { postId: params.id } : kind === 'poll' && params.id ? { pollId: params.id } : {};
+      let snapshot = await postSocial('report', { targetId: params.targetId, reason: reportReasonText(reason, { kind, id: params.id }, detail), ...content });
       if (alsoBlock) snapshot = await postSocial('block', { targetId: params.targetId });
       return snapshot;
     },
     onSuccess: (snapshot) => {
       haptic.success();
       queryClient.setQueryData(['social'], snapshot);
-      if (alsoBlock) void queryClient.invalidateQueries({ queryKey: ['social-profile'] });
+      void queryClient.invalidateQueries({ queryKey: ['social-profile'] });
       router.back();
     },
   });

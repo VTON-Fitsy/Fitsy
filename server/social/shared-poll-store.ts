@@ -41,8 +41,12 @@ export class SharedPollStore {
     return count === 1 ? {slug,expires} : null
   }
   async list(owner: string) {
-    return (await this.db.rows('SELECT p.slug,p.expires '+linkedImages+' WHERE p.owner=? ORDER BY p.expires DESC',[owner]))
-      .map(row=>({slug: String(row.slug), expires:Number(row.expires)}))
+    // Kết quả chỉ chủ bình chọn xem được (người khác không thấy khi đã kết thúc).
+    return (await this.db.rows(`SELECT p.slug,p.expires,
+      (SELECT COUNT(*) FROM public_poll_ballots WHERE slug=p.slug AND choice='A') AS a,
+      (SELECT COUNT(*) FROM public_poll_ballots WHERE slug=p.slug AND choice='B') AS b
+      `+linkedImages+' WHERE p.owner=? ORDER BY p.expires DESC',[owner]))
+      .map(row=>({slug: String(row.slug), expires:Number(row.expires), totals:{A:Number(row.a), B:Number(row.b)}}))
   }
   async revoke(owner: string, slug: string) {
     return (await this.db.change('DELETE FROM public_poll_links WHERE owner=? AND slug=?',[owner,slug])) === 1
@@ -56,7 +60,9 @@ export class SharedPollStore {
       ` + linkedImages + ' WHERE p.slug=?', [voter,voter,slug])
     if (!r) return null
     const expired = Number(r.expires) <= Date.now()
-    const show = !Number(r.blind) || !!r.mine || expired
+    // Bình chọn đã kết thúc thì ẩn với người khác: không còn ảnh, phiếu hay kết quả; chủ xem kết quả trong danh sách của mình.
+    if (expired) return {expires:Number(r.expires), expired, choice:null, reaction:null, reactions:{}, totals:null}
+    const show = !Number(r.blind) || !!r.mine
     const counts = show ? await this.db.rows('SELECT reaction,COUNT(*) AS n FROM public_poll_ballots WHERE slug=? AND reaction IS NOT NULL GROUP BY reaction',[slug]) : []
     return {expires:Number(r.expires), expired, choice:r.mine ?? null, reaction:r.my_reaction ?? null,
       reactions: Object.fromEntries(counts.map(row => [String(row.reaction),Number(row.n)])), totals:show ? {A:Number(r.a), B:Number(r.b)} : null}
