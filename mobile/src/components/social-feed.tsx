@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState, type ReactElement } from 'react';
-import { Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
@@ -19,8 +19,8 @@ import { useChromeScroll } from '@/providers/chrome-provider';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
-import type { SocialPost, SocialSnapshot } from '@/types/api';
-import { FEED_PAGE_SIZE, mergeFeed } from '../../../src/shared/social/feed';
+import type { SocialPoll, SocialPost, SocialSnapshot } from '@/types/api';
+import { FEED_PAGE_SIZE, mergeFeed, type FeedEntry } from '../../../src/shared/social/feed';
 import { t } from '@/i18n';
 
 const VISIBILITY_LABEL = { private: t('Chỉ mình tôi'), friends: t('Bạn bè'), groups: t('Nhóm'), public: t('Công khai') } as const;
@@ -48,35 +48,43 @@ export function SocialFeed({ header }: { header: ReactElement }) {
     : [];
   const shown = entries.slice(0, visible);
 
-  return <ScrollView
-    contentInsetAdjustmentBehavior="automatic"
-    scrollEventThrottle={16}
-    onScroll={onChromeScroll}
-    refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
-    contentContainerStyle={{ paddingBottom: spacing.xxl, gap: spacing.md }}>
+  // P11: FlatList chỉ dựng các thẻ gần màn hình, nên bấm "Xem thêm" nhiều lần không giữ hết ảnh trong bộ nhớ.
+  const listHeader = <View style={{ gap: spacing.md }}>
     {header}
     <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md }}>
       <AppButton title={t('Đăng ảnh')} icon="photo" onPress={() => router.push('/post-create')} style={{ flex: 1 }}/>
       {!isKoc && <AppButton title={t('Tạo bình chọn')} icon="people" variant="secondary" onPress={() => router.push('/poll-create')} style={{ flex: 1 }}/>}
     </View>
-    {query.error
+  </View>;
+
+  return <FlatList<FeedEntry<SocialPost, SocialPoll>>
+    data={query.error || !data ? [] : shown}
+    keyExtractor={(entry) => entry.kind + '-' + entry.id}
+    renderItem={({ item: entry }) => entry.kind === 'post'
+      ? <FeedPostCard post={entry.post} me={me} now={now}/>
+      : <View style={{ paddingHorizontal: spacing.md }}><PollSummaryCard poll={entry.poll} now={now} viewerId={me}/></View>}
+    extraData={now}
+    initialNumToRender={4}
+    windowSize={7}
+    contentInsetAdjustmentBehavior="automatic"
+    scrollEventThrottle={16}
+    onScroll={onChromeScroll}
+    refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
+    contentContainerStyle={{ paddingBottom: spacing.xxl, gap: spacing.md }}
+    ListHeaderComponent={listHeader}
+    ListEmptyComponent={query.error
       ? <ScreenError message={query.error instanceof Error ? query.error.message : t('Chưa tải được bảng tin')} onRetry={() => void query.refetch()}/>
       : !data
         ? <View accessibilityRole="progressbar" accessibilityLabel={t('Đang tải…')} style={{ paddingHorizontal: spacing.md }}><ListSkeleton/></View>
-        : entries.length === 0
-          ? <GridEmpty title={t('Chưa có outfit nào')} text={t('Tải ảnh để chia sẻ với bạn bè hoặc tạo bình chọn.')}/>
-          : <View style={{ gap: spacing.md }}>
-              {shown.map((entry) => entry.kind === 'post'
-                ? <FeedPostCard key={'post-' + entry.id} post={entry.post} me={me} now={now}/>
-                : <View key={'poll-' + entry.id} style={{ paddingHorizontal: spacing.md }}><PollSummaryCard poll={entry.poll} now={now} viewerId={me}/></View>)}
-              {entries.length > shown.length && <Pressable
-                accessibilityRole="button"
-                onPress={() => setVisible((count) => count + FEED_PAGE_SIZE)}
-                style={{ alignSelf: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator }}>
-                <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{t('Xem thêm')}</AppText>
-              </Pressable>}
-            </View>}
-  </ScrollView>;
+        : <GridEmpty title={t('Chưa có outfit nào')} text={t('Tải ảnh để chia sẻ với bạn bè hoặc tạo bình chọn.')}/>}
+    ListFooterComponent={entries.length > shown.length && !query.error
+      ? <Pressable
+          accessibilityRole="button"
+          onPress={() => setVisible((count) => count + FEED_PAGE_SIZE)}
+          style={{ alignSelf: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator }}>
+          <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{t('Xem thêm')}</AppText>
+        </Pressable>
+      : null}/>;
 }
 
 function FeedPostCard({ post, me, now }: { post: SocialPost; me?: string; now: number }) {
