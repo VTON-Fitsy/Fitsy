@@ -16,13 +16,13 @@ import { t as tx } from '../../i18n'
  * `items/XX-<món>.webp` là ảnh sản phẩm từng món hiện ở sidebar.
  */
 
-type RunwayItem = { name: string; src: string }
-type RunwayLook = { title: string; image: string; items: RunwayItem[] }
+export type RunwayItem = { name: string; src: string; slug: string }
+export type RunwayLook = { title: string; image: string; items: RunwayItem[] }
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const look = (n: number) => `/showcase/runway/look-${pad2(n)}.webp`
 const items = (n: number, list: [slug: string, name: string][]): RunwayItem[] =>
-  list.map(([slug, name]) => ({ name, src: `/showcase/runway/items/${pad2(n)}-${slug}.webp` }))
+  list.map(([slug, name]) => ({ name, slug, src:`/showcase/runway/items/${pad2(n)}-${slug}.webp` }))
 
 export const RUNWAY_LOOKS: RunwayLook[] = [
   {
@@ -160,7 +160,7 @@ function LetterReveal({ text, reduce }: { text: string; reduce: boolean }) {
 }
 
 export function RunwayShowcase({ onTryNow, copy, language }: {
-  onTryNow?: () => void
+  onTryNow?: (lookIndex?: number) => void
   copy: LandingCopy
   language: LandingLanguage
 }) {
@@ -503,7 +503,7 @@ export function RunwayShowcase({ onTryNow, copy, language }: {
               <div className="pointer-events-auto mt-3 flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
                 <button
                   type="button"
-                  onClick={(event) => { event.stopPropagation(); onTryNow?.() }}
+                  onClick={(event) => { event.stopPropagation(); onTryNow?.(shown) }}
                   onPointerEnter={() => setInteracting(true)}
                   onPointerLeave={() => { if (!stageRef.current?.contains(document.activeElement)) setInteracting(false) }}
                   className="text-[9px] font-semibold uppercase tracking-[0.2em] underline underline-offset-4 hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black"

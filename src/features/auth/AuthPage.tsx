@@ -14,6 +14,8 @@ import { authApi, type SocialProvider, type SocialProviders } from '../../servic
 import type { AuthUser } from '../../types/auth'
 import { BrandLogo } from '../../shared/components/BrandMark'
 import { t } from '../../i18n'
+import { appViewPaths } from '../../navigation'
+import { readPendingLook } from '../landing/pending-look'
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset'
 
@@ -140,7 +142,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
   const continueWith = (provider: SocialProvider) => {
     setError(null)
     setRedirectingTo(provider)
-    authApi.startSocialSignIn(provider, portal === 'creator' ? '/koc' : '/')
+    authApi.startSocialSignIn(provider, portal === 'creator' ? '/koc' : (readPendingLook() !== null ? appViewPaths.fitting : '/'))
   }
   const [success, setSuccess] = useState<string | null>(null)
 

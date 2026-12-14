@@ -9,6 +9,10 @@ import type { TryOnResultRecord } from './try-on-result.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
 import type { ListOptions } from '../http/pagination.js'
 
+/** Kết quả thiết lập ban đầu: hoàn tất hoặc bỏ qua. */
+export const ONBOARDING_STATUSES = ['completed', 'skipped'] as const
+export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number]
+
 export type DeletedUserData = {
   personImageKey: string | null
   resultImageKeys: string[]
@@ -79,6 +83,9 @@ export interface UserDataRepository {
   getWardrobeAnalysisConsent(userId: string): MaybePromise<boolean | null>
   /** Lưu lựa chọn; không cho phép thì xoá luôn tín hiệu hành vi đã ghi. */
   setWardrobeAnalysisConsent(userId: string, allowed: boolean): MaybePromise<boolean>
+  /** Trạng thái thiết lập ban đầu; null khi chưa hoàn tất/bỏ qua lần nào. */
+  getOnboardingStatus(userId: string): MaybePromise<OnboardingStatus | null>
+  setOnboardingStatus(userId: string, status: OnboardingStatus): MaybePromise<OnboardingStatus>
   clearAllUserData(userId: string): MaybePromise<DeletedUserData>
   close(): MaybePromise<void>
 }

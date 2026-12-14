@@ -7,7 +7,8 @@ import type { UserRole } from '../admin/types.js'
 /**
  * Display name from Auth metadata: our own `display_name` first, then the name a social
  * provider sends (Google: `full_name` / `name`), then the email's local part. Matches
- * `handle_new_auth_user()` (migration 010) so the API and `profiles` agree.
+ * `handle_new_auth_user()` (migration 036: chỉ chạy khi tạo tài khoản; đổi tên sau đó đồng bộ qua
+ * `handle_auth_user_updated()` chỉ từ `display_name`) so the API and `profiles` agree.
  */
 const displayNameFromMetadata = (metadata: Record<string, unknown> | undefined, email: string): string => {
   for (const key of ['display_name', 'full_name', 'name']) {

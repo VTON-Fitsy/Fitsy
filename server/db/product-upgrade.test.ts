@@ -30,6 +30,8 @@ it('upgrades a product database in place, preserves an existing account and refu
       '033_hidden_posts.sql',
       '034_garment_names.sql',
       '035_wardrobe_analysis_consent.sql',
+      '036_auth_profile_trigger_insert_only.sql',
+      '037_onboarding_states.sql',
     ])
     for (const migration of migrations.filter(m => m.name < '016')) await db.pool.query(migration.sql)
     const id = '22442244-2244-4244-8244-224422442244'
