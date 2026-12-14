@@ -363,7 +363,8 @@ if (isDevelopment) {
     },
   }))
   app.use((request, response, next) => {
-    if (request.method !== 'GET' || request.path.startsWith('/api/') || request.path.startsWith('/uploads/')) {
+    // L4: HEAD / phải trả như GET / (sendFile tự bỏ phần thân cho HEAD).
+    if ((request.method !== 'GET' && request.method !== 'HEAD') || request.path.startsWith('/api/') || request.path.startsWith('/uploads/')) {
       next()
       return
     }

@@ -7,7 +7,7 @@ import {
 } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import { GarmentExtractorService, MAX_DETECTED_TARGETS, parseNameLanguage } from './garment-extractor.js'
+import { GarmentExtractorService, isDefaultGarmentName, MAX_DETECTED_TARGETS, parseNameLanguage } from './garment-extractor.js'
 import type { SocialService } from '../social/social-service.js'
 import { runtimeConfig } from '../config/runtime-config.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
@@ -247,14 +247,24 @@ export function createGarmentRouter(
       const persist = request.body.persist === 'true' || request.body.persist === true
       if (persist) {
         const garments: GarmentResponse[] = []
+        // L21: món AI chỉ được tên mặc định theo loại ("Áo trong") thì đánh số "Áo trong 2", "Áo trong 3"… để dễ phân biệt.
+        const usedNames = new Set((await repository.list(request.authUser.id)).map(garment => garment.name))
+        const numbered = (name: string, names: ReturnType<typeof parseGarmentNames>, category: typeof items[number]['category']) => {
+          if (!isDefaultGarmentName(category, name) || !usedNames.has(name)) { usedNames.add(name); return { name, names } }
+          let index = 2
+          while (usedNames.has(`${name} ${index}`)) index += 1
+          usedNames.add(`${name} ${index}`)
+          return { name: `${name} ${index}`, names: names ? Object.fromEntries(Object.entries(names).map(([language, value]) => [language, `${value} ${index}`])) as typeof names : names }
+        }
         for (const item of items) {
           if (!item.studioImageUrl.startsWith('/uploads/')) continue
           const key = decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length))
+          const label = numbered(item.name.slice(0, 80) || 'Món đồ mới', parseGarmentNames(item.names), item.category)
           const record: GarmentRecord = {
             id: randomUUID(),
             userId: request.authUser.id,
-            name: item.name.slice(0, 80) || 'Món đồ mới',
-            names: parseGarmentNames(item.names),
+            name: label.name,
+            names: label.names,
             category: item.category,
             frontOriginalKey: key,
             frontProcessedKey: key,

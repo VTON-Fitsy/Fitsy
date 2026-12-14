@@ -234,7 +234,7 @@ export function UserProfilePage({
           ) : (
             <section className="mt-7">
               <nav className="mb-5 flex border-b border-black/[0.08]" aria-label={t('Nội dung hồ sơ')}>
-                {([['posts', t('Bài đăng')], ['outfits', 'Outfits']] as const).map(([key, label]) => (
+                {([['posts', t('Bài đăng')], ['outfits', t('Các bộ phối đồ')]] as const).map(([key, label]) => (
                   <button
                     key={key}
                     aria-pressed={tab === key}

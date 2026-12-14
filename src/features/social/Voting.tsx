@@ -193,10 +193,9 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
             ? <button type="button" onClick={() => onProfile(poll.owner.id)} className="block max-w-full truncate text-left text-sm font-bold text-ink hover:underline">{poll.owner.name}</button>
             : <p className="truncate text-sm font-bold text-ink">{poll.owner.name}</p>}
           <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink/40">
-            <Clock size={11} />
-            {poll.closed ? t('Bình chọn đã đóng') : t('Còn {0}', remainingText)}
-            <span aria-hidden="true">·</span>
-            {total}{' '}{t('lượt chọn')}</p>
+            {/* L18: trạng thái "Đã kết thúc" đã có ở nhãn bên phải; ở đây chỉ còn thời gian và số phiếu. */}
+            {!poll.closed && <><Clock size={11} />{t('Còn {0}', remainingText)}<span aria-hidden="true">·</span></>}
+            {total}{' '}{t('phiếu')}</p>
         </div>
         <span className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold ${
           poll.closed ? 'bg-black/[0.055] text-ink/55' : poll.myVote ? 'bg-sage-100 text-sage-700' : owner ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-600'

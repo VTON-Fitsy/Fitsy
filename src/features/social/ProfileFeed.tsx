@@ -28,7 +28,7 @@ export function PollSummary({ poll, now = Date.now() }: { poll: SocialPoll; now?
           <img key={outfit.id} {...thumbnailProps(outfit.frontImageUrl)} alt={t('Phương án {0}', index + 1)} loading="lazy" decoding="async" className="aspect-[3/4] w-full rounded-xl bg-[#f1f0eb] object-cover" />
         ))}
       </div>
-      <p className="mt-2.5 text-xs text-ink/45">{poll.votes.length}{' '}{t('người đã bình chọn')}</p>
+      <p className="mt-2.5 text-xs text-ink/45">{poll.votes.length}{' '}{t('phiếu')}</p>
     </a>
   )
 }

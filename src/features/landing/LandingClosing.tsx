@@ -4,6 +4,8 @@ import { Reveal } from './Reveal'
 type ClosingProps = {
   copy: LandingCopy
   night?: boolean
+  /** L8: nút hành động cuối trang (thử ngay / vào app). */
+  onAction?: () => void
 }
 
 /**
@@ -12,7 +14,7 @@ type ClosingProps = {
  */
 const EDGE_FADE = 'linear-gradient(to right, transparent 0%, #000 4%, #000 96%, transparent 100%), linear-gradient(to bottom, transparent 0%, #000 2%, #000 98%, transparent 100%)'
 
-export function MeshCta({ copy, night = false }: ClosingProps) {
+export function MeshCta({ copy, night = false, onAction }: ClosingProps) {
   return (
     <section className={`relative isolate flex min-h-[26rem] flex-col items-center justify-center overflow-hidden bg-transparent px-6 py-24 text-center transition-colors duration-700 sm:min-h-[calc(100dvh-62px)] ${night ? 'text-[#F5F5F5]' : 'text-[#241F1B]'}`}>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
@@ -33,9 +35,16 @@ export function MeshCta({ copy, night = false }: ClosingProps) {
         >
           {copy.closing}
         </h2>
-        <p className={`mx-auto mt-4 max-w-md text-[13px] leading-relaxed sm:text-[15px] ${night ? 'text-[#F5F5F5]/75' : 'text-[#241F1B]/70'}`}>
+        <p className={`mx-auto mt-4 max-w-md text-[13px] leading-relaxed sm:text-[15px] ${night ? 'text-[#F5F5F5]/90' : 'text-[#241F1B]/85'}`}>
           {copy.closingDetail}
         </p>
+        {onAction && (
+          <button
+            type="button"
+            onClick={onAction}
+            className={`mt-7 inline-flex min-h-[44px] items-center rounded-full px-7 py-3 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] ${night ? 'bg-[#F5F5F5] text-[#241F1B] hover:bg-white' : 'bg-[#241F1B] text-[#FAF8F4] hover:bg-[#171310]'}`}
+          >{copy.tryNow}</button>
+        )}
       </Reveal>
     </section>
   )

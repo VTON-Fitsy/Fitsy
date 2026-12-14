@@ -6,6 +6,7 @@ import { Router, type Request, type Response } from 'express'
 import type { SharedPollStore } from './shared-poll-store.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { KOC_DENIED } from './koc-policy.js'
+import { createTokenBucketRateLimit } from '../http/rate-limit.js'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const guestCookie = 'fitsy_poll_guest'
@@ -24,7 +25,10 @@ export function publicPollReader(store: SharedPollStore, images: ImageStorage, s
     if(!poll) {res.sendStatus(404);return}
     res.json(poll)
   })
-  router.post('/:slug/vote',async(req,res)=>{
+  // L13: phiếu khách gắn với cookie, xoá cookie là bầu lại được. Giới hạn số lần bầu của mỗi IP cho từng bình chọn
+  // để không bơm phiếu hàng loạt (đổi lựa chọn của chính mình vẫn thoải mái).
+  const voteLimit = createTokenBucketRateLimit({ requestsPerMinute: 3, burst: 6, key: req => `public-poll-vote:${String(req.params.slug)}:${req.ip ?? 'unknown'}`, message: 'Bạn bình chọn quá nhanh, thử lại sau ít phút.' })
+  router.post('/:slug/vote',voteLimit,async(req,res)=>{
     const reaction=req.body?.reaction ?? ''
     if(typeof reaction!=='string' || (reaction!=='' && !Object.hasOwn(reactions,reaction))){res.sendStatus(400);return}
     const choice=req.body?.choice

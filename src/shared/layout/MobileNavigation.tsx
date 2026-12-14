@@ -41,7 +41,7 @@ export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onPoll, on
     { title: t('Tạo outfit'), description: t('Phối đồ trong phòng thử'), icon: WandSparkles, action: onOutfit },
     ...(kocStudio
       ? [{ title: t('Tạo bài KOC'), description: t('Soạn bài trong KOC Studio, Fitsy duyệt rồi đăng'), icon: MessageSquare, action: onPoll }]
-      : featureEnabled('social') ? [{ title: t('Tải outfit'), description: t('Đăng ảnh hoặc tạo bình chọn'), icon: MessageSquare, action: onPoll }] : []),
+      : featureEnabled('social') ? [{ title: t('Đăng bộ đồ'), description: t('Đăng ảnh hoặc tạo bình chọn'), icon: MessageSquare, action: onPoll }] : []),
     ...(featureEnabled('koc') ? [{ title: 'KOL/KOC', description: t('Xem người sáng tạo bạn theo dõi'), icon: BadgeDollarSign, action: onKoc }] : []),
     ...(onShop && featureEnabled('shop') ? [{ title: t('Cửa hàng'), description: t('Món đồ tuyển chọn trên Shopee'), icon: ShoppingBag, action: onShop }] : []),
     ...(onGoToLanding ? [{ title: t('Về trang chủ'), description: t('Quay lại trang giới thiệu & tính năng'), icon: Home, action: onGoToLanding }] : []),

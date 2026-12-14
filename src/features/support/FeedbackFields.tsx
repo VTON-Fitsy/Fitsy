@@ -61,16 +61,21 @@ export function FeedbackFields({ guest = false }: { guest?: boolean }) {
           </button>
         ))}
       </div>
-      <textarea value={text} onChange={(event) => setText(event.target.value)} rows={5} maxLength={4000}
-        aria-label={t('Nội dung phản hồi')} placeholder={t('Bạn gặp vấn đề gì, hoặc muốn Fitsy tốt hơn ở điểm nào?')}
-        className={`${field} resize-y py-3`} />
-      <input type="email" value={contact} onChange={(event) => setContact(event.target.value)} maxLength={200} required={guest}
-        aria-label={guest ? t('Email của bạn') : t('Email liên hệ (không bắt buộc)')}
-        placeholder={guest ? t('Email của bạn') : t('Email liên hệ khác email tài khoản (không bắt buộc)')}
-        className={`${field} min-h-[44px]`} />
-      {/* Ô bẫy cho bot: người dùng thật không thấy, không tab tới. */}
-      <input type="text" tabIndex={-1} autoComplete="off" aria-hidden="true" value={trap} onChange={(event) => setTrap(event.target.value)}
-        className="absolute -left-[9999px] size-px opacity-0" />
+      {/* L5: nhãn hiện rõ, không chỉ dựa vào placeholder. */}
+      <label className="block text-xs font-bold opacity-80">{t('Nội dung phản hồi')}
+        <textarea value={text} onChange={(event) => setText(event.target.value)} rows={5} maxLength={4000}
+          placeholder={t('Bạn gặp vấn đề gì, hoặc muốn Fitsy tốt hơn ở điểm nào?')}
+          className={`${field} mt-1.5 resize-y py-3 font-normal`} />
+      </label>
+      <label className="block text-xs font-bold opacity-80">{guest ? t('Email của bạn') : t('Email liên hệ (không bắt buộc)')}
+        <input type="email" value={contact} onChange={(event) => setContact(event.target.value)} maxLength={200} required={guest}
+          placeholder={guest ? t('ban@example.com') : t('Email liên hệ khác email tài khoản (không bắt buộc)')}
+          className={`${field} mt-1.5 min-h-[44px] font-normal`} />
+      </label>
+      {/* Ô bẫy cho bot: người dùng thật không thấy, không tab tới, trình đọc màn hình bỏ qua cả khối. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] size-px overflow-hidden opacity-0">
+        <input type="text" tabIndex={-1} autoComplete="off" value={trap} onChange={(event) => setTrap(event.target.value)} />
+      </div>
       {result && (
         <p role={result.type === 'error' ? 'alert' : 'status'} className={`flex items-center gap-1.5 text-xs font-semibold ${result.type === 'success' ? 'text-emerald-600' : 'text-red-500'}`}>
           {result.type === 'success' ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}

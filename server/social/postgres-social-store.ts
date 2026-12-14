@@ -97,6 +97,20 @@ export class PostgresSocialStore implements SocialService {
       // L11: dọn bảng tạm theo giờ, không chờ tới lượt request kế tiếp (ít người dùng thì gần như không bao giờ dọn).
       await this.pool.query('DELETE FROM api_rate_limits WHERE expires_at < now()')
       await this.pool.query('DELETE FROM generation_requests WHERE ctid IN (SELECT ctid FROM generation_requests WHERE expires_at <= now() LIMIT 5000)')
+      // L12: hạ gói đã hết hạn về free ngay cả khi người dùng không quay lại (getPlan cũng tự hạ khi có request).
+      await this.pool.query(`WITH previous AS (
+        SELECT id, credit_balance FROM profiles
+        WHERE subscription_expires_at IS NOT NULL AND subscription_expires_at <= now()
+        ORDER BY subscription_expires_at LIMIT 500
+        FOR UPDATE SKIP LOCKED
+      ), expired AS (
+        UPDATE profiles p SET subscription_plan='free', credit_balance=0, subscription_expires_at=NULL
+        FROM previous WHERE p.id=previous.id
+        RETURNING p.id
+      )
+      INSERT INTO credit_ledger(user_id,delta,balance_after,event_type)
+      SELECT previous.id,-previous.credit_balance,0,'subscription_expired' FROM previous
+      JOIN expired ON expired.id=previous.id WHERE previous.credit_balance>0`)
       await this.pool.query(`DELETE FROM social_notifications WHERE id IN (
         SELECT id FROM (
           SELECT id, row_number() OVER (PARTITION BY user_id ORDER BY created_at DESC) AS rank FROM social_notifications
