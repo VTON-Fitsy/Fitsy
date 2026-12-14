@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { View, useWindowDimensions } from 'react-native';
+import { Pressable, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { GridEmpty } from '@/components/profile-ui';
 import { PressableScale } from '@/components/pressable-scale';
 import { useIsKoc } from '@/hooks/use-account-role';
+import { useModeration } from '@/hooks/use-moderation';
 import { formatRemaining, useNow } from '@/hooks/use-now';
 import { useAuth } from '@/providers/auth-provider';
 import { protectedImageSource } from '@/services/api-client';
@@ -38,15 +39,16 @@ export function ProfileFeed({ polls, posts, viewerId, emptyText }: { polls: Soci
   if (!polls.length && !imagePosts.length) return <GridEmpty title={t('Chưa có bài đăng')} text={emptyText}/>;
   return <View style={{ gap: spacing.md }}>
     {polls.length > 0 && <View style={{ gap: spacing.sm, paddingHorizontal: spacing.md }}>
-      {[...polls].sort((a, b) => b.createdAt - a.createdAt).map((poll) => <PollSummaryCard key={poll.id} poll={poll} now={now} viewerId={viewerId}/>)}
+      {[...polls].sort((a, b) => b.createdAt - a.createdAt).map((poll) => <PollSummaryCard key={poll.id} poll={poll} now={now} viewerId={viewerId} withMenu={Boolean(viewerId)}/>)}
     </View>}
-    {imagePosts.length > 0 && <PostGrid posts={imagePosts} kocItemCounts={kocItemCounts}/>}
+    {imagePosts.length > 0 && <PostGrid posts={imagePosts} kocItemCounts={kocItemCounts} viewerId={viewerId}/>}
   </View>;
 }
 
 /** Lưới 3 cột ảnh bìa bài đăng (tỉ lệ 3:4). Bài KOC có nhãn số món ở góc. */
-function PostGrid({ posts, kocItemCounts }: { posts: SocialPost[]; kocItemCounts: Map<string, number> }) {
+function PostGrid({ posts, kocItemCounts, viewerId }: { posts: SocialPost[]; kocItemCounts: Map<string, number>; viewerId?: string }) {
   const colors = useColors();
+  const moderation = useModeration();
   const { session } = useAuth();
   const { width } = useWindowDimensions();
   const gap = 2;
@@ -69,10 +71,21 @@ function PostGrid({ posts, kocItemCounts }: { posts: SocialPost[]; kocItemCounts
           : router.push({ pathname: '/image-viewer', params: { uri: path, title } })}
         style={{ width: cell, height, backgroundColor: colors.surface }}>
         <Image source={protectedImageSource(path, session?.access_token, 320)} style={{ width: cell, height }} contentFit="cover" transition={150} recyclingKey={post.id}/>
-        {isKocPost && itemCount > 0 && <View pointerEvents="none" style={{ position: 'absolute', top: 6, right: 6, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.full, backgroundColor: 'rgba(20, 26, 60, 0.6)' }}>
+        {isKocPost && itemCount > 0 && <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 6, flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: radius.full, backgroundColor: 'rgba(20, 26, 60, 0.6)' }}>
           <AppIcon name="bag" size={11} color={colors.onBrand}/>
           <AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700', fontSize: 11 }}>{itemCount}{' '}{t('món')}</AppText>
         </View>}
+        {viewerId && <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={post.owner.id === viewerId ? t('Xoá bài đăng') : t('Tuỳ chọn khác')}
+          hitSlop={8}
+          disabled={moderation.pending}
+          onPress={() => post.owner.id === viewerId
+            ? moderation.confirmDelete('post', post.id)
+            : moderation.openMenu({ ownerId: post.owner.id, ownerName: post.owner.name, kind: 'post', id: post.id })}
+          style={{ position: 'absolute', top: 4, right: 4, width: 28, height: 28, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
+          <AppText style={{ fontSize: 16, lineHeight: 18, fontWeight: '700', color: colors.onBrand }}>…</AppText>
+        </Pressable>}
       </PressableScale>;
     })}
   </View>;
@@ -80,8 +93,9 @@ function PostGrid({ posts, kocItemCounts }: { posts: SocialPost[]; kocItemCounts
 
 const AUDIENCE_LABEL = { public: t('Công khai'), friends: t('Bạn bè'), friends_except: t('Bạn bè ngoại trừ'), specific: t('Cụ thể') } as const;
 
-export function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now: number; viewerId?: string }) {
+export function PollSummaryCard({ poll, now, viewerId, withMenu = false }: { poll: SocialPoll; now: number; viewerId?: string; withMenu?: boolean }) {
   const colors = useColors();
+  const moderation = useModeration();
   const brand = useBrandColors();
   const { session } = useAuth();
   const isKoc = useIsKoc();
@@ -102,7 +116,19 @@ export function PollSummaryCard({ poll, now, viewerId }: { poll: SocialPoll; now
       <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>{t('Bình chọn')}</AppText>
       <AppText variant="caption">· {status}{poll.audience ? ` · ${AUDIENCE_LABEL[poll.audience]}` : ''}</AppText>
       <View style={{ flex: 1 }}/>
-      <AppIcon name="chevronRight" size={14} color={colors.secondaryLabel}/>
+      {withMenu
+        ? <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Tuỳ chọn khác')}
+            hitSlop={10}
+            disabled={moderation.pending}
+            onPress={() => isOwner
+              ? moderation.openOwnPollMenu(poll.id, poll.title, !ended)
+              : moderation.openMenu({ ownerId: poll.owner.id, ownerName: poll.owner.name, kind: 'poll', id: poll.id })}
+            style={{ width: 28, height: 22, alignItems: 'flex-end', justifyContent: 'center' }}>
+            <AppText style={{ fontSize: 18, lineHeight: 20, fontWeight: '700', color: colors.secondaryLabel }}>…</AppText>
+          </Pressable>
+        : <AppIcon name="chevronRight" size={14} color={colors.secondaryLabel}/>}
     </View>
     <AppText variant="headline" numberOfLines={2} style={{ fontSize: 16 }}>{poll.title}</AppText>
     <View style={{ flexDirection: 'row', gap: spacing.xs }}>
