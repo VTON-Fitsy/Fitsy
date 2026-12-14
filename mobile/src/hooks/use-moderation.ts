@@ -100,5 +100,15 @@ export function useModeration() {
     );
   };
 
-  return { openMenu, confirmDelete, pending: mutation.isPending };
+  /** Menu "…" cho bình chọn của mình: kết thúc sớm (khi còn mở) và xoá (có xác nhận). */
+  const openOwnPollMenu = (id: string, title: string, active: boolean) => {
+    haptic.select();
+    Alert.alert(title, undefined, [
+      ...(active ? [{ text: t('Kết thúc bình chọn'), onPress: () => mutation.mutate({ action: 'poll-close', body: { id } }, { onSuccess: () => haptic.success() }) }] : []),
+      { text: t('Xoá bình chọn'), style: 'destructive' as const, onPress: () => confirmDelete('poll', id) },
+      { text: t('Huỷ'), style: 'cancel' as const },
+    ], { cancelable: true });
+  };
+
+  return { openMenu, openOwnPollMenu, confirmDelete, pending: mutation.isPending };
 }
