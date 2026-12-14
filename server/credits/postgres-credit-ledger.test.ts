@@ -44,6 +44,27 @@ describe('PostgreSQL credit ledger', () => {
     expect(opening + await ledgerSum(test, USER)).toBe(await balance(test, USER))
   })
 
+  it('never refunds more than a reservation took, even when refunds repeat or race', async () => {
+    const credits = new PostgresCreditRepository(test.pool)
+    const opening = await balance(test, USER)
+    const key = randomUUID()
+    expect(await credits.tryConsume(USER, 3, key)).toBe(opening - 3)
+    expect(await credits.refund(USER, 2, key)).toBe(opening - 1)
+    const raced = await Promise.all([credits.refund(USER, 1, key), credits.refund(USER, 1, key)])
+    expect(raced.filter(value => value !== null)).toHaveLength(1)
+    expect(await credits.refund(USER, 1, key)).toBeNull()
+    expect(await balance(test, USER)).toBe(opening)
+    expect(opening + await ledgerSum(test, USER)).toBe(await balance(test, USER))
+  })
+
+  it('keeps the credit history when the account is deleted', async () => {
+    const credits = new PostgresCreditRepository(test.pool)
+    await credits.tryConsume(USER, 1, randomUUID())
+    await test.db.query('delete from auth.users where id=$1', [USER])
+    const rows = (await test.db.query<{ user_id: string | null }>("select user_id from credit_ledger where event_type='generation_reserved'")).rows
+    expect(rows).toEqual([{ user_id: null }])
+  })
+
   it('writes the removed credits to the ledger when a subscription expires', async () => {
     const plans = new PostgresPlanRepository(test.pool)
     await test.db.query("update profiles set subscription_plan='pro', credit_balance=42, subscription_expires_at=now()-interval '1 minute' where id=$1", [USER])

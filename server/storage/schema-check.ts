@@ -30,6 +30,7 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{ table: string; column: string; mi
   { table: 'garments', column: 'name_i18n', migration: '034_garment_names.sql' },
   { table: 'wardrobe_analysis_consents', column: 'allowed', migration: '035_wardrobe_analysis_consent.sql' },
   { table: 'onboarding_states', column: 'status', migration: '037_onboarding_states.sql' },
+  { table: 'credit_ledger', column: 'generation_key', migration: '038_db_hardening.sql' },
 ]
 
 /** Trả danh sách migration còn thiếu (rỗng nghĩa là schema đủ). */

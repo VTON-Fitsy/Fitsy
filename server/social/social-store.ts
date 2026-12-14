@@ -362,7 +362,7 @@ export class SocialStore {
         if(action==='unfriend'||action==='block')this.sever(s,user,target)
         if(action==='block'&&!s.blocks.some(([a,b])=>a===user&&b===target))s.blocks.push([user,target])
         if(action==='unblock')s.blocks=s.blocks.filter(([a,b])=>!(a===user&&b===target))
-        if(action==='report'){const reason=str(body.reason,1000);if(reason.length<5)fail('Mô tả báo cáo ít nhất 5 ký tự.');s.reports.push({id:randomUUID(),from:user,target,reason,createdAt:Date.now()})}
+        if(action==='report'){const reason=str(body.reason,1000);if(reason.length<5)fail('Mô tả báo cáo ít nhất 5 ký tự.');if(s.reports.some(r=>r.from===user&&r.target===target))fail('Bạn đã báo cáo người này. Đội ngũ đang xem xét.',409);s.reports.push({id:randomUUID(),from:user,target,reason,createdAt:Date.now()})}
       } else if(action==='group-save') {
         const name=str(body.name,60);if(!name)fail('Cần tên nhóm.')
         const members=ids(body.memberIds);if(members.some(id=>id!==user&&!this.friend(s,user,id)))fail('Chỉ thêm bạn bè vào nhóm.')

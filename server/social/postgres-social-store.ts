@@ -94,6 +94,9 @@ export class PostgresSocialStore implements SocialService {
     if (due.rows.length) await this.processExpiredPolls(due.rows.map(row => row.id))
     if (pruneNotifications) {
       await this.pool.query("DELETE FROM social_notifications WHERE created_at < now() - interval '180 days'")
+      // L11: dọn bảng tạm theo giờ, không chờ tới lượt request kế tiếp (ít người dùng thì gần như không bao giờ dọn).
+      await this.pool.query('DELETE FROM api_rate_limits WHERE expires_at < now()')
+      await this.pool.query('DELETE FROM generation_requests WHERE ctid IN (SELECT ctid FROM generation_requests WHERE expires_at <= now() LIMIT 5000)')
       await this.pool.query(`DELETE FROM social_notifications WHERE id IN (
         SELECT id FROM (
           SELECT id, row_number() OVER (PARTITION BY user_id ORDER BY created_at DESC) AS rank FROM social_notifications
