@@ -35,7 +35,7 @@ type Inspirations = { posts: Map<string, { kocId: string; name: string; username
 type Context = { users: { id: string; name: string; role: string }[]; outfits: DbOutfit[]; followerCounts: Map<string, number>; inspirations?: Inspirations }
 type Db = PostgresPool | PoolClient
 type Loaded = { state: State; context: Context }
-type LoadMode = 'full' | 'notifications' | 'media'
+type LoadMode = 'full' | 'notifications' | 'media' | 'action'
 const noRows = <T>() => Promise.resolve({ rows: [] as T[] })
 type PostRow = { id: string; owner_id: string; caption: string; image_urls: string[]; visibility: SocialVisibility; group_ids: string[]; hidden_at: Date | null; created_at: Date }
 
@@ -757,7 +757,9 @@ export class PostgresSocialStore implements SocialService {
         await this.lock(client, focus)
         // Addressing a public poll needs every follower of the author.
         const followersOf = (action === 'poll-create' || action === 'poll-audience' || action === 'image-poll-create') && (body.audience === 'public' || body.visibility === 'public') ? [user] : []
-        const { state, context } = await this.load(client, focus, { transactional: true, followersOf })
+        // P4: chỉ đăng/xoá bài cần danh sách bài; các thao tác khác (bỏ phiếu, theo dõi, kết bạn...) bỏ phần bảng tin.
+        const mode: LoadMode = action === 'post-create' || action === 'post-delete' ? 'full' : 'action'
+        const { state, context } = await this.load(client, focus, { transactional: true, followersOf, mode })
         const before = clone(state)
         this.apply(state, context, user, target, action, body)
         await this.sync(client, before, state)
@@ -1026,12 +1028,22 @@ export class PostgresSocialStore implements SocialService {
     }
 
     const oldNotices = byId(before.notices); const newNotices = byId(after.notices)
-    for (const notice of before.notices) if (!newNotices.has(notice.id)) await client.query('DELETE FROM social_notifications WHERE id=$1', [notice.id])
+    // P4: gộp xoá/thêm thông báo thành một lệnh mỗi loại (bình chọn công khai có thể gửi cho hàng chục người).
+    const removedNotices = before.notices.filter(notice => !newNotices.has(notice.id)).map(notice => notice.id)
+    if (removedNotices.length) await client.query('DELETE FROM social_notifications WHERE id = ANY($1::uuid[])', [removedNotices])
     const readIds: string[] = []
+    const addedNotices: Notice[] = []
     for (const notice of after.notices) {
       const old = oldNotices.get(notice.id)
-      if (!old) await client.query('INSERT INTO social_notifications(id, user_id, actor_id, kind, target_id, read, created_at) VALUES($1,$2,$3,$4,$5,$6,$7)', [notice.id, notice.userId, notice.actor, notice.kind, notice.targetId, notice.read, ts(notice.createdAt)])
+      if (!old) addedNotices.push(notice)
       else if (old.read !== notice.read && notice.read) readIds.push(notice.id)
+    }
+    if (addedNotices.length) {
+      await client.query(
+        `INSERT INTO social_notifications(id, user_id, actor_id, kind, target_id, read, created_at)
+         SELECT * FROM unnest($1::uuid[], $2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::boolean[], $7::timestamptz[])`,
+        [addedNotices.map(n => n.id), addedNotices.map(n => n.userId), addedNotices.map(n => n.actor), addedNotices.map(n => n.kind),
+          addedNotices.map(n => n.targetId), addedNotices.map(n => n.read), addedNotices.map(n => ts(n.createdAt))])
     }
     if (readIds.length) await client.query('UPDATE social_notifications SET read = true WHERE id = ANY($1::uuid[])', [readIds])
 
