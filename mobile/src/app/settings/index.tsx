@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Platform, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { SettingsGroup, SettingsRow, SettingsScreen } from '@/components/settings-ui';
+import { STARTER_CLOSET_ENABLED } from '@/hooks/use-feature-flags';
 import { useHasPassword } from '@/hooks/use-has-password';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
@@ -47,8 +48,8 @@ export default function SettingsRoute() {
       <SettingsRow icon="moon" title={t('Giao diện và ngôn ngữ')} value={`${t(schemeLabels[preference])} · ${wardrobeLanguages[appLanguage()]}`} onPress={() => router.push('/settings/appearance')}/>
       <SettingsRow icon="bell" title={t('Thông báo')} onPress={() => router.push('/settings/notifications')}/>
       {Platform.OS !== 'web' && <SettingsRow icon="camera" title={t('Quyền trên thiết bị')} onPress={() => router.push('/settings/permissions')}/>}
-      <SettingsRow icon="sparkles" title={t('Gu phối đồ')} onPress={() => router.push('/settings/style')}/>
-      <SettingsRow icon="wardrobe" title={t('Tủ đồ mẫu')} onPress={() => router.push('/starter-closet')} last/>
+      <SettingsRow icon="sparkles" title={t('Gu phối đồ')} onPress={() => router.push('/settings/style')} last={!STARTER_CLOSET_ENABLED}/>
+      {STARTER_CLOSET_ENABLED && <SettingsRow icon="wardrobe" title={t('Tủ đồ mẫu')} onPress={() => router.push('/starter-closet')} last/>}
     </SettingsGroup>
 
     <SettingsGroup title={t('Dữ liệu và hỗ trợ')}>

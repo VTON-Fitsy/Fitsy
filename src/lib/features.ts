@@ -10,6 +10,9 @@ const envDefaults = (): FeatureFlags => ({
   koc: import.meta.env.VITE_FEATURE_KOC === 'true',
 })
 
+/** Tủ mẫu (khối "Tủ mẫu · … món để thử phối" ở Tủ đồ) đang tạm ẩn. Bật lại: VITE_FEATURE_STARTER_CLOSET=true rồi build lại. */
+export const starterClosetEnabled = import.meta.env.VITE_FEATURE_STARTER_CLOSET === 'true'
+
 let current: FeatureFlags = envDefaults()
 
 export const featureEnabled = (key: FeatureKey): boolean => current[key]
