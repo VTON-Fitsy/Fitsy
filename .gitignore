@@ -58,3 +58,5 @@ floorplan/
 AGENTS.md
 CONTRIBUTING.md
 CLAUDE.md
+benchmarks/private
+benchmarks/results

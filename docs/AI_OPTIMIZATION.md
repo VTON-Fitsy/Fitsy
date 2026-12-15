@@ -4,7 +4,7 @@ Cập nhật nghiên cứu ngày 12/11/2026. Các thông số bên dưới đế
 
 ## Quyết định hiện tại
 
-Giữ adapter OpenRouter/Gemini của VN_VTON để bảo toàn luồng nhiều món và hai góc ảnh. Prototype mặc định dùng mock để kiểm tra sản phẩm mà không cần mua lượt AI. Không coi ảnh mock là kết quả thử đồ thật.
+Giữ các adapter ảnh hiện có (OpenRouter, Gemini, BFL; chọn bằng `IMAGE_PROVIDER`) để bảo toàn luồng nhiều món và hai góc ảnh. Khi `IMAGE_PROVIDER` không được đặt, server dùng mock để kiểm tra sản phẩm mà không cần mua lượt AI. Không coi ảnh mock là kết quả thử đồ thật.
 
 Không huấn luyện từ đầu ở giai đoạn này. Ưu tiên làm cho một lượt tạo ảnh có thể theo dõi, không bị gọi lặp, rồi mới chọn model theo số đo trên bộ ảnh riêng và GPU thực tế.
 
@@ -18,10 +18,10 @@ Không huấn luyện từ đầu ở giai đoạn này. Ưu tiên làm cho mộ
 | Mã bị dùng cho dữ liệu khác | SHA-256 của method, path và JSON đã chuẩn hoá; trả 409 | Tạo ý định mới phải dùng mã mới |
 | Encode lại cùng ảnh | Cache WebP theo hash nội dung, gộp encode đồng thời | Tối đa 16 MB, 128 entry, TTL 5 phút mỗi process |
 | Lộ ảnh qua cache | Vẫn đọc input đã được kiểm tra quyền; không cache output AI giữa user | Xoá tài khoản xả cache; không log ảnh/base64 |
-| Dồn quá nhiều request | Semaphore, giới hạn hàng chờ và thời gian chờ | Hàng chờ vẫn nằm trong process, không phải durable worker |
-| Chi phí ngoài dự kiến | Trần lượt theo user/ngày, credit ledger, hoàn credit khi lỗi đã xác định | Giá thật phụ thuộc model, nhà cung cấp, retry và lưu trữ |
+| Dồn quá nhiều request | Semaphore, giới hạn hàng chờ và thời gian chờ | Hàng chờ vẫn nằm trong process (`server/providers/ai-concurrency.ts`), không phải durable worker |
+| Chi phí ngoài dự kiến | Trần lượt theo gói (Free/Plus/Pro/Max) và `AI_DAILY_REQUEST_LIMIT` nếu đặt, credit ledger, hoàn credit khi lỗi đã xác định | Giá thật phụ thuộc model, nhà cung cấp, retry và lưu trữ |
 
-Biên nhận pending sau crash không tự bị chiếm lại. Operator kiểm tra kết quả đã lưu và sổ credit/provider trước khi hoàn lượt thủ công. Tự động chạy lại một paid request khi chưa rõ trạng thái có thể tạo chi phí hai lần.
+Biên nhận pending sau crash không bị chiếm lại để chạy lại, vì chạy lại một paid request khi chưa rõ trạng thái có thể tạo chi phí hai lần. Thay vào đó, server quét mỗi 5 phút (`sweepStaleGenerations` trong `server/index.ts`): yêu cầu còn chờ quá 15 phút được đánh dấu thất bại (503, `generation_interrupted`) và credit được hoàn theo khoá `gen:<user>:<key>`. Client có thể thử lại bằng mã mới.
 
 Không có khẳng định phần trăm tăng tốc cho các thay đổi này. Test xác nhận tính đúng đắn và giới hạn cache; tốc độ cần đo thực tế.
 
@@ -39,7 +39,7 @@ Không gắn pipeline FASHN mặc định vào luồng trả phí khi chưa xử
 
 ## Benchmark có thể tái lập
 
-Script experiments/benchmark_fashn.py chỉ tải model khi chạy thật. Bản dry-run không cần Torch, GPU hoặc ảnh riêng:
+Script experiments/benchmark_fashn.py chỉ tải model khi chạy thật. Bản dry-run không cần Torch, GPU hoặc ảnh riêng, và được chạy trong job CI `research-plan`:
 
 ~~~bash
 python experiments/benchmark_fashn.py --manifest benchmarks/cases.example.json --dry-run
@@ -47,7 +47,7 @@ python experiments/benchmark_fashn.py --manifest benchmarks/cases.example.json -
 
 Để nghiên cứu, tạo môi trường Python 3.11/3.12 riêng, clone repo FASHN chính thức [2], ghi lại commit đang dùng, cài theo hướng dẫn tác giả và tải weights. Cài Torch/CUDA tương ứng với GPU; không dùng Python environment của backend Node.
 
-Đặt ảnh có quyền sử dụng trong benchmarks/private, copy cases.example.json thành manifest riêng rồi chạy:
+Đặt ảnh có quyền sử dụng trong benchmarks/private (`.gitignore` hiện chưa ignore thư mục này; không commit ảnh), copy cases.example.json thành manifest riêng rồi chạy:
 
 ~~~bash
 python experiments/benchmark_fashn.py --manifest benchmarks/cases.example.json --weights-dir PATH_TO_WEIGHTS --research-only --profiles fast balanced quality --repeats 3 --warmup 1

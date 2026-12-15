@@ -8,19 +8,21 @@ Module admin được tách khỏi auth, social và giao diện người dùng:
 - src/features/admin/: giao diện quản trị.
 - src/services/admin-api.ts: client duy nhất gọi /api/admin/*.
 - supabase/migrations/002_admin_access.sql: role, trạng thái và audit log production.
-- supabase/migrations/004_image_credits.sql: số lượt tạo ảnh trọn đời của từng tài khoản.
+- supabase/migrations/004_image_credits.sql: số lượt tạo ảnh của từng tài khoản (Free mặc định 5 lượt trọn đời, theo `027_free_plan_credits_default.sql`).
 - supabase/migrations/005_subscription_plans.sql: gói Free/Plus/Pro/Max và audit khi đổi gói.
 - supabase/migrations/006_billing.sql: đơn VietQR/payOS, MoMo và thời hạn gói.
 - supabase/migrations/007_credit_ledger_and_performance.sql: sổ `credit_ledger` ghi mọi thay đổi credit.
 - supabase/migrations/008_account_deletion_retention.sql: giữ đơn thanh toán ẩn danh khi tài khoản bị xoá.
 - supabase/migrations/009_social_normalized.sql: bảng báo cáo `user_reports` có trạng thái và các loại audit moderation.
 - supabase/migrations/029_koc_review.sql: duyệt bài KOC (`koc_posts`, `koc_post_items`), cờ KOC tin cậy (`profiles.koc_trusted`), duyệt sản phẩm KOC đề xuất (`shop_products` trạng thái `pending`/`rejected`, `review_note`, `reviewed_by`, `reviewed_at`) và các loại audit duyệt. Chi tiết luồng: `docs/koc-review.md`.
+- supabase/migrations/031_feature_flags.sql: bảng `feature_flags`, cờ bật/tắt tính năng từ trang quản trị (API `/api/admin/feature-flags`, đọc công khai qua `/api/config`).
+- supabase/migrations/033_hidden_posts.sql, 040_hidden_polls.sql: ẩn bài/bình chọn đã báo cáo khỏi feed của người báo cáo.
 
 Trang quản trị có URL /admin.
 
 ## Kích hoạt admin đầu tiên
 
-1. Production: chạy lần lượt 001 đến 009 trong Supabase SQL Editor.
+1. Production: chạy lần lượt toàn bộ `supabase/migrations/` (hiện 001 đến 042) trong Supabase SQL Editor hoặc bằng `npm run db:migrate` trên bản build, trước khi deploy code cần chúng. Riêng việc có admin cần ít nhất 001 và 002.
 2. Thêm biến môi trường backend: ADMIN_EMAILS=owner@example.com. Có thể nhập nhiều email, phân tách bằng dấu phẩy.
 3. Gắn role trong `app_metadata` của tài khoản đó trên Supabase (chỉ phía Supabase sửa được, người dùng không tự đặt được):
 
@@ -40,10 +42,12 @@ Không đưa ADMIN_EMAILS vào biến VITE_* hoặc frontend.
 | Chức năng | User/KOC | Moderator | Admin |
 | --- | --- | --- | --- |
 | Mở /admin | Không | Có | Có |
-| Xem tổng quan/người dùng | Không | Có | Có |
+| Xem tổng quan/người dùng | Không | Có (email bị che) | Có |
 | Đổi role | Không | Không | Có |
 | Khoá/mở khoá | Không | Không | Có |
-| Đặt số lượt tạo ảnh còn lại | Không | Không | Có |
+| Đặt số lượt tạo ảnh còn lại (0 đến 1.000.000; không áp dụng cho admin) | Không | Không | Có |
+| Đổi gói đăng ký (đặt lại số lượt theo gói) | Không | Không | Có |
+| Bật/tắt cờ tính năng (tab **Tính năng**) | Không | Không | Có |
 | Xem audit log | Không | Không | Có |
 | Tải sổ giao dịch Excel | Không | Không | Có |
 | Xem báo cáo người dùng | Không | Có | Có |
@@ -61,9 +65,9 @@ Backend kiểm tra lại quyền cho mọi endpoint. Ẩn nút trên frontend ch
 - Admin không thể tự đổi role hoặc tự khoá tài khoản.
 - Hệ thống không cho vô hiệu hoá admin hoạt động cuối cùng.
 - Tài khoản suspended bị chặn ngay trong bước xác thực, không chỉ ở /admin. Trên cùng instance có hiệu lực ngay; instance khác nhận thay đổi trong tối đa 30 giây (cache thông tin user đã xác thực).
-- Mọi thay đổi role, trạng thái, credit, gói và mọi thao tác moderation (ẩn bài, xử lý/bỏ qua báo cáo) đều ghi actor, target, trước/sau và thời gian vào audit log.
+- Mọi thay đổi role, trạng thái, credit, gói, cờ tính năng (`feature_flag.changed`) và mọi thao tác moderation (ẩn bài, xử lý/bỏ qua báo cáo) đều ghi actor, target, trước/sau và thời gian vào audit log.
 - Admin đặt số credit còn lại; chênh lệch được ghi vào `credit_ledger` (loại `admin_adjustment`, kèm id admin), không ghi đè âm thầm.
-- User, KOC và moderator có 10 lượt tạo ảnh trọn đời mặc định. Tạo ảnh và tách đồ bằng AI đều trừ lượt; request thất bại được hoàn. Admin không tiêu credit và không chịu fixed-window rate limit tạo ảnh.
+- Gói Free có 5 lượt tạo ảnh trọn đời (Plus 60, Pro 200, Max 600 mỗi chu kỳ; xem `server/plans/catalog.ts`). Tạo ảnh và tách đồ bằng AI đều trừ lượt (tách đồ giữ trước theo số món tối đa, phần không dùng được hoàn lại); request thất bại được hoàn. Admin không tiêu credit và không chịu fixed-window rate limit tạo ảnh.
 - API không trả mật khẩu, token, khoá API hoặc ảnh riêng tư.
 - Không chỉnh raw_user_meta_data để cấp quyền. Role ứng dụng nằm trong database backend.
 
@@ -93,7 +97,11 @@ Chạy `029_koc_review.sql` trước khi deploy. Luồng đầy đủ, trạng t
 - Tab **Duyệt sản phẩm (n)**: sản phẩm KOC đề xuất ở trạng thái `pending`, chưa hiện trong cửa hàng và không mua được qua `/go/:id`. **Duyệt** chuyển sang `active`; **Từ chối** cần ghi chú (5–500 ký tự). KOC đổi ảnh sản phẩm đã duyệt thì sản phẩm quay về chờ duyệt; sửa tên, giá thì giữ trạng thái. Sản phẩm admin tạo được bán ngay.
 - Tab **Người dùng**: admin bật/tắt **KOC tin cậy** cho tài khoản role `koc`. Bài của KOC tin cậy tự đăng nếu mọi sản phẩm gắn trong bài đã được duyệt; nếu không, bài vào hàng chờ duyệt như thường.
 - KOC và chủ sản phẩm nhận thông báo khi bài/sản phẩm được duyệt hoặc bị từ chối.
-- Audit log ghi: `koc_post.approved`, `koc_post.rejected`, `koc_post.unpublished`, `koc_post.sample_passed`, `shop_product.approved`, `shop_product.rejected`, `user.koc_trust_changed`.
+- Audit log ghi: `koc_post.approved`, `koc_post.rejected`, `koc_post.unpublished`, `koc_post.sample_passed`, `shop_product.approved`, `shop_product.rejected`, `user.koc_trust_changed`; ngoài ra có `billing.ledger_exported` khi admin tải sổ giao dịch.
+
+## Cờ tính năng
+
+Tab **Tính năng** (chỉ admin) bật/tắt tám cờ: `koc`, `shop`, `social`, `ai_extract`, `try_on`, `live_preview`, `recommendations`, `billing` (`server/features/types.ts`). Cờ chưa có dòng trong DB dùng mặc định trong code (`koc` theo `FEATURE_KOC`, còn lại bật). Server chặn API của tính năng đã tắt; khi cờ `koc` tắt, các tab duyệt KOC bị ẩn khỏi trang quản trị. Mỗi lần đổi ghi audit `feature_flag.changed`.
 
 ## Mở rộng sau
 

@@ -9,9 +9,11 @@ Hướng giao diện: **Trắng đen, ảnh làm chủ**. Khung giao diện đơ
 | `styles.css` | Token (`:root`) và class của mọi component. Nguồn gốc duy nhất của giá trị. |
 | `index.html` | Style guide: nền tảng + 47 component, có Dev Mode và Copy as prompt. |
 | `concept.html` | Mockup hai màn: hồ sơ creator và chi tiết look. |
-| `icons.html` | Bộ icon SVG (38 icon). |
+| `icons.html` | Bộ icon SVG (39 icon). |
 
 Mở `index.html` bằng trình duyệt, không cần build.
+
+**Trạng thái áp dụng:** đây là tài liệu hướng thiết kế độc lập, chưa thay token của app. Web hiện dùng Tailwind (`tailwind.config.ts`, `src/styles/index.css`: màu `ink`/`sage`, font Plus Jakarta Sans và Inter, có chế độ tối). Mobile dùng `mobile/src/theme` (`colors.ts`: navy `#141A3C`, tím nhấn `#6E4BF2`, hồng `#FF5A6E`, có bản sáng và tối; `tokens.ts`: `spacing` xs–xxl, `radius` sm–full, 5 kiểu chữ) và chưa nạp Be Vietnam Pro.
 
 ## Quy tắc màu
 
@@ -23,8 +25,8 @@ Mở `index.html` bằng trình duyệt, không cần build.
 
 ## Áp dụng vào app Expo (`mobile/src/theme`)
 
-1. `colors.ts`: thay bằng các vai trò trong `styles.css` (`primary`, `onPrimary`, `secondaryInk`, `muted`, `border`…).
-2. `tokens.ts`: `spacing` = 2·4·8·12·16·20·24·32·48·64; `radius` = 4·8·12·16·full; thêm `control` = 36·48·56; `type` = 13 kiểu chữ trong mục Chữ.
+1. `colors.ts` (hiện là bảng `Palette`/`BrandPalette` sáng và tối): nếu áp dụng hướng này, thay bằng các vai trò trong `styles.css` (`primary`, `onPrimary`, `secondaryInk`, `muted`, `border`…).
+2. `tokens.ts` (hiện `spacing` = 4·8·16·24·32·48, `radius` = 8·12·18·24·full): hướng này đề xuất `spacing` = 2·4·8·12·16·20·24·32·48·64; `radius` = 4·8·12·16·full; thêm `control` = 36·48·56; `type` = 13 kiểu chữ trong mục Chữ.
 3. Nạp font Be Vietnam Pro (400/500/600/700) bằng `expo-font`.
 4. Dựng lại component theo thứ tự: Button → Chip → Text field → List/Person row → Tabs → Card → Image grid.
    Trong `index.html`, chọn "React Native (Expo, TypeScript)" rồi bấm **Copy as prompt** ở từng component.
@@ -33,5 +35,5 @@ Mở `index.html` bằng trình duyệt, không cần build.
 
 - **Thêm token**: khai báo biến trong đúng nhóm ở `:root`, rồi tham chiếu. Không viết số hay mã màu trong component.
 - **Thêm component**: thêm khối class vào `styles.css`, một `<section id="key">` và một mục `SPECS[key]` trong `index.html` (nút Copy as prompt tự xuất hiện).
-- **Chế độ tối**: chưa có. Khi làm, thêm khối `:root[data-theme="dark"]` ghi đè token màu; cần một tông tím sáng hơn vì tím hiện tại trên nền tối chỉ đạt 3,18:1.
+- **Chế độ tối**: chưa có trong bộ style guide này (app web và mobile đã có chế độ tối riêng). Khi làm, thêm khối `:root[data-theme="dark"]` ghi đè token màu; cần một tông tím sáng hơn vì tím hiện tại trên nền tối chỉ đạt 3,18:1.
 - Đặt tên theo vai trò (`--primary`), không theo màu (`--black`).

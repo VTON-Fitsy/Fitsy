@@ -1,6 +1,6 @@
 # Tích hợp giao diện và dữ liệu Fitsy
 
-Bản tích hợp dựa trên Fitsy tại commit ac55087. Trang giới thiệu vẫn mở từ ứng dụng React hiện có. Sàn diễn, luồng đăng nhập, phòng thử đồ và điều hướng các vai trò dùng các màn hình của Fitsy.
+Bản tích hợp dựa trên Fitsy tại commit ac55087 (mô tả đợt tích hợp lịch sử; repo hiện đã có thêm nhiều migration, đến 042). Các gói ZIP/patch và tài liệu HTML nêu dưới đây không nằm trong repo nên không đối chiếu được với code. Trang giới thiệu vẫn mở từ ứng dụng React hiện có. Sàn diễn, luồng đăng nhập, phòng thử đồ và điều hướng các vai trò dùng các màn hình của Fitsy.
 
 ## Các gói phát triển
 
@@ -25,7 +25,7 @@ Mỗi ZIP cung cấp một bản vá Git. Áp dụng gói Phối đồ và tài 
 
 ## Thiết kế tương tác và ngôn ngữ
 
-Trang giới thiệu dùng Inter cho tiếng Việt và tiếng Anh, cùng phông hệ thống hỗ trợ tiếng Trung phồn thể. Người dùng có thể thao tác bằng bàn phím hoặc chạm. Nếu đã bật giảm chuyển động trong hệ điều hành, sàn diễn dừng tự chuyển và thẻ tính năng chuyển trực tiếp. App dùng vùng an toàn của màn hình, cỡ chữ hệ thống và điều chỉnh bố cục khi màn hình hẹp.
+Trang giới thiệu dùng Inter cho tiếng Việt và tiếng Anh. Bộ chọn ngôn ngữ hiện chỉ có tiếng Việt và tiếng Anh (`src/shared/wardrobe/ui-language.ts`); `landing-theme.css` vẫn giữ phông hệ thống cho `zh-Hant` nhưng ngôn ngữ này không còn trong bộ chọn. Người dùng có thể thao tác bằng bàn phím hoặc chạm. Nếu đã bật giảm chuyển động trong hệ điều hành, sàn diễn dừng tự chuyển và thẻ tính năng chuyển trực tiếp. App dùng vùng an toàn của màn hình, cỡ chữ hệ thống và điều chỉnh bố cục khi màn hình hẹp.
 
 Nếu cần xem theo vai trò, người dùng thường vào Phòng thử đồ và Tủ đồ. Quản trị viên dùng màn hình Quản trị trên web tại /admin. Tài khoản sáng tạo dùng KOC Studio trên web tại /koc. App có hồ sơ người sáng tạo, bảng tin và theo dõi. Bộ chọn ngôn ngữ ở cuối trang giới thiệu áp dụng cho trang công khai, kể cả thẻ tính năng, tên các bộ phối và nút thao tác.
 
@@ -38,5 +38,7 @@ Web và app đọc cùng máy chủ Fitsy khi cả hai dùng chung môi trườn
 Phép thử HTTP dùng hai phiên đăng nhập và cùng một tài khoản, rồi kiểm tra thêm tài khoản thứ hai. Phép thử kiểm tra ghi tủ mẫu theo hai chiều, từ chối ghi phiên bản cũ và giữ tên bộ đồ ở đúng tài khoản. Bản phối thử, ảnh chờ và ngôn ngữ landing là trạng thái cục bộ. Kiểm tra thiết bị thật và môi trường phát hành được thực hiện riêng với các tài khoản thử nghiệm của dự án.
 
 ## Hướng thử nghiệm tiếp theo
+
+Hiện tại phần tủ mẫu (15 món trong `server/starter/catalog.ts`, API `/api/starter-closet`) có trong code nhưng lối vào ở Tủ đồ và Cài đặt đang tạm ẩn, chỉ bật khi build với `VITE_FEATURE_STARTER_CLOSET=true` (web) hoặc `EXPO_PUBLIC_FEATURE_STARTER_CLOSET=true` (mobile).
 
 Dùng tủ mẫu làm bước khởi động cho tủ thật. Khi người dùng xác nhận ảnh của một món mình có, đưa món đã xác nhận vào vị trí tương ứng trong bộ phối để họ tiếp tục từ bộ đang thử. Có thể đo tỷ lệ hoàn tất bộ đầu tiên và thời gian từ nhập ảnh đến lưu bộ.

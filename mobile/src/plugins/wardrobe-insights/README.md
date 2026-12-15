@@ -10,4 +10,4 @@ const stats = summarizeWardrobe({
 });
 ```
 
-Caller-provided category order and tie order are preserved. The report includes total items, outfit count, category counts, up to three favorites, up to eight items older than seven days with no recorded use in the past thirty days, and color counts. Pass rows for a single account and include all available pages. Only colors belonging to the supplied garments are counted.
+Caller-provided category order and tie order are preserved. The report (`total`, `outfitTotal`, `byCategory`, `favorites`, `dormant`, `colorGroups`) includes total items, outfit count, category counts, up to three favorites, up to eight items older than seven days with no outfit created in the past thirty days, and color groups sorted by count. Garments need `id`, `category`, `createdAt`; outfits need `createdAt` and `garmentIds`; colors need `id`, `name`, `hex` (rows without a name or hex are skipped). Pass rows for a single account and include all available pages. Only colors belonging to the supplied garments are counted.
