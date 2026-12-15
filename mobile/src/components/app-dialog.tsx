@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from 'react';
-import { type AlertButton, type AlertOptions, Modal, Pressable, ScrollView, View } from 'react-native';
+import { useState, useSyncExternalStore } from 'react';
+import { type AlertButton, type AlertOptions, Modal, Pressable, ScrollView, Switch, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, ZoomIn } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -8,7 +8,11 @@ import { haptic } from '@/services/haptics';
 import { t } from '@/i18n';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 
-type DialogRequest = { id: number; title: string; message?: string; buttons: AlertButton[]; cancelable: boolean; onDismiss?: () => void };
+/** Một nút gạt trong hộp (vd. lựa chọn kèm lời mời kết bạn); `onChange` chạy mỗi lần gạt. */
+export type DialogToggle = { label: string; value: boolean; onChange: (value: boolean) => void };
+export type DialogOptions = AlertOptions & { toggle?: DialogToggle };
+
+type DialogRequest = { id: number; title: string; message?: string; buttons: AlertButton[]; cancelable: boolean; onDismiss?: () => void; toggle?: DialogToggle };
 
 /**
  * Hộp xác nhận theo giao diện Fitsy, thay cho `Alert.alert` (trên Android là hộp mặc định, nút chữ in hoa).
@@ -20,7 +24,7 @@ let nextId = 1;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
 
-export function showDialog(title: string, message?: string, buttons?: AlertButton[], options?: AlertOptions) {
+export function showDialog(title: string, message?: string, buttons?: AlertButton[], options?: DialogOptions) {
   queue = [...queue, {
     id: nextId++,
     title,
@@ -29,6 +33,7 @@ export function showDialog(title: string, message?: string, buttons?: AlertButto
     // Chạm ra ngoài để đóng như Alert: mặc định được, trừ khi gọi rõ `cancelable: false`.
     cancelable: options?.cancelable !== false,
     onDismiss: options?.onDismiss,
+    toggle: options?.toggle,
   }];
   emit();
 }
@@ -74,6 +79,7 @@ export function AppDialogHost() {
         <ScrollView style={{ flexGrow: 0 }} contentContainerStyle={{ gap: spacing.sm }} bounces={false}>
           <AppText variant="headline" accessibilityRole="header" style={{ fontSize: 19 }}>{current.title}</AppText>
           {!!current.message && <AppText variant="body" style={{ color: colors.secondaryLabel, lineHeight: 22 }}>{current.message}</AppText>}
+          {current.toggle && <DialogSwitch key={current.id} toggle={current.toggle}/>}
         </ScrollView>
         <View style={{ flexDirection: stacked ? 'column' : 'row', gap: spacing.sm, marginTop: spacing.xs }}>
           {buttons.map((button, index) => {
@@ -109,4 +115,13 @@ export function AppDialogHost() {
       </Animated.View>
     </Animated.View>
   </Modal>;
+}
+
+function DialogSwitch({ toggle }: { toggle: DialogToggle }) {
+  const colors = useColors();
+  const [value, setValue] = useState(toggle.value);
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}>
+    <AppText variant="subhead" style={{ flex: 1, color: colors.label }}>{toggle.label}</AppText>
+    <Switch value={value} accessibilityLabel={toggle.label} onValueChange={(next) => { setValue(next); toggle.onChange(next); }}/>
+  </View>;
 }

@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from '
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { FriendHistoryToggle, useFriendHistoryPreference } from '@/components/friend-history-toggle';
+import { confirmFriendship } from '@/components/friend-history-toggle';
 import { AppIcon } from '@/components/icon';
 import { ProfileFeed } from '@/components/profile-feed';
 import { Notice } from '@/components/notice';
@@ -43,8 +43,6 @@ export default function UserProfileRoute() {
   const id = typeof rawId === 'string' ? rawId : '';
   const inviteCode = typeof invite === 'string' && invite ? invite : undefined;
   const [tab, setTab] = useState<Tab>('posts');
-  // T12: cho bạn mới xem bài "Bạn bè" 15 ngày trước khi kết bạn (gửi kèm khi gửi và khi nhận lời mời).
-  const [sharePast15d, setSharePast15d] = useFriendHistoryPreference();
   const { session } = useAuth();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const profile = useQuery({
@@ -124,7 +122,6 @@ export default function UserProfileRoute() {
   );
   // Lời mời đang chờ chỉ biết khi snapshot đã tải; trước đó không hiện nút kết bạn để tránh gửi trùng.
   const relationReady = social.data !== undefined;
-  const offersFriendship = !friend && !outgoing && !isKoc && !person.koc;
 
   const onFollowPress = () => {
     if (following) {
@@ -181,12 +178,11 @@ export default function UserProfileRoute() {
             : incoming
               ? (isKoc || person.koc)
                 ? <PillButton title={t('Từ chối lời mời')} variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'decline' } })}/>
-                : <PillButton title={t('Chấp nhận lời mời')} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'accept', sharePast15d } })}/>
+                : <PillButton title={t('Chấp nhận lời mời')} loading={friendAction.isPending} onPress={() => confirmFriendship(t('Chấp nhận lời mời của {0}?', person.name), t('Chấp nhận'), (sharePast15d) => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'accept', sharePast15d } }))}/>
               : outgoing
                 ? <PillButton title={t('Huỷ lời mời')} variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: outgoing.id, decision: 'cancel' } })}/>
-                : <PillButton title={t('Kết bạn')} variant={person.creator ? 'outline' : 'solid'} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request', body: { targetId: person.id, sharePast15d, ...(inviteCode ? { inviteCode } : {}) } })}/>}
+                : <PillButton title={t('Kết bạn')} variant={person.creator ? 'outline' : 'solid'} loading={friendAction.isPending} onPress={() => confirmFriendship(t('Gửi lời mời kết bạn tới {0}?', person.name), t('Gửi lời mời'), (sharePast15d) => friendAction.mutate({ action: 'request', body: { targetId: person.id, sharePast15d, ...(inviteCode ? { inviteCode } : {}) } }))}/>}
         </View>}
-        {!isMe && relationReady && offersFriendship && <FriendHistoryToggle value={sharePast15d} onChange={setSharePast15d}/>}
         {friendError && <Notice tone="error" text={friendError instanceof Error ? friendError.message : t('Thao tác thất bại.')}/>}
       </View>
 

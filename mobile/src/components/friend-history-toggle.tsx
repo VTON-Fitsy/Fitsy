@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { Platform, Switch, View } from 'react-native';
 
+import { showDialog } from '@/components/app-dialog';
 import { AppText } from '@/components/app-text';
 import { radius, spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
@@ -50,6 +51,17 @@ function setSharePast15d(next: boolean) {
 export function useFriendHistoryPreference(): [boolean, (next: boolean) => void] {
   const value = useSyncExternalStore(subscribe, getSnapshot, () => false);
   return [value, setSharePast15d];
+}
+
+/**
+ * Hỏi lúc gửi hoặc chấp nhận lời mời kết bạn, kèm nút gạt 15 ngày (giống web hỏi riêng ở từng lời mời).
+ * Nút gạt mặc định theo lựa chọn lần trước.
+ */
+export function confirmFriendship(title: string, confirmLabel: string, onConfirm: (sharePast15d: boolean) => void) {
+  showDialog(title, undefined, [
+    { text: t('Huỷ'), style: 'cancel' },
+    { text: confirmLabel, onPress: () => onConfirm(getSnapshot()) },
+  ], { toggle: { label: LABEL, value: getSnapshot(), onChange: setSharePast15d } });
 }
 
 /**
