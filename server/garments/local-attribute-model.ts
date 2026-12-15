@@ -341,7 +341,8 @@ export class LocalAttributeModel {
     // Bản lượng tử hoá q8 của bộ mã hoá ảnh đoán sai hết khi đo thử; fp16 (~23 MB) là nhỏ nhất còn đúng.
     const visionDtype = process.env.LOCAL_ATTRIBUTE_MODEL_VISION_DTYPE || 'fp16'
     const textDtype = process.env.LOCAL_ATTRIBUTE_MODEL_TEXT_DTYPE || 'q8'
-    const sessionOptions = { intraOpNumThreads: 1, interOpNumThreads: 1 }
+    // Một luồng, không giữ vùng nhớ đệm của onnxruntime: chậm hơn chút nhưng ít RAM hơn và nhả được khi giải phóng.
+    const sessionOptions = { intraOpNumThreads: 1, interOpNumThreads: 1, enableCpuMemArena: false, enableMemPattern: false }
     if (!this.labelEmbeddings) this.labelEmbeddings = await readLabelFile()
     if (!this.labelEmbeddings) {
       const prompts = [...allPrompts()]
