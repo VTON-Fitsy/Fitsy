@@ -1,15 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Redirect } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  type TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, type TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -22,6 +14,7 @@ import { isEmailNotConfirmedError, useAuth, type SocialProvider } from '@/provid
 import { apiRequest } from '@/services/api-client';
 import { radius, shadows, spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -162,7 +155,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
         setSelectedMode('login');
         setPassword('');
         setConfirmPassword('');
-        Alert.alert(t('Đã lưu mật khẩu mới.'));
+        showDialog(t('Đã lưu mật khẩu mới.'));
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : t('Không thể xác thực tài khoản.');

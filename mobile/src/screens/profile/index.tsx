@@ -2,7 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import * as ImagePicker from 'expo-image-picker';
 import { type Href, useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, type NativeScrollEvent, type NativeSyntheticEvent, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -26,6 +26,7 @@ import { usernameHandle } from '../../../../src/shared/social/username';
 import { FOLLOW_ENABLED, useFeature } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { showDialog } from '@/components/app-dialog';
 
 const AVATAR_SIZE = 86;
 const PAGE_SIZE = 60;
@@ -222,7 +223,7 @@ export function ProfileScreen() {
       onClose={() => { setViewerOpen(false); uploadAvatar.reset(); deleteAvatar.reset(); }}
       onPickLibrary={() => { deleteAvatar.reset(); uploadAvatar.mutate('library'); }}
       onTakePhoto={() => { deleteAvatar.reset(); uploadAvatar.mutate('camera'); }}
-      onDelete={() => Alert.alert(t('Xóa ảnh đại diện?'), t('Trang cá nhân dùng ảnh mặc định.'), [
+      onDelete={() => showDialog(t('Xóa ảnh đại diện?'), t('Trang cá nhân dùng ảnh mặc định.'), [
         { text: t('Huỷ'), style: 'cancel' },
         { text: t('Xóa'), style: 'destructive', onPress: () => { uploadAvatar.reset(); deleteAvatar.mutate(); } },
       ])}

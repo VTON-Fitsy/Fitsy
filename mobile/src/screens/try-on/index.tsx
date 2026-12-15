@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
@@ -34,6 +34,7 @@ import { PersonImageHistoryStrip } from '@/components/person-image-history';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 import { featureFlagsKey, useFeatureFlags } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 /** Bề ngang thẻ món đồ trong dải chọn đồ (cố định để danh sách ngang tính vị trí không cần đo). */
 const GARMENT_CARD_WIDTH = 112;
@@ -576,7 +577,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       </View>
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <AppButton title={personItem ? t('Đổi ảnh') : t('Chọn ảnh toàn thân')} variant="secondary" loading={upload.isPending} onPress={startUpload} style={{ flex: 1 }}/>
-        {personItem && <AppButton title={t('Gỡ ảnh')} variant="destructive" loading={deletePerson.isPending} disabled={upload.isPending} onPress={() => Alert.alert(
+        {personItem && <AppButton title={t('Gỡ ảnh')} variant="destructive" loading={deletePerson.isPending} disabled={upload.isPending} onPress={() => showDialog(
           t('Gỡ ảnh đã tải lên?'),
           t('Chỉ ảnh toàn thân sẽ bị gỡ.'),
           [

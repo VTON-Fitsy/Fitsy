@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Platform, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { SettingsGroup, SettingsRow, SettingsScreen } from '@/components/settings-ui';
@@ -13,6 +13,7 @@ import { schemeLabels, spacing, useBrandColors, useSchemePreference } from '@/th
 import type { PlanSnapshot } from '@/types/api';
 import { appLanguage, t } from '@/i18n';
 import { wardrobeLanguages } from '../../../../src/shared/wardrobe/ui-language';
+import { showDialog } from '@/components/app-dialog';
 
 /** Màn Cài đặt chính: danh sách mục, mỗi mục mở một màn con trong `settings/`. */
 export default function SettingsRoute() {
@@ -26,14 +27,14 @@ export default function SettingsRoute() {
   const runSignOut = (everywhere: boolean) => {
     setSigningOut(true);
     void auth.signOut({ everywhere })
-      .catch((error: unknown) => Alert.alert(
+      .catch((error: unknown) => showDialog(
         everywhere ? t('Đăng xuất mọi thiết bị') : t('Đăng xuất'),
         error instanceof Error ? error.message : t('Không thể đăng xuất.'),
       ))
       .finally(() => setSigningOut(false));
   };
 
-  const signOut = () => Alert.alert(
+  const signOut = () => showDialog(
     t('Đăng xuất khỏi Fitsy?'),
     hasPassword ? t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng email và mật khẩu.') : t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng tài khoản Google.'),
     [
@@ -43,7 +44,7 @@ export default function SettingsRoute() {
   );
 
   // Như web: thu hồi phiên trên mọi thiết bị đang đăng nhập tài khoản này, kể cả máy này.
-  const signOutEverywhere = () => Alert.alert(
+  const signOutEverywhere = () => showDialog(
     t('Đăng xuất khỏi mọi thiết bị?'),
     t('Các thiết bị khác sẽ bị đăng xuất trong vòng khoảng 1 giờ.'),
     [

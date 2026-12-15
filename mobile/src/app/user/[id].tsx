@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
@@ -22,6 +22,7 @@ import type { SocialProfileView, SocialSnapshot } from '@/types/api';
 import { personMention, usernameHandle } from '../../../../src/shared/social/username';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { showDialog } from '@/components/app-dialog';
 
 type Tab = 'posts' | 'outfits';
 const tabs = [
@@ -113,7 +114,7 @@ export default function UserProfileRoute() {
   const outgoing = social.data?.outgoing.find((request) => request.to.id === person.id);
   const friendError = friendAction.error ?? follow.error;
   // T11: huỷ kết bạn như web (UserProfilePage), luôn hỏi lại trước.
-  const confirmUnfriend = () => Alert.alert(
+  const confirmUnfriend = () => showDialog(
     t('Huỷ kết bạn'),
     t('Bạn có chắc chắn muốn huỷ kết bạn với') + ' ' + person.name + ' ' + t('không?'),
     [
@@ -127,7 +128,7 @@ export default function UserProfileRoute() {
 
   const onFollowPress = () => {
     if (following) {
-      Alert.alert(t('Bỏ theo dõi {0}?', personMention(person)), undefined, [
+      showDialog(t('Bỏ theo dõi {0}?', personMention(person)), undefined, [
         { text: t('Huỷ'), style: 'cancel' },
         { text: t('Bỏ theo dõi'), style: 'destructive', onPress: () => follow.mutate({ action: 'unfollow', targetId: person.id }) },
       ]);

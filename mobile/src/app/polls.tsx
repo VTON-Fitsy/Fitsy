@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, RefreshControl, View, useWindowDimensions } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInDown, interpolate, LinearTransition, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -26,6 +26,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPerson, SocialPoll, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { showDialog } from '@/components/app-dialog';
 
 const SWIPE_DISTANCE = 110;
 /** setTimeout chỉ nhận tối đa khoảng 24,8 ngày. */
@@ -149,7 +150,7 @@ export default function PollsRoute() {
     setSkipped((list) => [...list.filter((id) => id !== poll.id), poll.id]);
   };
   // L15: chốt sớm thì hỏi lại, vì bạn bè sẽ không bầu thêm được.
-  const confirmClose = (poll: SocialPoll) => Alert.alert(
+  const confirmClose = (poll: SocialPoll) => showDialog(
     t('Kết thúc bình chọn?'),
     t('Bạn bè sẽ không chọn thêm được nữa. Kết quả hiện tại là kết quả cuối cùng.'),
     [
