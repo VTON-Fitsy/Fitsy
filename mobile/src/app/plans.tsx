@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, RefreshControl, ScrollView, View } from 'react-native';
@@ -35,6 +36,7 @@ export default function PlansRoute() {
   const paymentRef = useRef(payment);
   useEffect(() => { paymentRef.current = payment; }, [payment]);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentCancelled, setPaymentCancelled] = useState(false);
   // Mỗi lượt kiểm tra một số; lượt mới (quay lại app lần nữa, kéo tải lại) thì lượt cũ dừng.
   const checkRunRef = useRef(0);
   useEffect(() => () => { checkRunRef.current += 1; }, []);
@@ -42,6 +44,7 @@ export default function PlansRoute() {
   const checkOrder = useCallback((orderId: string) => {
     const run = ++checkRunRef.current;
     setPaymentError(null);
+    setPaymentCancelled(false);
     setPayment({ orderId, phase: 'checking' });
     void (async () => {
       for (let attempt = 0; attempt < ORDER_CHECK_ATTEMPTS; attempt += 1) {
@@ -86,14 +89,40 @@ export default function PlansRoute() {
     });
     return () => subscription.remove();
   }, [queryClient, checkOrder]);
+  // Trang web /goi-dang-ky mở lại app bằng fitsy://plans?payment=…&order=… sau khi thanh toán (máy chủ đã gắn app=1).
+  const returned = useLocalSearchParams<{ payment?: string; order?: string }>();
+  const returnedPayment = returned.payment;
+  const returnedOrder = returned.order;
+  useEffect(() => {
+    if (!returnedOrder || (returnedPayment !== 'pending' && returnedPayment !== 'cancelled')) return;
+    // Huỷ: chỉ dừng lượt kiểm tra đang chạy; thông báo huỷ đặt ngay lúc vẽ (cancelKey bên dưới).
+    if (returnedPayment === 'cancelled') {
+      checkRunRef.current += 1;
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ['plans'] });
+    void queryClient.invalidateQueries({ queryKey: ['credits'] });
+    // Chạy sau lượt vẽ: checkOrder đổi state của màn.
+    const timer = setTimeout(() => checkOrder(returnedOrder), 0);
+    return () => clearTimeout(timer);
+  }, [returnedPayment, returnedOrder, queryClient, checkOrder]);
+  const cancelKey = returnedPayment === 'cancelled' && returnedOrder ? returnedOrder : null;
+  const [cancelHandled, setCancelHandled] = useState<string | null>(null);
+  if (cancelKey && cancelKey !== cancelHandled) {
+    setCancelHandled(cancelKey);
+    setPayment(null);
+    setPaymentCancelled(true);
+  }
   const checkout = useMutation({
     mutationFn: ({ planId, provider }: { planId: Plan['id']; provider: CheckoutProvider }) => apiRequest<{ orderId: string; checkoutUrl: string }>('/api/billing/checkout', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ planId, provider }),
+      // returnTo 'app': cổng thanh toán xong quay về trang web, trang đó mở lại app (fitsy://plans).
+      body: JSON.stringify({ planId, provider, returnTo: 'app' }),
     }),
     onMutate: () => {
       checkRunRef.current += 1;
+      setPaymentCancelled(false);
       setPayment(null);
       setPaymentError(null);
     },
@@ -115,7 +144,7 @@ export default function PlansRoute() {
   };
   const paymentNotice: { tone: 'info' | 'success' | 'error'; text: string } | null = !payment ? null
     : payment.phase === 'waiting'
-      ? { tone: 'info', text: t('Hoàn tất thanh toán rồi quay lại Fitsy, gói sẽ tự cập nhật sau vài giây. Kéo xuống để tải lại nếu chưa thấy thay đổi.') }
+      ? { tone: 'info', text: t('Hoàn tất thanh toán, Fitsy sẽ tự mở lại và cập nhật gói. Nếu chưa thấy, hãy tự quay lại Fitsy rồi kéo xuống để tải lại.') }
       : payment.phase === 'checking'
         ? { tone: 'info', text: t('Đang xác nhận thanh toán…') }
         : payment.phase === 'paid'
@@ -137,6 +166,7 @@ export default function PlansRoute() {
     </View>
     {checkout.error && <Notice tone="error" text={checkout.error instanceof Error ? checkout.error.message : t('Không thể tạo giao dịch.')}/>}
     {paymentError && <Notice tone="error" text={paymentError}/>}
+    {paymentCancelled && <Notice tone="info" text={t('Bạn đã hủy thanh toán. Gói hiện tại không thay đổi.')}/>}
     {paymentNotice && <Notice key={paymentNotice.text} tone={paymentNotice.tone} text={paymentNotice.text}/>}
     {plans.data.plans.map((plan, index) => {
       const current = plans.data.current.planId === plan.id && !plans.data.current.unlimited;
