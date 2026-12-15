@@ -26,7 +26,7 @@ function PollMenu({ poll, actions, now }: { poll: SocialPoll; actions: FeedActio
   if (owner && active) extra.push({ label: t('Kết thúc bình chọn'), icon: <CircleStop size={16}/>, onSelect: async () => { await actions.act('poll-close', { id: poll.id }) } })
   return <ModerationMenu ownerId={poll.owner.id} ownerName={poll.owner.name} me={actions.me} subject={{ kind: 'poll', id: poll.id }} act={actions.act}
     onDelete={owner ? () => actions.act('poll-delete', { id: poll.id }) : undefined} deleteLabel={t('Xoá bình chọn')}
-    onBlocked={actions.onBlocked} extraItems={extra} buttonClassName={cornerButton} className="absolute right-3 top-3"/>
+    onBlocked={actions.onBlocked} extraItems={extra} buttonClassName={cornerButton} className="absolute right-2.5 top-2"/>
 }
 
 function PostMenu({ post, actions }: { post: SocialPost; actions: FeedActions }) {
