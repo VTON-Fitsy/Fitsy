@@ -1,10 +1,56 @@
-import { Switch, View } from 'react-native';
+import * as SecureStore from 'expo-secure-store';
+import { useSyncExternalStore } from 'react';
+import { Platform, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { radius, spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
 
 const LABEL = t('Cho bạn mới xem bài dành cho bạn bè trong 15 ngày trước khi kết bạn');
+const STORAGE_KEY = 'fitsy.friend-share-past-15d';
+
+/**
+ * Lựa chọn của nút gạt được nhớ trên máy (giống chế độ sáng/tối), dùng chung cho màn Bạn bè và trang cá nhân.
+ * Trước đây là state cục bộ của màn hình nên chuyển tab (màn bị gỡ) là quay về tắt.
+ */
+let current: boolean | null = null;
+const listeners = new Set<() => void>();
+
+function readSaved(): boolean {
+  try {
+    const saved = Platform.OS === 'web' ? globalThis.localStorage?.getItem(STORAGE_KEY) ?? null : SecureStore.getItem(STORAGE_KEY);
+    return saved === '1';
+  } catch {
+    return false;
+  }
+}
+
+function getSnapshot(): boolean {
+  if (current === null) current = readSaved();
+  return current;
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+function setSharePast15d(next: boolean) {
+  current = next;
+  listeners.forEach((listener) => listener());
+  try {
+    if (Platform.OS === 'web') globalThis.localStorage?.setItem(STORAGE_KEY, next ? '1' : '0');
+    else void SecureStore.setItemAsync(STORAGE_KEY, next ? '1' : '0').catch(() => undefined);
+  } catch {
+    // Không lưu được thì vẫn giữ trong phiên này.
+  }
+}
+
+/** Giá trị `sharePast15d` gửi kèm lời mời, và hàm đổi giá trị (lưu lại trên máy). */
+export function useFriendHistoryPreference(): [boolean, (next: boolean) => void] {
+  const value = useSyncExternalStore(subscribe, getSnapshot, () => false);
+  return [value, setSharePast15d];
+}
 
 /**
  * T12: lựa chọn `sharePast15d` gửi kèm khi gửi và khi chấp nhận lời mời kết bạn (giống web FriendsPanel.tsx).

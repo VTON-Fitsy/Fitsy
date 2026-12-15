@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'r
 import { useEffect, useState, type ReactElement } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { FriendHistoryToggle } from '@/components/friend-history-toggle';
+import { FriendHistoryToggle, useFriendHistoryPreference } from '@/components/friend-history-toggle';
 import { InspirationFeed } from '@/components/inspiration-feed';
 import { SocialFeed } from '@/components/social-feed';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
@@ -85,7 +85,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
   const isKoc = useIsKoc();
   const [search, setSearch] = useState('');
   // T12: cho bạn mới xem bài "Bạn bè" 15 ngày trước khi kết bạn (gửi kèm khi gửi và khi nhận lời mời).
-  const [sharePast15d, setSharePast15d] = useState(false);
+  const [sharePast15d, setSharePast15d] = useFriendHistoryPreference();
   // L28: giữ dấu "@" khi gửi lên máy chủ (chỉ tìm theo username); chỉ bỏ nó khi đếm số ký tự.
   const rawSearch = search.trim();
   const typedSearch = rawSearch.replace(/^@/, '').trim();

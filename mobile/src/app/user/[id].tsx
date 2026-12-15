@@ -5,7 +5,7 @@ import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View }
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { FriendHistoryToggle } from '@/components/friend-history-toggle';
+import { FriendHistoryToggle, useFriendHistoryPreference } from '@/components/friend-history-toggle';
 import { AppIcon } from '@/components/icon';
 import { ProfileFeed } from '@/components/profile-feed';
 import { Notice } from '@/components/notice';
@@ -43,7 +43,7 @@ export default function UserProfileRoute() {
   const inviteCode = typeof invite === 'string' && invite ? invite : undefined;
   const [tab, setTab] = useState<Tab>('posts');
   // T12: cho bạn mới xem bài "Bạn bè" 15 ngày trước khi kết bạn (gửi kèm khi gửi và khi nhận lời mời).
-  const [sharePast15d, setSharePast15d] = useState(false);
+  const [sharePast15d, setSharePast15d] = useFriendHistoryPreference();
   const { session } = useAuth();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const profile = useQuery({

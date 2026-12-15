@@ -20,7 +20,7 @@ import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-cli
 import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { kocKeys } from '@/services/koc-api';
 import { useChromeScroll } from '@/providers/chrome-provider';
-import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { usernameHandle } from '../../../../src/shared/social/username';
 import { FOLLOW_ENABLED, useFeature } from '@/hooks/use-feature-flags';
@@ -111,7 +111,6 @@ export function ProfileScreen() {
   const busy = uploadAvatar.isPending || deleteAvatar.isPending;
   const avatarError = uploadAvatar.error ?? deleteAvatar.error;
   const following = social.data.following ?? [];
-  const plan = plans.data.current;
   // Outfit chỉ lên trang cá nhân khi đã chia sẻ (bạn bè / nhóm); outfit riêng tư vẫn ở tab Outfit.
   const policies = social.data.policies ?? [];
   const sharedOutfits = outfitItems.filter((item) => (policies.find((policy) => policy.outfitId === item.id)?.visibility ?? me.defaultVisibility) !== 'private');
@@ -167,20 +166,7 @@ export function ProfileScreen() {
         {usernameHandle(me.username) && <AppText variant="subhead" numberOfLines={1}>{usernameHandle(me.username)}</AppText>}
       </View>
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        {isCreator && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: spacing.sm + 2, paddingVertical: 5, borderRadius: radius.full, backgroundColor: brand.secondary }}>
-          <AppIcon name="verified" size={13} color={brand.accent}/>
-          <AppText variant="caption" style={{ color: brand.accent, fontWeight: '700' }}>KOL/KOC</AppText>
-        </View>}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('Gói {0}. Xem các gói đăng ký', plan.planName)}
-          onPress={() => router.push('/plans')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: spacing.sm + 4, paddingVertical: 5, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
-          <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>{t('Gói')}{' '}{plan.planName}</AppText>
-          <AppIcon name="chevronRight" size={11} color={colors.secondaryLabel}/>
-        </Pressable>
-      </View>
+      {/* Không hiện chip vai trò/gói (giống web); gói đăng ký vào từ Cài đặt. */}
 
     </Animated.View>
 
