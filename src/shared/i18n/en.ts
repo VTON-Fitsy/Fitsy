@@ -2914,4 +2914,9 @@ export const en: Record<string, string> = {
   "{0} bình chọn của bạn đang dùng bộ đồ này sẽ bị xoá cùng các lượt chọn.": "{0} of your polls use this outfit and will be deleted along with their votes.",
   "Chưa mở được bảng chia sẻ. Hãy sao chép liên kết.": "Couldn't open the share sheet. Copy the link instead.",
   "Ai có liên kết cũng bình chọn được, không cần tài khoản Fitsy. Liên kết hết hạn sau 24 giờ.": "Anyone with the link can vote, no Fitsy account needed. The link expires after 24 hours.",
+  "Hoàn tất thanh toán, Fitsy sẽ tự mở lại và cập nhật gói. Nếu chưa thấy, hãy tự quay lại Fitsy rồi kéo xuống để tải lại.": "Finish paying and Fitsy will reopen and update your plan. If it doesn't, switch back to Fitsy and pull down to refresh.",
+  "Quay lại ứng dụng Fitsy": "Back to the Fitsy app",
+  "Fitsy sẽ kiểm tra thanh toán và cập nhật gói ngay trong ứng dụng.": "Fitsy will confirm your payment and update your plan in the app.",
+  "Mở ứng dụng Fitsy": "Open the Fitsy app",
+  "Nơi quay lại sau thanh toán không hợp lệ.": "Invalid return destination after payment.",
 }
