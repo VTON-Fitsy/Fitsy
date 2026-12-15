@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Stack, router } from 'expo-router';
+import { Redirect, Stack, router } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
 
@@ -10,6 +10,7 @@ import { Notice } from '@/components/notice';
 import { GridEmpty, PersonName, PillButton, ProfileAvatar } from '@/components/profile-ui';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
+import { FOLLOW_ENABLED } from '@/hooks/use-feature-flags';
 import { useFollowAction } from '@/hooks/use-follow-action';
 import { apiRequest } from '@/services/api-client';
 import { radius, spacing, useColors } from '@/theme';
@@ -25,6 +26,12 @@ const matches = (person: SocialPerson, term: string) => !term || normalize(perso
  * Không có danh sách người theo dõi; KOL/KOC chỉ thấy tổng số ở trang cá nhân của mình.
  */
 export default function FollowsRoute() {
+  // Theo dõi đang tạm ẩn: mở bằng liên kết cũ thì về trang Cá nhân.
+  if (!FOLLOW_ENABLED) return <Redirect href="/profile"/>;
+  return <FollowsScreen/>;
+}
+
+function FollowsScreen() {
   const colors = useColors();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const follow = useFollowAction();

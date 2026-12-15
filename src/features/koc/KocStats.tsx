@@ -1,5 +1,6 @@
 import { BarChart3, Eye, Heart, Loader2, MousePointerClick, Shuffle, Table2, UserPlus, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { followEnabled } from '../../lib/features'
 import type { KocPostStats, KocStats, KocStatsDay, KocStatsRange, KocStatsTotals } from '../../../server/koc/types'
 import { kocApi } from '../../services/koc-api'
 import { appLocale, t } from '../../i18n'
@@ -156,9 +157,9 @@ export function KocStatsPanel({ onOpenPost }: { onOpenPost: (postId: string, tit
     return () => { active = false }
   }, [days, reload])
 
-  const metricOptions = [...metrics, ...(stats?.newFollowers !== null && stats ? [{ id: 'newFollowers' as const, label: t('Người theo dõi mới'), icon: UserPlus }] : [])]
+  const metricOptions = [...metrics, ...(followEnabled && stats?.newFollowers !== null && stats ? [{ id: 'newFollowers' as const, label: t('Người theo dõi mới'), icon: UserPlus }] : [])]
   const metricLabel = metricOptions.find((option) => option.id === metric)?.label ?? t('Lượt xem')
-  const empty = stats && Object.values(stats.totals).every((value) => value === 0) && !stats.newFollowers
+  const empty = stats && Object.values(stats.totals).every((value) => value === 0) && !(followEnabled && stats.newFollowers)
 
   return (
     <section aria-labelledby="koc-stats-title" className="mb-6 rounded-[24px] border border-black/[0.07] bg-white/70 p-4 shadow-sm sm:p-5">
@@ -180,7 +181,7 @@ export function KocStatsPanel({ onOpenPost }: { onOpenPost: (postId: string, tit
         <div aria-busy={loading} className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
             {metrics.map((item) => <Tile key={item.id} icon={item.icon} label={item.label} value={number(stats.totals[item.id])} />)}
-            {stats.newFollowers !== null && <Tile icon={UserPlus} label={t('Người theo dõi mới')} value={number(stats.newFollowers)} />}
+            {followEnabled && stats.newFollowers !== null && <Tile icon={UserPlus} label={t('Người theo dõi mới')} value={number(stats.newFollowers)} />}
           </div>
 
           {empty ? (

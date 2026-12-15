@@ -13,6 +13,7 @@ import { Notice } from '@/components/notice';
 import { KocInspirationLink } from '@/components/outfit-garment-list';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
+import { FOLLOW_ENABLED } from '@/hooks/use-feature-flags';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
@@ -26,7 +27,7 @@ const durationLabel = (hours: number) => hours === 24 ? t('1 ngày') : hours + t
 
 type Audience = 'public' | 'friends' | 'friends_except' | 'specific';
 const AUDIENCES: { value: Audience; label: string; hint: string; icon: 'explore' | 'people' | 'minus' | 'check' }[] = [
-  { value: 'public', label: t('Công khai'), hint: t('Mọi bạn bè và người theo dõi'), icon: 'explore' },
+  { value: 'public', label: t('Công khai'), hint: FOLLOW_ENABLED ? t('Mọi bạn bè và người theo dõi') : t('Mọi bạn bè'), icon: 'explore' },
   { value: 'friends', label: t('Bạn bè'), hint: t('Tất cả bạn bè'), icon: 'people' },
   { value: 'friends_except', label: t('Bạn bè ngoại trừ…'), hint: t('Bỏ bớt vài người'), icon: 'minus' },
   { value: 'specific', label: t('Bạn bè cụ thể'), hint: t('Chỉ những người bạn chọn'), icon: 'check' },
@@ -446,7 +447,7 @@ export default function PollCreateRoute() {
             })}
           </View>
           {audience === 'public' && (
-            <AppText variant="caption">{t('Bình chọn hiện ở mục Bài đăng trên trang cá nhân của bạn với mọi bạn bè')}{followerCount > 0 ? t(' và {0} người theo dõi', followerCount.toLocaleString(appLocale())) : ''}.
+            <AppText variant="caption">{t('Bình chọn hiện ở mục Bài đăng trên trang cá nhân của bạn với mọi bạn bè')}{FOLLOW_ENABLED && followerCount > 0 ? t(' và {0} người theo dõi', followerCount.toLocaleString(appLocale())) : ''}.
             </AppText>
           )}
 

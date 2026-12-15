@@ -162,6 +162,7 @@ export const en: Record<string, string> = {
   "Bạn bè thấy tên KOC khi bạn chia sẻ hoặc xin ý kiến bộ này.": "Friends see the KOC's name when you share or ask for opinions on this outfit.",
   "Bạn bè và người theo dõi": "Friends and followers",
   "Bạn bè và người theo dõi bạn": "Friends and your followers",
+  "Mọi bạn bè": "All friends",
   "Bạn bè · ": "Friends · ",
   "Bạn bè, trừ {0}": "Friends, except {0}",
   "Bạn chung / mã mời": "Mutual friends / invite code",
