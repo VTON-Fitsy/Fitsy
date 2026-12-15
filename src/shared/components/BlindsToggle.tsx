@@ -33,10 +33,10 @@ export function BlindsToggle({
           : 'border-black/10 bg-gradient-to-b from-[#EAE2D6] via-[#F6F1E9] to-[#FBF7F0]'
       }`}
     >
-      {/* Khung cửa sổ mờ phía sau khi mở rèm */}
+      {/* Khung cửa sổ mờ phía sau khi mở rèm (ẩn trên điện thoại: công tắc nhỏ, vạch chia trông như lỗi vẽ) */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 grid grid-cols-3 transition-opacity duration-500"
+        className="pointer-events-none absolute inset-0 hidden grid-cols-3 transition-opacity duration-500 sm:grid"
         style={{ opacity: night ? 0.15 : 0.6 }}
       >
         <span className="border-r border-black/[0.08]" />
@@ -47,20 +47,22 @@ export function BlindsToggle({
       {/* Rèm sáo kéo xuống khi chuyển sang chế độ tối */}
       <span
         aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-full origin-top bg-[#C5BBA8] transition-transform duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
+        className="absolute inset-x-0 top-0 h-full origin-top bg-[#4A4038] transition-transform duration-[650ms] ease-[cubic-bezier(0.22,1,0.36,1)]"
         style={{
           transform: `scaleY(${night ? 1 : 0})`,
-          backgroundImage: 'repeating-linear-gradient(to bottom, rgba(0,0,0,0.14) 0 1.5px, transparent 1.5px 5px)',
+          // Nan rèm 1px cách 8px, độ tương phản thấp: không bị sọc răng cưa trên màn hình mật độ cao.
+          backgroundImage: 'repeating-linear-gradient(to bottom, rgba(255,255,255,0.07) 0 1px, transparent 1px 8px)',
         }}
       />
 
       {/* Núm trượt tròn */}
       <span
         aria-hidden="true"
-        className="absolute top-1/2 flex size-[24px] sm:size-[28px] items-center justify-center rounded-full bg-[#FAF8F4] shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-1 ring-black/[0.06] transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+        className="absolute top-1/2 flex size-[28px] items-center justify-center rounded-full bg-[#FAF8F4] shadow-[0_2px_6px_rgba(0,0,0,0.22)] ring-1 ring-black/[0.06] transition-[left,transform] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
         style={{
-          left: 3,
-          transform: `translate(${night ? 38 : 0}px, -50%)`,
+          // Bám theo bề rộng thật của công tắc (68px điện thoại / 76px máy tính), không lệch ra mép.
+          left: night ? 'calc(100% - 3px)' : '3px',
+          transform: `translate(${night ? '-100%' : '0'}, -50%)`,
         }}
       >
         {night ? (
