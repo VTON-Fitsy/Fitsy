@@ -18,11 +18,14 @@ export class CreditService {
     return { remaining, limit, unlimited: false }
   }
 
-  async reserve(user: PublicUser, amount: number): Promise<CreditReservation> {
+  /**
+   * `key`: khoá cố định của lượt trừ (vd. gắn với Idempotency-Key của lượt tạo ảnh), để việc dọn
+   * yêu cầu bị ngắt giữa chừng hoàn đúng lượt này. Không truyền thì dùng khoá ngẫu nhiên.
+   */
+  async reserve(user: PublicUser, amount: number, key: string = randomUUID()): Promise<CreditReservation> {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Số credit cần trừ không hợp lệ.')
     if (user.role === 'admin') return { amount, charged: false }
     if (this.plans) await this.plans.status(user)
-    const key = randomUUID()
     const remaining = await this.repository.tryConsume(user.id, amount, key)
     if (remaining === null) {
       throw new AuthError(402, 'Bạn đã dùng hết lượt tạo ảnh. Hãy đăng ký gói phù hợp để tiếp tục.')
@@ -33,6 +36,11 @@ export class CreditService {
   async refund(user: PublicUser, reservation: CreditReservation): Promise<void> {
     if (!reservation.charged) return
     await this.repository.refund(user.id, reservation.amount, reservation.key)
+  }
+
+  /** Hoàn lượt trừ theo khoá khi không còn đối tượng người dùng (dọn yêu cầu bị ngắt). Hoàn lặp lại không cộng thêm. */
+  async refundByKey(userId: string, amount: number, key: string): Promise<void> {
+    await this.repository.refund(userId, amount, key)
   }
 
   close() {

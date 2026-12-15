@@ -65,6 +65,10 @@ export interface SocialService {
    * với koc_posts (SQLite) cần cài; PostgreSQL lọc bằng JOIN social_posts.hidden_at IS NULL.
    */
   visibleCreatorPostIds?(postIds: string[]): MaybePromise<string[]>
+  /** Ảnh đại diện của chính người dùng (rỗng nếu chưa có), không phải dựng cả snapshot. */
+  avatarOf?(userId: string): MaybePromise<string>
+  /** Ảnh của một bài đăng hoặc bình chọn ảnh do chính `userId` tạo (rỗng nếu không phải của họ). */
+  ownedImageUrls?(userId: string, kind: 'post' | 'poll', id: string): MaybePromise<string[]>
   act(userId: string, action: string, body: Record<string, unknown>): MaybePromise<SocialSnapshot>
   close(): MaybePromise<void>
 }

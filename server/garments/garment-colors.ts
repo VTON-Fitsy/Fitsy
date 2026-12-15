@@ -1,5 +1,6 @@
 import sharp from 'sharp'
 import type { ImageStorage } from '../storage/image-storage.js'
+import { thumbnailKey, WARM_THUMBNAIL_WIDTH } from '../storage/thumbnails.js'
 
 export type GarmentColor = { hex: string; name: string }
 
@@ -73,13 +74,26 @@ export async function averageColor(buffer: Buffer): Promise<GarmentColor | null>
  */
 export class GarmentColorCache {
   private readonly cache = new Map<string, GarmentColor | null>()
+  /** Các ảnh đang tính: nhiều request cùng lúc dùng chung một lần đọc ảnh. */
+  private readonly inflight = new Map<string, Promise<GarmentColor | null>>()
   constructor(private readonly images: ImageStorage, private readonly maxEntries = 20_000) {}
 
   async colorOf(key: string): Promise<GarmentColor | null> {
     if (this.cache.has(key)) return this.cache.get(key) ?? null
+    const pending = this.inflight.get(key)
+    if (pending) return pending
+    const run = this.compute(key).finally(() => this.inflight.delete(key))
+    this.inflight.set(key, run)
+    return run
+  }
+
+  private async compute(key: string): Promise<GarmentColor | null> {
     let color: GarmentColor | null = null
     try {
-      color = await averageColor((await this.images.read(key)).buffer)
+      // Ảnh thu nhỏ 320 px được tạo sẵn khi lưu: đọc nó nhẹ hơn ảnh gốc nhiều lần. Chưa có thì đọc ảnh gốc.
+      const buffer = await this.images.read(thumbnailKey(key, WARM_THUMBNAIL_WIDTH))
+        .then(image => image.buffer, () => this.images.read(key).then(image => image.buffer))
+      color = await averageColor(buffer)
     } catch {
       // Ảnh lỗi hoặc đã bị xoá: không có màu, nhưng không làm hỏng cả danh sách.
       return null

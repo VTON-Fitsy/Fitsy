@@ -14,6 +14,8 @@ type PreviewableImageProps = {
   style?: StyleProp<ViewStyle>;
   contentFit?: ImageContentFit;
   transition?: number;
+  /** Ảnh thu nhỏ máy chủ tạo sẵn cho khung nhỏ; màn xem ảnh vẫn mở ảnh gốc. */
+  thumbnailWidth?: 160 | 320 | 640;
 };
 
 export function PreviewableImage({
@@ -22,6 +24,7 @@ export function PreviewableImage({
   style,
   contentFit = 'contain',
   transition,
+  thumbnailWidth,
 }: PreviewableImageProps) {
   const { session } = useAuth();
   return (
@@ -33,7 +36,7 @@ export function PreviewableImage({
       style={[style, { overflow: 'hidden' }]}
     >
       <Image
-        source={protectedImageSource(uri, session?.access_token)}
+        source={protectedImageSource(uri, session?.access_token, thumbnailWidth)}
         style={StyleSheet.absoluteFill}
         contentFit={contentFit}
         transition={transition}

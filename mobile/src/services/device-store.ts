@@ -1,4 +1,5 @@
 import { authStorage } from '@/services/auth-storage';
+import { cacheStorage } from '@/services/cache-storage';
 import type { RecommendationResponse } from '@/types/api';
 import { parseWardrobePageSize, type WardrobePageSize } from '../../../src/shared/wardrobe/pagination';
 import { t } from '@/i18n';
@@ -80,6 +81,10 @@ export async function readWeatherPlace(): Promise<SavedPlace | null> {
 export async function writeWeatherPlace(place: SavedPlace) {
   const name = place.name === t(UNNAMED_PLACE) ? UNNAMED_PLACE : place.name;
   await authStorage.setItem(WEATHER_PLACE_KEY, JSON.stringify({ ...place, name })).catch(() => undefined);
+}
+
+export async function clearWeatherPlace() {
+  await authStorage.removeItem(WEATHER_PLACE_KEY).catch(() => undefined);
 }
 
 const WEATHER_LOCATION_ASKED_KEY = 'fitsy.weather-location-asked';
@@ -170,7 +175,7 @@ const lastRecommendationsKey = (userId: string) => 'fitsy.last-recommendations.'
  * Chỉ dùng lại khi đúng tính chất đã xin.
  */
 export async function readLastRecommendations(userId: string, vibe: string): Promise<RecommendationResponse | null> {
-  const raw = await authStorage.getItem(lastRecommendationsKey(userId)).catch(() => null);
+  const raw = await cacheStorage.getItem(lastRecommendationsKey(userId)).catch(() => null);
   if (!raw) return null;
   try {
     const value = JSON.parse(raw) as { vibe?: string; result?: RecommendationResponse };
@@ -181,5 +186,13 @@ export async function readLastRecommendations(userId: string, vibe: string): Pro
 }
 
 export async function writeLastRecommendations(userId: string, vibe: string, value: RecommendationResponse) {
-  await authStorage.setItem(lastRecommendationsKey(userId), JSON.stringify({ vibe, result: value })).catch(() => undefined);
+  await cacheStorage.setItem(lastRecommendationsKey(userId), JSON.stringify({ vibe, result: value })).catch(() => undefined);
+  // Bản cũ từng nằm trong SecureStore (quá giới hạn dung lượng): dọn đi.
+  await authStorage.removeItem(lastRecommendationsKey(userId)).catch(() => undefined);
+}
+
+/** Xoá kết quả gợi ý đã lưu của một tài khoản (khi đăng xuất). */
+export async function clearLastRecommendations(userId: string) {
+  await cacheStorage.removeItem(lastRecommendationsKey(userId)).catch(() => undefined);
+  await authStorage.removeItem(lastRecommendationsKey(userId)).catch(() => undefined);
 }

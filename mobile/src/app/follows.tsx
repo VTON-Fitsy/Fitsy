@@ -54,7 +54,7 @@ function FollowsScreen() {
     .filter((item) => !item.following && item.person.id !== meId && !recentlyUnfollowed.some((person) => person.id === item.person.id))
     .slice(0, 10), [data?.creators, meId, recentlyUnfollowed, isKoc]);
 
-  if (social.error) return <ScreenError message={social.error instanceof Error ? social.error.message : t('Không thể tải danh sách.')} onRetry={() => void social.refetch()} />;
+  if (social.error && social.data === undefined) return <ScreenError message={social.error instanceof Error ? social.error.message : t('Không thể tải danh sách.')} onRetry={() => void social.refetch()} />;
   if (!data) return <ScreenLoading variant="list" label={t('Đang tải danh sách…')} />;
 
   const rows = followingRows.filter((person) => matches(person, term));

@@ -41,9 +41,10 @@ describe('NotificationBell', () => {
   })
 
   it('labels KOC review notifications and opens the right page', async () => {
-    const assign = vi.fn()
-    const originalLocation = window.location
-    Object.defineProperty(window, 'location', { configurable: true, value: { ...originalLocation, assign } })
+    // Mở trang khác trong app bằng history (không tải lại trang), rồi báo cho App qua popstate.
+    const pushState = vi.spyOn(window.history, 'pushState')
+    const popstate = vi.fn()
+    window.addEventListener('popstate', popstate)
     try {
       vi.mocked(socialApi.snapshot).mockResolvedValue({
         ...snapshot,
@@ -61,17 +62,31 @@ describe('NotificationBell', () => {
       expect(screen.getAllByText('Bài KOC')).toHaveLength(3)
       expect(screen.getAllByText('Sản phẩm')).toHaveLength(2)
 
-      fireEvent.click(screen.getByText('Bài đăng KOC của bạn đã được duyệt.'))
-      await waitFor(() => expect(assign).toHaveBeenCalledWith('/koc?post=post-1'))
+      const openItem = async (text: string | RegExp) => {
+        if (!screen.queryByRole('dialog', { name: 'Danh sách thông báo' })) {
+          fireEvent.click(screen.getByRole('button', { name: /^Thông báo/ }))
+          await screen.findByRole('dialog', { name: 'Danh sách thông báo' })
+        }
+        fireEvent.click(screen.getByText(text))
+      }
+      const navigatedTo = (href: string) => expect(pushState).toHaveBeenCalledWith(null, '', href)
+
+      await openItem('Bài đăng KOC của bạn đã được duyệt.')
+      await waitFor(() => navigatedTo('/koc?post=post-1'))
       expect(socialApi.act).toHaveBeenCalledWith('notification-read', { id: 'post-ok' })
+      expect(popstate).toHaveBeenCalled()
 
-      fireEvent.click(screen.getByText(/tạm ẩn vì nhiều người báo sai sản phẩm/))
-      await waitFor(() => expect(assign).toHaveBeenCalledWith('/koc?post=post-3'))
+      window.history.replaceState(null, '', '/')
+      await openItem(/tạm ẩn vì nhiều người báo sai sản phẩm/)
+      await waitFor(() => navigatedTo('/koc?post=post-3'))
 
-      fireEvent.click(screen.getByText('Sản phẩm bạn đề xuất bị từ chối.'))
-      await waitFor(() => expect(assign).toHaveBeenCalledWith('/cua-hang'))
+      window.history.replaceState(null, '', '/')
+      await openItem('Sản phẩm bạn đề xuất bị từ chối.')
+      await waitFor(() => navigatedTo('/cua-hang'))
     } finally {
-      Object.defineProperty(window, 'location', { configurable: true, value: originalLocation })
+      window.removeEventListener('popstate', popstate)
+      pushState.mockRestore()
+      window.history.replaceState(null, '', '/')
     }
   })
 

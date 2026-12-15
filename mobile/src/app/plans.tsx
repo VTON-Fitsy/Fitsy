@@ -46,7 +46,7 @@ export default function PlansRoute() {
     },
   });
 
-  if (plans.error) return <ScreenError message={plans.error instanceof Error ? plans.error.message : t('Không thể tải các gói.')} onRetry={() => void plans.refetch()}/>;
+  if (plans.error && plans.data === undefined) return <ScreenError message={plans.error instanceof Error ? plans.error.message : t('Không thể tải các gói.')} onRetry={() => void plans.refetch()}/>;
   if (plans.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải các gói…')}/>;
 
   return <ScrollView

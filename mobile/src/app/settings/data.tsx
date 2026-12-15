@@ -15,6 +15,7 @@ import { apiRequest } from '@/services/api-client';
 import { supabase } from '@/services/supabase';
 import type { Garment, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { clearDeviceDataOnSignOut } from '@/services/sign-out-cleanup';
 
 const PAGE = 100;
 const MAX_PAGES = 50;
@@ -94,7 +95,9 @@ export default function DataSettingsRoute() {
       body: JSON.stringify({ confirmation: 'DELETE', password: deletePassword }),
     }),
     onSuccess: async () => {
+      const userId = auth.session?.user.id;
       await supabase.auth.signOut({ scope: 'local' });
+      await clearDeviceDataOnSignOut(userId);
     },
     onError: (error) => setFeedback({ tone: 'error', text: errorMessage(error, t('Không thể xóa tài khoản.')) }),
   });

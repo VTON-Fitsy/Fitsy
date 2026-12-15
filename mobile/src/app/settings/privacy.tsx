@@ -14,6 +14,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { usernameHandle } from '../../../../src/shared/social/username';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 type InvitePolicy = SocialSnapshot['me']['invitePolicy'];
 type Visibility = SocialSnapshot['me']['defaultVisibility'];
@@ -21,7 +22,7 @@ type ProfileVisibility = NonNullable<SocialSnapshot['me']['profileVisibility']>;
 
 export default function PrivacySettingsRoute() {
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
-  if (social.error) return <ScreenError message={errorMessage(social.error, t('Không thể tải quyền riêng tư.'))} onRetry={() => void social.refetch()}/>;
+  if (social.error && social.data === undefined) return <ScreenError message={errorMessage(social.error, t('Không thể tải quyền riêng tư.'))} onRetry={() => void social.refetch()}/>;
   if (social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải quyền riêng tư…')}/>;
   return <SettingsScreen>
     <PrivacyCard snapshot={social.data}/>
@@ -87,7 +88,7 @@ function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
       }),
     }),
     onSuccess: (next) => {
-      queryClient.setQueryData(['social'], next);
+      void storeSocialSnapshot(queryClient, next);
       setInvitePolicy(next.me.invitePolicy);
       setDefaultVisibility(next.me.defaultVisibility);
       setProfileVisibility(next.me.profileVisibility ?? 'friends');
@@ -137,7 +138,7 @@ function BlockedCard({ snapshot }: { snapshot: SocialSnapshot }) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ targetId }),
     }),
-    onSuccess: (next) => queryClient.setQueryData(['social'], next),
+    onSuccess: (next) => storeSocialSnapshot(queryClient, next),
     onError: (error) => setFeedback({ tone: 'error', text: errorMessage(error, t('Không thể bỏ chặn.')) }),
   });
 

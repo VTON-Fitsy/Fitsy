@@ -48,12 +48,12 @@ const sendJson = (url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unkno
 
 export const kocApi = {
   async listPosts(): Promise<KocPostList> {
-    const body = await readJson<KocPostList>(await fetch('/api/koc/posts', { cache: 'no-store' }), t('Không tải được bài đăng của bạn.'))
+    const body = await readJson<KocPostList>(await apiFetch('/api/koc/posts', { cache: 'no-store' }), t('Không tải được bài đăng của bạn.'))
     return { items: body.items ?? [], legacyCount: body.legacyCount }
   },
   /** Sản phẩm được phép gắn: của chính bạn (đang bán hoặc chờ duyệt) và của Fitsy. */
   async listProducts(): Promise<KocItemProduct[]> {
-    return (await readJson<{ items: KocItemProduct[] }>(await fetch('/api/koc/products', { cache: 'no-store' }), t('Không tải được danh sách sản phẩm.'))).items ?? []
+    return (await readJson<{ items: KocItemProduct[] }>(await apiFetch('/api/koc/products', { cache: 'no-store' }), t('Không tải được danh sách sản phẩm.'))).items ?? []
   },
   /** Tạo bản nháp: ảnh gửi ở trường 'images', phần còn lại là JSON ở trường 'data'. */
   async createPost(images: File[], input: KocPostInput): Promise<KocPost> {
@@ -75,7 +75,7 @@ export const kocApi = {
   async feedPosts(ids: string[]): Promise<KocPublicPost[]> {
     if (!ids.length) return []
     const query = encodeURIComponent(ids.slice(0, 60).join(','))
-    return (await readJson<{ items: KocPublicPost[] }>(await fetch(`/api/koc-feed/posts?ids=${query}`, { cache: 'no-store' }), t('Không tải được món trong bài.'))).items ?? []
+    return (await readJson<{ items: KocPublicPost[] }>(await apiFetch(`/api/koc-feed/posts?ids=${query}`, { cache: 'no-store' }), t('Không tải được món trong bài.'))).items ?? []
   },
   /** Bảng tin "Cảm hứng": bài đã đăng của mọi KOC, mới nhất trước. */
   async inspiration(query: InspirationQuery = {}): Promise<KocFeedPage> {
@@ -87,12 +87,12 @@ export const kocApi = {
     if (query.scope === 'saved') params.set('saved', '1')
     if (query.limit) params.set('limit', String(query.limit))
     const search = params.toString()
-    const body = await readJson<KocFeedPage>(await fetch(`/api/koc-feed/inspiration${search ? `?${search}` : ''}`, { cache: 'no-store' }), t('Không tải được bài cảm hứng.'))
+    const body = await readJson<KocFeedPage>(await apiFetch(`/api/koc-feed/inspiration${search ? `?${search}` : ''}`, { cache: 'no-store' }), t('Không tải được bài cảm hứng.'))
     return { items: body.items ?? [], nextCursor: body.nextCursor ?? null }
   },
   /** Chi tiết một bài KOC; 404 (KocApiError) nếu bài không còn hiện. */
   async feedPost(id: string): Promise<KocFeedPost> {
-    return readJson(await fetch(feedPostPath(id), { cache: 'no-store' }), t('Không tải được bài.'))
+    return readJson(await apiFetch(feedPostPath(id), { cache: 'no-store' }), t('Không tải được bài.'))
   },
   async savePost(id: string): Promise<boolean> {
     return (await readJson<{ saved: boolean }>(await sendJson(feedPostPath(id, 'save'), 'POST'), t('Không lưu được bài.'))).saved
@@ -105,7 +105,7 @@ export const kocApi = {
   },
   /** "Muốn mua": sản phẩm đã lưu, mới thêm nhất trước. */
   async wishlist(): Promise<WishlistItem[]> {
-    return (await readJson<{ items: WishlistItem[] }>(await fetch('/api/koc-feed/wishlist', { cache: 'no-store' }), t('Không tải được danh sách muốn mua.'))).items ?? []
+    return (await readJson<{ items: WishlistItem[] }>(await apiFetch('/api/koc-feed/wishlist', { cache: 'no-store' }), t('Không tải được danh sách muốn mua.'))).items ?? []
   },
   async addWishlist(productId: string, sourcePostId?: string | null): Promise<boolean> {
     const body = sourcePostId ? { productId, sourcePostId } : { productId }
@@ -120,10 +120,10 @@ export const kocApi = {
   },
   /** Số liệu tổng (ẩn danh) trong 7 hoặc 30 ngày. */
   async stats(days: KocStatsRange): Promise<KocStats> {
-    return readJson(await fetch(`/api/koc/stats?days=${days}`, { cache: 'no-store' }), t('Chưa tải được số liệu.'))
+    return readJson(await apiFetch(`/api/koc/stats?days=${days}`, { cache: 'no-store' }), t('Chưa tải được số liệu.'))
   },
   /** Số liệu một bài của bạn: 7, 30 ngày hoặc từ đầu. */
   async postStats(id: string, days: KocStatsRange | 'all'): Promise<KocPostStats> {
-    return readJson(await fetch(`${postPath(id, 'stats')}?days=${days}`, { cache: 'no-store' }), t('Chưa tải được số liệu bài.'))
+    return readJson(await apiFetch(`${postPath(id, 'stats')}?days=${days}`, { cache: 'no-store' }), t('Chưa tải được số liệu bài.'))
   },
 }

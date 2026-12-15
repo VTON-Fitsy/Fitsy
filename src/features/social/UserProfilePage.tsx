@@ -8,7 +8,7 @@ import {
   UserMinus,
   UserPlus,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { followEnabled } from '../../lib/features'
 import type { KocFeedPost } from '../../../server/koc/types'
 import type { SocialProfileView, SocialSnapshot } from '../../../server/social/types'
@@ -58,29 +58,43 @@ export function UserProfilePage({
     setShowUnfollowConfirm(false)
   }, [targetId])
 
-  const load = useCallback(async () => {
+  const [actionError, setActionError] = useState('')
+  // Chỉ nhận phản hồi của hồ sơ đang mở: đổi người xem giữa chừng thì bỏ kết quả cũ.
+  const currentTarget = useRef(targetId)
+  currentTarget.current = targetId
+
+  const loadProfile = useCallback(async () => {
     if (!targetId) {
       setError(t('Không tìm thấy tài khoản.'))
       return
     }
     try {
-      const [profileRes, snapshotRes] = await Promise.allSettled([
-        socialApi.profile(targetId),
-        socialApi.snapshot(),
-      ])
-      if (profileRes.status === 'fulfilled') setView(profileRes.value)
-      else setError(profileRes.reason instanceof Error ? profileRes.reason.message : t('Hồ sơ không khả dụng.'))
-      if (snapshotRes.status === 'fulfilled') setSnapshot(snapshotRes.value)
-    } catch {
-      setError(t('Hồ sơ không khả dụng.'))
+      const profile = await socialApi.profile(targetId)
+      if (currentTarget.current !== targetId) return
+      setView(profile)
+      setError('')
+    } catch (reason) {
+      if (currentTarget.current !== targetId) return
+      setError(reason instanceof Error ? reason.message : t('Hồ sơ không khả dụng.'))
     }
   }, [targetId])
 
   useEffect(() => {
-    void load()
-    const timer = window.setInterval(() => { if (!document.hidden) void load() }, 30_000)
-    return () => window.clearInterval(timer)
-  }, [load])
+    setView(null)
+    setError('')
+    setActionError('')
+    void loadProfile()
+    // Snapshot (nặng) chỉ cần cho nút quan hệ: tải một lần, các thao tác tự trả snapshot mới.
+    void socialApi.snapshot().then(setSnapshot, () => undefined)
+    // Hồ sơ làm mới thưa (2 phút) và khi quay lại tab, không tải snapshot định kỳ.
+    const timer = window.setInterval(() => { if (!document.hidden) void loadProfile() }, 120_000)
+    const onVisible = () => { if (!document.hidden) void loadProfile() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [loadProfile])
 
   useEffect(() => {
     if (view) {
@@ -95,11 +109,15 @@ export function UserProfilePage({
   const act = async (action: string, body: Record<string, unknown>) => {
     if (busy) return false
     setBusy(true)
+    setActionError('')
     try {
       setSnapshot(await socialApi.act(action, body))
-      await load()
+      await loadProfile()
       return true
-    } catch {
+    } catch (reason) {
+      // Báo lỗi thay vì im lặng; nút "Kết bạn" trở lại trạng thái chưa gửi.
+      if (action === 'request') setRequestSent(false)
+      setActionError(reason instanceof Error ? reason.message : t('Không thực hiện được. Bạn thử lại nhé.'))
       return false
     } finally {
       setBusy(false)
@@ -224,6 +242,7 @@ export function UserProfilePage({
               </div>
             </div>
           </section>
+          {actionError && <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">{actionError}</p>}
 
           {/* ======== CONTENT ======== */}
           {view.locked && !creator ? (

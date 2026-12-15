@@ -433,7 +433,7 @@ export function OutfitHistory({
                             aria-label={t('Phóng to {0} mặt sau', displayTitle)}
                           >
                             <img
-                              src={backImageUrl}
+                              {...thumbnailProps(backImageUrl)}
                               alt={t('Ảnh mặt sau')}
                               loading="lazy"
                               decoding="async"

@@ -17,7 +17,7 @@ import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-client';
-import { imageUploadFile } from '@/services/image-upload';
+import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { kocKeys } from '@/services/koc-api';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
@@ -25,6 +25,7 @@ import type { PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/
 import { usernameHandle } from '../../../../src/shared/social/username';
 import { FOLLOW_ENABLED, useFeature } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 const AVATAR_SIZE = 86;
 const PAGE_SIZE = 60;
@@ -85,19 +86,19 @@ export function ProfileScreen() {
         : await ImagePicker.launchImageLibraryAsync(options);
       if (picked.canceled) return null;
       const form = new FormData();
-      form.append('avatar', imageUploadFile(picked.assets[0], 'avatar.jpg'));
+      form.append('avatar', imageUploadFile(await shrinkForUpload(picked.assets[0]), 'avatar.jpg'));
       return apiRequest<SocialSnapshot>('/api/social/avatar', { method: 'POST', body: form });
     },
     onSuccess: (snapshot) => {
-      if (snapshot) queryClient.setQueryData(['social'], snapshot);
+      if (snapshot) void storeSocialSnapshot(queryClient, snapshot);
     },
   });
   const deleteAvatar = useMutation({
     mutationFn: () => apiRequest<SocialSnapshot>('/api/social/avatar', { method: 'DELETE' }),
-    onSuccess: (snapshot) => queryClient.setQueryData(['social'], snapshot),
+    onSuccess: (snapshot) => storeSocialSnapshot(queryClient, snapshot),
   });
 
-  const loadError = plans.error ?? social.error;
+  const loadError = (plans.data === undefined ? plans.error : null) ?? (social.data === undefined ? social.error : null);
   if (loadError) return <ScreenError message={loadError instanceof Error ? loadError.message : t('Không thể tải hồ sơ.')} onRetry={() => { void plans.refetch(); void social.refetch(); }}/>;
   if (plans.data === undefined || social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải hồ sơ…')}/>;
 

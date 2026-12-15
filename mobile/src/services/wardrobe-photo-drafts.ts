@@ -103,3 +103,9 @@ export function removeWardrobePhoto(userId: string, draft: WardrobePhotoDraft) {
     folder.delete();
   }
 }
+
+/** Xoá mọi ảnh nháp của một tài khoản (khi đăng xuất). */
+export function clearWardrobePhotos(userId: string) {
+  const folder = accountFolder(userId);
+  if (folder.exists) folder.delete();
+}

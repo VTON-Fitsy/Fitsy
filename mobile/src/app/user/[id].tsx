@@ -18,6 +18,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialProfileView, SocialSnapshot } from '@/types/api';
 import { personMention, usernameHandle } from '../../../../src/shared/social/username';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 type Tab = 'posts' | 'outfits';
 const tabs = [
@@ -55,7 +56,7 @@ export default function UserProfileRoute() {
       body: JSON.stringify(body),
     }),
     onSuccess: (snapshot) => {
-      queryClient.setQueryData(['social'], snapshot);
+      void storeSocialSnapshot(queryClient, snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-profile', id] });
     },
   });

@@ -1,4 +1,5 @@
 import { Redirect } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -9,9 +10,15 @@ import { t } from '@/i18n';
 export default function AuthCallbackRoute() {
   const colors = useColors();
   const { linkError, session } = useAuth();
+  // Mở màn này mà không có mã hợp lệ (hoặc xác minh treo) thì quay về đăng nhập, không kẹt vòng quay mãi.
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setTimedOut(true), 90_000);
+    return () => clearTimeout(timer);
+  }, []);
 
   if (session) return <Redirect href="/(tabs)/home" />;
-  if (linkError) return <Redirect href="/auth" />;
+  if (linkError || timedOut) return <Redirect href="/auth" />;
 
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, backgroundColor: colors.background }}>

@@ -365,6 +365,30 @@ export const reasoningParam = (level: string | undefined): Record<string, unknow
   return normalized === 'none' ? { enabled: false, exclude: true } : { effort: normalized, exclude: true }
 }
 
+/** Đọc body tối đa `maxBytes`; vượt thì huỷ luồng và trả null (không giữ cả ảnh lớn trong RAM). */
+const readBodyCapped = async (response: Response, maxBytes: number): Promise<Buffer | null> => {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    await response.body?.cancel().catch(() => undefined)
+    return null
+  }
+  if (!response.body) return Buffer.from(await response.arrayBuffer())
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined)
+      return null
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks)
+}
+
 export class GarmentExtractorService {
   /** Thời gian chờ trước khi thử lại; test thay bằng 0 để chạy nhanh. */
   retryDelay = () => new Promise<void>((resolve) => setTimeout(resolve, 2_500))
@@ -964,9 +988,9 @@ Return strictly a JSON object:
       outputBuffer = Buffer.from(b64, 'base64')
     } else if (firstItem?.url && typeof firstItem.url === 'string') {
       try {
-        const imgRes = await this.fetchImpl(firstItem.url)
+        const imgRes = await this.fetchImpl(firstItem.url, { signal: AbortSignal.timeout(30_000) })
         if (imgRes.ok) {
-          outputBuffer = Buffer.from(await imgRes.arrayBuffer())
+          outputBuffer = await readBodyCapped(imgRes, MAX_GENERATED_IMAGE_BYTES)
         }
       } catch (err) {
         console.warn(`[AI Extract] Failed to download image from OpenRouter URL: ${String(err)}`)

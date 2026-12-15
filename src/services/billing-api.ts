@@ -19,7 +19,7 @@ export const billingApi = {
     return response.json() as Promise<{ orderId: string; checkoutUrl: string }>
   },
   async getOrder(id: string) {
-    const response = await fetch('/api/billing/orders/' + encodeURIComponent(id), { cache: 'no-store' })
+    const response = await apiFetch('/api/billing/orders/' + encodeURIComponent(id), { cache: 'no-store' })
     if (!response.ok) throw new Error(await readError(response, t('Không thể kiểm tra giao dịch.')))
     return response.json() as Promise<PaymentOrder>
   },

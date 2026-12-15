@@ -14,6 +14,7 @@ import { matchOutfits } from '../closet-search/match.js'
 import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
 import { isSavedOutfitId, type SavedOutfitRecord } from '../user-data/saved-outfit.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
+import { generationCreditKey } from '../services/generation-requests.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import type { GarmentImageSource, GarmentPromptInfo } from '../providers/image-provider.js'
 import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
@@ -413,7 +414,14 @@ export function createGenerationRouter(
 
       // Mỗi provider response hiện tạo đúng một ảnh. Nếu provider hỗ trợ batch,
       // reserve số lượng output trước khi gọi để mỗi ảnh đều được tính credit.
-      const reservation = await credits.reserve(request.authUser, 1)
+      // Khoá lượt trừ gắn với Idempotency-Key: nếu tiến trình bị cắt giữa chừng, job dọn
+      // yêu cầu treo hoàn đúng lượt này (generationCreditKey).
+      const requestKey = response.getHeader('Idempotency-Key')
+      const reservation = await credits.reserve(
+        request.authUser,
+        1,
+        typeof requestKey === 'string' ? generationCreditKey(userId, requestKey) : undefined,
+      )
       let generated
       try {
         generated = await provider.generate({

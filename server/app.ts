@@ -1,3 +1,5 @@
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { publicPollOwner, publicPollReader } from './social/shared-poll-router.js'
 import compression from 'compression'
 import express, { type ErrorRequestHandler } from 'express'
@@ -347,11 +349,10 @@ export function createApp(
         const image = await images.openStream(key)
         response.type(image.mimeType)
         if (image.contentLength !== undefined) response.setHeader('Content-Length', String(image.contentLength))
-        for await (const chunk of image.body) {
-          if (response.destroyed) return
-          if (!response.write(chunk)) await new Promise<void>((resolve) => response.once('drain', resolve))
-        }
-        response.end()
+        // pipeline dừng và giải phóng luồng đọc khi client ngắt kết nối (chờ 'drain' thì treo mãi).
+        await pipeline(Readable.from(image.body), response).catch((error: unknown) => {
+          if (!response.destroyed && !response.headersSent) throw error
+        })
       } else {
         const image = await images.read(key)
         response.type(image.mimeType).send(image.buffer)

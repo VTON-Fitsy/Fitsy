@@ -238,6 +238,12 @@ export class SocialStore {
     return [...keys]
   }
   listUserImageKeys(user: string): string[] { return this.userImageKeys(this.load(), user) }
+  avatarOf(user: string): string { return this.load().profiles.find(profile => profile.id === user)?.avatar ?? '' }
+  ownedImageUrls(user: string, kind: 'post' | 'poll', id: string): string[] {
+    const s = this.load()
+    if (kind === 'post') return [...(s.posts.find(post => post.id === id && post.ownerId === user)?.imageUrls ?? [])]
+    return (s.polls.find(poll => poll.id === id && poll.ownerId === user)?.imageOptions ?? []).map(option => option.imageUrl)
+  }
   deleteUserData(user: string): string[] {
     return this.change(s => {
       const keys = this.userImageKeys(s, user)

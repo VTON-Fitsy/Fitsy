@@ -74,6 +74,13 @@ export function createSocialRouter(
       res.json(withoutKocProfile(view))
     } catch (error) { next(error) }
   })
+  // Ảnh đại diện của chính mình cho header: nhẹ hơn nhiều so với dựng cả snapshot.
+  router.get('/avatar', async (req,res,next) => {
+    try {
+      const avatar = store.avatarOf ? await store.avatarOf(req.authUser.id) : (await store.snapshot(req.authUser.id)).me.avatar
+      res.json({ avatar })
+    } catch (error) { next(error) }
+  })
   // Moderation lives under /api/admin/moderation (admin router), where every action is audited.
   router.post('/avatar', avatarUpload, async (req,res,next) => {
     let savedKey: string | null = null
@@ -170,11 +177,10 @@ export function createSocialRouter(
         res.json(await out(await store.snapshot(req.authUser.id)))
         return
       }
-      const before = await store.snapshot(req.authUser.id)
-      const post = before.posts.find(item => item.id === req.body?.id && item.owner.id === req.authUser.id)
-        ?? before.creatorFeed.find(item => item.id === req.body?.id && item.owner.id === req.authUser.id)
+      // Lấy ảnh theo id bài của chính người xoá (kể cả bài cũ ngoài bảng tin hoặc đã bị ẩn).
+      const imageUrls = postId && store.ownedImageUrls ? await store.ownedImageUrls(req.authUser.id, 'post', postId) : []
       const updated = await store.act(req.authUser.id, 'post-delete', req.body ?? {})
-      await discardImages(cleanup, (post?.imageUrls ?? []).map(imageKeyFromUrl), 'post_deleted')
+      await discardImages(cleanup, imageUrls.map(imageKeyFromUrl), 'post_deleted')
       res.json(await out(updated))
     } catch (error) { next(error) }
   })
@@ -185,7 +191,19 @@ export function createSocialRouter(
         res.status(404).json({ message:'Thao tác không khả dụng.' })
         return
       }
-      res.json(await out(await store.act(req.authUser.id, action, req.body ?? {})))
+      const body: Record<string, unknown> = { ...(req.body ?? {}) }
+      // Ảnh đại diện chỉ được đặt qua POST/DELETE /avatar (ảnh do server lưu). Nhận avatar ở đây cho
+      // phép gán key ảnh của người khác, mở quyền xem cho mọi người và giữ ảnh không bao giờ bị xoá.
+      if (action === 'settings') delete body.avatar
+      if (action === 'poll-delete') {
+        const pollId = typeof body.id === 'string' ? body.id : ''
+        const imageUrls = pollId && store.ownedImageUrls ? await store.ownedImageUrls(req.authUser.id, 'poll', pollId) : []
+        const updated = await store.act(req.authUser.id, action, body)
+        await discardImages(cleanup, imageUrls.map(imageKeyFromUrl), 'poll_deleted')
+        res.json(await out(updated))
+        return
+      }
+      res.json(await out(await store.act(req.authUser.id, action, body)))
     } catch (error) { next(error) }
   })
   return router

@@ -14,12 +14,13 @@ import { supabase } from '@/services/supabase';
 import { useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function AccountSettingsRoute() {
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
-  if (social.error) return <ScreenError message={errorMessage(social.error, t('Không thể tải tài khoản.'))} onRetry={() => void social.refetch()}/>;
+  if (social.error && social.data === undefined) return <ScreenError message={errorMessage(social.error, t('Không thể tải tài khoản.'))} onRetry={() => void social.refetch()}/>;
   if (social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải tài khoản…')}/>;
   return <SettingsScreen>
     <ProfileCard snapshot={social.data}/>
@@ -65,7 +66,7 @@ function ProfileCard({ snapshot }: { snapshot: SocialSnapshot }) {
       }),
     }),
     onSuccess: (next) => {
-      queryClient.setQueryData(['social'], next);
+      void storeSocialSnapshot(queryClient, next);
       setUsername(next.me.username);
       setBirthDate(next.me.birthDate ?? '');
       setFeedback({ tone: 'success', text: t('Đã lưu thông tin cá nhân.') });

@@ -11,6 +11,7 @@ import { apiRequest } from '@/services/api-client';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialNotification, SocialSnapshot } from '@/types/api';
 import { appLocale, t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 /**
  * Thông báo duyệt bài/sản phẩm KOC (kể cả bài tạm ẩn vì nhiều người báo sai sản phẩm):
@@ -71,7 +72,7 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
     onError: (_error, _variables, context) => {
       if (context?.previous) queryClient.setQueryData(['social'], context.previous);
     },
-    onSuccess: (snapshot) => queryClient.setQueryData(['social'], snapshot),
+    onSuccess: (snapshot) => storeSocialSnapshot(queryClient, snapshot),
   });
   // Không truyền id: xoá hết thông báo. Có id: chỉ thông báo đó. Máy chủ chỉ xoá thông báo của chính mình.
   const remove = useMutation({
@@ -89,7 +90,7 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
     onError: (_error, _variables, context) => {
       if (context?.previous) queryClient.setQueryData(['social'], context.previous);
     },
-    onSuccess: (snapshot) => queryClient.setQueryData(['social'], snapshot),
+    onSuccess: (snapshot) => storeSocialSnapshot(queryClient, snapshot),
   });
   const confirmRemoveAll = () => Alert.alert(t('Xoá tất cả thông báo?'), undefined, [
     { text: t('Huỷ'), style: 'cancel' },

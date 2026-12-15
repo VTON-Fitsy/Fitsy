@@ -60,7 +60,7 @@ import { PostgresKocRepository } from './koc/postgres-koc-repository.js'
 import { SqliteKocRepository } from './koc/sqlite-koc-repository.js'
 import { defaultFeatureFlags, FeatureFlagService } from './features/feature-flag-service.js'
 import { PostgresFeatureFlagStore, SqliteFeatureFlagStore, type FeatureFlagStore } from './features/feature-flag-store.js'
-import { PostgresGenerationRequestStore, SqliteGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
+import { generationCreditKey, PostgresGenerationRequestStore, SqliteGenerationRequestStore, type GenerationRequestStore } from './services/generation-requests.js'
 import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
@@ -234,6 +234,24 @@ const creditService = new CreditService(
     : new SqliteCreditRepository(sqliteDatabasePath!),
   planService,
 )
+// Lượt tạo ảnh bị deploy/crash cắt ngang để lại yêu cầu "đang chờ" mãi và giữ credit.
+// Quá 15 phút (gấp nhiều lần timeout 120 s của provider) thì đánh dấu thất bại và hoàn credit.
+const STALE_GENERATION_MS = 15 * 60_000
+const sweepStaleGenerations = async () => {
+  const failed = await generationRequests.failStale(STALE_GENERATION_MS, 503, {
+    code: 'generation_interrupted',
+    message: 'Lượt tạo ảnh bị gián đoạn và đã được hoàn lượt. Bạn thử lại nhé.',
+  })
+  for (const { userId, key } of failed) {
+    await creditService.refundByKey(userId, 1, generationCreditKey(userId, key))
+      .catch((error: unknown) => console.error('[generation.sweep] Không hoàn được credit:', error instanceof Error ? error.message : error))
+  }
+  if (failed.length) console.warn(`[generation.sweep] Đã đóng ${failed.length} yêu cầu tạo ảnh bị gián đoạn.`)
+}
+const generationSweepTimer = setInterval(() => {
+  void sweepStaleGenerations().catch((error: unknown) => console.error('[generation.sweep]', error instanceof Error ? error.message : error))
+}, 5 * 60_000)
+generationSweepTimer.unref()
 const paymentGateways: PaymentGateway[] = []
 if (process.env.PAYOS_CLIENT_ID && process.env.PAYOS_API_KEY && process.env.PAYOS_CHECKSUM_KEY) {
   paymentGateways.push(new PayosGateway({
@@ -401,6 +419,7 @@ const shutdown = async (signal: string) => {
   console.log(`[shutdown] ${signal} received; draining connections.`)
   const releaseResources = async () => {
     storageCleanup.stop?.()
+    clearInterval(generationSweepTimer)
     kocService.stop()
     await Promise.allSettled([
       Promise.resolve(repository.close()),

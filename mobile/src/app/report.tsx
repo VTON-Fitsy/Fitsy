@@ -14,6 +14,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { REPORT_REASONS, reportReasonText, type ReportReason, type ReportSubject } from '../../../src/shared/social/moderation';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 const postSocial = (action: string, body: Record<string, unknown>) => apiRequest<SocialSnapshot>('/api/social/' + action, {
   method: 'POST',
@@ -46,7 +47,7 @@ export default function ReportRoute() {
     },
     onSuccess: (snapshot) => {
       haptic.success();
-      queryClient.setQueryData(['social'], snapshot);
+      void storeSocialSnapshot(queryClient, snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-profile'] });
       router.back();
     },

@@ -10,6 +10,8 @@ function photo(key: unknown, url: unknown): PollPhoto | null {
   const seed = typeof url === 'string' && /^\/api\/mock-images\/front\.svg\?seed=([a-f0-9]{12})$/.exec(url)?.[1]
   return seed ? { kind: 'demo', seed } : null
 }
+const PRUNE_AFTER_MS = 90 * 24 * 3600000
+
 export interface PollSql {
   rows(query: string, args: SqlValue[]): Promise<Row[]>
   change(query: string, args: SqlValue[]): Promise<number>
@@ -30,6 +32,8 @@ export class SharedPollStore {
     const first = rows.find(row => row.id === a)
     const second = rows.find(row => row.id === b)
     if (a === b || !first || !second || !photo(first.key, first.url) || !photo(second.key, second.url)) return null
+    // Dọn link đã hết hạn quá 90 ngày của chính người này (kèm phiếu, xoá theo cascade).
+    await this.db.change('DELETE FROM public_poll_links WHERE owner=? AND expires<?', [owner, Date.now() - PRUNE_AFTER_MS])
     const slug = randomUUID()
     const expires = Date.now() + hours * 3600000
     const count = await this.db.change(`INSERT INTO public_poll_links(slug,owner,option_a,option_b,expires,blind)
@@ -45,7 +49,7 @@ export class SharedPollStore {
     return (await this.db.rows(`SELECT p.slug,p.expires,
       (SELECT COUNT(*) FROM public_poll_ballots WHERE slug=p.slug AND choice='A') AS a,
       (SELECT COUNT(*) FROM public_poll_ballots WHERE slug=p.slug AND choice='B') AS b
-      `+linkedImages+' WHERE p.owner=? ORDER BY p.expires DESC',[owner]))
+      `+linkedImages+' WHERE p.owner=? ORDER BY p.expires DESC LIMIT 100',[owner]))
       .map(row=>({slug: String(row.slug), expires:Number(row.expires), totals:{A:Number(row.a), B:Number(row.b)}}))
   }
   async revoke(owner: string, slug: string) {

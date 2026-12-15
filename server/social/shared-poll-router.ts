@@ -10,6 +10,7 @@ import { createTokenBucketRateLimit } from '../http/rate-limit.js'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const guestCookie = 'fitsy_poll_guest'
+const PUBLIC_IMAGE_TTL_SECONDS = 600
 function guest(req: Request, res: Response, secure: boolean) {
   const current = req.headers.cookie?.split(';').map(c=>c.trim()).find(c=>c.startsWith(guestCookie+'='))?.slice(guestCookie.length+1)
   const id = current && uuid.test(current) ? current : randomUUID()
@@ -46,8 +47,21 @@ export function publicPollReader(store: SharedPollStore, images: ImageStorage, s
       res.set('Content-Security-Policy', "default-src 'none'; sandbox").type('image/svg+xml').send(renderMockImage('front', media.seed))
       return
     }
+    // Chuyển thẳng tới URL ký ngắn hạn của kho ảnh: không kéo cả ảnh qua server cho mỗi lượt xem,
+    // và trình duyệt được giữ lại trong thời gian ngắn.
+    if (images.createReadUrl && (images.isDirectReadReady?.() ?? true)) {
+      try {
+        const signed = await images.createReadUrl(media.key, PUBLIC_IMAGE_TTL_SECONDS)
+        res.setHeader('Cache-Control', `private, max-age=${PUBLIC_IMAGE_TTL_SECONDS - 60}`)
+        res.redirect(302, signed)
+        return
+      } catch {
+        // Ký URL lỗi thì vẫn trả ảnh qua server.
+      }
+    }
     const image = await images.read(media.key)
     if(!['image/webp','image/jpeg','image/png'].includes(image.mimeType)){res.sendStatus(404);return}
+    res.setHeader('Cache-Control', 'private, max-age=300')
     res.type(image.mimeType).send(image.buffer)
   })
   return router

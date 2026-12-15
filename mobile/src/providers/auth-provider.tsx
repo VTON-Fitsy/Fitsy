@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 import { apiBaseUrl } from '@/services/api-client';
 import { authConfigurationError, getSessionWithTimeout, supabase } from '@/services/supabase';
 import { t } from '@/i18n';
+import { clearDeviceDataOnSignOut } from '@/services/sign-out-cleanup';
 
 type AuthContextValue = {
   ready: boolean;
@@ -55,13 +56,24 @@ type HandoffSession = { accessToken: string; refreshToken: string };
 const claimHandoffSession = async (code: string, provider?: SocialProvider) => {
   if (consumedCodes.has(code)) return;
   consumedCodes.add(code);
-  const response = await fetch(apiBaseUrl + '/api/auth/oauth/session', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Fitting-Room-Request': '1' },
-    body: JSON.stringify({ code }),
-  });
-  if (!response.ok) throw new Error(socialFailure(provider));
-  const session = await response.json() as HandoffSession;
+  // Máy chủ ngủ cần tới ~60 giây để thức; quá thời gian thì báo lỗi thay vì treo màn xác minh.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 75_000);
+  let session: HandoffSession;
+  try {
+    const response = await fetch(apiBaseUrl + '/api/auth/oauth/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Fitting-Room-Request': '1' },
+      body: JSON.stringify({ code }),
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error('handoff_failed');
+    session = await response.json() as HandoffSession;
+  } catch {
+    throw new Error(socialFailure(provider));
+  } finally {
+    clearTimeout(timer);
+  }
   const { error } = await supabase.auth.setSession({ access_token: session.accessToken, refresh_token: session.refreshToken });
   if (error) throw new Error(socialFailure(provider));
 };
@@ -251,9 +263,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setLinkError(null);
     },
     signOut: async () => {
+      const userId = session?.user.id;
       // Thu hồi phiên trên máy chủ; mất mạng thì vẫn xoá phiên trên máy để người dùng luôn đăng xuất được.
       const { error } = await supabase.auth.signOut();
       if (error) await supabase.auth.signOut({ scope: 'local' });
+      await clearDeviceDataOnSignOut(userId);
     },
   }), [linkError, ready, recoveryMode, session]);
 

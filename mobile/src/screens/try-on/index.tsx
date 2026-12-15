@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ActivityIndicator, Alert, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
@@ -27,13 +27,16 @@ import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { generateTryOn } from '@/services/generation-api';
 import { fetchKocPost, kocKeys, kocPostHref } from '@/services/koc-api';
-import { imageUploadFile } from '@/services/image-upload';
+import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 import { useFeatureFlags } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
+
+/** Bề ngang thẻ món đồ trong dải chọn đồ (cố định để danh sách ngang tính vị trí không cần đo). */
+const GARMENT_CARD_WIDTH = 112;
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
@@ -203,7 +206,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       if (picked.canceled) return null;
       const asset = picked.assets[0];
       const form = new FormData();
-      form.append('personImage', imageUploadFile(asset, 'person.jpg'));
+      form.append('personImage', imageUploadFile(await shrinkForUpload(asset), 'person.jpg'));
       return apiRequest<PersonImage>('/api/person-image', { method: 'POST', body: form });
     },
     onSuccess: (item) => {
@@ -374,7 +377,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       : t('Đã phối ngẫu nhiên ') + pickedIds.length + t(' món đồ.') });
   })());
   const loading = person.data === undefined || garments.data === undefined || results.data === undefined || plans.data === undefined;
-  const loadError = person.error ?? garments.error ?? results.error ?? plans.error;
+  const loadError = (person.data === undefined ? person.error : null) ?? (garments.data === undefined ? garments.error : null) ?? (results.data === undefined ? results.error : null) ?? (plans.data === undefined ? plans.error : null);
   if (loadError) return <ScreenError message={loadError instanceof Error ? loadError.message : t('Không thể mở phòng thử.')} onRetry={() => { void person.refetch(); void garments.refetch(); void results.refetch(); void plans.refetch(); }}/>;
   if (loading) return <ScreenLoading variant="cards" label={t('Đang chuẩn bị phòng thử…')}/>;
 
@@ -544,7 +547,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         {personItem
-          ? <PreviewableImage uri={personItem.imageUrl} title={t('Ảnh toàn thân')} style={{ width: 56, height: 72, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+          ? <PreviewableImage uri={personItem.imageUrl} title={t('Ảnh toàn thân')} thumbnailWidth={160} style={{ width: 56, height: 72, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
           : <View style={{ width: 56, height: 72, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}><AppIcon name="photo" size={24} color={brand.primary}/></View>}
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="headline">{t('Ảnh của bạn')}</AppText>
@@ -673,17 +676,27 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           </View>
         : visibleGarments.length === 0 && (!searchTerm || !hasNextPage)
           ? <AppText variant="subhead" style={{ paddingVertical: spacing.lg, textAlign: 'center' }}>{searchTerm ? t('Không tìm thấy món nào khớp “') + search.trim() + '”.' : t('Chưa có món nào thuộc loại này.')}</AppText>
-          : <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
-            {visibleGarments.map((item) => {
+          : <FlatList
+            horizontal
+            data={visibleGarments}
+            keyExtractor={(item) => item.id}
+            extraData={selected}
+            keyboardShouldPersistTaps="handled"
+            showsHorizontalScrollIndicator={false}
+            initialNumToRender={6}
+            windowSize={5}
+            getItemLayout={(_, index) => ({ length: GARMENT_CARD_WIDTH, offset: (GARMENT_CARD_WIDTH + spacing.sm) * index, index })}
+            contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}
+            renderItem={({ item }) => {
               const active = selected.includes(item.id);
-              return <PressableScale key={item.id} accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: active }} onPress={() => toggle(item.id)} scaleTo={0.94} style={{ width: 112, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.primary : 'transparent', backgroundColor: colors.surface }}>
+              return <PressableScale accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: active }} onPress={() => toggle(item.id)} scaleTo={0.94} style={{ width: GARMENT_CARD_WIDTH, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.primary : 'transparent', backgroundColor: colors.surface }}>
                 <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={180}/>
                 <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, color: active ? brand.primary : colors.secondaryLabel, fontWeight: active ? '700' : '500' }}>{item.name}</AppText>
                 {active && <CheckBadge animated/>}
               </PressableScale>;
-            })}
-            {!searchTerm && garments.hasNextPage && <Pressable accessibilityRole="button" onPress={() => void garments.fetchNextPage()} disabled={garments.isFetchingNextPage} style={{ width: 112, alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}><AppText variant="headline" style={{ textAlign: 'center', color: brand.primary }}>{garments.isFetchingNextPage ? t('Đang tải…') : t('Tải thêm')}</AppText></Pressable>}
-          </ScrollView>}
+            }}
+            ListFooterComponent={!searchTerm && garments.hasNextPage ? <Pressable accessibilityRole="button" onPress={() => void garments.fetchNextPage()} disabled={garments.isFetchingNextPage} style={{ width: GARMENT_CARD_WIDTH, height: '100%', alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}><AppText variant="headline" style={{ textAlign: 'center', color: brand.primary }}>{garments.isFetchingNextPage ? t('Đang tải…') : t('Tải thêm')}</AppText></Pressable> : undefined}
+          />}
     </View>
     {/* Tùy chọn ảnh, giống web: giữ dáng riêng cho góc trước/sau. */}
     <View style={{ gap: spacing.xs }}>

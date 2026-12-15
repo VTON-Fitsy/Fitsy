@@ -21,6 +21,7 @@ import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPoll, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 const SWIPE_DISTANCE = 110;
 
@@ -31,18 +32,19 @@ export default function PollsRoute() {
   const colors = useColors();
   const queryClient = useQueryClient();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
-  const now = useNow();
+  // Cả màn chỉ cần biết bình chọn nào còn hạn; đồng hồ giây chạy riêng trong từng thẻ để danh sách không render lại mỗi giây.
+  const now = useNow(30_000);
   // KOL/KOC không bình chọn và không nhờ bạn bè chọn giúp; chỉ còn xem kết quả bình chọn cũ của mình.
   const isKoc = useIsKoc();
   const act = useMutation({
     mutationFn: ({ action, body }: { action: 'vote' | 'poll-close' | 'poll-delete'; body: Record<string, unknown> }) =>
       apiRequest<SocialSnapshot>('/api/social/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-    onSuccess: (snapshot) => queryClient.setQueryData(['social'], snapshot),
+    onSuccess: (snapshot) => storeSocialSnapshot(queryClient, snapshot),
   });
   // Bình chọn vừa quẹt: ẩn ngay trên máy cho mượt, không đợi máy chủ trả về.
   const [swiped, setSwiped] = useState<string[]>([]);
 
-  if (social.error) return <ScreenError message={social.error instanceof Error ? social.error.message : t('Không thể tải bình chọn.')} onRetry={() => void social.refetch()}/>;
+  if (social.error && social.data === undefined) return <ScreenError message={social.error instanceof Error ? social.error.message : t('Không thể tải bình chọn.')} onRetry={() => void social.refetch()}/>;
   if (!social.data) return <ScreenLoading variant="cards" label={t('Đang tải bình chọn…')}/>;
 
   const data = social.data;
@@ -89,7 +91,7 @@ export default function PollsRoute() {
           : current
           ? <View style={{ gap: spacing.sm }}>
               <AppText variant="caption" style={{ textAlign: 'center' }}>{toVote.length}{' '}{t('bình chọn đang chờ · quẹt phải để chọn, quẹt trái để xem bộ khác')}</AppText>
-              <SwipeCard key={current.id} poll={current} now={now} onVote={(outfitId) => vote(current, outfitId)}/>
+              <SwipeCard key={current.id} poll={current} onVote={(outfitId) => vote(current, outfitId)}/>
             </View>
           : <Animated.View entering={FadeIn.duration(240)} style={{ alignItems: 'center', gap: spacing.xs, padding: spacing.lg, borderRadius: radius.xl, backgroundColor: colors.surface }}>
               <AppText style={{ fontSize: 34 }}>🎉</AppText>
@@ -108,7 +110,13 @@ export default function PollsRoute() {
  * Thẻ quẹt: mỗi lần hiện một phương án. Quẹt phải (hoặc bấm tim) chọn phương án đó; quẹt trái
  * (hoặc bấm ✕) chuyển sang phương án kế tiếp, hết thì vòng lại.
  */
-function SwipeCard({ poll, now, onVote }: { poll: SocialPoll; now: number; onVote: (outfitId: string) => void }) {
+/** Đếm ngược của một thẻ, tự cập nhật mỗi giây mà không kéo cả màn render lại. */
+function Remaining({ expiresAt }: { expiresAt: number }) {
+  const now = useNow(1000);
+  return <>{formatRemaining(expiresAt, now)}</>;
+}
+
+function SwipeCard({ poll, onVote }: { poll: SocialPoll; onVote: (outfitId: string) => void }) {
   const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
@@ -149,7 +157,7 @@ function SwipeCard({ poll, now, onVote }: { poll: SocialPoll; now: number; onVot
   return <View style={{ gap: spacing.md }}>
     <GestureDetector gesture={pan}>
       <Animated.View entering={FadeInDown.duration(260)} style={[{ borderRadius: radius.xl, overflow: 'hidden', backgroundColor: colors.surface, boxShadow: '0 10px 30px rgba(20, 26, 60, 0.18)' }, cardStyle]}>
-        <Image source={protectedImageSource(option.frontImageUrl, session?.access_token)} style={{ width: '100%', aspectRatio: 4 / 5, backgroundColor: colors.groupedBackground }} contentFit="cover" transition={150}/>
+        <Image source={protectedImageSource(option.frontImageUrl, session?.access_token, 640)} style={{ width: '100%', aspectRatio: 4 / 5, backgroundColor: colors.groupedBackground }} contentFit="cover" transition={150}/>
         <View style={{ position: 'absolute', top: spacing.sm, left: spacing.sm, right: spacing.sm, flexDirection: 'row', gap: 4 }}>
           {poll.outfits.map((item, dot) => <View key={item.id} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: dot === index % poll.outfits.length ? colors.surface : 'rgba(255,255,255,0.45)' }}/>)}
         </View>
@@ -160,7 +168,7 @@ function SwipeCard({ poll, now, onVote }: { poll: SocialPoll; now: number; onVot
           <AppText style={{ color: colors.surface, fontWeight: '900', fontSize: 22 }}>{t('BỘ KHÁC')}</AppText>
         </Animated.View>
         <View style={{ padding: spacing.md, gap: 4 }}>
-          <AppText variant="caption" style={{ color: brand.accent, fontWeight: '800' }}>{poll.owner.name}{' '}{t('nhờ bạn chọn ·')}{' '}{formatRemaining(poll.expiresAt, now)}</AppText>
+          <AppText variant="caption" style={{ color: brand.accent, fontWeight: '800' }}>{poll.owner.name}{' '}{t('nhờ bạn chọn ·')}{' '}<Remaining expiresAt={poll.expiresAt}/></AppText>
           <AppText variant="headline">{poll.title}</AppText>
           <AppText variant="caption">{t('Phương án')}{' '}{index % poll.outfits.length + 1}/{poll.outfits.length}</AppText>
           {option.inspiration && <KocInspirationLink postId={option.inspiration.postId} kocName={option.inspiration.koc.name}/>}
@@ -195,7 +203,7 @@ function ResultCard({ poll, now, owner = false, onClose }: { poll: SocialPoll; n
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View style={{ flex: 1, gap: 2 }}>
         <AppText variant="headline" numberOfLines={2}>{poll.title}</AppText>
-        <AppText variant="caption">{owner ? '' : poll.owner.name + ' · '}{ended ? t('Đã kết thúc') : formatRemaining(poll.expiresAt, now)} · {total}{' '}{t('phiếu')}</AppText>
+        <AppText variant="caption">{owner ? '' : poll.owner.name + ' · '}{ended ? t('Đã kết thúc') : <Remaining expiresAt={poll.expiresAt}/>} · {total}{' '}{t('phiếu')}</AppText>
       </View>
       {onClose && <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
         <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Chốt luôn')}</AppText>

@@ -26,6 +26,7 @@ import { useChromeScroll } from '@/providers/chrome-provider';
 import { usernameHandle } from '../../../../src/shared/social/username';
 import { useFeature } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 type SocialAction = {
   action: 'request' | 'request-response';
@@ -107,7 +108,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
       body: JSON.stringify(body),
     }),
     onSuccess: (snapshot) => {
-      queryClient.setQueryData(['social'], snapshot);
+      void storeSocialSnapshot(queryClient, snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-search'] });
     },
   });
@@ -115,7 +116,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
   const pendingKey = action.isPending ? JSON.stringify(action.variables?.body) : null;
   const isBusy = (body: Record<string, unknown>) => pendingKey === JSON.stringify(body);
 
-  if (query.error || query.data === undefined) return <KeyboardScrollView
+  if (query.data === undefined) return <KeyboardScrollView
     contentInsetAdjustmentBehavior="automatic"
     scrollEventThrottle={16}
     onScroll={onChromeScroll}

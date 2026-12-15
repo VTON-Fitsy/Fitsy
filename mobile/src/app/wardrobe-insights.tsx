@@ -47,7 +47,8 @@ export default function WardrobeInsightsRoute() {
     now,
   }), [garments.data, outfits.data, palette.data, now]);
 
-  const error = garments.error ?? outfits.error;
+  // Lỗi khi làm mới nền mà đã có dữ liệu cũ thì giữ màn hình, không thay bằng trang lỗi.
+  const error = (garments.data === undefined ? garments.error : null) ?? (outfits.data === undefined ? outfits.error : null);
   if (error) return <ScreenError message={error instanceof Error ? error.message : t('Không thể tải thống kê.')} onRetry={() => { void garments.refetch(); void outfits.refetch(); }}/>;
   if (!garments.data || !outfits.data) return <ScreenLoading variant="cards" label={t('Đang soi tủ đồ…')}/>;
 
