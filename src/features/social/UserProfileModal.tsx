@@ -9,6 +9,7 @@ import type { Act } from './SocialPage'
 import { usernameHandle } from '../../shared/social/username'
 import { ModerationMenu } from './ModerationMenu'
 import { t } from '../../i18n'
+import { FriendRequestButton } from './FriendRequestButton'
 
 const pill = 'inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition disabled:opacity-50'
 const primary = `${pill} bg-[#16171b] text-white hover:bg-black`
@@ -137,12 +138,12 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
                     </>
                   : incoming
                     ? <>
-                        {!koc && !view.person.koc && <button className={primary} onClick={() => void run('request-response', { id: incoming.id, decision: 'accept' })}><Check size={13} />{' '}{t('Chấp nhận')}</button>}
+                        {!koc && !view.person.koc && <FriendRequestButton align="left" className={primary} confirmLabel={t('Chấp nhận')} onConfirm={sharePast15d => void run('request-response', { id: incoming.id, decision: 'accept', sharePast15d })}><Check size={13} />{' '}{t('Chấp nhận')}</FriendRequestButton>}
                         <button className={outline} onClick={() => void run('request-response', { id: incoming.id, decision: 'decline' })}>{t('Từ chối')}</button>
                       </>
                     : (outgoing || requestSent)
                       ? <span className={`${pill} border border-black/[0.08] bg-sand-100/90 text-ink/75 font-semibold cursor-default select-none`}><Check size={13} className="text-sage-700" />{' '}{t('Đã gửi kết bạn')}</span>
-                      : (koc || view.person.koc) ? null : <button className={creator ? outline : primary} onClick={() => { setRequestSent(true); void run('request', { targetId: id, ...(inviteCode ? { inviteCode } : {}) }) }}><UserPlus size={13} />{' '}{t('Kết bạn')}</button>}
+                      : (koc || view.person.koc) ? null : <FriendRequestButton align="left" className={creator ? outline : primary} confirmLabel={t('Gửi lời mời')} onConfirm={sharePast15d => { setRequestSent(true); void run('request', { targetId: id, sharePast15d, ...(inviteCode ? { inviteCode } : {}) }) }}><UserPlus size={13} />{' '}{t('Kết bạn')}</FriendRequestButton>}
                 <ModerationMenu ownerId={id} ownerName={view.person.name} me={data.me.id} subject={{ kind: 'profile' }} act={act} onBlocked={onClose}/>
               </div>
             )}
