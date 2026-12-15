@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'r
 import { useEffect, useState, type ReactElement } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
-import { FriendHistoryToggle, useFriendHistoryPreference } from '@/components/friend-history-toggle';
+import { confirmFriendship } from '@/components/friend-history-toggle';
 import { InspirationFeed } from '@/components/inspiration-feed';
 import { SocialFeed } from '@/components/social-feed';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
@@ -84,8 +84,6 @@ function FriendsPane({ header }: { header: ReactElement }) {
   // KOL/KOC không kết bạn: không gửi, không nhận lời mời (vẫn từ chối / huỷ được lời mời cũ).
   const isKoc = useIsKoc();
   const [search, setSearch] = useState('');
-  // T12: cho bạn mới xem bài "Bạn bè" 15 ngày trước khi kết bạn (gửi kèm khi gửi và khi nhận lời mời).
-  const [sharePast15d, setSharePast15d] = useFriendHistoryPreference();
   // L28: giữ dấu "@" khi gửi lên máy chủ (chỉ tìm theo username); chỉ bỏ nó khi đếm số ký tự.
   const rawSearch = search.trim();
   const typedSearch = rawSearch.replace(/^@/, '').trim();
@@ -119,8 +117,10 @@ function FriendsPane({ header }: { header: ReactElement }) {
     },
   });
   // Chỉ hàng đang thao tác hiện vòng quay; các hàng khác vẫn bấm được.
-  const pendingKey = action.isPending ? JSON.stringify(action.variables?.body) : null;
-  const isBusy = (body: Record<string, unknown>) => pendingKey === JSON.stringify(body);
+  // So theo lời mời / người đang thao tác (bỏ qua sharePast15d chọn trong hộp hỏi).
+  const busyKey = (body?: Record<string, unknown>) => body ? String(body.id ?? body.targetId) + ':' + String(body.decision ?? 'request') : null;
+  const pendingKey = action.isPending ? busyKey(action.variables?.body) : null;
+  const isBusy = (body: Record<string, unknown>) => pendingKey === busyKey(body);
 
   if (query.data === undefined) return <KeyboardScrollView
     contentInsetAdjustmentBehavior="automatic"
@@ -137,9 +137,13 @@ function FriendsPane({ header }: { header: ReactElement }) {
   const act = (actionName: SocialAction['action'], body: Record<string, unknown>) => {
     action.mutate({ action: actionName, body });
   };
-  const respond = (id: string, decision: 'accept' | 'decline' | 'cancel') => {
-    const body = decision === 'accept' ? { id, decision, sharePast15d } : { id, decision };
-    return { busy: isBusy(body), disabled: action.isPending, onPress: () => act('request-response', body) };
+  // T12: chấp nhận / gửi lời mời thì hỏi kèm nút gạt "cho bạn mới xem bài 15 ngày trước khi kết bạn".
+  const respond = (id: string, decision: 'accept' | 'decline' | 'cancel', person?: SocialPerson) => {
+    const body = { id, decision };
+    const onPress = decision === 'accept'
+      ? () => confirmFriendship(t('Chấp nhận lời mời của {0}?', person?.name ?? ''), t('Chấp nhận'), (sharePast15d) => act('request-response', { ...body, sharePast15d }))
+      : () => act('request-response', body);
+    return { busy: isBusy(body), disabled: action.isPending, onPress };
   };
 
   const openProfile = (person: SocialPerson) => router.push({ pathname: '/user/[id]', params: { id: person.id } });
@@ -152,7 +156,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
     if (incoming) {
       return (isKoc || person.koc)
         ? <SmallAction label={t('Từ chối')} secondary {...respond(incoming.id, 'decline')}/>
-        : <SmallAction label={t('Chấp nhận')} {...respond(incoming.id, 'accept')}/>;
+        : <SmallAction label={t('Chấp nhận')} {...respond(incoming.id, 'accept', person)}/>;
     }
     const outgoing = data.outgoing.find((item) => item.to.id === person.id);
     if (outgoing) {
@@ -160,8 +164,8 @@ function FriendsPane({ header }: { header: ReactElement }) {
     }
     // KOC không kết bạn và không nhận lời mời kết bạn.
     if (isKoc || person.koc) return null;
-    const body = { sharePast15d, targetId: person.id };
-    return <SmallAction label={t('Kết bạn')} busy={isBusy(body)} disabled={action.isPending} onPress={() => act('request', body)}/>;
+    const body = { targetId: person.id };
+    return <SmallAction label={t('Kết bạn')} busy={isBusy(body)} disabled={action.isPending} onPress={() => confirmFriendship(t('Gửi lời mời kết bạn tới {0}?', person.name), t('Gửi lời mời'), (sharePast15d) => act('request', { ...body, sharePast15d }))}/>;
   };
 
   return (
@@ -225,8 +229,6 @@ function FriendsPane({ header }: { header: ReactElement }) {
         </View>}
       </Section>
 
-      {!isKoc && <FriendHistoryToggle value={sharePast15d} onChange={setSharePast15d}/>}
-
       {data.incoming.length > 0 && (
         <Section title={t('Lời mời đã nhận · ') + data.incoming.length}>
           {data.incoming.map((request) => (
@@ -236,7 +238,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
                 onPress={() => openProfile(request.from)}
                 accessToken={session?.access_token}
                 action={<View style={{ flexDirection: 'row', gap: spacing.xs }}>
-                  {!isKoc && !request.from.koc && <SmallAction label={t('Nhận')} {...respond(request.id, 'accept')}/>}
+                  {!isKoc && !request.from.koc && <SmallAction label={t('Nhận')} {...respond(request.id, 'accept', request.from)}/>}
                   <SmallAction label={t('Từ chối')} secondary {...respond(request.id, 'decline')}/>
                 </View>}
               />
