@@ -186,6 +186,8 @@ export function createApp(
     images,
     async (userId) => await userDataRepository.getWardrobeAnalysisConsent(userId) !== false,
   )
+  // Món cũ của mọi tài khoản: quét một lần sau khi khởi động (chỉ khi model bật).
+  localAttributes.scheduleStartupBackfill()
 
   app.get('/api/health', async (_request, response) => {
     try {

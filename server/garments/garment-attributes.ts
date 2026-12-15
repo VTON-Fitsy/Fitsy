@@ -87,6 +87,11 @@ export type GarmentAttributes = {
    * nhiều nhất đứng đầu. Có cả với món chưa được AI chấm, nên bộ luật vẫn phối màu được.
    */
   palette?: Array<{ hex: string; share: number }>
+  /**
+   * Model cục bộ đã xem món này (giá trị là mã model; chỉ máy chủ ghi): khỏi chạy lại cho món mà
+   * model không đủ tin cậy để điền, nhất là ở lượt quét toàn bộ lúc khởi động.
+   */
+  localChecked?: string
 }
 
 /** Các trường model chấm, theo phiên bản ra đời: lên phiên bản mới chỉ cần hỏi phần mới. */
@@ -222,7 +227,7 @@ export const sanitizeGarmentAttributes = (
  */
 export const attributesAfterCategoryChange = (previous: GarmentAttributes, category: string): GarmentAttributes => {
   const fallback = defaultAttributesFor(category)
-  const { imageHash: _imageHash, ...rest } = previous
+  const { imageHash: _imageHash, localChecked: _localChecked, ...rest } = previous
   if (previous.source === 'user') return { ...rest, coverage: fallback.coverage, layer: fallback.layer }
   if (previous.source === 'inferred') return { ...fallback, setId: previous.setId, ...(previous.palette ? { palette: previous.palette } : {}) }
   const { subType: _subType, fit: _fit, length: _length, ...fromImage } = rest
@@ -254,6 +259,7 @@ export const parseStoredAttributes = (raw: unknown, category: string): GarmentAt
   if (typeof record.imageHash === 'string' && IMAGE_HASH_PATTERN.test(record.imageHash)) parsed.imageHash = record.imageHash
   const palette = parsePalette(record.palette)
   if (palette) parsed.palette = palette
+  if (typeof record.localChecked === 'string' && record.localChecked.length <= 100) parsed.localChecked = record.localChecked
   // Bản lưu cũ hơn phiên bản hiện tại: giữ đúng số phiên bản (thiếu thì 1) để backfill chỉ hỏi trường mới.
   const version = typeof record.version === 'number' && Number.isInteger(record.version) && record.version >= 1 && record.version <= CURRENT_ATTRIBUTES_VERSION
     ? record.version as GarmentAttributes['version']
