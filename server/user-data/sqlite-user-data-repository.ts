@@ -15,7 +15,7 @@ import { parseStoredStyleProfile } from '../recommendations/style-profile.js'
 import type { StyleProfile } from '../recommendations/types.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
-import type { DeletedUserData, OnboardingStatus, UserDataRepository } from './user-data-repository.js'
+import type { DeletedUserData, OnboardingStatus, RecommendationImpression, UserDataRepository } from './user-data-repository.js'
 import type { ListOptions } from '../http/pagination.js'
 
 type PersonImageRow = {
@@ -140,6 +140,17 @@ export class SqliteUserDataRepository implements UserDataRepository {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_outfit_feedback_user_created ON outfit_feedback(user_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS recommendation_impressions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id TEXT NOT NULL,
+        vibe TEXT NOT NULL,
+        shown INTEGER NOT NULL,
+        outfit_ids_json TEXT,
+        excluded INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_recommendation_impressions_user_created ON recommendation_impressions(user_id, created_at DESC);
 
       CREATE TABLE IF NOT EXISTS person_image_history (
         id TEXT PRIMARY KEY,
@@ -678,6 +689,14 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     insert()
   }
 
+  addRecommendationImpression(userId: string, impression: RecommendationImpression, keepSince: string): void {
+    this.database.transaction(() => {
+      this.database.prepare('INSERT INTO recommendation_impressions (user_id, vibe, shown, outfit_ids_json, excluded, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(userId, impression.vibe, impression.shown, impression.outfitIds ? JSON.stringify(impression.outfitIds) : null, impression.excluded, new Date().toISOString())
+      this.database.prepare('DELETE FROM recommendation_impressions WHERE user_id = ? AND created_at < ?').run(userId, keepSince)
+    })()
+  }
+
   listFeedbackSince(userId: string, since: string, limit: number): FeedbackEventRecord[] {
     const rows = this.database.prepare(`
       SELECT kind, garment_ids_json, removed_id, created_at FROM outfit_feedback
@@ -732,7 +751,10 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
         INSERT INTO wardrobe_analysis_consents (user_id, allowed, decided_at) VALUES (?, ?, ?)
         ON CONFLICT(user_id) DO UPDATE SET allowed = excluded.allowed, decided_at = excluded.decided_at
       `).run(userId, allowed ? 1 : 0, new Date().toISOString())
-      if (!allowed) this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
+      if (!allowed) {
+        this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
+        this.database.prepare('UPDATE recommendation_impressions SET outfit_ids_json = NULL WHERE user_id = ?').run(userId)
+      }
     })()
     return allowed
   }
@@ -768,6 +790,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       this.database.prepare('DELETE FROM saved_looks WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM outfit_feedback WHERE user_id = ?').run(userId)
+      this.database.prepare('DELETE FROM recommendation_impressions WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM style_profiles WHERE user_id = ?').run(userId)
       this.database.prepare('DELETE FROM wardrobe_analysis_consents WHERE user_id = ?').run(userId)
       return {

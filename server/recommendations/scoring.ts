@@ -1,7 +1,7 @@
 import type { GarmentSubType } from '../garments/garment-attributes.js'
 import { pairKey } from '../user-data/outfit-feedback.js'
-import { areAnalogous, areComplementary, colorFamilyOf, isOffWhite, lightnessOf, NEUTRAL_FAMILIES, type ColorFamily } from './colors.js'
-import { attrs, coreItems } from './hard-rules.js'
+import { areAnalogous, areComplementary, colorFamilyOf, hexToHsl, hueHarmonyScore, isOffWhite, lightnessOf, NEUTRAL_FAMILIES, type ColorFamily } from './colors.js'
+import { attrs, coreItems, isUnanalyzed, primaryFamily } from './hard-rules.js'
 import { VIBE_RULES, type EngineContext, type EngineGarment, type OutfitSlots, type ScoreParts, type ScoreTier } from './types.js'
 
 const clamp = (value: number) => Math.round(Math.min(100, Math.max(0, value)))
@@ -10,9 +10,15 @@ const isSubType = (garment: EngineGarment | undefined, ...types: GarmentSubType[
   Boolean(garment && attrs(garment).subType && types.includes(attrs(garment).subType!))
 
 const primaryColor = (garment: EngineGarment) => attrs(garment).colors[0] ?? null
-const primaryFamily = (garment: EngineGarment): ColorFamily | null => {
-  const color = primaryColor(garment)
-  return color ? colorFamilyOf(color) : null
+const paletteHex = (garment: EngineGarment) => garment.attributes?.palette?.[0]?.hex ?? null
+
+/** Độ sáng màu chính: theo tên màu AI đọc, không có thì theo màu đo trên ảnh. */
+const lightnessOfGarment = (garment: EngineGarment): 'light' | 'medium' | 'dark' => {
+  const name = primaryColor(garment)
+  if (name) return lightnessOf(name)
+  const hsl = paletteHex(garment) ? hexToHsl(paletteHex(garment)!) : null
+  if (!hsl) return 'medium'
+  return hsl.l > 0.7 ? 'light' : hsl.l < 0.3 ? 'dark' : 'medium'
 }
 
 /** Mục 3.1 file luật: nhiệt độ → độ ấm mục tiêu. */
@@ -42,7 +48,7 @@ export function weatherScore(slots: OutfitSlots, ctx: EngineContext): number {
     score += Math.min(10, breathable * 5)
     score -= 10 * core.filter((item) => ['wool', 'leather', 'fleece'].includes(attrs(item).material ?? '')).length
   }
-  if (temperatureC > 32 && body && lightnessOf(primaryColor(body) ?? '') === 'light') score += 5
+  if (temperatureC > 32 && body && lightnessOfGarment(body) === 'light') score += 5
   if (condition === 'humid' || (humidity ?? 0) > 80) {
     score -= 10 * core.filter((item) => ['synthetic', 'leather'].includes(attrs(item).material ?? '')).length
     score += 5 * Math.min(2, core.filter((item) => ['cotton', 'linen'].includes(attrs(item).material ?? '')).length)
@@ -75,7 +81,8 @@ export function proportionScore(slots: OutfitSlots, ctx: EngineContext): number 
   } else if (slots.onepiece && attrs(slots.onepiece).fit === 'tight' && ctx.vibe === 'elegant') {
     score += 24
   } else if (slots.tops && slots.bottoms) {
-    // Chưa biết phom (món chưa phân tích lại): tính như phối an toàn, để không thua món đã có dữ liệu.
+    // Chưa biết phom: tính như phối an toàn (regular + regular). Món chưa phân tích đã bị hạ hạng
+    // riêng (rankingPenalty) và model trên máy chủ điền phom khi bật, nên không trừ thêm ở đây.
     score += 24
   }
   return clamp(score)
@@ -111,17 +118,52 @@ export function colorScore(slots: OutfitSlots): number {
   const belt = slots.accessories.find((item) => isSubType(item, 'belt'))
   if (slots.shoes && belt && attrs(slots.shoes).material === 'leather' && attrs(belt).material === 'leather' && primaryFamily(slots.shoes) === primaryFamily(belt)) raw += 5
 
-  return clamp((raw * 100) / 35)
+  const byFamily = clamp((raw * 100) / 35)
+  // Màu đo trên ảnh (k-means) chính xác hơn tên màu: có từ hai món trở lên thì chấm thêm theo vòng màu
+  // (bổ túc, tương đồng, bộ ba, trung tính, tương phản sáng tối) và lấy trung bình với điểm theo họ màu.
+  const region = (item: EngineGarment): 'upper' | 'lower' | 'feet' =>
+    item.category === 'shoes' ? 'feet' : item.category === 'bottoms' ? 'lower' : 'upper'
+  const harmony = hueHarmonyScore(core.flatMap((item) => {
+    const hex = paletteHex(item)
+    return hex ? [{ hex, region: region(item) }] : []
+  }))
+  return harmony === null ? byFamily : clamp((byFamily + harmony) / 2)
 }
 
-/** Điểm gu học từ hành vi: cặp × 1.2 + món × 0.5, kẹp −15…+10 để không lấn át luật. */
-function affinityBonus(ctx: EngineContext, items: EngineGarment[]): number {
+/** Giới hạn điểm gu học từ hành vi trên tổng điểm: đủ để đảo thứ tự các bộ ngang nhau, không lấn luật. */
+const LEARNED_MIN = -12
+const LEARNED_MAX = 8
+/** Món mặc trong mấy ngày gần nhất: trừ mỗi món chừng này điểm khi xếp hạng (không đổi điểm hiển thị). */
+export const RECENT_WORN_PENALTY = 7
+/** Món chưa phân tích: trừ mỗi món chừng này điểm khi xếp hạng (không đổi điểm hiển thị, không loại bộ). */
+export const UNANALYZED_PENALTY = 4
+
+/**
+ * Điểm gu học từ hành vi, cộng vào tổng điểm: mỗi cặp món mang giá trị −1…1 (đã co về 0 khi ít dữ liệu),
+ * nhân 5; mỗi món nhân 1.5; kẹp −12…+8.
+ */
+export function learnedBonus(slots: OutfitSlots, ctx: EngineContext): number {
   if (!ctx.affinity) return 0
-  const ids = [...new Set(items.map((item) => item.id))]
+  const ids = [...new Set([...coreItems(slots), ...slots.accessories].map((item) => item.id))]
   let pairSum = 0
   for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) pairSum += ctx.affinity.pairs[pairKey(ids[i]!, ids[j]!)] ?? 0
   const itemSum = ids.reduce((sum, id) => sum + (ctx.affinity!.items[id] ?? 0), 0)
-  return Math.round(Math.min(10, Math.max(-15, pairSum * 1.2 + itemSum * 0.5)))
+  return Math.round(Math.min(LEARNED_MAX, Math.max(LEARNED_MIN, pairSum * 5 + itemSum * 1.5)))
+}
+
+/** Bộ có cặp món nào người dùng đã từng phản hồi chưa: chưa thì đáng thử (khám phá). */
+export function novelty(slots: OutfitSlots, ctx: EngineContext): number {
+  if (!ctx.affinity) return 1
+  const ids = coreItems(slots).map((item) => item.id)
+  for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) if (ctx.affinity.pairs[pairKey(ids[i]!, ids[j]!)] !== undefined) return 0.3
+  return 1
+}
+
+/** Điểm trừ khi xếp hạng: món vừa mặc (để luân phiên) và món chưa phân tích (để món đã biết rõ lên trước). */
+export function rankingPenalty(slots: OutfitSlots, ctx: EngineContext): number {
+  const core = coreItems(slots)
+  return RECENT_WORN_PENALTY * core.filter((item) => ctx.recentWornIds.includes(item.id)).length
+    + UNANALYZED_PENALTY * core.filter(isUnanalyzed).length
 }
 
 /** Phần Gu (0–100): màu/phong cách yêu thích, phong cách của tính chất, mức thoải mái, gu học được, độ mới. */
@@ -156,8 +198,6 @@ export function preferenceScore(slots: OutfitSlots, ctx: EngineContext): number 
     const body = slots.onepiece ?? slots.tops
     if (body && attrs(body).warmth <= 1) score += 5
   }
-  score += affinityBonus(ctx, [...core, ...slots.accessories])
-  score -= 8 * core.filter((item) => ctx.recentWornIds.includes(item.id)).length
   return clamp(score)
 }
 

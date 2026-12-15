@@ -1,3 +1,4 @@
+import { LocalAttributeModel } from './garments/local-attribute-model.js'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { publicPollOwner, publicPollReader } from './social/shared-poll-router.js'
@@ -177,6 +178,13 @@ export function createApp(
     images,
     () => extractor,
     async (userId) => await userDataRepository.getWardrobeAnalysisConsent(userId) === true,
+  )
+  // Model mở chạy trên máy chủ điền kiểu món/độ ôm/chất liệu còn thiếu (tắt mặc định, xem LOCAL_ATTRIBUTE_MODEL).
+  // Ảnh không rời máy chủ nên chạy cả khi chưa hỏi; chỉ dừng khi người dùng đã từ chối phân tích tủ đồ.
+  const localAttributes = new LocalAttributeModel(
+    repository,
+    images,
+    async (userId) => await userDataRepository.getWardrobeAnalysisConsent(userId) !== false,
   )
 
   app.get('/api/health', async (_request, response) => {
@@ -427,8 +435,8 @@ export function createApp(
     app.post('/api/garments/ai-extract', requireAuth, aiDailyBudget)
     app.post('/api/generations/angles/:angle', requireAuth, aiDailyBudget)
   }
-  app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images, { analyzer: attributeAnalyzer, plans }))
-  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer))
+  app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images, { analyzer: attributeAnalyzer, plans, localAttributes }))
+  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer, localAttributes))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup))
   // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
   const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher(), isEnabled: kocEnabled } : undefined

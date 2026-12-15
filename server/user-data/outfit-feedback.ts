@@ -17,9 +17,9 @@ export type FeedbackEventRecord = {
 }
 
 export type AffinityProfile = {
-  /** Điểm từng món: dương là hay chọn, âm là hay bị bỏ. */
+  /** Điểm từng món, −1…1: dương là hay chọn, âm là hay bị bỏ; ít dữ liệu thì gần 0. */
   items: Record<string, number>
-  /** Điểm cặp món, khoá "idA|idB" (sắp xếp tăng dần). */
+  /** Điểm cặp món, −1…1, khoá "idA|idB" (sắp xếp tăng dần). */
   pairs: Record<string, number>
   eventCount: number
 }
@@ -32,22 +32,33 @@ const DAY_MS = 86_400_000
 const MAX_ITEMS_OUT = 300
 const MAX_PAIRS_OUT = 600
 
-/** Trọng số mỗi loại sự kiện cho cặp món và cho từng món. */
-const WEIGHTS: Record<FeedbackKind, { pair: number; item: number }> = {
-  worn: { pair: 3, item: 1 },
-  saved: { pair: 2, item: 0.7 },
-  applied: { pair: 1, item: 0.4 },
-  skipped: { pair: -0.5, item: 0 },
-  swapped: { pair: 0, item: 0 },
+/**
+ * Trọng số mỗi loại sự kiện: phần "thích" (pos) và "không thích" (neg) cho cặp món và cho từng món.
+ * Bỏ qua (bấm "Bộ khác") nặng hơn trước để gợi ý thật sự đổi; đổi món chỉ trừ cặp món bị đổi đi.
+ */
+const WEIGHTS: Record<Exclude<FeedbackKind, 'swapped'>, { pair: number; item: number; positive: boolean }> = {
+  worn: { pair: 3, item: 1, positive: true },
+  saved: { pair: 2, item: 0.7, positive: true },
+  applied: { pair: 1, item: 0.4, positive: true },
+  skipped: { pair: 1, item: 0.3, positive: false },
 }
+/** Độ "nghi ngờ" ban đầu: cần khoảng chừng này trọng số sự kiện thì điểm mới đạt nửa mức tối đa. */
+const PRIOR = 2
 
 export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 
-const addScore = (map: Map<string, number>, key: string, value: number) => map.set(key, (map.get(key) ?? 0) + value)
+type Tally = { pos: number; neg: number }
+const tally = (map: Map<string, Tally>, key: string, value: number, positive: boolean) => {
+  const current = map.get(key) ?? { pos: 0, neg: 0 }
+  if (positive) current.pos += value
+  else current.neg += value
+  map.set(key, current)
+}
 
-const topByMagnitude = (map: Map<string, number>, limit: number): Record<string, number> => {
+/** (thích − không thích) / (tổng + PRIOR): nằm trong −1…1, ít dữ liệu thì gần 0 (thống kê kiểu Beta). */
+const netScores = (map: Map<string, Tally>, limit: number): Record<string, number> => {
   const entries = [...map.entries()]
-    .map(([key, value]) => [key, Math.round(value * 100) / 100] as const)
+    .map(([key, { pos, neg }]) => [key, Math.round(((pos - neg) / (pos + neg + PRIOR)) * 100) / 100] as const)
     .filter(([, value]) => Math.abs(value) >= 0.05)
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
     .slice(0, limit)
@@ -55,8 +66,8 @@ const topByMagnitude = (map: Map<string, number>, limit: number): Record<string,
 }
 
 export function computeAffinity(events: FeedbackEventRecord[], now = Date.now()): AffinityProfile {
-  const items = new Map<string, number>()
-  const pairs = new Map<string, number>()
+  const items = new Map<string, Tally>()
+  const pairs = new Map<string, Tally>()
   for (const event of events) {
     const ageDays = Math.max(0, (now - Date.parse(event.createdAt)) / DAY_MS)
     if (!Number.isFinite(ageDays)) continue
@@ -66,17 +77,17 @@ export function computeAffinity(events: FeedbackEventRecord[], now = Date.now())
       // Món bị đổi đi không hợp với các món còn lại của bộ; bản thân món đó chỉ trừ nhẹ.
       const removed = event.removedId
       if (!removed) continue
-      for (const id of ids) if (id !== removed) addScore(pairs, pairKey(removed, id), -2 * decay)
-      addScore(items, removed, -0.3 * decay)
+      for (const id of ids) if (id !== removed) tally(pairs, pairKey(removed, id), 2 * decay, false)
+      tally(items, removed, 0.5 * decay, false)
       continue
     }
     const weight = WEIGHTS[event.kind]
-    for (const id of ids) if (weight.item) addScore(items, id, weight.item * decay)
+    for (const id of ids) tally(items, id, weight.item * decay, weight.positive)
     for (let i = 0; i < ids.length; i++) {
-      for (let j = i + 1; j < ids.length; j++) addScore(pairs, pairKey(ids[i]!, ids[j]!), weight.pair * decay)
+      for (let j = i + 1; j < ids.length; j++) tally(pairs, pairKey(ids[i]!, ids[j]!), weight.pair * decay, weight.positive)
     }
   }
-  return { items: topByMagnitude(items, MAX_ITEMS_OUT), pairs: topByMagnitude(pairs, MAX_PAIRS_OUT), eventCount: events.length }
+  return { items: netScores(items, MAX_ITEMS_OUT), pairs: netScores(pairs, MAX_PAIRS_OUT), eventCount: events.length }
 }
 
 /** Mốc ISO cũ nhất còn giữ sự kiện. */

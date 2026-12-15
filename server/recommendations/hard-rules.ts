@@ -1,5 +1,5 @@
 import { defaultAttributesFor, type GarmentAttributes, type GarmentStyle, type GarmentSubType } from '../garments/garment-attributes.js'
-import { colorFamilyOf, lightnessOf } from './colors.js'
+import { colorFamilyOf, colorFamilyOfHex, lightnessOf } from './colors.js'
 import { VIBE_RULES, type EngineContext, type EngineGarment, type OutfitSlots, type RuleCode } from './types.js'
 
 /** Thuộc tính dùng cho luật: món chưa có thuộc tính lấy mặc định theo loại (trường mới để trống → luật bỏ qua). */
@@ -14,9 +14,20 @@ const allItems = (slots: OutfitSlots): EngineGarment[] => [...coreItems(slots), 
 const isSubType = (garment: EngineGarment | undefined, ...types: GarmentSubType[]) =>
   Boolean(garment && attrs(garment).subType && types.includes(attrs(garment).subType!))
 
-const primaryFamily = (garment: EngineGarment) => {
+/**
+ * Món chưa được phân tích (chưa có thuộc tính, hoặc chỉ có mặc định suy từ loại đồ): bộ luật không biết
+ * kiểu, phom, chất liệu thật của nó, nên không để nó thắng món đã biết rõ chỉ vì "không vi phạm gì".
+ */
+export const isUnanalyzed = (garment: EngineGarment): boolean =>
+  !garment.attributes || (garment.attributes.source === 'inferred' && garment.attributes.subType === undefined)
+
+/** Họ màu chính: ưu tiên tên màu AI đọc; không có thì lấy màu chủ đạo đo trên ảnh (k-means). */
+export const primaryFamily = (garment: EngineGarment) => {
   const color = attrs(garment).colors[0]
-  return color ? colorFamilyOf(color) : null
+  const named = color ? colorFamilyOf(color) : null
+  if (named) return named
+  const hex = garment.attributes?.palette?.[0]?.hex
+  return hex ? colorFamilyOfHex(hex) : null
 }
 
 const hasStyle = (garment: EngineGarment, style: GarmentStyle) => attrs(garment).styles.includes(style)

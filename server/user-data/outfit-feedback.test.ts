@@ -25,20 +25,31 @@ describe('computeAffinity', () => {
       event({ kind: 'swapped', garmentIds: ['shirt', 'shorts', 'sneaker'], removedId: 'shorts' }),
       event({ kind: 'skipped', garmentIds: ['tee', 'chinos'] }),
     ], NOW)
-    expect(profile.pairs[pairKey('shirt', 'jeans')]).toBe(5)
-    expect(profile.pairs[pairKey('jeans', 'sneaker')]).toBe(3)
-    expect(profile.pairs[pairKey('shirt', 'shorts')]).toBe(-2)
-    expect(profile.pairs[pairKey('shorts', 'sneaker')]).toBe(-2)
-    expect(profile.pairs[pairKey('tee', 'chinos')]).toBe(-0.5)
-    expect(profile.items.shirt).toBeCloseTo(1.7)
-    expect(profile.items.shorts).toBe(-0.3)
+    // Điểm ròng (dương − âm) / (dương + âm + 2), trong khoảng −1…1.
+    expect(profile.pairs[pairKey('shirt', 'jeans')]).toBe(0.71)
+    expect(profile.pairs[pairKey('jeans', 'sneaker')]).toBe(0.6)
+    expect(profile.pairs[pairKey('shirt', 'shorts')]).toBe(-0.5)
+    expect(profile.pairs[pairKey('shorts', 'sneaker')]).toBe(-0.5)
+    expect(profile.pairs[pairKey('tee', 'chinos')]).toBe(-0.33)
+    expect(profile.items.shirt).toBe(0.46)
+    expect(profile.items.shorts).toBe(-0.2)
     expect(profile.eventCount).toBe(4)
   })
 
   it('điểm phai dần: sự kiện 30 ngày trước chỉ còn một nửa', () => {
     const old = new Date(NOW - 30 * 86_400_000).toISOString()
     const profile = computeAffinity([event({ kind: 'worn', garmentIds: ['a', 'b'], createdAt: old })], NOW)
-    expect(profile.pairs[pairKey('a', 'b')]).toBe(1.5)
+    const fresh = computeAffinity([event({ kind: 'worn', garmentIds: ['a', 'b'] })], NOW)
+    expect(fresh.pairs[pairKey('a', 'b')]).toBe(0.6)
+    // Còn nửa trọng số (1,5) nên kém tin cậy hơn: 1,5 / 3,5.
+    expect(profile.pairs[pairKey('a', 'b')]).toBe(0.43)
+  })
+
+  it('bỏ qua nhiều lần làm điểm cặp tiến dần về −1, một lần áp dụng không xoá được', () => {
+    const skips = Array.from({ length: 4 }, () => event({ kind: 'skipped', garmentIds: ['a', 'b'] }))
+    const profile = computeAffinity([...skips, event({ kind: 'applied', garmentIds: ['a', 'b'] })], NOW)
+    expect(profile.pairs[pairKey('a', 'b')]).toBeLessThan(-0.3)
+    expect(computeAffinity(skips, NOW).pairs[pairKey('a', 'b')]).toBeCloseTo(-0.67, 2)
   })
 
   it('bỏ sự kiện swapped thiếu món bị đổi', () => {
@@ -146,8 +157,8 @@ describe('outfit feedback HTTP routes', () => {
 
     const affinity = await (await send('GET', '/outfit-feedback/affinity')).json() as { items: Record<string, number>; pairs: Record<string, number>; eventCount: number }
     expect(affinity.eventCount).toBe(4)
-    expect(affinity.pairs[pairKey('shirt', 'jeans')]).toBeCloseTo(6, 1)
-    expect(affinity.pairs[pairKey('shirt', 'shorts')]).toBeCloseTo(-2, 1)
+    expect(affinity.pairs[pairKey('shirt', 'jeans')]).toBeCloseTo(0.75, 2)
+    expect(affinity.pairs[pairKey('shirt', 'shorts')]).toBeCloseTo(-0.5, 2)
     expect(affinity.pairs[pairKey('old1', 'old2')]).toBeUndefined()
   })
 })

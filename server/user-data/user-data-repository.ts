@@ -20,6 +20,8 @@ export type DeletedUserData = {
   historyImageKeys: string[]
 }
 
+export type RecommendationImpression = { vibe: string; shown: number; outfitIds: string[] | null; excluded: number }
+
 export interface UserDataRepository {
   readonly publicPolls: SharedPollStore
   getStarterCloset(userId: string): MaybePromise<Closet>
@@ -76,6 +78,11 @@ export interface UserDataRepository {
   /** Ghi một tín hiệu hành vi; bỏ sự kiện cũ hơn keepSince và giữ tối đa maxEvents mới nhất. */
   addFeedbackEvent(userId: string, event: Omit<FeedbackEventRecord, 'createdAt'>, keepSince: string, maxEvents: number): MaybePromise<void>
   listFeedbackSince(userId: string, since: string, limit: number): MaybePromise<FeedbackEventRecord[]>
+  /**
+   * Ghi một lượt gợi ý đã hiển thị (đo tỉ lệ chọn). `outfitIds` null khi chưa cho phép phân tích tủ đồ.
+   * Bỏ các lượt cũ hơn keepSince.
+   */
+  addRecommendationImpression(userId: string, impression: RecommendationImpression, keepSince: string): MaybePromise<void>
   /** Hồ sơ gu phối đồ; null khi người dùng chưa lưu lần nào. */
   getStyleProfile(userId: string): MaybePromise<StyleProfile | null>
   saveStyleProfile(userId: string, profile: StyleProfile): MaybePromise<StyleProfile>

@@ -166,3 +166,71 @@ describe('swapOutfitSlot với bộ gốc', () => {
     expect(swapped?.slots.onepiece?.id).toBe('yukata')
   })
 })
+
+describe('recommendOutfits: đa dạng, bỏ qua và khám phá', () => {
+  const bigWardrobe = (): EngineGarment[] => [
+    ...['white', 'black', 'gray', 'navy', 'beige'].map((color) =>
+      garment(`tee-${color}`, 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 1, colors: [color], fit: 'regular', material: 'cotton' })),
+    garment('jeans', 'bottoms', { subType: 'jeans', styles: ['casual'], formality: 2, warmth: 2, colors: ['blue'], fit: 'regular', material: 'denim' }),
+    garment('chinos', 'bottoms', { subType: 'trousers', styles: ['casual'], formality: 2, warmth: 2, colors: ['beige'], fit: 'regular', material: 'cotton' }),
+    garment('shorts', 'bottoms', { subType: 'shorts', styles: ['casual'], formality: 2, warmth: 1, colors: ['black'], fit: 'regular', material: 'cotton' }),
+    garment('sneakers', 'shoes', { subType: 'sneakers', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }),
+    garment('loafers', 'shoes', { subType: 'loafers', styles: ['casual'], formality: 2, warmth: 2, colors: ['black'] }),
+    garment('canvas', 'shoes', { subType: 'canvas_shoes', styles: ['casual'], formality: 2, warmth: 2, colors: ['gray'] }),
+  ]
+
+  it('một đôi giày hay một chiếc quần xuất hiện tối đa 2 lần trong 5 bộ khi tủ đủ đồ', () => {
+    const { outfits } = recommendOutfits(bigWardrobe(), context(), 5)
+    expect(outfits).toHaveLength(5)
+    for (const slot of ['shoes', 'bottoms'] as const) {
+      const counts = new Map<string, number>()
+      for (const item of outfits) counts.set(item.slots[slot]!.id, (counts.get(item.slots[slot]!.id) ?? 0) + 1)
+      expect(Math.max(...counts.values())).toBeLessThanOrEqual(2)
+    }
+  })
+
+  it('tủ ít đồ vẫn đủ bộ: nới giới hạn lặp khi cần (một đôi giày cho cả 4 bộ)', () => {
+    const { outfits } = recommendOutfits(wardrobe(), context(), 4)
+    expect(outfits).toHaveLength(4)
+    expect(outfits.every((item) => item.slots.shoes?.id === 'sneakers')).toBe(true)
+  })
+
+  it('không gợi ý lại bộ đã bỏ qua trong phiên', () => {
+    const first = recommendOutfits(bigWardrobe(), context(), 5).outfits
+    const skipped = first.map((item) => item.id)
+    const next = recommendOutfits(bigWardrobe(), context(), 5, { excludeOutfitIds: skipped }).outfits
+    expect(next.length).toBeGreaterThan(0)
+    expect(next.some((item) => skipped.includes(item.id))).toBe(false)
+  })
+
+  it('bộ có món chưa phân tích xếp sau bộ tương đương đã biết rõ', () => {
+    const items = [
+      garment('known', 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 1, colors: ['white'], fit: 'regular', material: 'cotton' }),
+      garment('unknown', 'tops', { colors: ['white'], warmth: 1 }),
+      garment('jeans', 'bottoms', { subType: 'jeans', styles: ['casual'], formality: 2, warmth: 2, colors: ['blue'], fit: 'regular', material: 'denim' }),
+      garment('sneakers', 'shoes', { subType: 'sneakers', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }),
+    ]
+    expect(recommendOutfits(items, context(), 2).outfits[0]?.slots.tops?.id).toBe('known')
+  })
+
+  it('bộ được mặc/lưu nhiều được cộng điểm, bộ hay bị bỏ qua bị trừ', () => {
+    const base = recommendOutfits(bigWardrobe(), context(), 5).outfits
+    const top = base[0]!
+    const pair = [top.slots.tops!.id, top.slots.bottoms!.id].sort().join('|')
+    const disliked = recommendOutfits(bigWardrobe(), context({ affinity: { items: {}, pairs: { [pair]: -0.8 }, eventCount: 6 } }), 5).outfits
+    expect(disliked[0]?.id).not.toBe(top.id)
+    const liked = recommendOutfits(bigWardrobe(), context({ affinity: { items: {}, pairs: { [pair]: 0.8 }, eventCount: 6 } }), 5).outfits
+    expect(liked[0]?.id).toBe(top.id)
+    expect(liked[0]!.score).toBeGreaterThan(top.score)
+  })
+
+  it('khám phá có kiểm soát: không truyền nguồn ngẫu nhiên thì kết quả cố định', () => {
+    const a = recommendOutfits(bigWardrobe(), context(), 5).outfits.map((item) => item.id)
+    const b = recommendOutfits(bigWardrobe(), context(), 5).outfits.map((item) => item.id)
+    expect(a).toEqual(b)
+    let seed = 1
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const explored = recommendOutfits(bigWardrobe(), context(), 5, { random }).outfits
+    expect(explored).toHaveLength(5)
+  })
+})
