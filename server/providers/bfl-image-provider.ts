@@ -186,6 +186,7 @@ export class BflImageProvider implements ImageProvider {
           hasReferenceImage: Boolean(input.referenceImageUrl),
           garments: input.garments,
           preservePose: input.preservePose,
+          hasOriginalPersonImage: Boolean(input.referenceImageUrl) && input.referenceImageUrl !== input.personImageUrl,
         }),
         images,
         resolution: this.options.resolution,

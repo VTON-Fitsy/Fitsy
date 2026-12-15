@@ -36,3 +36,34 @@ describe('buildTryOnPrompt – footwear', () => {
     expect(remix).toMatch(/never copy the model's face/)
   })
 })
+
+describe('buildTryOnPrompt – ảnh đầu vào và thay đồ', () => {
+  it('góc sau: ảnh 1 là ảnh góc trước, ảnh gốc nằm cuối', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'back', hasReferenceImage: true, hasOriginalPersonImage: true })
+    expect(prompt).toContain('Image 1: the previously generated FRONT view')
+    expect(prompt).toContain('Image 3 (last): the original photo of the person')
+    expect(prompt).not.toContain('FINAL INPUT IMAGE')
+  })
+
+  it('góc trước: món thay đúng phần đồ tương ứng, có mô tả từ thuộc tính', () => {
+    const prompt = buildTryOnPrompt({
+      angle: 'front',
+      hasReferenceImage: false,
+      garmentCount: 2,
+      garments: [{ name: 'Striped shirt', category: 'tops', details: 'shirt; colors navy, white' }, { name: 'Jeans', category: 'bottoms' }],
+    })
+    expect(prompt).toContain('Images 2 to 3: Garment References 1 to 2')
+    expect(prompt).toContain('OUTFIT REPLACEMENT')
+    expect(prompt).toContain('Details: shirt; colors navy, white')
+  })
+})
+
+describe('describeGarmentAttributes', () => {
+  it('bỏ qua thuộc tính chỉ suy từ loại', async () => {
+    const { describeGarmentAttributes } = await import('./try-on-prompt.js')
+    const { sanitizeGarmentAttributes } = await import('../garments/garment-attributes.js')
+    expect(describeGarmentAttributes(sanitizeGarmentAttributes(null, 'tops', 'inferred'))).toBeUndefined()
+    const vision = sanitizeGarmentAttributes({ colors: ['navy'], pattern: 'striped', subType: 't_shirt', length: 'crop' }, 'tops', 'vision')
+    expect(describeGarmentAttributes(vision)).toBe('t shirt; colors navy; striped pattern; crop length')
+  })
+})

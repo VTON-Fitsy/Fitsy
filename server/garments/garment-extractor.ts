@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { GARMENT_CATEGORIES, parseGarmentNames, type GarmentCategory, type GarmentNames } from './garment.js'
-import { ALL_ATTRIBUTE_FIELDS, GARMENT_SUBTYPES, sanitizeGarmentAttributes, type AttributeField, type GarmentAttributes } from './garment-attributes.js'
+import { ALL_ATTRIBUTE_FIELDS, SUBTYPES_BY_CATEGORY, sanitizeGarmentAttributes, type AttributeField, type GarmentAttributes } from './garment-attributes.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, aiImageSemaphore } from '../providers/ai-concurrency.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
@@ -201,15 +201,17 @@ const ATTRIBUTE_FIELD_INSTRUCTIONS: Record<AttributeField, string> = {
   styles: `- "styles": 1-3 of "casual","street","sport","office","formal","party","traditional","cosplay","loungewear" (e.g. a football jersey is "sport"; kimono, hakama, hanfu, áo dài are "traditional"; a suit jacket is "office"/"formal"). "traditional" is ONLY for ethnic/national dress. Single-occasion costumes and uniforms (graduation gowns, academic or judge robes, choir robes, mascot or stage costumes) are "cosplay", never "traditional".`,
   formality: `- "formality": 1 (gym/sleepwear) to 5 (black-tie / ceremonial).`,
   warmth: `- "warmth": 1 (tank top, shorts, sandals) to 5 (down jacket, heavy winter boots).`,
-  colors: `- "colors": up to 3 simple English color names, dominant first (e.g. "black","red","navy","beige","white").`,
-  pattern: `- "pattern": one of "solid","striped","checked","floral","graphic","print","other".`,
+  colors: `- "colors": 1-3 short English color names of the item's own material, largest area first (e.g. "black","off-white","navy","light blue","olive","burgundy","camel"). Ignore the background, shadows, labels and hangers. For a multicolor print list its main colors.`,
+  pattern: `- "pattern": one of "solid","striped","checked","floral","graphic","print","other". "checked" covers plaid, gingham and houndstooth; "graphic" is a logo, text or picture placed on a plain base; "print" is an all-over non-floral print (dots, animal, paisley, camo). Small logos on a plain item stay "solid".`,
   seasons: `- "seasons": any of "spring","summer","autumn","winter" the item suits.`,
   coverage: `- "coverage": body zones the item occupies, from "head","neck","torso","arms","waist","legs","feet","hands","carry" (carry = bags held/worn). A dress or kimono is ["torso","arms","legs"]; a belt or obi is ["waist"]; a hat is ["head"].`,
   layer: `- "layer": for items covering the torso only: "base" (worn against the body: shirt, t-shirt, dress), "mid" (sweater, vest, cardigan worn over a base), "outer" (jacket, coat, haori). Use null for bottoms, shoes and accessories.`,
-  subType: `- "subType": the single closest of ${GARMENT_SUBTYPES.map((value) => `"${value}"`).join(',')}. Use "other" only when nothing fits.`,
+  subType: `- "subType": the single closest value from the group that matches the kind of product shown:
+${Object.entries(SUBTYPES_BY_CATEGORY).map(([group, values]) => `  ${group}: ${values.map((value) => `"${value}"`).join(',')}`).join('\n')}
+  Use "other" only when nothing in the matching group fits.`,
   fit: `- "fit": "tight","regular" or "loose" (how close it sits to the body).`,
   length: `- "length": for tops/outerwear/onepieces: "crop" (above the waist), "regular" (hip), "long" (past the hips/knees); for bottoms: "long" only when the hem reaches or drags on the floor, otherwise "regular" ("crop" for cropped/short legs).`,
-  material: `- "material": one of "linen","cotton","denim","wool","leather","silk","synthetic","knit","fleece","other".`,
+  material: `- "material": the main outer material (for shoes the upper), one of "linen","cotton","denim","wool","leather","silk","synthetic","knit","fleece","other". Cotton twill, canvas and gabardine (chinos, trench coats) are "cotton"; nylon, polyester, satin-look and puffer shells are "synthetic"; use "silk" only for a clearly silky dress fabric with a liquid sheen; faux leather and suede count as "leather"; sweaters and knitwear are "knit".`,
   waterproof: `- "waterproof": true only when the item is clearly water-resistant (rain jacket, rubber boots); otherwise false.`,
   patternScale: `- "patternScale": "solid", "small" (fine stripes, small dots) or "large" (big florals, bold graphics).`,
 }
@@ -389,6 +391,40 @@ const readBodyCapped = async (response: Response, maxBytes: number): Promise<Buf
   return Buffer.concat(chunks)
 }
 
+/** Tên tiếng Anh cho FLUX: FLUX hiểu tiếng Việt kém, tên tiếng Việt có thể khiến nó vẽ sai món. */
+const englishSubject = (item: GarmentTarget) => {
+  const en = item.names?.en?.trim()
+  if (en) return en
+  return /^[\x20-\x7e]+$/.test(item.name) ? item.name.trim() : defaultName(item.category, 'en')
+}
+
+/**
+ * Prompt FLUX tạo ảnh flat-lay của một món: mô tả hình ảnh cụ thể, khẳng định (FLUX không có
+ * negative prompt, liệt kê dài "no …" dễ phản tác dụng), giữ đúng chi tiết món theo ảnh tham chiếu.
+ * `textOnly`: không có ảnh tham chiếu (bị kiểm duyệt chặn) nên không nhắc tới ảnh tham chiếu.
+ */
+export function buildFlatlayPrompt(item: GarmentTarget, textOnly = false): string {
+  const subject = englishSubject(item)
+  const description = item.description.trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '')
+  const paired = isPairedItem(item)
+  const what = paired ? `one matching pair of ${subject}` : `a single ${subject}`
+  const fidelity = textOnly
+    ? `Show the complete item exactly as described: same colors, pattern, print, text and logos, fabric texture, cut, length and details.`
+    : `Recreate this exact ${subject} from the reference photo, keeping the same colors and shades, pattern and print placement, any text and logos, fabric texture, cut, length and every construction detail. The reference may show it worn by a person or next to other items; take only this ${subject}. Show the whole item, completing any part that is hidden, folded or cut off in the reference so it matches the visible design.`
+  const layout = paired
+    ? `The left piece and the right piece of the pair lie side by side, mirror images of each other, both fully visible and not overlapping.`
+    : `The item lies flat, front side up, neatly smoothed and symmetrical, keeping its natural shape.`
+  return [
+    `Flat lay e-commerce product photo of ${what}: ${description}.`,
+    fidelity,
+    layout,
+    `Centered with even margins, photographed from directly above on a seamless pure white background, soft even studio lighting with a faint natural shadow, sharp focus on fabric texture.`,
+    paired
+      ? `The photo contains only this one pair, with no person, feet, mannequin, tags, packaging, props or added text.`
+      : `The photo contains only this one item, with no person, body, mannequin, hanger, tags, packaging, props or added text.`,
+  ].join(' ')
+}
+
 export class GarmentExtractorService {
   /** Thời gian chờ trước khi thử lại; test thay bằng 0 để chạy nhanh. */
   retryDelay = () => new Promise<void>((resolve) => setTimeout(resolve, 2_500))
@@ -559,11 +595,15 @@ export class GarmentExtractorService {
     // Cả lượt hỏi chung một danh sách trường (hợp của các món); khi gộp chỉ lấy trường từng món cần.
     const wanted = new Set(inputs.flatMap((input) => input.fields))
     const fields = ALL_ATTRIBUTE_FIELDS.filter((field) => wanted.has(field))
-    const systemPrompt = `You are a fashion catalog tagger. You receive ${inputs.length} product image(s) from a user's wardrobe, labelled "Image 1", "Image 2"… in order. Each image shows ONE product.
-Judge every attribute ONLY from what is visible in that image; never mix information between images.
+    const systemPrompt = `You are a fashion catalog tagger. You receive ${inputs.length} product image(s) from a user's wardrobe, labelled "Image 1", "Image 2"… in order. Each image shows ONE product (a pair of shoes or socks counts as one product) on a plain background.
+Rules:
+- Judge every attribute ONLY from what is visible in that image; never mix information between images.
+- Use only the exact values listed below (lowercase, same spelling). Do not invent new values.
+- Fill every field. When unsure, pick the most likely listed value instead of leaving the field out.
 For each image return "attributes" with these fields:
 ${attributeInstructions(fields)}
-Return strictly a JSON object: { "items": [ { "index": 1, "attributes": { ... } } ] } with exactly one entry per image, in order.`
+Return strictly one JSON object and nothing else, with exactly one entry per image, in order:
+{ "items": [ { "index": 1, "attributes": { ${fields.map((field) => `"${field}": …`).join(', ')} } } ] }`
 
     const content: Array<Record<string, unknown>> = []
     inputs.forEach((input, index) => {
@@ -644,52 +684,53 @@ Return strictly a JSON object: { "items": [ { "index": 1, "attributes": { ... } 
       return [this.createFallbackTarget(defaultCategory, false, language)]
     }
 
-    const systemPrompt = `You are an expert AI fashion catalog inspector and item locator.
-Analyze this fashion image and detect the primary, clearly visible clothing items and prominent accessories.
+    const systemPrompt = `You are a fashion catalog inspector. You find every distinct clothing item, pair of shoes and fashion accessory in a photo, locate it, and write a visual description precise enough for an image model to redraw that exact item as a product photo.
 
-Allowed categories (use ONLY these 6 values):
-- "tops": upper garments (shirt, t-shirt, polo, hoodie, sweater, blouse).
-- "onepiece": ONE garment that covers both torso and legs: dresses, gowns, jumpsuits, kimono, yukata, hanfu, áo dài, qipao, hanbok, robes. If a separate bottom (e.g. hakama, skirt) is worn under/over it, still detect that bottom separately as "bottoms".
-- "outerwear": jackets, coats, blazers, cardigans.
-- "bottoms": lower garments (pants, jeans, trousers, shorts, skirt, hakama).
-- "shoes": footwear (sneakers, shoes, boots, sandals, loafers).
-- "accessories": fashion accessories (bags, handbags, backpacks, watches/wristwatches, sunglasses, hats, scarves, necklaces, belts, obi sashes, hair ornaments).
+ALLOWED CATEGORIES (use ONLY these 6 values):
+- "tops": shirts, t-shirts, polos, tank tops, blouses, sweaters, hoodies, turtlenecks.
+- "outerwear": a layer worn over a top: jackets, coats, blazers, cardigans, vests/gilets, zip hoodies worn open.
+- "bottoms": pants, jeans, trousers, shorts, skirts, leggings, hakama.
+- "onepiece": ONE garment covering torso and legs: dresses, gowns, jumpsuits, rompers, overalls, kimono, yukata, hanfu, áo dài, qipao, hanbok, robes. A separate bottom worn with it (hakama, trousers under an áo dài) is its own "bottoms" item. A matching two-piece set (top + skirt in the same fabric) is TWO items.
+- "shoes": footwear of any kind (sneakers, boots, sandals, heels, loafers, slippers).
+- "accessories": bags, backpacks, hats and caps, belts, scarves, ties, gloves, watches, sunglasses and glasses, necklaces, earrings, bracelets, rings, hair accessories.
 
-CRITICAL RULES:
-1. ONLY 1 ITEM RULE: If the photo shows ONLY a single standalone garment (e.g. flat lay of just one shirt or pants), return ONLY that 1 item.
-2. OUTFIT PHOTOS: Detect the primary standalone outfit pieces and visible accessories (maximum ${limit} items total; if more are visible, keep only the ${limit} most prominent, ordered from most to least prominent):
-   - The main top or outerwear. If an inner shirt is mostly hidden beneath a closed/buttoned jacket, ONLY detect the outerwear jacket! DO NOT detect a tiny sliver of an undershirt.
-   - The bottom garment (skirt or pants).
-   - The footwear (shoes) if clearly shown.
-   - Visible fashion accessories (e.g. handbag/bag, wristwatch/watch, sunglasses, hat, necklace) if clearly worn or held.
-   - DO NOT detect socks, underwear, phone cases, or tiny buttons.
-3. FLAT-LAY COLLECTIONS: If the photo is a flat-lay of clothes or accessories, detect each distinct item (e.g. shirt, jeans, sunglasses, bag, scarf, watch, necklace), max ${limit} items, most prominent first.
-   WARDROBE / CLOSET / RACK PHOTOS: If the photo shows a wardrobe, closet, clothing rack, shelves or a pile of clothes, detect each distinct garment, shoe pair and accessory, most clearly visible first, max ${limit} items. Skip items that are mostly hidden behind others, folded so tightly that the design cannot be seen, or too small to recognise. Hangers, boxes and furniture are not items.
-4. NO DUPLICATES: List each physical item exactly ONCE. Never list the same item twice under different names (e.g. "Áo thun trắng" and "Áo phông trắng" for one shirt), and never split one item into parts (sleeves, collar, left/right halves).
-   - Items that come as a PAIR (shoes, sandals, boots, socks, earrings, gloves) are ONE item: one entry with "pair": true, never one entry per piece.
-   - Several identical copies of the same design (e.g. two identical rings) are ONE item.
-   - Different items of the same category ARE separate items: e.g. an open shirt worn over a T-shirt, or a tote bag plus a clutch.
-5. REAL HUMAN FASHION ONLY: Detect only clothing, shoes and accessories made for people — worn by a person, on a mannequin/hanger, or laid out as a product. IGNORE clothes on stuffed toys, plush animals, dolls, figurines and pets; patterns or prints on bedding, curtains, blinds, cushions, rugs, posters or screens; and furniture or household objects. If the photo has no such item (e.g. a room, a desk, a landscape), return {"items": []}.
-6. DO NOT PAD: Return only items that are really in the photo. Returning fewer than ${limit} items is correct when the photo has fewer; never invent or repeat items to reach the maximum.
-7. PRECISE BOUNDING BOXES (box_2d): For each item, provide its exact 2D bounding box as [ymin, xmin, ymax, xmax] normalized on a 0-1000 scale. For a pair whose two pieces are close together (shoes, socks, gloves, a flat-lay of earrings), the box must enclose BOTH pieces. For earrings worn on a person, box only the most clearly visible piece.
-8. Name every item in BOTH languages, describing the same item: "name_vi" = concise Vietnamese name (e.g. "Áo khoác kẻ caro", "Chân váy đen", "Túi xách da nâu", "Giày loafer nâu"); "name_en" = concise English name in sentence case (e.g. "Plaid jacket", "Black skirt", "Brown leather handbag", "Brown loafers").
-9. Provide precise English for "description" detailing color, pattern, material, and cut for studio product photography.
+WHAT TO DETECT:
+1. A single product photo or flat lay of one item: return only that item.
+2. A person or mannequin wearing an outfit: return each worn piece that is clearly visible: top, outerwear, bottom or one-piece, shoes, and accessories that are worn or held.
+   - Inner top under outerwear: include it only when a recognisable part of it shows (e.g. the front panel of an open jacket). Skip a thin sliver under a closed jacket.
+   - Skip socks and underwear on a worn outfit, phones, phone cases, and loose parts such as buttons.
+3. A flat lay, wardrobe, closet, rack, shelf or pile: return each distinct item, most clearly visible first. Skip items mostly hidden behind others, folded so tightly the design cannot be seen, or too small to recognise. Hangers, boxes and furniture are not items.
+4. Only real fashion for people (worn, on a mannequin or hanger, or laid out as a product). Ignore clothes on toys, dolls and pets; prints on bedding, curtains, cushions, rugs, posters or screens; furniture and household objects. If there is no such item, return {"items": []}.
+5. Return at most ${limit} items, most prominent first. Return fewer when the photo has fewer; never invent or repeat items to reach the limit.
 
-Return strictly a JSON object:
+ONE ENTRY PER PHYSICAL ITEM:
+- Never list the same item twice under different names, and never split one item into parts (sleeves, collar, a lining, left/right halves).
+- Items that come as a pair (shoes, sandals, boots, socks, earrings, gloves) are ONE entry with "pair": true. Several identical copies of one design (two identical rings) are ONE entry.
+- Different items of the same category ARE separate entries (an open shirt over a t-shirt; a tote bag and a clutch).
+
+FIELDS FOR EACH ITEM:
+- "category": one of the 6 values above.
+- "name_vi": short Vietnamese product name (e.g. "Áo khoác kẻ caro", "Chân váy xếp ly đen", "Túi xách da nâu", "Giày loafer nâu").
+- "name_en": the same item as a short English product name in sentence case (e.g. "Plaid wool jacket", "Black pleated skirt", "Brown leather handbag", "Brown loafers").
+- "description": one English sentence of 25-60 words describing ONLY the item itself, as a product listing would, in this order: item type; exact colours with shade (main colour first, then trims, lining, contrast stitching); pattern or print and where it sits; any visible text, logo or graphic with its position (quote short readable text exactly, e.g. 'white "NYC" print across the chest'); fabric and texture; cut and silhouette; neckline or collar; sleeve length; length (e.g. cropped, hip-length, knee-length, ankle-length); closures, pockets, hems, straps, soles and hardware. Do not mention the person, body, pose, background, other items or how it is worn, and do not guess hidden parts.
+- "box_2d": [ymin, xmin, ymax, xmax] on a 0-1000 scale, tight around the whole visible item and nothing else. For a pair whose two pieces are close together (shoes, socks, gloves, a flat lay of earrings) the box encloses both pieces; for earrings worn on a person, box the most visible one.
+- "pair": true for pair items, otherwise false.
+
+Return strictly one JSON object and nothing else:
 {
   "items": [
     {
-      "category": "tops" | "onepiece" | "bottoms" | "outerwear" | "shoes" | "accessories",
-      "name_vi": "concise Vietnamese name",
-      "name_en": "concise English name",
-      "description": "precise English description",
+      "category": "tops" | "outerwear" | "bottoms" | "onepiece" | "shoes" | "accessories",
+      "name_vi": "…",
+      "name_en": "…",
+      "description": "…",
       "box_2d": [ymin, xmin, ymax, xmax],
       "pair": false
     }
   ]
 }`
 
-    const userPrompt = `Identify and locate up to ${limit} individual clothing items and fashion accessories in this photo with their box_2d, most prominent first. Each physical item once; a pair counts as one item; return fewer if the photo has fewer. The user is adding this under category: "${defaultCategory}". If only 1 item is shown, output only that 1 item. If there is no real clothing or accessory for people in the photo, return {"items": []}.`
+    const userPrompt = `Find and locate up to ${limit} distinct clothing items, shoe pairs and fashion accessories in this photo, most prominent first, following the rules. The user opened the "${defaultCategory}" section; use that only to decide which item to list first when several are equally prominent, never to change an item's category or to add an item that is not there. If there is no real clothing or accessory for people, return {"items": []}.`
 
     try {
       const res = await this.fetchImpl(OPENROUTER_CHAT_API_URL, {
@@ -898,12 +939,7 @@ Return strictly a JSON object:
       }
     }
 
-    const basePrompt = isPairedItem(item)
-      ? `Professional high-end commercial e-commerce studio product photograph of ONE MATCHING PAIR of this item: ${item.name} (${item.description}) isolated from the reference image. Show exactly two pieces that form one pair — the left one and the right one, mirrored versions of the same design, color and material — laid flat side by side as a flat-lay with BOTH pieces fully visible and not overlapping, on a pure solid white background, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no feet, no legs, no body parts, no model, no other objects, never a single piece and never more than one pair.`
-      : `Professional high-end commercial e-commerce studio product photograph of ONLY this single item: ${item.name} (${item.description}) isolated from the reference image. Clean product display laid completely flat on pure solid white background, front view, centered, ultra-sharp detail, soft commercial studio lighting, 8k resolution, no person, no body parts, no human face, no model, no other objects or accessories, strictly ONLY this one single ${item.name}.`
-
-    // Không có ảnh tham chiếu thì bỏ cụm "isolated from the reference image" để model không đi tìm ảnh.
-    const fluxPrompt = textOnly ? basePrompt.replace(' isolated from the reference image', '') : basePrompt
+    const fluxPrompt = buildFlatlayPrompt(item, textOnly)
     const payload = {
       model,
       prompt: fluxPrompt,
