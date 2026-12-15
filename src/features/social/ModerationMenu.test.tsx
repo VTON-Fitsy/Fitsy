@@ -26,4 +26,12 @@ describe('ModerationMenu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xoá' }))
     await waitFor(() => expect(onDelete).toHaveBeenCalledTimes(1))
   })
+
+  it('nơi gọi đặt absolute thì không thêm relative, để nút "…" nằm ở góc thẻ', () => {
+    const { container, unmount } = render(<ModerationMenu ownerId="u2" ownerName="Lan" me="u1" subject={{ kind: 'poll', id: 'q1' }} act={vi.fn(async () => true)} className="absolute right-2.5 top-2"/>)
+    expect((container.firstChild as HTMLElement).className).toBe('absolute right-2.5 top-2')
+    unmount()
+    const { container: plain } = render(<ModerationMenu ownerId="u2" ownerName="Lan" me="u1" subject={{ kind: 'poll', id: 'q1' }} act={vi.fn(async () => true)} className="-mr-2 shrink-0"/>)
+    expect((plain.firstChild as HTMLElement).className).toBe('relative -mr-2 shrink-0')
+  })
 })
