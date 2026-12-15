@@ -52,7 +52,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `DATA_DIR` | `./data` | Vị trí SQLite và thư mục ảnh khi chạy local |
 | `PERSISTENCE_BACKEND` | `sqlite` | `sqlite` ở local; production `postgres` |
 | `AUTH_BACKEND` | `local` | `local` ở development; production `supabase` |
-| `IMAGE_STORAGE` | `local` | `local` ở development; production `r2` |
+| `IMAGE_STORAGE` | `local` | `local` ở development; production `r2` (hoặc `supabase` để dùng Supabase Storage) |
 | `APP_BASE_URL` | `RENDER_EXTERNAL_URL` rồi `http://127.0.0.1:8787` | URL gốc dùng cho email khôi phục mật khẩu và đọc ảnh local |
 | `AUTH_SESSION_DAYS` | `30` | Số ngày duy trì phiên đăng nhập |
 | `COOKIE_SECURE` | theo `NODE_ENV` | Production mặc định bật; local HTTP đặt `false` |
@@ -83,18 +83,22 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
-| `IMAGE_PROVIDER` | `openrouter` | `openrouter`, `gemini` hoặc `mock` |
+| `IMAGE_PROVIDER` | `mock` khi không đặt (`.env.example` và `render.yaml` đặt `openrouter`) | `openrouter`, `gemini`, `bfl` hoặc `mock` |
 | `OPENROUTER_API_KEY` | trống | Chỉ đặt ở backend |
 | `OPENROUTER_IMAGE_MODEL` | `black-forest-labs/flux-3-image-klein` | Model tạo/chỉnh ảnh |
 | `OPENROUTER_VISION_MODEL` | trống | Model nhận diện món đồ cho AI Extract |
+| `OPENROUTER_TAGGING_MODEL`, `OPENROUTER_TAGGING_REASONING` | trống (dùng model vision) | Model rẻ hơn chấm thuộc tính món đồ cũ cho gợi ý outfit, và mức suy luận của nó |
+| `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
+| `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |
 | `OPENROUTER_IMAGE_ASPECT_RATIO` | `4:5` | Tỷ lệ ảnh toàn thân |
 | `OPENROUTER_TIMEOUT_MS` | `120000` | Timeout mỗi request OpenRouter |
 | `AI_MAX_CONCURRENCY` | `1` (Render đặt `8`) | Số request tạo ảnh chạy song song mỗi tiến trình |
 | `AI_MAX_WAITING_REQUESTS` | `8` (Render đặt `24`) | Số request được xếp hàng; vượt thì trả 503 `ai_queue_busy` |
-| `AI_QUEUE_TIMEOUT_MS` | `30000` (Render đặt `75000`) | Thời gian chờ tối đa trong hàng |
+| `AI_QUEUE_TIMEOUT_MS` | `30000` (Render đặt `25000`) | Thời gian chờ tối đa trong hàng |
 | `AI_DAILY_REQUEST_LIMIT` | trống (tắt) | Trần tổng request AI (tách đồ + tạo ảnh) của cả hệ thống mỗi 24 giờ |
 | `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, `GEMINI_TIMEOUT_MS` | trống, `gemini-3.1-flash-image`, `120000` | Khi dùng Gemini |
+| `BFL_API_KEY`, `BFL_IMAGE_MODEL`, `BFL_IMAGE_RESOLUTION`, `BFL_IMAGE_ASPECT_RATIO`, `BFL_SAFETY_TOLERANCE`, `BFL_TIMEOUT_MS` | trống, `flux-3-image-klein`, `768sq`, `4:5`, `2`, `120000` | Khi dùng `IMAGE_PROVIDER=bfl` (gọi thẳng Black Forest Labs) |
 | `MOCK_DELAY_MS` | `2000` | Độ trễ mỗi ảnh mock |
 | `MUAPI_API_KEY` | trống | Chưa dùng |
 | `DECART_API_KEY` | trống (tắt) | Khoá `dct_...` của Decart cho **thử trực tiếp bằng camera**; chỉ ở backend, client chỉ nhận token ngắn hạn |
@@ -103,6 +107,21 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `LIVE_PREVIEW_FAST_COST` | `1` | Số lượt một phiên chế độ Nhanh bị trừ (Decart tính Nhanh gấp đôi; đặt `2` để chi phí theo lượt không đổi) |
 | `LIVE_PREVIEW_DAILY_LIMIT` | trống (tắt) | Trần tổng số phiên thử trực tiếp của cả hệ thống mỗi 24 giờ |
 | `LIVE_PREVIEW_CONNECT_ORIGINS` | host Decart + LiveKit | Ghi đè danh sách host WebRTC trong CSP |
+
+### Khác
+
+| Biến | Mặc định | Mô tả |
+| --- | --- | --- |
+| `SUPABASE_SECRET_KEY` | trống | Tên mới của `SUPABASE_SERVICE_ROLE_KEY` (được ưu tiên hơn); bắt buộc khi `IMAGE_STORAGE=supabase` |
+| `SUPABASE_STORAGE_BUCKET`, `SUPABASE_STORAGE_PREFIX` | trống | Bucket và tiền tố khi `IMAGE_STORAGE=supabase` |
+| `FEATURE_KOC` | trống (tắt) | Giá trị mặc định của cờ KOC phía server khi admin chưa đổi; web dùng `VITE_FEATURE_KOC` (cờ khác: `VITE_FEATURE_STARTER_CLOSET`, `VITE_FEATURE_FOLLOW`) |
+| `KOC_SAMPLE_RATE` | `0.25` | Tỉ lệ bài tự đăng của KOC tin cậy vào hàng "Duyệt mẫu" (0 đến 1) |
+| `KOC_REPORT_HIDE_THRESHOLD` | `3` | Số người báo sai sản phẩm thì bài KOC tạm ẩn chờ duyệt lại |
+| `FEEDBACK_TO_EMAIL`, `SMTP_USER`, `SMTP_PASS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | trống, `smtp.gmail.com`, `465` | Gửi phản hồi từ app thành email; thiếu `SMTP_USER`/`SMTP_PASS` thì tính năng báo chưa bật |
+| `SHOPEE_AFFILIATE_APP_ID`, `SHOPEE_AFFILIATE_SECRET`, `SHOPEE_AFFILIATE_ENDPOINT` | trống | Shopee Affiliate Open API cho cửa hàng |
+| `OPEN_METEO_API_KEY` | trống | Tuỳ chọn, cho thời tiết trong gợi ý outfit |
+| `THUMBNAIL_WAIT_MS` | `1500` | Thời gian chờ tạo ảnh thu nhỏ lần đầu trước khi trả ảnh gốc |
+| `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `VITE_SENTRY_DSN` | trống (tắt) | Báo lỗi Sentry cho server và trình duyệt; `VITE_SENTRY_DSN` được nhúng lúc build |
 
 ### Giới hạn tốc độ
 
@@ -127,7 +146,7 @@ Không đặt API key trong biến có tiền tố `VITE_`, vì các biến đó
 
 ## Deploy production: Render + Supabase + Cloudflare R2
 
-1. Trong Supabase SQL Editor, chạy lần lượt [`001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql), [`002_admin_access.sql`](supabase/migrations/002_admin_access.sql), [`003_rate_limits.sql`](supabase/migrations/003_rate_limits.sql), [`004_image_credits.sql`](supabase/migrations/004_image_credits.sql), [`005_subscription_plans.sql`](supabase/migrations/005_subscription_plans.sql), [`006_billing.sql`](supabase/migrations/006_billing.sql), [`007_credit_ledger_and_performance.sql`](supabase/migrations/007_credit_ledger_and_performance.sql), [`008_account_deletion_retention.sql`](supabase/migrations/008_account_deletion_retention.sql) và [`009_social_normalized.sql`](supabase/migrations/009_social_normalized.sql). **Chạy migration trước khi deploy code tương ứng**: code mới ghi vào `credit_ledger` và các bảng social mới. Các file tự tạo bảng, index, RLS và trigger; không tạo bảng thủ công.
+1. Trong Supabase SQL Editor, chạy lần lượt toàn bộ file trong [`supabase/migrations/`](supabase/migrations) từ `001_initial_schema.sql` đến `042_recommendation_impressions.sql` (hoặc `npm run db:migrate` sau khi build, với `DATABASE_URL` trỏ tới database đó; `db:status` xem trạng thái, `db:verify` kiểm tra schema). **Chạy migration trước khi deploy code tương ứng**: khi thiếu cột bắt buộc, `/api/health` trả 503 và Render giữ bản cũ. Các file tự tạo bảng, index, RLS và trigger; không tạo bảng thủ công.
 2. Trong Supabase **Connect**, lấy URI **Session pooler** (port `5432`) và dùng làm `DATABASE_URL`. Mật khẩu có ký tự đặc biệt phải được percent-encode. Trong **Database Settings → SSL Configuration**, tải certificate, chuyển file sang Base64 và đặt vào `DATABASE_CA_CERT_BASE64` để Render xác minh TLS đầy đủ.
 3. Tạo một bucket R2 **private**. Tạo API token giới hạn Object Read/Write chỉ cho bucket đó; không bật public development URL.
 4. Trên Render, `render.yaml` đã khai báo service: build `npm ci --include=dev && npm run build && npm prune --omit=dev`, start `npm start`, health check `/api/health`. Các biến cố định đã có trong file; điền các biến bí mật (`sync: false`) trong dashboard:
@@ -195,7 +214,7 @@ Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ
 - Local (`AUTH_BACKEND=local`): mật khẩu băm `scrypt` với salt riêng, chỉ hash token phiên được lưu trong SQLite. Cookie `HttpOnly`, `SameSite=Lax`.
 - Tủ đồ, ảnh người, kết quả và “Bộ đồ của tôi” đều phân vùng theo `user_id`.
 - **Xoá tài khoản** (Cài đặt → Tài khoản, cả web và mobile): xoá tài khoản Supabase Auth; các bảng dữ liệu xoá theo `ON DELETE CASCADE`; ảnh trên R2 được đưa vào hàng đợi dọn dẹp có retry. Đơn thanh toán được giữ lại nhưng ẩn danh (migration 008).
-- **Credit**: tài khoản mới có 10 lượt tạo ảnh trọn đời (gói Free). Tạo ảnh và tách đồ bằng AI (mỗi món tách ra 1 lượt, tối đa 5 món một lần) đều trừ credit; request lỗi được hoàn. Admin không tiêu credit. Mọi thay đổi số dư (dùng, hoàn, mua gói, admin chỉnh, hết hạn gói) đều ghi vào sổ `credit_ledger`.
+- **Credit**: tài khoản mới có 5 lượt tạo ảnh trọn đời (gói Free). Tạo ảnh và tách đồ bằng AI (mỗi món tách ra 1 lượt, tối đa 5 món một lần) đều trừ credit; request lỗi được hoàn. Admin không tiêu credit. Mọi thay đổi số dư (dùng, hoàn, mua gói, admin chỉnh, hết hạn gói) đều ghi vào sổ `credit_ledger`.
 - **Gói trả phí** (Plus/Pro/Max) cộng thêm credit vào số dư hiện có và gia hạn 30 ngày; hết hạn thì về Free và số dư về 0. Webhook payOS/MoMo gửi lặp không cộng hai lần.
 - Bản mobile phát hành qua cửa hàng gửi header `X-Client-Channel: store`; backend không trả cổng thanh toán ngoài cho bản này.
 - Dữ liệu local cũ **không** tự chuyển cho người đăng ký đầu tiên. Muốn claim, operator cấu hình `LEGACY_DATA_CLAIM_TOKEN` và gửi token qua header `X-Legacy-Data-Claim-Token` đúng một lần khi đăng ký account đầu tiên.
@@ -269,6 +288,7 @@ src/                      Web (React + Vite)
     plans/                Gói đăng ký, trạng thái gói
     profile/ settings/    Hồ sơ, ảnh đại diện, cài đặt tài khoản
     social/ koc/          Bạn bè, bình chọn, bài đăng; KOC Studio
+    recommendations/ shop/ Gợi ý outfit, cửa hàng
     admin/                Trang quản trị
   shared/
     components/           Thành phần dùng nhiều nơi (ConfirmDialog, ImageLightbox, Avatar, BrandMark…)
@@ -286,12 +306,15 @@ server/                   Express API
   live-preview/           Thử trực tiếp: phiên, lượt theo gói, token Decart
   billing/ credits/ plans/  Thanh toán payOS/MoMo, sổ credit, gói Free/Plus/Pro/Max
   social/ admin/ shop/    Mạng xã hội, quản trị + moderation, Shopee Affiliate
+  koc/ recommendations/   KOC Studio và duyệt bài; gợi ý outfit (starter/ closet-search/ hỗ trợ)
+  features/ feedback/     Cờ tính năng (/api/config), gửi phản hồi qua SMTP
+  db/                     Runner migration (db:migrate/status/verify), kiểm tra schema
   providers/              Adapter OpenRouter/Gemini/mock, hàng đợi AI có giới hạn
   prompts/                Prompt FLUX
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001 đến 032, chạy theo thứ tự
+supabase/migrations/      Migration 001 đến 042, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -375,6 +398,7 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 - **Chạy `supabase/migrations/029_koc_review.sql` trước khi deploy.** Migration thêm bảng `koc_posts`, `koc_post_items` (bài KOC đi qua nháp, chờ duyệt, lên lịch, đã đăng, bị từ chối; mỗi món gắn sản phẩm cửa hàng, đúng sản phẩm hoặc món tương tự), cột `profiles.koc_trusted` (KOC tin cậy), trạng thái `pending`/`rejected` và cột duyệt cho `shop_products` (sản phẩm KOC đề xuất phải được duyệt mới hiện trong cửa hàng), thêm loại thông báo và hành động nhật ký admin. KOC không đăng bài qua `/api/social/publish` nữa mà dùng KOC Studio (`/api/koc`); admin/moderator duyệt ở `/api/admin/koc`. Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - **Chạy `supabase/migrations/030_koc_inspiration.sql` trước khi deploy.** Migration thêm bảng `koc_post_saves` (lưu bài KOC), `wishlist_products` ("Muốn mua"), `koc_item_reports` (báo sản phẩm không đúng), cột `koc_post_items.category`, `koc_posts.report_hidden_at`, cột `koc_items`, `inspiration_post_id`, `inspiration_credit` cho `saved_outfits` (phối lại từ bài KOC, ghi nguồn cảm hứng) và loại thông báo `koc-post-report-hidden`. Dùng cho bảng tin "Cảm hứng" (`/api/koc-feed`) và "Phối lại". Biến mới `KOC_REPORT_HIDE_THRESHOLD` (mặc định `3`): số người khác nhau báo sai sản phẩm thì bài tự tạm ẩn chờ duyệt lại. Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - **Chạy `supabase/migrations/032_koc_post_events.sql` trước khi deploy** (sau 030, 031). Migration thêm bảng `koc_post_events`: số liệu ẩn danh cho bài KOC (lượt xem, lưu món, phối lại, bấm Mua), dùng cho mục Số liệu trong KOC Studio (`/api/koc/stats`). Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy mọi migration từ `033` đến `042` trước khi deploy** (đều chạy lại được): `033_hidden_posts` và `040_hidden_polls` (ẩn bài/bình chọn cho riêng người dùng), `034_garment_names` (`garments.name_i18n` tên vi/en), `035_wardrobe_analysis_consent` (đồng ý cho AI phân tích tủ đồ), `036_auth_profile_trigger_insert_only` (trigger auth không ghi đè tên hồ sơ), `037_onboarding_states` (`/api/onboarding`), `038_db_hardening` (quyền bảng, cột `credit_ledger.generation_key`), `039_social_feed_indexes` và `041_review_indexes` (index), `042_recommendation_impressions` (đo tỉ lệ chọn gợi ý).
 - `/api/social` không trả danh sách người theo dõi. `followerCount` chỉ gửi cho chính chủ tài khoản (KOC chỉ thấy tổng số, không thấy danh tính); người khác không thấy số này.
 - Tài khoản KOL/KOC (role `koc`) không kết bạn, theo dõi, lập nhóm, tạo hay bỏ phiếu bình chọn, kể cả link bình chọn công khai (`POST /api/shared-polls`); người dùng khác cũng không gửi hay chấp nhận được lời mời kết bạn với KOC. Máy chủ trả 403. Admin không bị giới hạn.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.

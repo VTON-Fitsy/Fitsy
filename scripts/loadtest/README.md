@@ -21,15 +21,16 @@ export DATABASE_URL=postgres://user:pass@127.0.0.1:5432/fitsy_load
 export DATA_DIR=/tmp/fitsy-load
 
 # 1. Tạo 120 người dùng gói Pro, mỗi người có 30 món đồ, 5 outfit đã lưu và 3 bạn bè.
-#    Danh sách token được ghi ra $DATA_DIR/users.json.
+#    Đổi số người dùng bằng LOADTEST_USERS. Danh sách token được ghi ra LOADTEST_USERS_FILE
+#    (mặc định /tmp/fitsy-load/users.json, không phụ thuộc DATA_DIR).
 npx tsx scripts/loadtest/seed.ts
 
-# 2. Mở máy chủ đo tải ở cổng 8850.
+# 2. Mở máy chủ đo tải ở cổng 8850 (đổi bằng `PORT`; `LOADTEST_AI_DELAY_MS`, `DATABASE_POOL_MAX` mặc định 10).
 #    Cứ 5 giây máy chủ ghi một dòng loadtest_stats: RAM, heap và độ trễ event loop.
 npx tsx scripts/loadtest/server.ts
 
 # 3. Chạy kịch bản: tăng lên 50 người dùng, giữ 3 phút, rồi tăng lên 100 người dùng, giữ 3 phút.
-k6 run -e USERS_FILE=$DATA_DIR/users.json scripts/loadtest/k6-fitsy.js
+k6 run -e USERS_FILE=/tmp/fitsy-load/users.json scripts/loadtest/k6-fitsy.js
 ```
 
 Các biến cho k6:
@@ -40,6 +41,9 @@ Các biến cho k6:
 | `TIME_SCALE` | 1 | Ví dụ `0.1` để chạy thử khoảng 1 phút |
 | `THUMBS` | 1 | `0` tải ảnh gốc thay cho ảnh thu nhỏ, để so với bản cũ |
 | `BASE_URL` | `http://127.0.0.1:8850` | Địa chỉ máy chủ |
+| `USERS_FILE` | `/tmp/fitsy-load/users.json` | Danh sách token do `seed.ts` tạo |
+| `SAMPLE_DIR` | `/tmp/fitsy-load` | Thư mục phải có sẵn `sample-original.jpg` và `sample-processed.png` (k6 đọc khi khởi động; `seed.ts` không tạo hai tệp này) |
+| `SUMMARY_FILE` | `/tmp/fitsy-load/summary.json` | Nơi ghi báo cáo tổng hợp (k6 không in ra stdout) |
 
 Kịch bản gồm ba nhóm người dùng:
 

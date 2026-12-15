@@ -20,4 +20,4 @@ Ngưỡng nghiệm thu dự kiến: không OOM trên GPU mục tiêu, ≥95% req
 
 Ảnh mô phỏng không chứng minh quần áo vừa kích cỡ thực tế. Không dùng điểm CLIP/FID đơn lẻ để cam kết độ vừa người hoặc chất lượng từng ảnh.
 
-Không đưa ảnh người dùng, ảnh benchmark riêng, weights hay API key vào Git. Thư mục private/results đã được ignore.
+Không đưa ảnh người dùng, ảnh benchmark riêng, weights hay API key vào Git. Lưu ảnh riêng trong `benchmarks/private` và kết quả trong `benchmarks/results` (đầu ra mặc định của `experiments/benchmark_fashn.py` là `benchmarks/results/fashn`). Hiện `.gitignore` chưa ignore hai thư mục này, nên không `git add` chúng; cần thêm vào `.gitignore` trước khi chạy đo thật. Bản dry-run của script chạy trong job CI `research-plan` và không cần ảnh hay weights.

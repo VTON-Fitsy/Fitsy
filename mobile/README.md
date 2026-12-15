@@ -14,17 +14,18 @@ npm start
 
 Đặt `EXPO_PUBLIC_BILLING_MODE=external` cho APK phân phối trực tiếp dùng VietQR/MoMo. Với bản gửi Google Play hoặc App Store, bỏ biến này: app ẩn nút thanh toán và gửi header `X-Client-Channel: store`, backend cũng từ chối tạo đơn thanh toán ngoài cho bản đó. Cần tích hợp sản phẩm in-app trước khi bán gói trên cửa hàng.
 
-Người dùng xoá tài khoản trong **Cài đặt → Xóa tài khoản**; app gọi `DELETE /api/auth/account` rồi đăng xuất.
+Biến tuỳ chọn khác (xem `.env.example`): `EXPO_PUBLIC_WEB_URL` (domain web cho liên kết trang cá nhân), `EXPO_PUBLIC_SENTRY_DSN` (để trống thì không bật Sentry), `EXPO_PUBLIC_FEATURE_KOC` (mặc định cờ KOC khi chưa tải được `/api/config`), `EXPO_PUBLIC_FEATURE_STARTER_CLOSET` và `EXPO_PUBLIC_FEATURE_FOLLOW` (đặt `true` để hiện lại tủ đồ mẫu / theo dõi KOL, KOC), `EXPO_PUBLIC_PRIVACY_URL`, `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_SUPPORT_EMAIL`. Các biến bị gói vào bundle nên không đặt bí mật vào đây.
+
+Người dùng xoá tài khoản trong **Cài đặt → Dữ liệu → Xóa tài khoản** (`src/app/settings/data.tsx`); app gọi `DELETE /api/auth/account` rồi đăng xuất. Tài khoản có mật khẩu phải nhập lại mật khẩu; tài khoản chỉ dùng Google phải đăng nhập Google lại và xoá trong vòng 10 phút.
 
 Trong Supabase Authentication, thêm `fitsy://auth-callback` và `fitsy://reset-password` vào Redirect URLs để liên kết xác minh email và đặt lại mật khẩu mở lại ứng dụng.
 
-Nút **Tiếp tục với Google** chỉ hiện khi backend có `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` (xem README gốc). App mở `EXPO_PUBLIC_API_URL/api/auth/oauth/google` trong trình duyệt, backend làm việc với Google rồi trả về `fitsy://auth-callback?fitsy_code=…`. Khi chạy bằng Expo Go, địa chỉ quay về là `exp://…/--/auth-callback`: thêm địa chỉ đó vào `MOBILE_AUTH_REDIRECT_URLS` của backend và sửa `googleRedirect` trong `src/providers/auth-provider.tsx` trong lúc phát triển.
+Nút **Tiếp tục với Google** chỉ hiện khi backend có `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` (xem README gốc). App mở `EXPO_PUBLIC_API_URL/api/auth/oauth/google?client=mobile&redirect=…` trong trình duyệt, backend làm việc với Google rồi trả về `fitsy://auth-callback?fitsy_code=…`. Khi chạy bằng Expo Go, địa chỉ quay về là `exp://…/--/auth-callback`: thêm địa chỉ đó (hoặc `exp://*`) vào `MOBILE_AUTH_REDIRECT_URLS` của backend; app tự lấy địa chỉ quay về bằng `Linking.createURL('auth-callback')` (`src/providers/auth-provider.tsx`) nên không cần sửa code.
 
 ## Kiểm tra
 
 ```bash
-npm run lint
-npx tsc --noEmit
+npm run check                    # = npm run lint && npm run typecheck
 npx expo-doctor
 npx expo export --platform android
 ```

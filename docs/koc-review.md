@@ -2,6 +2,8 @@
 
 Migration: `supabase/migrations/029_koc_review.sql` (chạy trước khi deploy, chạy lại được). SQLite tự tạo bảng tương ứng trong `fitting-room.sqlite` khi khởi động.
 
+Toàn bộ `/api/koc`, `/api/koc-feed`, `/api/admin/koc` nằm sau cờ tính năng `koc` (admin bật/tắt, xem `server/features/`, `server/app.ts`); cờ tắt thì server chặn các API này. Giao diện duyệt của admin/moderator ở `src/features/admin/` (`KocPostReviewPanel.tsx`, `ProductReviewPanel.tsx`); KOC Studio ở `src/features/koc/`.
+
 ## Quy tắc sản phẩm
 
 1. Mỗi món trong bài KOC gắn với một sản phẩm cửa hàng **của chính KOC đó** (trạng thái `active` hoặc `pending`) **hoặc của tài khoản admin** (trạng thái `active`). Không gắn sản phẩm của KOC khác (hoa hồng sẽ về người khác).
@@ -109,7 +111,7 @@ Kiểm tra khi gửi duyệt (400): có tiêu đề; ít nhất 1 món; mọi m�
 | `product-approved` | Sản phẩm bạn đề xuất đã được duyệt. | `/cua-hang` |
 | `product-rejected` | Sản phẩm bạn đề xuất bị từ chối. | `/cua-hang` |
 
-Gửi qua `SocialService.notify` (cả hai store). Trên mobile, bấm thông báo chỉ đánh dấu đã đọc (mobile chưa có KOC Studio).
+Gửi qua `SocialService.notify` (cả hai store). Trên mobile, bấm thông báo chỉ đánh dấu đã đọc (mobile chưa có KOC Studio; mobile chỉ có phần Cảm hứng, chi tiết bài `koc-post/[id]`, Muốn mua và báo sản phẩm).
 
 ## Biến môi trường
 

@@ -8,6 +8,8 @@ Bản nâng cấp dưới đây dựa trên Fitsy tại `5b41670`. Đội vận 
 | Định danh `vn.fitsy.app`, project/owner EAS hiện hữu, OAuth `fitsy://auth-callback`, lockfile mobile, cấu hình host | Kiểm thử, biên nhận AI chống trừ credit lặp với client có khóa yêu cầu, lựa chọn lưu ảnh riêng tư, CI và quy trình đóng gói store |
 | Migration product 001 đến 015 đã triển khai | 016 cho biên nhận AI và 017 cho quyền truy cập và chỉ mục |
 
+Lưu ý: tài liệu này mô tả đợt nâng cấp ở mốc `5b41670`. Thư mục `supabase/migrations/` hiện đã có 042 migration (mới nhất `042_recommendation_impressions.sql`), nên DB đã ở 001 đến 017 cần áp dụng tiếp 018 đến 042 theo thứ tự trước khi chạy bản code hiện tại. Khi migration thêm cột mà code đọc, cột đó phải có trong `REQUIRED_COLUMNS` (`server/storage/schema-check.ts`), nếu không `/api/health` trả 503.
+
 Các gói có API và contract test trong `src/plugins/camera-exposure`, `server/plugins/reference-image-encoder` và `mobile/src/plugins/wardrobe-insights`. Web, backend và mobile gọi mã nguồn tương ứng. Mobile/Web cũ vẫn gọi được API tạo ảnh khi thiếu header. Backend tạo khóa một lần và trả lại `Idempotency-Key`. Để retry an toàn ngay cả khi mất kết nối trước khi nhận phản hồi, client mới gửi lại khóa ban đầu.
 
 ## Kiểm tra từ bản clone sạch
@@ -46,7 +48,7 @@ Sau khi cài dependency, chạy `npm run verify:push` ngay trên nhánh cần g�
 
 1. Xác nhận DB staging đã có 001 đến 015 của **Fitsy**, bao gồm `social_polls.audience`. Giữ bản sao lưu theo quy trình của đội.
 2. Qua công cụ quản lý migration **đang dùng ở host**, áp dụng đúng thứ tự `supabase/migrations/016_generation_requests.sql` rồi `017_private_backend_permissions.sql`. Kiểm tra trước trên staging. Nếu host đã chạy migration từ nhánh khác, đối chiếu nội dung và lịch sử của DB đó trước.
-3. Nạp `DATABASE_URL` của môi trường cần kiểm tra, chạy `npm run build` và `npm run db:verify`. Bước này đọc schema và quyền. `npm run db:migrate` chỉ dành cho DB mới hoặc DB đã theo sổ migration của repo. Lệnh sẽ dừng khi gặp một DB Fitsy hiện hữu có lịch sử quản lý riêng.
+3. Nạp `DATABASE_URL` của môi trường cần kiểm tra, chạy `npm run build` và `npm run db:verify`. Bước này đọc schema và quyền, nhưng chỉ kiểm các khả năng của đợt 015 đến 017 (`server/db/release-schema.ts`); dùng `npm run db:status` để xem trạng thái toàn bộ migration. `npm run db:migrate` chỉ dành cho DB mới hoặc DB đã theo sổ migration của repo. Lệnh sẽ dừng khi gặp một DB Fitsy hiện hữu có lịch sử quản lý riêng.
 4. CD mặc định chờ `DEPLOY_ENABLED=true`. Để chuyển quyền kích hoạt deploy sang GitHub, chủ host cấu hình hook đúng service, `PRODUCTION_URL` và bảo đảm Render không tự deploy song song trước khi CI xanh. Workflow kiểm tra đúng commit hiện hành, schema, revision và readiness của service. Chỉ chủ host thay đổi cấu hình triển khai thực tế.
 
 ## Môi trường chạy
