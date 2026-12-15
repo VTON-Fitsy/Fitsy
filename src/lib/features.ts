@@ -13,6 +13,10 @@ const envDefaults = (): FeatureFlags => ({
 /** Tủ mẫu (khối "Tủ mẫu · … món để thử phối" ở Tủ đồ) đang tạm ẩn. Bật lại: VITE_FEATURE_STARTER_CLOSET=true rồi build lại. */
 export const starterClosetEnabled = import.meta.env.VITE_FEATURE_STARTER_CLOSET === 'true'
 
+/** Theo dõi KOL/KOC (nút Theo dõi, số người theo dõi/đang theo dõi, lọc "Đang theo dõi") đang tạm ẩn, chỉ còn kết bạn.
+ * Máy chủ và dữ liệu giữ nguyên. Bật lại: VITE_FEATURE_FOLLOW=true rồi build lại. */
+export const followEnabled = import.meta.env.VITE_FEATURE_FOLLOW === 'true'
+
 let current: FeatureFlags = envDefaults()
 
 export const featureEnabled = (key: FeatureKey): boolean => current[key]

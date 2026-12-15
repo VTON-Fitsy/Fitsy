@@ -16,6 +16,8 @@ vi.mock('../../services/social-api', () => ({
   socialApi: { snapshot: vi.fn(async () => snapshot), act: vi.fn(async () => snapshot) },
 }))
 
+// Theo dõi đang tạm ẩn mặc định; các test này kiểm tra lúc đã bật lại.
+vi.mock('../../lib/features', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/features')>()), followEnabled: true }))
 vi.mock('../../services/koc-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/koc-api')>()),
   kocApi: {

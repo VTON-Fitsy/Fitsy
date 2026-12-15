@@ -23,7 +23,7 @@ import { useChromeScroll } from '@/providers/chrome-provider';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { usernameHandle } from '../../../../src/shared/social/username';
-import { useFeature } from '@/hooks/use-feature-flags';
+import { FOLLOW_ENABLED, useFeature } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
 
 const AVATAR_SIZE = 86;
@@ -155,9 +155,9 @@ export function ProfileScreen() {
           <ProfileStat value={postCount} label={t('Bài đăng')} onPress={() => setTab('posts')}/>
           {/* KOL/KOC chỉ thấy tổng số người theo dõi, không có danh sách. */}
           {isCreator
-            ? <ProfileStat value={social.data.followerCount ?? 0} label={t('Người theo dõi')}/>
+            ? FOLLOW_ENABLED && <ProfileStat value={social.data.followerCount ?? 0} label={t('Người theo dõi')}/>
             : <ProfileStat value={social.data.friends.length} label={t('Bạn bè')} onPress={() => router.push('/friends')}/>}
-          {(!isKoc || following.length > 0) && <ProfileStat value={following.length} label={t('Đang theo dõi')} onPress={() => router.push('/follows')}/>}
+          {FOLLOW_ENABLED && (!isKoc || following.length > 0) && <ProfileStat value={following.length} label={t('Đang theo dõi')} onPress={() => router.push('/follows')}/>}
         </View>}
       </View>
 

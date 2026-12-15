@@ -9,6 +9,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { followEnabled } from '../../lib/features'
 import type { KocFeedPost } from '../../../server/koc/types'
 import type { SocialProfileView, SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -169,7 +170,7 @@ export function UserProfilePage({
                     {/* Stats */}
                     <div className="mt-3 flex flex-wrap items-center gap-5">
                       {/* Số người theo dõi chỉ có khi xem hồ sơ của chính mình. */}
-                      {view.followerCount !== undefined && (
+                      {followEnabled && view.followerCount !== undefined && (
                         <div className="inline-flex items-baseline gap-1.5">
                           <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followerCount}</strong>
                           <span className="text-xs font-medium text-ink/50">{t('người theo dõi')}</span>
@@ -177,7 +178,7 @@ export function UserProfilePage({
                       )}
                       {(!view.locked || creator) && (
                         <>
-                          {view.followingCount !== undefined && (
+                          {followEnabled && view.followingCount !== undefined && (
                             <div className="inline-flex items-baseline gap-1.5">
                               <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
                               <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
@@ -197,7 +198,7 @@ export function UserProfilePage({
                 {!self && (
                   <div className="flex flex-wrap items-center gap-2 pb-0.5">
                     {/* KOL/KOC không theo dõi mới, nhưng vẫn bỏ theo dõi được. */}
-                    {creator && (!koc || view.following) && (view.following
+                    {followEnabled && creator && (!koc || view.following) && (view.following
                       ? <button type="button" className={outline} onClick={() => setShowUnfollowConfirm(true)}>{t('Đang theo dõi')}</button>
                       : <button type="button" className={primary} onClick={() => void act('follow', { targetId: targetId })}>{t('Theo dõi')}</button>)}
                     {friend

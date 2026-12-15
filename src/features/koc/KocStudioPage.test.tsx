@@ -7,6 +7,8 @@ import { shopApi } from '../../services/shop-api'
 import { socialApi } from '../../services/social-api'
 import { KocStudioPage } from './KocStudioPage'
 
+// Theo dõi đang tạm ẩn mặc định; các test này kiểm tra lúc đã bật lại.
+vi.mock('../../lib/features', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/features')>()), followEnabled: true }))
 vi.mock('../../services/social-api',()=>({socialApi:{snapshot:vi.fn(),act:vi.fn(),clearCache:vi.fn()}}))
 vi.mock('../../services/koc-api',()=>({kocApi:{listPosts:vi.fn(),listProducts:vi.fn(),createPost:vi.fn(),updatePost:vi.fn(),submitPost:vi.fn(),withdrawPost:vi.fn(),deletePost:vi.fn(),stats:vi.fn(),postStats:vi.fn()}}))
 vi.mock('../../services/shop-api',async(importOriginal)=>({...(await importOriginal<typeof import('../../services/shop-api')>()),shopApi:{create:vi.fn()}}))

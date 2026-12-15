@@ -1,5 +1,6 @@
 import { ArrowLeft, BadgeCheck, Images, Loader2, Plus, UserMinus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { followEnabled } from '../../lib/features'
 import type { SocialSnapshot } from '../../../server/social/types'
 import type { AppView } from '../../navigation'
 import { socialApi } from '../../services/social-api'
@@ -121,12 +122,14 @@ function CreatorDirectory({
         <>
           {isCreator && (
             <>
-              <section className="mb-6 grid grid-cols-2 gap-3">
-                <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-xs">
-                  <Users className="mb-5 text-sage-300" />
-                  <b className="text-3xl">{followers}</b>
-                  <p className="text-xs text-white/55">{t('Người theo dõi')}</p>
-                </div>
+              <section className={`mb-6 grid gap-3 ${followEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {followEnabled && (
+                  <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-xs">
+                    <Users className="mb-5 text-sage-300" />
+                    <b className="text-3xl">{followers}</b>
+                    <p className="text-xs text-white/55">{t('Người theo dõi')}</p>
+                  </div>
+                )}
                 <div className="rounded-3xl bg-sage-100 p-5 shadow-xs">
                   <Images className="mb-5 text-sage-700" />
                   <b className="text-3xl">{creatorPosts.length}</b>
@@ -199,7 +202,7 @@ function CreatorDirectory({
                           onClick={() => openProfile(item.person.id)}
                           className="w-full rounded-full border border-black/10 bg-white py-2 text-xs font-bold text-ink/80 transition hover:bg-black/5 active:scale-95"
                         >{t('Xem hồ sơ')}</button>
-                        <button
+                        {followEnabled && <button
                           type="button"
                           disabled={busyId === item.person.id}
                           onClick={() => {
@@ -216,7 +219,7 @@ function CreatorDirectory({
                           }`}
                         >
                           {item.following ? t('Đang theo dõi') : t('Theo dõi')}
-                        </button>
+                        </button>}
                       </div>
                     </article>
                   ))

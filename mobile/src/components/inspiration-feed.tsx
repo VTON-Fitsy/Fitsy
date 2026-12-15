@@ -13,6 +13,7 @@ import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
 import { SkeletonBlock } from '@/components/skeleton';
 import { useIsKoc } from '@/hooks/use-account-role';
+import { FOLLOW_ENABLED } from '@/hooks/use-feature-flags';
 import { useAuth } from '@/providers/auth-provider';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { protectedImageSource } from '@/services/api-client';
@@ -41,7 +42,7 @@ export function InspirationFeed({ header }: { header: ReactElement }) {
   const [scope, setScope] = useState<InspirationScope>('all');
   const [styles, setStyles] = useState<string[]>([]);
   const [occasions, setOccasions] = useState<string[]>([]);
-  const effectiveScope: InspirationScope = isKoc && scope === 'following' ? 'all' : scope;
+  const effectiveScope: InspirationScope = (isKoc || !FOLLOW_ENABLED) && scope === 'following' ? 'all' : scope;
   const filters: InspirationFilters = useMemo(() => ({ scope: effectiveScope, styles, occasions }), [effectiveScope, styles, occasions]);
 
   const feed = useInfiniteQuery({
@@ -57,7 +58,7 @@ export function InspirationFeed({ header }: { header: ReactElement }) {
 
   const scopeOptions: ChipOption<InspirationScope>[] = [
     { value: 'all', label: t('Tất cả') },
-    ...(isKoc ? [] : [{ value: 'following' as const, label: t('Đang theo dõi') }]),
+    ...(isKoc || !FOLLOW_ENABLED ? [] : [{ value: 'following' as const, label: t('Đang theo dõi') }]),
     { value: 'saved', label: t('Đã lưu') },
   ];
   const hasTagFilter = styles.length > 0 || occasions.length > 0;

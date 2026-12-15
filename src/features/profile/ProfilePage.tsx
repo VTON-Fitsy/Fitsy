@@ -1,4 +1,4 @@
-import { featureEnabled } from '../../lib/features'
+import { featureEnabled, followEnabled } from '../../lib/features'
 import {
   AlertCircle,
   ArrowRight,
@@ -272,20 +272,20 @@ export function ProfilePage({
                     <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{polls.length + posts.length}</strong>
                     <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50">{t('bài đăng')}</span>
                   </div>
-                  {isSpecialRole ? (
+                  {isSpecialRole ? (followEnabled && (
                     // Chỉ tổng số, không có danh sách người theo dõi.
                     <div className="flex flex-1 flex-col items-center gap-1 px-3 text-ink" title={t('Người theo dõi là người theo dõi bài của bạn, khác với bạn bè (hai bên cùng đồng ý kết bạn).')}>
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{followersCount}</strong>
                       <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50">{t('người theo dõi')}</span>
                     </div>
-                  ) : (
+                  )) : (
                     <button type="button" onClick={() => onNavigate('friends')} className="group flex flex-1 flex-col items-center gap-1 px-3 text-ink transition hover:opacity-80">
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{friendsCount}</strong>
                       <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50 group-hover:text-ink">{t('bạn bè')}</span>
                     </button>
                   )}
                   {/* KOL/KOC chỉ thấy khi còn theo dõi ai đó từ trước, để bỏ theo dõi. */}
-                  {(!isKoc || followingCount > 0) && (
+                  {followEnabled && (!isKoc || followingCount > 0) && (
                     <button type="button" onClick={() => setFollowList(true)} className="group flex flex-1 flex-col items-center gap-1 px-3 text-ink transition hover:opacity-80">
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{followingCount}</strong>
                       <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50 group-hover:text-ink">{t('đang theo dõi')}</span>
