@@ -24,6 +24,8 @@ type EditOutfitModalProps = {
   onRemoveAngle: (id: string, angle: 'front' | 'back') => void | Promise<unknown>
   onDeleteOutfit: (id: string) => void | Promise<unknown>
   onZoom?: (url: string, title: string) => void
+  /** Số bình chọn của mình đang dùng bộ đồ này: chuyển sang "Chỉ mình tôi" hay xoá bộ đồ sẽ gỡ các bình chọn đó. */
+  pollCount?: number
 }
 
 type PendingRemoval = {
@@ -43,6 +45,7 @@ export function EditOutfitModal({
   onRemoveAngle,
   onDeleteOutfit,
   onZoom,
+  pollCount = 0,
 }: EditOutfitModalProps) {
   const [currentOutfit, setCurrentOutfit] = useState<SavedOutfit | null>(outfit)
   const [title, setTitle] = useState('')
@@ -52,6 +55,7 @@ export function EditOutfitModal({
   const [isRemoving, setIsRemoving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pendingRemoval, setPendingRemoval] = useState<PendingRemoval | null>(null)
+  const [confirmPrivate, setConfirmPrivate] = useState(false)
 
   useEffect(() => {
     setCurrentOutfit(outfit)
@@ -61,6 +65,7 @@ export function EditOutfitModal({
       setGroupIds(currentGroupIds)
       setError(null)
       setPendingRemoval(null)
+      setConfirmPrivate(false)
     }
   }, [outfit, currentTitle, currentVisibility, currentGroupIds])
 
@@ -70,6 +75,8 @@ export function EditOutfitModal({
       if (e.key === 'Escape') {
         if (pendingRemoval) {
           setPendingRemoval(null)
+        } else if (confirmPrivate) {
+          setConfirmPrivate(false)
         } else {
           onClose()
         }
@@ -77,11 +84,14 @@ export function EditOutfitModal({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [outfit, onClose, pendingRemoval])
+  }, [outfit, onClose, pendingRemoval, confirmPrivate])
 
   if (!currentOutfit) return null
 
   const hasBack = Boolean(currentOutfit.backImageUrl)
+
+  // Máy chủ xoá các bình chọn dùng bộ đồ khi bộ đồ chuyển sang "Chỉ mình tôi": hỏi lại trước.
+  const removesPolls = pollCount > 0 && visibility === 'private' && currentVisibility !== 'private'
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -89,6 +99,16 @@ export function EditOutfitModal({
       setError(t('Hãy chọn ít nhất một nhóm được xem bộ đồ này.'))
       return
     }
+    if (removesPolls) {
+      setConfirmPrivate(true)
+      return
+    }
+    await save()
+  }
+
+  const save = async () => {
+    if (!currentOutfit) return
+    setConfirmPrivate(false)
     setIsSaving(true)
     setError(null)
     try {
@@ -142,7 +162,7 @@ export function EditOutfitModal({
       className="fixed inset-0 z-[100] grid place-items-end bg-black/80 p-0 backdrop-blur-md sm:place-items-center sm:p-4"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !pendingRemoval) onClose()
+        if (e.target === e.currentTarget && !pendingRemoval && !confirmPrivate) onClose()
       }}
     >
       <section
@@ -373,6 +393,9 @@ export function EditOutfitModal({
                   : hasBack
                     ? t('Gỡ ảnh góc trước sẽ chuyển ảnh góc sau thành ảnh chính của bộ thử. Bạn có muốn tiếp tục?')
                     : t('Bộ thử chỉ còn một ảnh này. Gỡ ảnh sẽ xoá toàn bộ bộ thử khỏi danh sách. Bạn có chắc chắn muốn xoá không?')}
+                {pendingRemoval.angle === 'front' && !hasBack && pollCount > 0 && (
+                  <>{' '}{t('{0} bình chọn của bạn đang dùng bộ đồ này cũng sẽ bị gỡ.', pollCount)}</>
+                )}
               </p>
               <div className="mt-5 flex items-center justify-end gap-2.5">
                 <button
@@ -389,6 +412,37 @@ export function EditOutfitModal({
                 >
                   {isRemoving ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}
                   <span>{hasBack || pendingRemoval.angle === 'back' ? t('Xác nhận gỡ ảnh') : t('Xác nhận xoá')}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {confirmPrivate && (
+          <div
+            className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-private-title"
+          >
+            <div className="w-full max-w-sm rounded-[24px] border border-black/10 bg-white p-5 shadow-2xl">
+              <h3 id="confirm-private-title" className="font-display text-base font-bold text-ink">{t('Chuyển bộ đồ sang "Chỉ mình tôi"?')}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-ink/65">{t('{0} bình chọn của bạn đang dùng bộ đồ này sẽ bị xoá cùng các lượt chọn.', pollCount)}</p>
+              <div className="mt-5 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => setConfirmPrivate(false)}
+                  className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink transition hover:bg-black/5"
+                >{t('Huỷ')}</button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => void save()}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-40"
+                >
+                  {isSaving ? <LoaderCircle size={13} className="animate-spin" /> : <Check size={13} />}
+                  <span>{t('Vẫn lưu')}</span>
                 </button>
               </div>
             </div>

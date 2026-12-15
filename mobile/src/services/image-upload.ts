@@ -18,6 +18,7 @@ const mimeFromName = (name: string) => {
   if (extension === 'jpg' || extension === 'jpeg') return 'image/jpeg';
   if (extension === 'png') return 'image/png';
   if (extension === 'webp') return 'image/webp';
+  if (extension === 'heic' || extension === 'heif') return 'image/' + extension;
   return '';
 };
 
@@ -52,19 +53,32 @@ export function imageUploadFile(asset: ImagePickerAsset, fallbackName: string): 
 /** Cạnh dài tối đa gửi lên máy chủ; ảnh máy ảnh 12–48 MP được thu nhỏ trước để tải nhanh và nhẹ. */
 const MAX_UPLOAD_EDGE = 2048;
 
+/** Định dạng đã khai báo của ảnh (mime, rồi tới đuôi tệp); '' khi không rõ. */
+const declaredMimeType = (asset: ImagePickerAsset) => {
+  const raw = (asset.mimeType || mimeFromName(asset.fileName ?? '') || mimeFromName(asset.uri)).toLowerCase();
+  return raw === 'image/jpg' ? 'image/jpeg' : raw;
+};
+
 /**
- * Thu nhỏ ảnh lớn về cạnh dài 2048 px trước khi tải lên. Ảnh đã nhỏ, ảnh trên web hoặc khi
- * thu nhỏ lỗi thì giữ nguyên ảnh gốc. PNG giữ PNG để không mất nền trong suốt.
+ * Thu nhỏ ảnh lớn về cạnh dài 2048 px trước khi tải lên. Ảnh định dạng máy chủ không nhận (HEIC/HEIF
+ * của iPhone, Samsung…) được chuyển sang JPEG dù không cần thu nhỏ. Ảnh đã nhỏ và đúng định dạng, ảnh
+ * trên web hoặc khi xử lý lỗi thì giữ nguyên ảnh gốc. PNG giữ PNG để không mất nền trong suốt.
+ * Gọi hàm này TRƯỚC imageUploadFile: giới hạn 10 MB áp lên ảnh sau khi thu nhỏ.
  */
 export async function shrinkForUpload(asset: ImagePickerAsset): Promise<ImagePickerAsset> {
   const longEdge = Math.max(asset.width ?? 0, asset.height ?? 0);
-  if (Platform.OS === 'web' || asset.file || longEdge <= MAX_UPLOAD_EDGE) return asset;
+  const declared = declaredMimeType(asset);
+  const needsConvert = declared !== '' && !supportedMimeTypes.has(declared);
+  const needsResize = longEdge > MAX_UPLOAD_EDGE;
+  if (Platform.OS === 'web' || asset.file || (!needsResize && !needsConvert)) return asset;
   try {
-    const scale = MAX_UPLOAD_EDGE / longEdge;
-    const png = (asset.mimeType ?? '').toLowerCase() === 'image/png' || /\.png$/i.test(asset.fileName ?? '');
-    const rendered = await ImageManipulator.manipulate(asset.uri)
-      .resize({ width: Math.round(asset.width * scale), height: Math.round(asset.height * scale) })
-      .renderAsync();
+    const png = declared === 'image/png';
+    let context = ImageManipulator.manipulate(asset.uri);
+    if (needsResize) {
+      const scale = MAX_UPLOAD_EDGE / longEdge;
+      context = context.resize({ width: Math.round(asset.width * scale), height: Math.round(asset.height * scale) });
+    }
+    const rendered = await context.renderAsync();
     const saved = await rendered.saveAsync(png ? { format: SaveFormat.PNG } : { format: SaveFormat.JPEG, compress: 0.88 });
     const baseName = (asset.fileName ?? 'photo').replace(/\.[^.]+$/, '');
     return {

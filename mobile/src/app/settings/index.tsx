@@ -23,15 +23,32 @@ export default function SettingsRoute() {
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   const [signingOut, setSigningOut] = useState(false);
 
+  const runSignOut = (everywhere: boolean) => {
+    setSigningOut(true);
+    void auth.signOut({ everywhere })
+      .catch((error: unknown) => Alert.alert(
+        everywhere ? t('Đăng xuất mọi thiết bị') : t('Đăng xuất'),
+        error instanceof Error ? error.message : t('Không thể đăng xuất.'),
+      ))
+      .finally(() => setSigningOut(false));
+  };
+
   const signOut = () => Alert.alert(
     t('Đăng xuất khỏi Fitsy?'),
     hasPassword ? t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng email và mật khẩu.') : t('Bạn có thể đăng nhập lại bất cứ lúc nào bằng tài khoản Google.'),
     [
       { text: t('Huỷ'), style: 'cancel' },
-      { text: t('Đăng xuất'), style: 'destructive', onPress: () => {
-        setSigningOut(true);
-        void auth.signOut().finally(() => setSigningOut(false));
-      } },
+      { text: t('Đăng xuất'), style: 'destructive', onPress: () => runSignOut(false) },
+    ],
+  );
+
+  // Như web: thu hồi phiên trên mọi thiết bị đang đăng nhập tài khoản này, kể cả máy này.
+  const signOutEverywhere = () => Alert.alert(
+    t('Đăng xuất khỏi mọi thiết bị?'),
+    t('Các thiết bị khác sẽ bị đăng xuất trong vòng khoảng 1 giờ.'),
+    [
+      { text: t('Huỷ'), style: 'cancel' },
+      { text: t('Đăng xuất mọi thiết bị'), style: 'destructive', onPress: () => runSignOut(true) },
     ],
   );
 
@@ -60,7 +77,10 @@ export default function SettingsRoute() {
     <SettingsGroup>
       {signingOut
         ? <View style={{ minHeight: 52, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={brand.primary}/></View>
-        : <SettingsRow icon="logout" title={t('Đăng xuất')} destructive onPress={signOut} last/>}
+        : <>
+          <SettingsRow icon="logout" title={t('Đăng xuất')} destructive onPress={signOut}/>
+          <SettingsRow icon="logout" title={t('Đăng xuất mọi thiết bị')} destructive onPress={signOutEverywhere} last/>
+        </>}
     </SettingsGroup>
   </SettingsScreen>;
 }

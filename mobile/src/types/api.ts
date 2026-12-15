@@ -106,7 +106,12 @@ export type SocialSnapshot = {
   followerCount?: number;
   /** KOL/KOC tôi đang theo dõi. */
   following?: SocialPerson[];
+  /** Giờ máy chủ (ms) lúc tạo phản hồi, để không phụ thuộc đồng hồ máy khi tính hạn bình chọn. Máy chủ hiện chưa gửi. */
+  serverTime?: number;
 };
+
+/** Một liên kết bình chọn A/B cho khách (khớp /api/shared-polls). `totals` chỉ chủ liên kết thấy. */
+export type SharedPollLink = { slug: string; expires: number; totals?: { A: number; B: number } };
 
 /** `followerCount` chỉ có khi `person` là chính tôi; không lộ số người theo dõi của người khác. */
 export type SocialCreator = { person: SocialPerson; following: boolean; followerCount?: number };
@@ -230,7 +235,7 @@ export type SocialPoll = {
   votes: { user: SocialPerson; outfitId: string }[];
   myVote: string | null;
   winnerId: string | null;
-  /** Quyền riêng tư của bình chọn (server cũ không gửi). */
+  /** Quyền riêng tư của bình chọn, chỉ chủ bình chọn nhận (server cũ không gửi). 'public' chỉ còn ở bình chọn cũ. */
   audience?: 'public' | 'friends' | 'friends_except' | 'specific';
 };
 

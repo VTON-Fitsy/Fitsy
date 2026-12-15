@@ -55,6 +55,8 @@ export type KocReader = Pick<PublicUser, 'id' | 'role'>
 const LIST_LIMIT = 200
 const QUEUE_LIMIT = 100
 const DUE_BATCH = 50
+/** Bảng tin Cảm hứng: số lô tối đa đọc thêm để lấp trang khi nhiều bài bị chặn hoặc bị ẩn. */
+const FEED_FILL_ROUNDS = 5
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const NOT_FOUND = 'Không tìm thấy bài đăng.'
@@ -399,11 +401,29 @@ export class KocService {
   async inspiration(viewer: KocReader, rawQuery: Record<string, unknown>): Promise<KocFeedPage> {
     const query = parseFeedQuery(rawQuery, viewer.id)
     const relations = await this.relationsFor(viewer.id)
-    const records = (await this.repository.listPublished({ ...query, limit: query.limit + 1, relations }))
-      .filter(record => this.notBlocked(record, viewer.id, relations))
-    // Cursor tính trên trang gốc; bài admin ẩn trên social (SQLite) chỉ bị bỏ khỏi trang hiển thị.
-    const last = records.slice(0, query.limit).at(-1)
-    const page = await this.socialVisible(records.slice(0, query.limit))
+    // Bài bị chặn hoặc admin ẩn trên social (SQLite) bị bỏ khỏi trang hiển thị. Lấy thêm lô sau tới khi đủ
+    // `limit` bài hoặc hết bài, để không trả trang rỗng kèm cursor (app dừng tải thêm khi trang không có bài).
+    // Cursor là bài gốc cuối cùng đã xét, nên bài bị bỏ không làm lặp hay sót bài ở trang sau.
+    const page: KocPostRecord[] = []
+    let before = query.before
+    let lastSeen: KocPostRecord | undefined
+    let more = true
+    for (let round = 0; round < FEED_FILL_ROUNDS && more && page.length < query.limit; round += 1) {
+      const batch = await this.repository.listPublished({ ...query, before, limit: query.limit + 1, relations })
+      const raw = batch.slice(0, query.limit)
+      more = batch.length > query.limit
+      const visibleIds = new Set((await this.socialVisible(raw.filter(record => this.notBlocked(record, viewer.id, relations)))).map(record => record.id))
+      for (const [index, record] of raw.entries()) {
+        lastSeen = record
+        if (visibleIds.has(record.id)) page.push(record)
+        if (page.length === query.limit) {
+          // Dừng giữa lô: phần còn lại của lô (và các lô sau) để trang sau.
+          if (index < raw.length - 1) more = true
+          break
+        }
+      }
+      if (lastSeen) before = { publishedAt: this.publishedAt(lastSeen), id: lastSeen.id }
+    }
     const [products, saved, owners] = await Promise.all([
       this.loadProducts(page.flatMap(record => record.items)),
       this.repository.savedPostIds(viewer.id, page.map(record => record.id)),
@@ -412,7 +432,7 @@ export class KocService {
     const savedIds = new Set(saved)
     return {
       items: page.map(record => this.feedCard(record, owners, products, savedIds.has(record.id))),
-      nextCursor: records.length > query.limit && last ? encodeFeedCursor(this.publishedAt(last), last.id) : null,
+      nextCursor: more && lastSeen ? encodeFeedCursor(this.publishedAt(lastSeen), lastSeen.id) : null,
     }
   }
 

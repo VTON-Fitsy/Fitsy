@@ -1,7 +1,17 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-import { clearLastRecommendations, clearPendingExtract, clearWeatherPlace } from '@/services/device-store';
+import { clearNotificationPrefs } from '@/hooks/use-notification-prefs';
+import { forgetRole } from '@/services/account-role-store';
+import {
+  clearLastRecommendations,
+  clearLocalSavedLooks,
+  clearLocalWornLog,
+  clearPendingExtract,
+  clearWardrobePageSize,
+  clearWeatherCity,
+  clearWeatherPlace,
+} from '@/services/device-store';
 import { clearWardrobePhotos } from '@/services/wardrobe-photo-drafts';
 
 /** Tệp xuất dữ liệu tạo ở màn Cài đặt › Dữ liệu (`fitsy-du-lieu-<ngày>.json`). */
@@ -14,12 +24,22 @@ function clearExportFiles() {
 }
 
 /**
- * Dọn dữ liệu riêng của tài khoản còn lưu trên máy khi đăng xuất: vị trí thời tiết, gợi ý đã lưu,
- * ảnh nháp tủ đồ và tệp xuất dữ liệu. Lỗi từng phần không chặn việc đăng xuất.
+ * Dọn dữ liệu riêng của tài khoản còn lưu trên máy khi đăng xuất (kể cả khi phiên bị thu hồi từ xa):
+ * vị trí và thành phố thời tiết, tùy chọn thông báo, số món mỗi trang tủ đồ, gợi ý đã lưu, role đã nhớ,
+ * bộ đã lưu/lịch sử mặc kiểu cũ chưa tải lên (để không bị tải vào tài khoản đăng nhập sau),
+ * ảnh nháp tủ đồ và tệp xuất dữ liệu. Giữ lại lựa chọn của máy: giao diện sáng/tối, ngôn ngữ.
+ * Lỗi từng phần không chặn việc đăng xuất.
  */
 export async function clearDeviceDataOnSignOut(userId: string | undefined) {
-  const tasks: Promise<unknown>[] = [clearWeatherPlace()];
-  if (userId) tasks.push(clearLastRecommendations(userId), clearPendingExtract(userId));
+  const tasks: Promise<unknown>[] = [
+    clearWeatherPlace(),
+    clearWeatherCity(),
+    clearNotificationPrefs(),
+    clearWardrobePageSize(),
+    clearLocalWornLog(),
+    clearLocalSavedLooks(),
+  ];
+  if (userId) tasks.push(clearLastRecommendations(userId), clearPendingExtract(userId), forgetRole(userId));
   if (Platform.OS !== 'web') {
     tasks.push(Promise.resolve().then(clearExportFiles));
     if (userId) tasks.push(Promise.resolve().then(() => clearWardrobePhotos(userId)));

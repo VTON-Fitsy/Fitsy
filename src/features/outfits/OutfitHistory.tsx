@@ -70,6 +70,10 @@ export function OutfitHistory({
   }, [socialAttempt])
 
   const officialIds = social?.policies.filter(policy => policy.official).map(policy => policy.outfitId) ?? []
+  // T16: bình chọn của mình dùng bộ đồ này. Máy chủ gỡ chúng khi bộ đồ chuyển sang "Chỉ mình tôi" hoặc bị xoá.
+  const pollsUsing = (outfitId: string) => social
+    ? social.polls.filter(poll => poll.owner.id === social.me.id && poll.outfits.some(item => item.id === outfitId)).length
+    : 0
 
   const [preview, setPreview] = useState<SavedOutfit | null>(null)
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null)
@@ -109,8 +113,10 @@ export function OutfitHistory({
   const remove = async (outfit: SavedOutfit) => {
     setDeletingId(outfit.id)
     setDeleteError(null)
+    const hadPolls = pollsUsing(outfit.id) > 0
     try {
       await onDelete(outfit.id)
+      if (hadPolls) setSocialAttempt(attempt => attempt + 1)
       removeOutfitCustomization(outfit.id)
       if (preview?.id === outfit.id) setPreview(null)
       if (editingOutfit?.id === outfit.id) setEditingOutfit(null)
@@ -128,12 +134,19 @@ export function OutfitHistory({
     visibility: 'private' | 'friends' | 'groups'
     groupIds: string[]
   }) => {
-    const nextSocial = await socialApi.act('outfit-policy', {
-      outfitId: id,
-      visibility: updates.visibility,
-      groupIds: updates.groupIds,
-    })
-    setSocial(nextSocial)
+    // Chỉ gửi quyền xem khi thật sự đổi: gửi lại "Chỉ mình tôi" (kể cả khi chỉ đổi tên) làm máy chủ xoá
+    // các bình chọn đang dùng bộ đồ này.
+    const policy = social?.policies.find(item => item.outfitId === id)
+    const currentVisibility = policy?.visibility ?? social?.me.defaultVisibility ?? 'private'
+    const sameGroups = [...(policy?.groupIds ?? [])].sort().join(',') === [...updates.groupIds].sort().join(',')
+    if (updates.visibility !== currentVisibility || !sameGroups) {
+      const nextSocial = await socialApi.act('outfit-policy', {
+        outfitId: id,
+        visibility: updates.visibility,
+        groupIds: updates.groupIds,
+      })
+      setSocial(nextSocial)
+    }
     const title = updates.title?.trim() ?? ''
     await tryOnApi.renameOutfit(id, title)
     onUpdateOutfit?.(id,{title})
@@ -228,8 +241,10 @@ export function OutfitHistory({
   }, [])
 
   const handleDeleteOutfit = async (id: string) => {
+    const hadPolls = pollsUsing(id) > 0
     removeOutfitCustomization(id)
     await onDelete(id)
+    if (hadPolls) setSocialAttempt(attempt => attempt + 1)
     if (editingOutfit?.id === id) setEditingOutfit(null)
     if (preview?.id === id) setPreview(null)
     setCustomizations(getOutfitCustomizations())
@@ -605,7 +620,10 @@ export function OutfitHistory({
       <ConfirmDialog
         open={pendingDelete !== null}
         title={t('Xoá bộ đồ?')}
-        description={pendingDelete ? t('“{0}” sẽ bị xoá khỏi Bộ đồ của tôi. Hành động này không thể hoàn tác.', (pendingDelete.title ?? customizations[pendingDelete.id]?.title) || t('Bộ thử')) : ''}
+        description={pendingDelete
+          ? t('“{0}” sẽ bị xoá khỏi Bộ đồ của tôi. Hành động này không thể hoàn tác.', (pendingDelete.title ?? customizations[pendingDelete.id]?.title) || t('Bộ thử'))
+            + (pollsUsing(pendingDelete.id) > 0 ? ' ' + t('{0} bình chọn của bạn đang dùng bộ đồ này cũng sẽ bị gỡ.', pollsUsing(pendingDelete.id)) : '')
+          : ''}
         confirmLabel={t('Xoá bộ đồ')}
         cancelLabel={t('Giữ lại')}
         isBusy={deletingId !== null}
@@ -652,6 +670,7 @@ export function OutfitHistory({
             onRemoveAngle={handleRemoveAngle}
             onDeleteOutfit={handleDeleteOutfit}
             onZoom={(src, alt) => setLightbox({ src, alt })}
+            pollCount={pollsUsing(editingOutfit.id)}
           />
         )
       })()}

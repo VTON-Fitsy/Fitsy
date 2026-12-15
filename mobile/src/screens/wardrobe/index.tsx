@@ -372,7 +372,9 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
             ...options, allowsMultipleSelection: Math.min(available, maxPick) > 1, selectionLimit: Math.min(available, maxPick),
           });
         if (selection.canceled) return;
-        const { accepted, rejected, overflow } = collectWardrobePhotos(selection.assets, photoQueue.length, asset => {
+        // Thu nhỏ trước rồi mới kiểm tra: ảnh gốc trên 10 MB vẫn dùng được sau khi thu nhỏ.
+        const prepared = await Promise.all(selection.assets.map(asset => shrinkForUpload(asset).catch(() => asset)));
+        const { accepted, rejected, overflow } = collectWardrobePhotos(prepared, photoQueue.length, asset => {
           try { imageUploadFile(asset, 'photo.jpg'); return true; } catch { return false; }
         });
         staged = [];
@@ -921,12 +923,19 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
   const initialVisibility: OutfitVisibility = policy?.visibility ?? social?.me.defaultVisibility ?? 'private';
   const [title, setTitle] = useState(initialTitle);
   const [originalTitle] = useState(initialTitle);
-  const [visibility, setVisibility] = useState<OutfitVisibility>(initialVisibility);
-  const [groupIds, setGroupIds] = useState<string[]>(policy?.groupIds ?? []);
+  // L31: chỉ coi quyền xem là đã đổi khi người dùng tự chọn. Trước đây giá trị đầu được chốt lúc mở,
+  // nên mở trước khi /api/social tải xong rồi lưu tên cũng ghi đè quyền xem thành "Chỉ mình tôi".
+  const [pickedVisibility, setPickedVisibility] = useState<OutfitVisibility | null>(null);
+  const [pickedGroupIds, setPickedGroupIds] = useState<string[] | null>(null);
+  const visibility = pickedVisibility ?? initialVisibility;
+  const groupIds = pickedGroupIds ?? policy?.groupIds ?? [];
   const [viewing, setViewing] = useState<string | null>(null);
   // Bài KOC cần mở sau khi sheet đóng xong (sheet là Modal nên màn mới sẽ bị che nếu mở ngay).
   const openAfterClose = useRef<string | null>(null);
-  const policyChanged = Boolean(social) && (visibility !== initialVisibility || groupIds.slice().sort().join(',') !== (policy?.groupIds ?? []).slice().sort().join(','));
+  const policyChanged = Boolean(social) && (pickedVisibility !== null || pickedGroupIds !== null)
+    && (visibility !== initialVisibility || groupIds.slice().sort().join(',') !== (policy?.groupIds ?? []).slice().sort().join(','));
+  // T16: chuyển sang "Chỉ mình tôi" hay xoá outfit thì máy chủ gỡ luôn các bình chọn của mình dùng outfit này.
+  const pollsUsing = social ? social.polls.filter((poll) => poll.owner.id === social.me.id && poll.outfits.some((item) => item.id === outfit.id)).length : 0;
   const titleChanged = title.trim() !== originalTitle.trim();
   const changed = titleChanged || policyChanged;
   const needsGroup = visibility === 'groups' && groupIds.length === 0;
@@ -961,6 +970,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
     onSuccess: async () => {
       await removeOutfitTitle(outfit.id);
       void queryClient.invalidateQueries({ queryKey: ['saved-outfits'] });
+      if (pollsUsing > 0) void queryClient.invalidateQueries({ queryKey: ['social'] });
       onDone(t('Đã xoá outfit.'));
       onClose();
     },
@@ -1003,20 +1013,29 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
       ? <View style={{ gap: spacing.xs }}>
           <AppText variant="caption">{t('Ai được xem outfit này')}</AppText>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {visibilityOptions.filter((option) => option.value !== 'groups' || groups.length > 0).map((option) => <Chip key={option.value} label={option.label} active={visibility === option.value} onPress={() => setVisibility(option.value)}/>)}
+            {visibilityOptions.filter((option) => option.value !== 'groups' || groups.length > 0).map((option) => <Chip key={option.value} label={option.label} active={visibility === option.value} onPress={() => setPickedVisibility(option.value)}/>)}
           </View>
           {visibility === 'groups' && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs }}>
-            {groups.map((group) => <Chip key={group.id} label={group.name} active={groupIds.includes(group.id)} onPress={() => setGroupIds((current) => current.includes(group.id) ? current.filter((id) => id !== group.id) : [...current, group.id])}/>)}
+            {groups.map((group) => <Chip key={group.id} label={group.name} active={groupIds.includes(group.id)} onPress={() => setPickedGroupIds(groupIds.includes(group.id) ? groupIds.filter((id) => id !== group.id) : [...groupIds, group.id])}/>)}
           </View>}
           {needsGroup && <AppText variant="caption" style={{ color: colors.destructive }}>{t('Chọn ít nhất một nhóm.')}</AppText>}
         </View>
       : <AppText variant="caption">{t('Chưa tải được quyền xem outfit này.')}</AppText>}
     {error && <Notice tone="error" text={error instanceof Error ? error.message : t('Không thể cập nhật outfit.')}/>}
-    <AppButton title={t('Lưu thay đổi')} loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => save.mutate()}/>
+    <AppButton title={t('Lưu thay đổi')} loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => {
+      if (policyChanged && visibility === 'private' && pollsUsing > 0) {
+        Alert.alert(t('Chuyển outfit sang "Chỉ mình tôi"?'), t('{0} bình chọn của bạn đang dùng outfit này sẽ bị xoá cùng các lượt chọn.', pollsUsing), [
+          { text: t('Huỷ'), style: 'cancel' },
+          { text: t('Vẫn lưu'), style: 'destructive', onPress: () => save.mutate() },
+        ]);
+      } else save.mutate();
+    }}/>
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert(t('Xoá outfit?'), t('Outfit sẽ bị xoá khỏi danh sách.'), [
+      onPress={() => Alert.alert(t('Xoá outfit?'), pollsUsing > 0
+        ? t('Outfit sẽ bị xoá khỏi danh sách.') + ' ' + t('{0} bình chọn của bạn đang dùng outfit này cũng sẽ bị gỡ.', pollsUsing)
+        : t('Outfit sẽ bị xoá khỏi danh sách.'), [
         { text: t('Huỷ'), style: 'cancel' },
         { text: t('Xoá'), style: 'destructive', onPress: () => remove.mutate() },
       ])}

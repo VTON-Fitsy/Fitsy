@@ -4,7 +4,8 @@ import { View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { OfflineNotice } from '@/components/offline-notice';
+import { ScreenError, ScreenLoading, ScreenOffline } from '@/components/screen-state';
 import { errorMessage, type Feedback, FeedbackMessage, SettingsCard, SettingsScreen } from '@/components/settings-ui';
 import { TextField } from '@/components/text-field';
 import { useHasPassword } from '@/hooks/use-has-password';
@@ -21,8 +22,11 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default function AccountSettingsRoute() {
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   if (social.error && social.data === undefined) return <ScreenError message={errorMessage(social.error, t('Không thể tải tài khoản.'))} onRetry={() => void social.refetch()}/>;
+  // Mất mạng thì React Query tạm dừng lượt tải: báo ngoại tuyến thay vì khung tải quay mãi.
+  if (social.data === undefined && social.fetchStatus === 'paused') return <ScreenOffline onRetry={() => void social.refetch()}/>;
   if (social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải tài khoản…')}/>;
   return <SettingsScreen>
+    <OfflineNotice/>
     <ProfileCard snapshot={social.data}/>
     <LoginCards/>
   </SettingsScreen>;
@@ -39,6 +43,8 @@ function ProfileCard({ snapshot }: { snapshot: SocialSnapshot }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const updateName = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: () => apiRequest('/api/auth/profile', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -53,6 +59,8 @@ function ProfileCard({ snapshot }: { snapshot: SocialSnapshot }) {
   });
 
   const saveProfile = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: () => apiRequest<SocialSnapshot>('/api/social/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -126,6 +134,8 @@ function LoginCards() {
   const [passwordFeedback, setPasswordFeedback] = useState<Feedback>(null);
 
   const changeEmail = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: () => apiRequest('/api/auth/change-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -141,6 +151,8 @@ function LoginCards() {
   });
 
   const changePassword = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: () => apiRequest('/api/auth/change-password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

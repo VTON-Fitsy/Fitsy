@@ -52,7 +52,11 @@ export async function generateTryOn(
       receipts.delete(fingerprint);
       return result;
     } catch (error) {
-      if (error instanceof ApiError && error.status > 0 && error.status < 500 && error.code !== 'generation_in_progress') {
+      // Lỗi chắc chắn (4xx, hoặc admin đang tắt tính năng: 503 feature_disabled, máy chủ chặn trước khi nhận
+      // yêu cầu nên không có biên nhận): báo ngay, không chờ đọc biên nhận gần 40 giây.
+      const definitive = error instanceof ApiError
+        && ((error.status > 0 && error.status < 500 && error.code !== 'generation_in_progress') || error.code === 'feature_disabled');
+      if (definitive) {
         receipts.delete(fingerprint);
         throw error;
       }

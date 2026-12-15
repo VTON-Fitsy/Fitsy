@@ -94,7 +94,9 @@ export const tryOnApi = {
           return result
         }
         const problem = await response.json().catch(() => ({})) as { message?: string; code?: string; limit?: unknown }
-        if (response.status < 500 && problem.code !== 'generation_in_progress') {
+        // Admin tắt "Thử đồ": máy chủ trả 503 feature_disabled trước khi nhận yêu cầu (không có biên nhận),
+        // nên báo ngay thay vì chờ đọc biên nhận gần 40 giây rồi báo "chưa xác nhận được".
+        if ((response.status < 500 && problem.code !== 'generation_in_progress') || problem.code === 'feature_disabled') {
           generationKeys.delete(fingerprint)
           const message = tServer(problem.message) ?? t('Không thể tạo ảnh.')
           if (problem.code === 'selection_limit' && typeof problem.limit === 'number') throw new SelectionLimitError(message, problem.limit)

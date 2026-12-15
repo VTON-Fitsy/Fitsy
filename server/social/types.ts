@@ -70,6 +70,8 @@ export type SocialSnapshot = {
   me: SocialProfile; friends: SocialPerson[]; incoming: FriendRequest[]; outgoing: FriendRequest[];
   groups: FriendGroup[]; polls: SocialPoll[]; blocked: SocialPerson[]; notifications: SocialNotification[];
   policies: OutfitPolicy[];
+  /** Giờ máy chủ (epoch ms) lúc trả snapshot qua /api/social. */
+  serverTime?: number;
   posts: SocialPost[]; creatorFeed: SocialPost[]; creators: SocialCreator[]; followingIds: string[];
   /** Tổng số người đang theo dõi tôi (chỉ KOL/KOC mới có). Không có danh sách người theo dõi. */
   followerCount: number;

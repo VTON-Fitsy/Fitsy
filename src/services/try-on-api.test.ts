@@ -76,3 +76,12 @@ it('đổi cờ ghi nguồn cảm hứng của một bộ đồ', async () => {
   mock.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Không tìm thấy nguồn cảm hứng.' }), { status: 404 }))
   await expect(tryOnApi.setInspirationCredit('outfit-1', true)).rejects.toThrow('Không tìm thấy nguồn cảm hứng.')
 })
+
+it('admin tắt thử đồ (503 feature_disabled): báo ngay, không đọc biên nhận', async () => {
+  vi.useRealTimers()
+  mock.mockResolvedValueOnce(new Response(JSON.stringify({
+    message: 'Tính năng này đang tạm dừng. Vui lòng thử lại sau.', code: 'feature_disabled', feature: 'try_on',
+  }), { status: 503 }))
+  await expect(tryOnApi.generateAngle('front', ['garment'], true, true)).rejects.toThrow('Tính năng này đang tạm dừng')
+  expect(mock).toHaveBeenCalledTimes(1)
+})

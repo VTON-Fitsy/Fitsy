@@ -2,7 +2,7 @@
 // Step 3: "Cảm hứng" feed, saves, wishlist, item reports with auto-hide, and remix item resolution.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AuthError } from '../auth/auth-service.js'
-import { decodeFeedCursor } from './koc-input.js'
+import { decodeFeedCursor, encodeFeedCursor } from './koc-input.js'
 import { MemoryKocRepository } from './koc-repository.js'
 import { KocService, parseReportHideThreshold, type KocServiceOptions } from './koc-service.js'
 import type { KocPost, KocPostInput } from './types.js'
@@ -422,6 +422,27 @@ describe('KocService feed (step 3)', () => {
       expect(await service.resolveRemixItems([])).toEqual([])
       // Without a viewer id it still checks the post is published.
       expect(await service.resolveRemixItems([{ postId: post.id, position: 0 }])).toHaveLength(1)
+    })
+
+    it('fills a page past hidden posts instead of returning an empty page with a cursor', async () => {
+      const first = await publish(KOC)
+      now = new Date('2026-12-06T11:00:00.000Z')
+      const second = await publish(OTHER_KOC)
+      now = new Date('2026-12-06T12:00:00.000Z')
+      const third = await publish(KOC)
+      now = new Date('2026-12-06T13:00:00.000Z')
+      const fourth = await publish(OTHER_KOC)
+      // Hai bài mới nhất bị ẩn trên social: trang 1 (limit 1) vẫn có bài, không rỗng.
+      social.onFeed = new Set([first.id, second.id])
+      const page = await service.inspiration(VIEWER, { limit: '1' })
+      expect(page.items.map(card => card.id)).toEqual([second.id])
+      expect(decodeFeedCursor(page.nextCursor!)).toEqual({ publishedAt: '2026-12-06T11:00:00.000Z', id: second.id })
+      const next = await service.inspiration(VIEWER, { limit: '1', cursor: page.nextCursor })
+      expect(next).toMatchObject({ items: [{ id: first.id }], nextCursor: null })
+      // Mọi bài còn lại đều bị ẩn: trả trang rỗng và hết cursor, không bắt app tải tiếp.
+      social.onFeed = new Set([third.id, fourth.id])
+      const rest = await service.inspiration(VIEWER, { limit: '2', cursor: encodeFeedCursor('2026-12-06T12:00:00.000Z', third.id) })
+      expect(rest).toEqual({ items: [], nextCursor: null })
     })
 
     it('treats a post an admin hid on social (SQLite social store) as gone everywhere', async () => {

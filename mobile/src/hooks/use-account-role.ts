@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/providers/auth-provider';
 import { readRememberedRole, rememberRole } from '@/services/account-role-store';
 import { apiRequest } from '@/services/api-client';
-import type { AuthMe } from '@/types/api';
+import type { AccountRole, AuthMe } from '@/types/api';
 
 /**
  * Tài khoản đang đăng nhập là KOL/KOC (role 'koc', không tính admin).
@@ -12,7 +12,7 @@ import type { AuthMe } from '@/types/api';
  * Role lấy từ máy chủ; trong lúc chờ thì dùng role đã lưu trên máy. Chỉ khi chưa đọc xong bộ nhớ máy
  * (vài mili giây) mới coi như KOC, để nút bị chặn không nháy lên với tài khoản KOC.
  */
-export function useIsKoc() {
+function useAccountRoleState() {
   const { user } = useAuth();
   const userId = user?.id;
   const stored = useQuery({
@@ -31,7 +31,21 @@ export function useIsKoc() {
       return result;
     },
   });
-  const role = me.data?.user.role ?? stored.data ?? undefined;
+  const role: AccountRole | undefined = me.data?.user.role ?? stored.data ?? undefined;
+  return { userId, role, storedPending: stored.isPending };
+}
+
+/**
+ * Role của tài khoản trong app ('user' | 'koc' | 'moderator' | 'admin'), lấy từ máy chủ, trong lúc chờ
+ * thì dùng role đã lưu trên máy. Chưa biết thì `undefined`.
+ * Khác `user.role` của Supabase (luôn là 'authenticated').
+ */
+export function useAccountRole(): AccountRole | undefined {
+  return useAccountRoleState().role;
+}
+
+export function useIsKoc() {
+  const { userId, role, storedPending } = useAccountRoleState();
   if (role) return role === 'koc';
-  return Boolean(userId) && stored.isPending;
+  return Boolean(userId) && storedPending;
 }

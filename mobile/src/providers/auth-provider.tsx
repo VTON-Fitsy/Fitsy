@@ -1,11 +1,19 @@
 import type { Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-import { createContext, type PropsWithChildren, use, useEffect, useMemo, useState } from 'react';
+import { onlineManager } from '@tanstack/react-query';
+import { createContext, type PropsWithChildren, use, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { apiBaseUrl } from '@/services/api-client';
-import { authConfigurationError, getSessionWithTimeout, supabase } from '@/services/supabase';
+import { authStorage } from '@/services/auth-storage';
+import {
+  authConfigurationError,
+  getSessionWithTimeout,
+  readStoredSession,
+  removeStoredSession,
+  supabase,
+} from '@/services/supabase';
 import { t } from '@/i18n';
 import { clearDeviceDataOnSignOut } from '@/services/sign-out-cleanup';
 
@@ -15,6 +23,11 @@ type AuthContextValue = {
   user: User | null;
   recoveryMode: boolean;
   linkError: string | null;
+  /**
+   * Liên kết mở app (đặt lại mật khẩu, xác minh) đã được xử lý trước khi app tải lại (đổi ngôn ngữ):
+   * màn của liên kết đó không còn việc gì để làm.
+   */
+  staleInitialLink: boolean;
   configurationError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<'signed-in' | 'confirmation-required'>;
@@ -23,8 +36,65 @@ type AuthContextValue = {
   requestPasswordReset: (email: string) => Promise<void>;
   resetPassword: (password: string) => Promise<void>;
   finishRecovery: () => void;
-  signOut: () => Promise<void>;
+  /** `everywhere`: thu hồi phiên trên mọi thiết bị (cần mạng; lỗi thì ném lỗi và vẫn giữ đăng nhập). */
+  signOut: (options?: { everywhere?: boolean }) => Promise<void>;
 };
+
+/** Lỗi đăng nhập kèm mã, để màn đăng nhập nhận ra loại lỗi mà không phải dò câu chữ đã dịch. */
+export class AuthFlowError extends Error {
+  constructor(message: string, public readonly code: 'email_not_confirmed') {
+    super(message);
+    this.name = 'AuthFlowError';
+  }
+}
+
+export const isEmailNotConfirmedError = (error: unknown) =>
+  error instanceof AuthFlowError && error.code === 'email_not_confirmed';
+
+/** Lỗi gọi Supabase Auth do mất mạng / không tới được máy chủ (không phải do thông tin sai). */
+const isConnectionError = (error: { status?: number; message: string }) =>
+  !onlineManager.isOnline()
+  || error.status === 0
+  || /fetch|network|timeout|connection/i.test(error.message);
+const connectionFailure = () => t('Không thể kết nối máy chủ. Hãy kiểm tra mạng hoặc cập nhật ứng dụng rồi thử lại.');
+
+/**
+ * Đổi ngôn ngữ thì app tải lại JS và `getInitialURL` trả lại đúng liên kết đã mở app lúc đầu
+ * (liên kết đặt lại mật khẩu, xác minh email…). Nhớ liên kết đầu tiên đã xử lý để không xử lý lại
+ * mã dùng một lần đã đổi (báo "liên kết hết hạn" hoặc bật lại màn đặt mật khẩu).
+ */
+const HANDLED_INITIAL_URL_KEY = 'fitsy.handled-initial-url';
+const HANDLED_INITIAL_URL_TTL_MS = 24 * 60 * 60_000;
+/** Chỉ cần so trùng, không lưu nguyên liên kết (có mã/token) trong máy. */
+const fingerprint = (value: string) => {
+  let hash = 5381;
+  for (let index = 0; index < value.length; index += 1) hash = ((hash * 33) ^ value.charCodeAt(index)) >>> 0;
+  return `${value.length}.${hash.toString(36)}`;
+};
+async function initialUrlAlreadyHandled(url: string) {
+  const raw = await authStorage.getItem(HANDLED_INITIAL_URL_KEY).catch(() => null);
+  if (!raw) return false;
+  try {
+    const saved = JSON.parse(raw) as { id?: string; at?: number };
+    return saved.id === fingerprint(url) && typeof saved.at === 'number' && Date.now() - saved.at < HANDLED_INITIAL_URL_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+async function rememberHandledInitialUrl(url: string) {
+  await authStorage.setItem(HANDLED_INITIAL_URL_KEY, JSON.stringify({ id: fingerprint(url), at: Date.now() })).catch(() => undefined);
+}
+
+/** Supabase báo lỗi liên kết (hết hạn, đã dùng) bằng `error`/`error_code` trong query hoặc trong `#`. */
+function linkErrorCode(url: string, query: Record<string, unknown> | null | undefined) {
+  const hash = url.includes('#') ? new URLSearchParams(url.slice(url.indexOf('#') + 1)) : null;
+  const pick = (name: string) => {
+    const fromQuery = query?.[name];
+    if (typeof fromQuery === 'string' && fromQuery) return fromQuery;
+    return hash?.get(name) || null;
+  };
+  return pick('error_code') ?? pick('error');
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -83,26 +153,59 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [staleInitialLink, setStaleInitialLink] = useState(false);
+  /** Tài khoản của phiên gần nhất, để dọn dữ liệu trên máy khi phiên bị thu hồi từ xa. */
+  const lastUserId = useRef<string | undefined>(undefined);
+  /** Đang chạy `signOut` của app: tự dọn dữ liệu ở đó, listener không dọn lần nữa. */
+  const signingOut = useRef(false);
+
+  useEffect(() => {
+    if (session?.user.id) lastUserId.current = session.user.id;
+  }, [session]);
 
   useEffect(() => {
     if (authConfigurationError) {
       return;
     }
     let active = true;
-    void getSessionWithTimeout()
-      .then(({ data, error }) => {
-        if (!active || error) return;
-        setSession(data.session);
-      })
-      .catch((error: unknown) => {
+    const restore = async () => {
+      try {
+        const { data, error } = await getSessionWithTimeout();
+        if (!active) return;
+        if (!error) {
+          setSession(data.session);
+          return;
+        }
         if (__DEV__) console.warn('Unable to restore auth session:', error);
-      })
-      .finally(() => {
-        if (active) setReady(true);
-      });
+      } catch (error) {
+        if (__DEV__) console.warn('Unable to restore auth session:', error);
+      }
+      // Mất mạng mà token đã hết hạn: supabase-js chờ làm mới rất lâu rồi báo lỗi, nhưng phiên vẫn
+      // còn trong máy (chỉ bị xoá khi máy chủ từ chối). Giữ người dùng đăng nhập bằng phiên đó;
+      // có mạng lại thì supabase-js tự làm mới (TOKEN_REFRESHED) hoặc đăng xuất (SIGNED_OUT).
+      const stored = await readStoredSession();
+      if (active && stored) setSession((current) => current ?? stored);
+    };
+    void restore().finally(() => {
+      if (active) setReady(true);
+    });
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
-      if (event === 'SIGNED_OUT') setRecoveryMode(false);
+      if (event === 'SIGNED_OUT') {
+        setRecoveryMode(false);
+        // Phiên bị thu hồi từ xa (đổi mật khẩu, đăng xuất mọi thiết bị…): dọn dữ liệu như khi tự đăng xuất.
+        if (!signingOut.current) void clearDeviceDataOnSignOut(lastUserId.current);
+      }
+      if (event === 'INITIAL_SESSION' && !nextSession) {
+        // Mở app lúc mất mạng: supabase-js báo "không có phiên" khi chưa làm mới được token,
+        // dù phiên vẫn nằm trong máy. Tin bộ nhớ máy: còn phiên thì giữ, không có thì đúng là đã đăng xuất.
+        void readStoredSession().then((stored) => {
+          if (!active) return;
+          setSession(stored);
+          setReady(true);
+        });
+        return;
+      }
       setSession(nextSession);
       setReady(true);
     });
@@ -122,6 +225,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const isRecovery = path === 'reset-password' || type === 'recovery';
       if (isRecovery) setRecoveryMode(true);
       setLinkError(null);
+      setStaleInitialLink(false);
+
+      // Liên kết lỗi từ Supabase (đã dùng, hết hạn: `error_code=otp_expired`…): báo ngay,
+      // không để màn "Đang xác minh tài khoản…" quay tới hết giờ.
+      if (linkErrorCode(url, parsed.queryParams)) {
+        setLinkError(isRecovery
+          ? t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+          : t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
+        return;
+      }
 
       // Quay về từ đăng nhập Google (máy chủ Fitsy gửi kèm mã dùng một lần).
       const handoff = parsed.queryParams?.fitsy_code;
@@ -162,9 +275,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (error) setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
       } else if (isRecovery) {
         setLinkError(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
+      } else if (path === 'auth-callback') {
+        // Mở màn xác minh mà liên kết không có mã nào dùng được.
+        setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
       }
     };
-    void Linking.getInitialURL().then(consume);
+    void Linking.getInitialURL().then(async (url) => {
+      if (!url) return;
+      if (await initialUrlAlreadyHandled(url)) {
+        setStaleInitialLink(true);
+        return;
+      }
+      await rememberHandledInitialUrl(url);
+      await consume(url);
+    });
     const linkSubscription = Linking.addEventListener('url', ({ url }) => { void consume(url); });
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') supabase.auth.startAutoRefresh();
@@ -182,13 +306,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     user: session?.user ?? null,
     recoveryMode,
     linkError,
+    staleInitialLink,
     configurationError: authConfigurationError,
     signIn: async (email, password) => {
+      setLinkError(null);
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       if (error) {
         const unconfirmed = error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message);
         if (unconfirmed) {
-          throw new Error(t('Email chưa được xác minh. Hãy kiểm tra hộp thư hoặc gửi lại email xác minh.'));
+          throw new AuthFlowError(t('Email chưa được xác minh. Hãy kiểm tra hộp thư hoặc gửi lại email xác minh.'), 'email_not_confirmed');
         }
         const invalidCredentials =
           error.code === 'invalid_credentials'
@@ -196,15 +322,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (invalidCredentials) {
           throw new Error(t('Email hoặc mật khẩu không đúng.'));
         }
-        const connectionError =
-          error.status === 0
-          || /fetch|network|timeout|connection/i.test(error.message);
-        throw new Error(connectionError
-          ? t('Không thể kết nối máy chủ. Hãy kiểm tra mạng hoặc cập nhật ứng dụng rồi thử lại.')
+        throw new Error(isConnectionError(error)
+          ? connectionFailure()
           : t('Chưa thể đăng nhập. Vui lòng thử lại sau.'));
       }
     },
     signUp: async (name, email, password) => {
+      setLinkError(null);
       const { data, error } = await supabase.auth.signUp({
         email: email.trim().toLowerCase(),
         password,
@@ -214,11 +338,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
         },
       });
       if (error) {
-        throw new Error(t('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.'));
+        throw new Error(isConnectionError(error)
+          ? connectionFailure()
+          : t('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.'));
       }
       return data.session ? 'signed-in' : 'confirmation-required';
     },
     signInWithProvider: async (provider) => {
+      setLinkError(null);
       // Mở trang đăng nhập của chính máy chủ Fitsy: Google hiện tên miền Fitsy,
       // không phải địa chỉ project Supabase.
       const startUrl = `${apiBaseUrl}/api/auth/oauth/${provider}?client=mobile&redirect=${encodeURIComponent(authRedirect)}`;
@@ -242,14 +369,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
         const rateLimited = error.status === 429 || /rate limit|too many/i.test(error.message);
         throw new Error(rateLimited
           ? t('Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.')
-          : t('Chưa thể gửi lại email xác minh. Vui lòng thử lại sau.'));
+          : isConnectionError(error)
+            ? connectionFailure()
+            : t('Chưa thể gửi lại email xác minh. Vui lòng thử lại sau.'));
       }
     },
     requestPasswordReset: async (email) => {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: Linking.createURL('reset-password'),
       });
-      if (error) throw new Error(t('Chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.'));
+      if (error) {
+        throw new Error(isConnectionError(error)
+          ? connectionFailure()
+          : t('Chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.'));
+      }
     },
     resetPassword: async (password) => {
       if (!session) throw new Error(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
@@ -262,14 +395,40 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setRecoveryMode(false);
       setLinkError(null);
     },
-    signOut: async () => {
-      const userId = session?.user.id;
-      // Thu hồi phiên trên máy chủ; mất mạng thì vẫn xoá phiên trên máy để người dùng luôn đăng xuất được.
-      const { error } = await supabase.auth.signOut();
-      if (error) await supabase.auth.signOut({ scope: 'local' });
-      await clearDeviceDataOnSignOut(userId);
+    signOut: async ({ everywhere = false } = {}) => {
+      const userId = session?.user.id ?? lastUserId.current;
+      signingOut.current = true;
+      try {
+        if (everywhere) {
+          // Thu hồi mọi phiên của tài khoản: bắt buộc tới được máy chủ, không thì vẫn giữ đăng nhập và báo lỗi.
+          if (!onlineManager.isOnline()) throw new Error(t('Cần có mạng để đăng xuất khỏi mọi thiết bị. Vui lòng thử lại khi có mạng.'));
+          const { error } = await supabase.auth.signOut({ scope: 'global' });
+          if (error) {
+            throw new Error(isConnectionError(error)
+              ? t('Cần có mạng để đăng xuất khỏi mọi thiết bị. Vui lòng thử lại khi có mạng.')
+              : t('Không thể đăng xuất.'));
+          }
+        } else {
+          // Như web: chỉ thu hồi phiên của máy này. supabase-js vẫn gọi máy chủ trước khi xoá phiên,
+          // nên mất mạng thì nó báo lỗi và giữ phiên: khi đó tự xoá phiên khỏi bộ nhớ máy.
+          const { error } = await supabase.auth.signOut({ scope: 'local' })
+            .catch((cause: unknown) => ({ error: cause instanceof Error ? cause : new Error(String(cause)) }));
+          if (error) {
+            if (__DEV__) console.warn('Remote sign-out failed, clearing the local session:', error);
+            await removeStoredSession();
+          }
+        }
+        // Chỉ dọn dữ liệu trên máy khi phiên thật sự đã hết; còn phiên thì báo lỗi, giữ nguyên.
+        if (await readStoredSession()) throw new Error(t('Không thể đăng xuất.'));
+        setSession(null);
+        setRecoveryMode(false);
+        setLinkError(null);
+        await clearDeviceDataOnSignOut(userId);
+      } finally {
+        signingOut.current = false;
+      }
     },
-  }), [linkError, ready, recoveryMode, session]);
+  }), [linkError, ready, recoveryMode, session, staleInitialLink]);
 
   return <AuthContext value={value}>{children}</AuthContext>;
 }

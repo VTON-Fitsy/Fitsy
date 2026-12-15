@@ -66,15 +66,33 @@ export function KocPostDetail({ id }: { id: string }) {
     // Danh sách "Đã lưu" cần tải lại; các danh sách khác đã được sửa tại chỗ.
     onSettled: () => queryClient.invalidateQueries({ queryKey: kocKeys.inspirationAll, predicate: (query) => (query.queryKey[1] as InspirationFilters | undefined)?.scope === 'saved' }),
   });
+  // Mỗi món một trạng thái chờ: isPending/variables của mutation chỉ phản ánh lượt gọi cuối, nên bấm nhiều món
+  // liên tiếp làm món trước mất trạng thái chờ và có thể gửi 2 request trái chiều cho cùng một món.
+  const [wishlistPending, setWishlistPending] = useState<ReadonlySet<string>>(() => new Set());
+  const markWishlistPending = (productId: string, pending: boolean) => setWishlistPending((current) => {
+    const next = new Set(current);
+    if (pending) next.add(productId); else next.delete(productId);
+    return next;
+  });
   const wishlist = useMutation({
     mutationFn: ({ productId, wishlisted }: { productId: string; wishlisted: boolean }) => setWishlisted(productId, wishlisted, id),
-    onMutate: ({ productId, wishlisted }) => writeWishlistedToCache(queryClient, productId, wishlisted),
+    onMutate: ({ productId, wishlisted }) => {
+      markWishlistPending(productId, true);
+      writeWishlistedToCache(queryClient, productId, wishlisted);
+    },
     onError: (error, { productId, wishlisted }) => {
       writeWishlistedToCache(queryClient, productId, !wishlisted);
       setMessage({ tone: 'error', text: error instanceof Error ? error.message : t('Không cập nhật được "Muốn mua".') });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: kocKeys.wishlist }),
+    onSettled: (_data, _error, { productId }) => {
+      markWishlistPending(productId, false);
+      return queryClient.invalidateQueries({ queryKey: kocKeys.wishlist });
+    },
   });
+  const toggleWishlist = (productId: string, wishlisted: boolean) => {
+    if (wishlistPending.has(productId)) return;
+    wishlist.mutate({ productId, wishlisted });
+  };
 
   if (post.error) {
     const gone = post.error instanceof ApiError && (post.error.status === 404 || post.error.status === 403);
@@ -152,8 +170,8 @@ export function KocPostDetail({ id }: { id: string }) {
                 showImageIndex={data.imageCount > 1}
                 isOwner={data.isOwner}
                 locked={hidden}
-                wishlistBusy={wishlist.isPending && wishlist.variables?.productId === item.product?.id}
-                onToggleWishlist={() => item.product && wishlist.mutate({ productId: item.product.id, wishlisted: !item.product.wishlisted })}
+                wishlistBusy={Boolean(item.product && wishlistPending.has(item.product.id))}
+                onToggleWishlist={() => item.product && toggleWishlist(item.product.id, !item.product.wishlisted)}
                 onBuy={() => void buy(item)}
                 onReport={() => reportSheet.show({ postId: data.id, position: item.position, label: item.label })}
               />)}

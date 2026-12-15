@@ -5,12 +5,14 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Linking, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
+import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { t } from '@/i18n';
 
 type PermissionKey = 'camera' | 'photos' | 'location';
-type PermissionState = { granted: boolean; canAskAgain: boolean };
+/** `unknown`: hệ điều hành không trả được trạng thái (lỗi đọc quyền). */
+type PermissionState = { granted: boolean; canAskAgain: boolean; unknown?: boolean };
 type PermissionStates = Partial<Record<PermissionKey, PermissionState>>;
 const QUERY_KEY = ['device-permissions'] as const;
 
@@ -48,12 +50,17 @@ export function DevicePermissions() {
   const brand = useBrandColors();
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<PermissionKey | null>(null);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const permissions = useQuery({
     queryKey: QUERY_KEY,
     staleTime: 0,
+    // Đọc quyền chỉ hỏi hệ điều hành, không cần mạng.
+    networkMode: 'always',
     queryFn: async (): Promise<PermissionStates> => {
-      const entries = await Promise.all(PERMISSIONS.map(async ({ key }) => [key, await readPermission(key).catch(() => undefined)] as const));
-      return Object.fromEntries(entries.filter(([, value]) => value !== undefined));
+      // Đọc lỗi thì đánh dấu "không rõ" (cho mở Cài đặt), không để dòng kẹt ở "Đang kiểm tra…".
+      const unknown: PermissionState = { granted: false, canAskAgain: false, unknown: true };
+      const entries = await Promise.all(PERMISSIONS.map(async ({ key }) => [key, await readPermission(key).catch(() => unknown)] as const));
+      return Object.fromEntries(entries);
     },
   });
   const states = permissions.data ?? {};
@@ -68,14 +75,18 @@ export function DevicePermissions() {
 
   const act = async (key: PermissionKey) => {
     const current = states[key];
+    setRequestError(null);
     if (!current || current.granted || !current.canAskAgain) {
-      void Linking.openSettings();
+      void Linking.openSettings().catch(() => setRequestError(t('Không mở được Cài đặt của máy. Hãy mở Cài đặt và đổi quyền cho Fitsy.')));
       return;
     }
     setPending(key);
     try {
       const next = await requestPermission(key);
       queryClient.setQueryData<PermissionStates>(QUERY_KEY, (value) => ({ ...value, [key]: next }));
+    } catch {
+      setRequestError(t('Không thể xin quyền. Hãy bật trong Cài đặt của máy.'));
+      void refetch();
     } finally {
       setPending(null);
     }
@@ -85,8 +96,12 @@ export function DevicePermissions() {
     <View style={{ gap: spacing.md }}>
       {PERMISSIONS.map(({ key, title, detail }) => {
         const state = states[key];
-        const status = !state ? t('Đang kiểm tra…') : state.granted ? t('Đã cho phép') : state.canAskAgain ? t('Chưa cho phép') : t('Đã từ chối');
-        const action = !state ? null : state.granted ? t('Quản lý') : state.canAskAgain ? t('Cho phép') : t('Mở Cài đặt');
+        const status = !state
+          ? (permissions.isError ? t('Không kiểm tra được') : t('Đang kiểm tra…'))
+          : state.unknown ? t('Không kiểm tra được') : state.granted ? t('Đã cho phép') : state.canAskAgain ? t('Chưa cho phép') : t('Đã từ chối');
+        const action = !state
+          ? (permissions.isError ? t('Mở Cài đặt') : null)
+          : state.granted ? t('Quản lý') : state.canAskAgain ? t('Cho phép') : t('Mở Cài đặt');
         return (
           <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
             <View style={{ flex: 1, gap: 2 }}>
@@ -120,6 +135,7 @@ export function DevicePermissions() {
           </View>
         );
       })}
+      {requestError && <Notice tone="error" text={requestError}/>}
     </View>
   );
 }

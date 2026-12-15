@@ -42,10 +42,13 @@ export default function ShareCardRoute() {
   const [error, setError] = useState<string | null>(null);
   const cardRef = useRef<ComponentRef<typeof View>>(null);
   const me = social.data?.me;
-  const inviteLink = me?.inviteCode ? webBaseUrl + '/ban-be?invite=' + encodeURIComponent(me.inviteCode) : webBaseUrl;
+  // L29: chỉ dựng mã QR khi đã có mã mời; chưa tải xong /api/social thì chưa cho chia sẻ,
+  // tránh thẻ mang QR chỉ dẫn tới trang chủ (bạn bè quét không kết bạn được).
+  const inviteLink = me?.inviteCode ? webBaseUrl + '/ban-be?invite=' + encodeURIComponent(me.inviteCode) : null;
 
   const share = async () => {
     setError(null);
+    if (!inviteLink) return;
     if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) {
       setError(t('Thiết bị này chưa hỗ trợ chia sẻ ảnh trực tiếp.'));
       return;
@@ -79,8 +82,8 @@ export default function ShareCardRoute() {
             : <AppText style={{ color: theme.ink }}>{t('Không tìm thấy ảnh.')}</AppText>}
           <AppText style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>{caption || ' '}</AppText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-            <View style={{ borderRadius: radius.sm, overflow: 'hidden' }}>
-              <QrCode value={inviteLink} size={72}/>
+            <View style={{ width: 72, height: 72, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.6)' }}>
+              {inviteLink && <QrCode value={inviteLink} size={72}/>}
             </View>
             <AppText style={{ flex: 1, color: theme.ink, fontSize: 13, lineHeight: 18 }}>{t('Quét để phối đồ cùng mình trên Fitsy — thử đồ bằng AI ngay trên ảnh của bạn.')}</AppText>
           </View>
@@ -104,7 +107,9 @@ export default function ShareCardRoute() {
         style={{ minHeight: 48, paddingHorizontal: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 16 }}
       />
       {error && <Notice tone="error" text={error} onDismiss={() => setError(null)}/>}
-      <AppButton title={t('Chia sẻ ảnh')} icon="link" loading={sharing} disabled={!uri} onPress={() => void share()}/>
+      {!inviteLink && social.error && <Notice tone="error" text={t('Chưa tải được mã mời kết bạn để gắn vào thẻ.')}/>}
+      {!inviteLink && social.error && <AppButton title={t('Thử lại')} variant="secondary" loading={social.isFetching} onPress={() => void social.refetch()}/>}
+      <AppButton title={t('Chia sẻ ảnh')} icon="link" loading={sharing || (!inviteLink && !social.error && social.isFetching)} disabled={!uri || !inviteLink} onPress={() => void share()}/>
     </KeyboardScrollView>
   </>;
 }

@@ -36,6 +36,8 @@ const RECENT_WORN_DAYS = 7
 const MAX_SWAP_IDS = 12
 /** Bộ người dùng đã bỏ qua trong phiên gửi lên để không gợi ý lại. */
 const MAX_EXCLUDED_OUTFITS = 30
+/** Lô sau khi bỏ các bộ đã xem ít hơn ngần này bộ thì nối thêm bộ từ đầu, để "Bộ khác" luôn đi tiếp được. */
+const MIN_CYCLE_BATCH = 2
 const MAX_OUTFIT_ID_LENGTH = 300
 /** Thời gian tối đa tính bù màu chủ đạo cho đồ cũ trong một lượt gợi ý; phần còn lại để lượt sau. */
 const PALETTE_BACKFILL_MS = 1_500
@@ -182,8 +184,18 @@ export function createRecommendationRouter(
       // Bộ mẫu luôn ra cùng kết quả; tủ thật thỉnh thoảng thử bộ chưa có phản hồi.
       const random = parsed.sample ? undefined : Math.random
       let result = recommendOutfits(wardrobe, ctx, limit, { excludeOutfitIds: parsed.excludeOutfitIds, random })
-      // Tủ nhỏ đã lướt hết mọi bộ: quay lại từ đầu thay vì báo không có gợi ý.
-      if (!result.outfits.length && parsed.excludeOutfitIds.length) result = recommendOutfits(wardrobe, ctx, limit, { random })
+      // Tủ nhỏ đã lướt (gần) hết mọi bộ: lô còn lại quá ít để "Bộ khác" đi tiếp thì nối thêm các bộ từ đầu,
+      // bộ chưa xem đứng trước, thay vì trả một bộ duy nhất (nút "Bộ khác" bị khoá) hoặc báo không có gợi ý.
+      if (parsed.excludeOutfitIds.length && result.outfits.length < Math.min(MIN_CYCLE_BATCH, limit)) {
+        const restart = recommendOutfits(wardrobe, ctx, limit, { random })
+        const unseen = new Set(result.outfits.map((outfit) => outfit.id))
+        result = {
+          outfits: [...result.outfits, ...restart.outfits.filter((outfit) => !unseen.has(outfit.id))].slice(0, limit),
+          gaps: restart.gaps,
+          // Thiếu giày khi tủ không có giày dùng được, hoặc mọi bộ trả về đều không có giày.
+          missingShoes: result.outfits.length ? result.missingShoes && restart.missingShoes : restart.missingShoes,
+        }
+      }
       if (!parsed.sample) {
         // Đo tỉ lệ chọn bộ gợi ý; chỉ lưu id bộ khi đã cho phép phân tích tủ đồ. Lỗi ghi không ảnh hưởng gợi ý.
         void (async () => userData.addRecommendationImpression(request.authUser.id, {

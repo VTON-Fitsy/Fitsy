@@ -114,6 +114,27 @@ describe('outfit recommendation routes', () => {
     expect(all.outfits.length).toBeGreaterThan(0)
   })
 
+  it('lô còn lại chỉ một bộ: nối thêm bộ từ đầu, bộ chưa xem đứng trước', async () => {
+    seed()
+    const ask = async (body: Record<string, unknown>) => (await (await post('', { vibe: 'everyday', weather, ...body })).json() as { outfits: Array<{ id: string }> }).outfits
+    // Lấy hết các bộ của tủ: xin từng bộ một, bỏ dần bộ đã thấy, tới khi máy chủ quay lại từ đầu.
+    const pool: string[] = []
+    for (let i = 0; i < 40; i += 1) {
+      const [outfit] = await ask({ limit: 1, ...(pool.length ? { excludeOutfitIds: pool } : {}) })
+      if (!outfit || pool.includes(outfit.id)) break
+      pool.push(outfit.id)
+    }
+    expect(pool.length).toBeGreaterThanOrEqual(2)
+    const remaining = pool[pool.length - 1]!
+    const skipped = pool.slice(0, -1)
+    const next = await ask({ excludeOutfitIds: skipped })
+    expect(next[0]!.id).toBe(remaining)
+    expect(next.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(next.map((outfit) => outfit.id)).size).toBe(next.length)
+    // Lắc máy xin một bộ: còn một bộ chưa xem thì chỉ trả đúng bộ đó.
+    expect((await ask({ limit: 1, excludeOutfitIds: skipped })).map((outfit) => outfit.id)).toEqual([remaining])
+  })
+
   it('ghi lượt gợi ý; chỉ lưu id bộ khi đã cho phép phân tích tủ đồ', async () => {
     seed()
     const spy = vi.spyOn(userData, 'addRecommendationImpression')
