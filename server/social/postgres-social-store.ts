@@ -4,7 +4,8 @@ import type { PoolClient } from 'pg'
 import { AuthError } from '../auth/auth-service.js'
 import { withTransaction, type PostgresPool } from '../storage/postgres.js'
 import type { SavedOutfitRecord } from '../user-data/saved-outfit.js'
-import type { CreatorPostPublication, ModerationReport, SocialRelations, SocialService } from './social-service.js'
+import type { CreatorPostPublication, ModerationReport, ReportedContent, SocialRelations, SocialService } from './social-service.js'
+import { parseReportSubject } from './report-subject.js'
 import { isReviewNotification, reviewNotificationText } from './review-notifications.js'
 import type { OutfitPolicy, PollAudience, SharedOutfit, SocialPerson, SocialPoll, SocialProfile, SocialProfileView, SocialSnapshot, SocialPost, SocialVisibility, ReviewNotificationKind, SocialNotification } from './types.js'
 import { prepareSocialSearch, socialSearchScore } from './search.js'
@@ -792,7 +793,66 @@ export class PostgresSocialStore implements SocialService {
       `SELECT r.id, r.reporter_id, r.target_id, r.reason, r.created_at, f.display_name AS from_name, t.display_name AS target_name
        FROM user_reports r LEFT JOIN profiles f ON f.id = r.reporter_id LEFT JOIN profiles t ON t.id = r.target_id
        WHERE r.status = 'open' ORDER BY r.created_at DESC LIMIT 200`)
-    return rows.rows.map(row => ({ id: row.id, from: row.reporter_id, target: row.target_id, reason: row.reason, createdAt: ms(row.created_at), fromName: row.from_name ?? undefined, targetName: row.target_name ?? undefined }))
+    const reports: ModerationReport[] = rows.rows.map(row => ({ id: row.id, from: row.reporter_id, target: row.target_id, reason: row.reason, createdAt: ms(row.created_at), fromName: row.from_name ?? undefined, targetName: row.target_name ?? undefined }))
+    const contents = await this.reportedContents(reports)
+    return reports.map((report, index) => contents[index] ? { ...report, content: contents[index] } : report)
+  }
+
+  /**
+   * Nội dung bị báo cáo cho hàng chờ kiểm duyệt. Đọc thẳng bảng, không qua quyền xem của người dùng thường,
+   * nên thấy cả bài đã ẩn và bình chọn đã kết thúc. Chỉ router quản trị (admin/moderator) gọi tới.
+   */
+  private async reportedContents(reports: ModerationReport[]): Promise<(ReportedContent | undefined)[]> {
+    const subjects = reports.map(report => parseReportSubject(report.reason))
+    const postIds = uniq(subjects.flatMap(subject => subject?.kind === 'post' && subject.id ? [subject.id] : []))
+    const pollIds = uniq(subjects.flatMap(subject => subject?.kind === 'poll' && subject.id ? [subject.id] : []))
+    const profileIds = uniq(reports.filter((_, index) => subjects[index]?.kind === 'profile').map(report => report.target).filter(isUuid))
+    const [posts, polls, profiles] = await Promise.all([
+      postIds.length ? this.pool.query<PostRow>('SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM social_posts WHERE id = ANY($1::uuid[])', [postIds]) : noRows<PostRow>(),
+      pollIds.length ? this.pool.query<{ id: string; owner_id: string; title: string; created_at: Date; expires_at: Date; closed: boolean; option_urls: string[] | null; outfit_urls: string[] | null }>(
+        `SELECT p.id, p.owner_id, p.title, p.created_at, p.expires_at, p.closed,
+                (SELECT array_agg(o.image_url ORDER BY o.position) FROM social_poll_options o WHERE o.poll_id = p.id) AS option_urls,
+                (SELECT array_agg(s.front_image_url ORDER BY array_position(p.outfit_ids, s.id)) FROM saved_outfits s WHERE s.id = ANY(p.outfit_ids)) AS outfit_urls
+         FROM social_polls p WHERE p.id = ANY($1::uuid[])`, [pollIds]) : noRows<{ id: string; owner_id: string; title: string; created_at: Date; expires_at: Date; closed: boolean; option_urls: string[] | null; outfit_urls: string[] | null }>(),
+      profileIds.length ? this.pool.query<{ user_id: string; username: string | null; avatar: string | null }>('SELECT user_id, username, avatar FROM social_profiles WHERE user_id = ANY($1::uuid[])', [profileIds]) : noRows<{ user_id: string; username: string | null; avatar: string | null }>(),
+    ])
+    const postById = new Map(posts.rows.map(row => [row.id, row]))
+    const pollById = new Map(polls.rows.map(row => [row.id, row]))
+    const profileById = new Map(profiles.rows.map(row => [row.user_id, row]))
+    const now = Date.now()
+    return reports.map((report, index): ReportedContent | undefined => {
+      const subject = subjects[index]
+      if (!subject) return undefined
+      if (subject.kind === 'profile') {
+        const profile = profileById.get(report.target)
+        return { kind: 'profile', state: 'ok', ...(profile?.username ? { username: profile.username } : {}), ...(profile?.avatar ? { avatar: profile.avatar } : {}) }
+      }
+      if (!subject.id) return undefined
+      if (subject.kind === 'post') {
+        const post = postById.get(subject.id)
+        if (!post) return { kind: 'post', id: subject.id, state: 'missing' }
+        if (post.owner_id !== report.target) return { kind: 'post', id: subject.id, state: 'mismatch' }
+        return { kind: 'post', id: post.id, state: 'ok', caption: post.caption, imageUrls: post.image_urls, createdAt: ms(post.created_at), hidden: Boolean(post.hidden_at), visibility: post.visibility }
+      }
+      const poll = pollById.get(subject.id)
+      if (!poll) return { kind: 'poll', id: subject.id, state: 'missing' }
+      if (poll.owner_id !== report.target) return { kind: 'poll', id: subject.id, state: 'mismatch' }
+      const expiresAt = ms(poll.expires_at)
+      return { kind: 'poll', id: poll.id, state: 'ok', title: poll.title, imageUrls: (poll.option_urls?.length ? poll.option_urls : poll.outfit_urls ?? []).filter(Boolean), createdAt: ms(poll.created_at), expiresAt, ended: poll.closed || expiresAt <= now }
+    })
+  }
+
+  /** Ảnh của nội dung thuộc người đang bị báo cáo (báo cáo còn mở). Chỉ dùng cho admin/moderator. */
+  async isReportedImage(key: string): Promise<boolean> {
+    if (!key) return false
+    const urls = urlsForKey(key)
+    const result = await this.pool.query<{ allowed: boolean }>(
+      `WITH reported AS (SELECT DISTINCT target_id FROM user_reports WHERE status = 'open')
+       SELECT EXISTS (SELECT 1 FROM social_posts p JOIN reported r ON r.target_id = p.owner_id WHERE p.image_urls && $1::text[])
+           OR EXISTS (SELECT 1 FROM social_poll_options o JOIN social_polls p ON p.id = o.poll_id JOIN reported r ON r.target_id = p.owner_id WHERE o.image_url = ANY($1::text[]))
+           OR EXISTS (SELECT 1 FROM saved_outfits s JOIN social_polls p ON s.id = ANY(p.outfit_ids) JOIN reported r ON r.target_id = p.owner_id WHERE s.front_image_key = $2 OR s.back_image_key = $2)
+           OR EXISTS (SELECT 1 FROM social_profiles sp JOIN reported r ON r.target_id = sp.user_id WHERE sp.avatar = ANY($1::text[])) AS allowed`, [urls, key])
+    return Boolean(result.rows[0]?.allowed)
   }
 
   async resolveModerationReport(reportId: string, resolution: { status?: 'resolved' | 'dismissed'; note?: string; actorId?: string } = {}): Promise<boolean> {

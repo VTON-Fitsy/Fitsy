@@ -5,7 +5,8 @@ import { AuthError } from '../auth/auth-service.js'
 import type { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
 import type { SavedOutfitRecord } from '../user-data/saved-outfit.js'
 import type { PollAudience, ReviewNotificationKind, SharedOutfit, SocialPerson, SocialProfile, SocialProfileView, SocialPoll, SocialSnapshot, OutfitPolicy, SocialPost, SocialVisibility } from './types.js'
-import type { CreatorPostPublication, SocialRelations } from './social-service.js'
+import type { CreatorPostPublication, ModerationReport, ReportedContent, SocialRelations } from './social-service.js'
+import { parseReportSubject } from './report-subject.js'
 import { isReviewNotification, reviewNotificationText } from './review-notifications.js'
 import { prepareSocialSearch, socialSearchScore } from './search.js'
 import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
@@ -252,14 +253,51 @@ export class SocialStore {
       return keys
     })
   }
-  moderationReports() {
+  moderationReports(): ModerationReport[] {
     const state=this.load()
     const users=this.users()
-    return [...state.reports].sort((a,b)=>b.createdAt-a.createdAt).map(report=>({
-      ...report,
-      fromName:users.find(user=>user.id===report.from)?.name,
-      targetName:users.find(user=>user.id===report.target)?.name,
-    }))
+    return [...state.reports].sort((a,b)=>b.createdAt-a.createdAt).map(report=>{
+      const content=this.reportedContent(state,report)
+      return {
+        ...report,
+        fromName:users.find(user=>user.id===report.from)?.name,
+        targetName:users.find(user=>user.id===report.target)?.name,
+        ...(content?{content}:{}),
+      }
+    })
+  }
+  /** Nội dung bị báo cáo cho admin/moderator, đọc thẳng dữ liệu (kể cả bình chọn đã kết thúc). */
+  private reportedContent(s: State, report: { target: string; reason: string }): ReportedContent | undefined {
+    const subject=parseReportSubject(report.reason)
+    if(!subject)return undefined
+    if(subject.kind==='profile'){const profile=s.profiles.find(p=>p.id===report.target);return {kind:'profile',state:'ok',...(profile?.username?{username:profile.username}:{}),...(profile?.avatar?{avatar:profile.avatar}:{})}}
+    if(!subject.id)return undefined
+    if(subject.kind==='post'){
+      const post=s.posts.find(p=>p.id===subject.id)
+      if(!post)return {kind:'post',id:subject.id,state:'missing'}
+      if(post.ownerId!==report.target)return {kind:'post',id:subject.id,state:'mismatch'}
+      return {kind:'post',id:post.id,state:'ok',caption:post.caption,imageUrls:post.imageUrls,createdAt:post.createdAt,hidden:false,visibility:post.visibility}
+    }
+    const poll=s.polls.find(p=>p.id===subject.id)
+    if(!poll)return {kind:'poll',id:subject.id,state:'missing'}
+    if(poll.ownerId!==report.target)return {kind:'poll',id:subject.id,state:'mismatch'}
+    const outfits=poll.imageOptions?.length?[]:this.outfits.listSavedOutfits(poll.ownerId)
+    const imageUrls=poll.imageOptions?.length?poll.imageOptions.map(o=>o.imageUrl):poll.outfitIds.map(id=>outfits.find(o=>o.id===id)?.frontImageUrl).filter((url):url is string=>Boolean(url))
+    return {kind:'poll',id:poll.id,state:'ok',title:poll.title,imageUrls,createdAt:poll.createdAt,expiresAt:poll.expiresAt,ended:poll.closed||poll.expiresAt<=Date.now()}
+  }
+  /** Ảnh thuộc người đang bị báo cáo (bài, bình chọn, ảnh đại diện): admin/moderator xem khi duyệt. */
+  isReportedImage(key: string): boolean {
+    if(!key)return false
+    const s=this.load()
+    const targets=new Set(s.reports.map(r=>r.target))
+    if(s.profiles.some(p=>targets.has(p.id)&&imageKeyFromUrl(p.avatar)===key))return true
+    if(s.posts.some(p=>targets.has(p.ownerId)&&p.imageUrls.some(url=>imageKeyFromUrl(url)===key)))return true
+    for(const poll of s.polls){
+      if(!targets.has(poll.ownerId))continue
+      if(poll.imageOptions?.some(o=>imageKeyFromUrl(o.imageUrl)===key))return true
+      if(poll.outfitIds.length&&this.outfits.listSavedOutfits(poll.ownerId).some(o=>poll.outfitIds.includes(o.id)&&(o.frontImageKey===key||o.backImageKey===key)))return true
+    }
+    return false
   }
   hideUserPosts(user: string): number { return this.change(s => { const before = s.posts.length; s.posts = s.posts.filter(post => post.ownerId !== user); return before - s.posts.length }) }
   /** Đăng bài KOC đã duyệt: thêm bài công khai cùng id (bỏ qua nếu đã có). */

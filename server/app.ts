@@ -289,6 +289,8 @@ export function createApp(
   const canReadImageUncached = async (user: Express.Request['authUser'], key: string): Promise<boolean> => isSampleImageKey(key) || (social
     ? await social.canReadImage(user.id, key)
     : (await getOwnImageKeys(user.id)).has(key)) || Boolean(await kocService?.canReadImage(user, key))
+    // Admin/moderator duyệt báo cáo: xem được ảnh nội dung của người đang bị báo cáo, kể cả bài đã ẩn, bình chọn đã kết thúc.
+    || ((user.role === 'admin' || user.role === 'moderator') && Boolean(await social?.isReportedImage?.(key)))
   const canReadImage = async (user: Express.Request['authUser'], key: string): Promise<boolean> => {
     const cacheKey = `${user.id}\n${key}`
     const now = Date.now()

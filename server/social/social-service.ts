@@ -24,7 +24,20 @@ export type ModerationReport = {
   createdAt: number
   fromName?: string
   targetName?: string
+  /** Nội dung bị báo cáo, chỉ trả cho admin/moderator (kể cả khi bài đã ẩn hoặc bình chọn đã kết thúc). */
+  content?: ReportedContent
 }
+
+/**
+ * Bản xem trước nội dung bị báo cáo.
+ * - `missing`: bài đã bị xoá (hoặc id không còn).
+ * - `mismatch`: id trong báo cáo trỏ tới bài của người khác, không phải người bị báo cáo.
+ */
+export type ReportedContent =
+  | { kind: 'post'; id: string; state: 'ok'; caption: string; imageUrls: string[]; createdAt: number; hidden: boolean; visibility: string }
+  | { kind: 'poll'; id: string; state: 'ok'; title: string; imageUrls: string[]; createdAt: number; expiresAt: number; ended: boolean }
+  | { kind: 'profile'; state: 'ok'; username?: string; avatar?: string }
+  | { kind: 'post' | 'poll'; id: string; state: 'missing' | 'mismatch' }
 
 export type ModerationResolution = {
   status?: 'resolved' | 'dismissed'
@@ -46,6 +59,8 @@ export interface SocialService {
   deleteUserData(userId: string): MaybePromise<string[]>
   moderationReports(): MaybePromise<ModerationReport[]>
   resolveModerationReport(reportId: string, resolution?: ModerationResolution): MaybePromise<boolean>
+  /** Ảnh thuộc bài/bình chọn/ảnh đại diện của người đang có báo cáo mở (để admin/moderator xem khi duyệt). */
+  isReportedImage?(key: string): MaybePromise<boolean>
   /** Hides every post of the user from all feeds; returns the number of posts hidden. */
   hideUserPosts?(userId: string): MaybePromise<number>
   /** Starts periodic background maintenance, when the implementation needs it. */
