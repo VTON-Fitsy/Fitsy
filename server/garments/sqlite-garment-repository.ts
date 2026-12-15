@@ -197,6 +197,20 @@ export class SqliteGarmentRepository implements GarmentRepository {
     return rows.map(fromRow)
   }
 
+  listForLocalAttributes(limit: number): GarmentRecord[] {
+    const rows = this.database
+      .prepare(`
+        SELECT * FROM garments
+        WHERE attributes IS NULL
+           OR (json_extract(attributes, '$.localChecked') IS NULL
+               AND (json_type(attributes, '$.subType') IS NULL OR json_type(attributes, '$.fit') IS NULL
+                    OR json_type(attributes, '$.material') IS NULL))
+        ORDER BY created_at DESC LIMIT ?
+      `)
+      .all(limit) as GarmentRow[]
+    return rows.map(fromRow)
+  }
+
   findAttributesByImageHash(imageHash: string): unknown | null {
     const row = this.database
       .prepare(`

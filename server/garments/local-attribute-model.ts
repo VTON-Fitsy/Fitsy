@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import sharp from 'sharp'
 import type { GarmentCategory, GarmentRecord } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
-import { defaultAttributesFor, type GarmentAttributes, type GarmentFit, type GarmentMaterial, type GarmentSubType } from './garment-attributes.js'
+import { CURRENT_ATTRIBUTES_VERSION, defaultAttributesFor, type GarmentAttributes, type GarmentFit, type GarmentMaterial, type GarmentSubType } from './garment-attributes.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 
 /**
@@ -186,11 +186,16 @@ export function mergeLocalPrediction(previous: GarmentAttributes | null, categor
   return changed ? merged : null
 }
 
-/** Món cần model điền: chưa có thuộc tính hoặc chưa được AI chấm, và còn thiếu ít nhất một trường. */
+/**
+ * Món cần model điền: chưa có thuộc tính, hoặc còn thiếu ít nhất một trường mà model này chưa xem.
+ * Món AI đã chấm theo phiên bản hiện tại thì để nguyên; món AI chấm theo phiên bản 1 (trước khi có
+ * kiểu món/độ ôm/chất liệu) thì được điền phần còn thiếu.
+ */
 export const needsLocalAttributes = (record: Pick<GarmentRecord, 'attributes' | 'category'>) => {
   const attributes = record.attributes
   if (!attributes) return true
-  if (attributes.source === 'vision') return false
+  if (attributes.localChecked === LOCAL_MODEL_ID) return false
+  if (attributes.source === 'vision' && attributes.version >= CURRENT_ATTRIBUTES_VERSION) return false
   return attributes.subType === undefined
     || (FIT_CATEGORIES.includes(record.category) && attributes.fit === undefined)
     || (MATERIAL_CATEGORIES.includes(record.category) && attributes.material === undefined)
@@ -233,6 +238,30 @@ export class LocalAttributeModel {
 
   get enabled() {
     return (this.options.enabled ?? localModelEnabled()) && !this.unavailable
+  }
+
+  /**
+   * Quét một lần các món cũ của mọi tài khoản (sau khi máy chủ khởi động xong) và đưa vào hàng đợi.
+   * Hàng đợi vẫn chạy từng món một với các chặn bộ nhớ như thường; món đã xem được đánh dấu nên lần
+   * khởi động sau không nạp model lại cho chúng.
+   */
+  scheduleStartupBackfill(delayMs = 60_000) {
+    if (!this.enabled || !this.repository.listForLocalAttributes) return
+    const timer = setTimeout(() => void this.backfillAll().catch((error) => {
+      this.log(`Startup backfill failed: ${error instanceof Error ? error.message : 'unknown'}`)
+    }), delayMs)
+    timer.unref?.()
+  }
+
+  /** Đưa mọi món còn thiếu (tối đa bằng hàng đợi) vào hàng đợi; trả số món đã xếp. */
+  async backfillAll() {
+    if (!this.enabled || !this.repository.listForLocalAttributes) return 0
+    const records = (await this.repository.listForLocalAttributes(MAX_QUEUE)).filter(needsLocalAttributes)
+    const before = this.queue.length
+    for (const record of records) this.enqueue(record.userId, [record])
+    const added = this.queue.length - before
+    this.log(`Startup backfill: ${added} garment(s) queued`)
+    return added
   }
 
   /** Đưa các món cần điền vào hàng đợi; trả ngay, không chờ model. */
@@ -288,7 +317,11 @@ export class LocalAttributeModel {
     const latest = await this.repository.findById(userId, garmentId)
     if (!latest || !needsLocalAttributes(latest)) return
     const merged = mergeLocalPrediction(latest.attributes ?? null, latest.category, prediction)
-    if (merged) await this.repository.update(userId, garmentId, { attributes: merged })
+    const base = merged ?? latest.attributes ?? defaultAttributesFor(latest.category)
+    // Luôn đánh dấu đã xem, kể cả khi model không đủ tin cậy để điền trường nào.
+    await this.repository.update(userId, garmentId, { attributes: { ...base, localChecked: LOCAL_MODEL_ID } })
+    const filled = (['subType', 'fit', 'material'] as const).filter((field) => base[field] !== latest.attributes?.[field])
+    this.log(`Checked ${garmentId}: ${filled.length ? filled.map((field) => `${field}=${base[field]}`).join(', ') : 'nothing confident'}; RSS ${Math.round(process.memoryUsage().rss / 1048576)} MB`)
   }
 
   /** Dự đoán cho một ảnh; null khi model không dùng được (chưa cài, thiếu bộ nhớ). */

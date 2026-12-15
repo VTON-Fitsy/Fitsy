@@ -134,6 +134,18 @@ export class PostgresGarmentRepository implements GarmentRepository {
     return result.rows.map(fromRow)
   }
 
+  async listForLocalAttributes(limit: number): Promise<GarmentRecord[]> {
+    const result = await this.pool.query<GarmentRow>(
+      `SELECT * FROM garments
+       WHERE attributes IS NULL
+          OR (attributes->>'localChecked' IS NULL
+              AND NOT (attributes ? 'subType' AND attributes ? 'fit' AND attributes ? 'material'))
+       ORDER BY created_at DESC LIMIT $1`,
+      [limit],
+    )
+    return result.rows.map(fromRow)
+  }
+
   async findAttributesByImageHash(imageHash: string): Promise<unknown | null> {
     const result = await this.pool.query<{ attributes: unknown }>(
       `SELECT attributes FROM garments
