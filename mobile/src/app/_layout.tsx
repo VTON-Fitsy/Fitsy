@@ -110,7 +110,7 @@ function RootNavigator() {
           <Stack.Screen name="wardrobe-insights" options={{ title: t('Thống kê tủ đồ'), headerBackTitle: t('Tủ đồ') }} />
           <Stack.Screen name="polls" options={{ title: t('Bình chọn'), headerBackTitle: t('Quay lại') }} />
           <Stack.Screen name="poll-create" options={{ title: t('Tạo bình chọn'), presentation: 'modal', headerRight: () => <ModalCloseButton label={t('Huỷ')}/> }} />
-          <Stack.Screen name="post-create" options={{ title: t('Đăng ảnh'), presentation: 'modal', headerLeft: () => <ModalCloseButton label={t('Huỷ')}/> }} />
+          <Stack.Screen name="post-create" options={{ title: t('Đăng ảnh'), presentation: 'modal', headerRight: () => <ModalCloseButton label={t('Huỷ')}/> }} />
           <Stack.Screen name="report" options={{ title: t('Báo cáo nội dung'), presentation: 'modal', headerLeft: () => <ModalCloseButton label={t('Huỷ')}/> }} />
           <Stack.Screen name="scan" options={{ title: t('Mã QR kết bạn'), headerBackTitle: t('Quay lại') }} />
           <Stack.Screen name="follows" options={{ title: t('Theo dõi'), headerBackTitle: t('Hồ sơ') }} />
