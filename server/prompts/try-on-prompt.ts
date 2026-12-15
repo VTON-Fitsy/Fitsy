@@ -1,3 +1,4 @@
+import type { GarmentAttributes } from '../garments/garment-attributes.js'
 import type { GarmentPromptInfo, TryOnAngle } from '../providers/image-provider.js'
 
 const angleDescriptions: Record<TryOnAngle, string> = {
@@ -162,7 +163,51 @@ type TryOnPromptInput = {
   hasReferenceImage: boolean
   garments?: GarmentPromptInfo[]
   preservePose?: boolean
+  /**
+   * Góc sau có ảnh góc trước: ảnh gốc của người dùng được gửi thêm ở CUỐI danh sách ảnh
+   * (chỉ để giữ nhận dạng). false/thiếu: ảnh 1 là ảnh góc trước và không có ảnh gốc.
+   */
+  hasOriginalPersonImage?: boolean
 }
+
+/**
+ * Mô tả ngắn (tiếng Anh) từ thuộc tính AI đã đọc của món, để model tạo ảnh hiểu đúng món ngay cả khi
+ * ảnh tham chiếu nhỏ hoặc mờ. Thuộc tính chỉ suy từ loại ('inferred') không đáng tin nên bỏ qua.
+ */
+export function describeGarmentAttributes(attributes: GarmentAttributes | null | undefined): string | undefined {
+  if (!attributes || attributes.source === 'inferred') return undefined
+  const parts: string[] = []
+  if (attributes.subType && attributes.subType !== 'other') parts.push(attributes.subType.replace(/_/g, ' '))
+  if (attributes.colors.length) parts.push(`colors ${attributes.colors.join(', ')}`)
+  if (attributes.pattern && attributes.pattern !== 'solid') parts.push(`${attributes.pattern} pattern`)
+  if (attributes.material && attributes.material !== 'other') parts.push(attributes.material)
+  if (attributes.length) parts.push(`${attributes.length} length`)
+  if (attributes.fit) parts.push(`${attributes.fit} fit`)
+  return parts.length ? parts.join('; ') : undefined
+}
+
+/** Danh sách ảnh đầu vào theo đúng thứ tự provider gửi, để model biết ảnh nào là gì. */
+function buildImageMap(angle: TryOnAngle, garmentCount: number, hasReferenceImage: boolean, hasOriginalPersonImage: boolean): string {
+  const itemsLine = garmentCount === 1
+    ? '- Image 2: Garment Reference 1.'
+    : `- Images 2 to ${garmentCount + 1}: Garment References 1 to ${garmentCount}, in the order listed under ITEM REFERENCES.`
+  if (angle === 'back' && hasReferenceImage) {
+    return `INPUT IMAGES (in order):
+- Image 1: the previously generated FRONT view of this same person already wearing the supplied items.
+${itemsLine}${hasOriginalPersonImage ? `\n- Image ${garmentCount + 2} (last): the original photo of the person. Use it only for identity (face, hair, skin tone, body); ignore its clothes, pose and background.` : ''}`
+  }
+  return `INPUT IMAGES (in order):
+- Image 1: the person (IMAGE 1).
+${itemsLine}${hasReferenceImage ? `\n- Image ${garmentCount + 2} (last): a previously generated front view, for continuity only.` : ''}`
+}
+
+/** Món được chọn thay đúng phần đồ tương ứng của người trong ảnh, không để sót đồ cũ. */
+const OUTFIT_REPLACEMENT_RULE = `OUTFIT REPLACEMENT:
+- Each supplied item replaces what the person in IMAGE 1 wears in the same place: a supplied top replaces their top (and any jacket over it, unless outerwear is also supplied); supplied outerwear goes over the top; supplied bottoms replace their pants, shorts or skirt; a supplied one-piece replaces their top, jacket and bottoms; supplied footwear replaces their footwear; a supplied hat, bag, belt, scarf, glasses or jewelry replaces the one in that place.
+- Nothing of a replaced item stays visible: no old collar, sleeve, cuff, hem, waistband, print or shoe peeking out at the edges.
+- Body areas that no supplied item covers keep the person's own clothing and footwear from IMAGE 1, unchanged, so the person is always fully dressed (for example their own pants when only a top is supplied).
+- Remove the person's own bags, hats and anything held in the hands; the result shows only the supplied items plus the kept basic clothing.
+- Each item fits this person's body naturally at its own length: a cropped top ends above the waist, a long coat reaches the knees or below, trousers reach the ankles.`
 
 /**
  * Nếu người trong ảnh gốc đang ngồi/tựa/đứng trên một vật thể không phải trang phục (ghế, xe máy,
@@ -183,15 +228,15 @@ function buildGarmentDetails(garments?: GarmentPromptInfo[]): string {
 ${garments
   .map(
     (g, idx) =>
-      `- Garment Reference ${idx + 1}
-  Name: "${g.name}"${g.shopPhoto ? '\n  Source: shop product photo' : ''}
+      `- Garment Reference ${idx + 1} (image ${idx + 2})
+  Name: "${g.name}"${g.details ? `\n  Details: ${g.details}` : ''}${g.shopPhoto ? '\n  Source: shop product photo' : ''}
   Placement hint: ${getPlacementHint(g.name, g.category)}`,
   )
   .join('\n')}
 
 HOW TO INTERPRET EACH ITEM:
 - The REFERENCE IMAGE is the visual source of truth for the item's appearance.
-- The ITEM NAME is the semantic hint for understanding what the item is.
+- The ITEM NAME and DETAILS are semantic hints for understanding what the item is; when they disagree with the image, the image wins.
 - The PLACEMENT HINT only indicates where the item belongs on the body. It must NOT redefine the item type or override visible details.
 - If a broad internal category conflicts with the reference image or item name, follow the reference image + item name.
 - If the item name and image differ slightly, preserve the actual visible design from the image rather than redesigning it to fit the wording.
@@ -210,12 +255,20 @@ export function buildTryOnPrompt({
   hasReferenceImage,
   garments,
   preservePose = true,
+  hasOriginalPersonImage = false,
 }: TryOnPromptInput): string {
   const garmentDetails = buildGarmentDetails(garments)
+  const imageMap = buildImageMap(angle, garmentCount, hasReferenceImage, hasOriginalPersonImage)
+  const backWithFront = angle === 'back' && hasReferenceImage
 
-  const sourcePriority = `SOURCE PRIORITY:
-1. IMAGE 1 = PERSON SOURCE OF TRUTH.
-   Use it for identity, face, hair, skin tone, body shape, height, and body proportions.
+  const sourcePriority = `${imageMap}
+
+SOURCE PRIORITY:
+1. ${backWithFront
+    ? `IMAGE 1 = PERSON, OUTFIT AND POSE SOURCE OF TRUTH.
+   It is the generated front view: keep the same identity, hair, skin tone, body shape, height, proportions, and the same outfit and fit.${hasOriginalPersonImage ? ' The last image (original photo) only confirms identity.' : ''}`
+    : `IMAGE 1 = PERSON SOURCE OF TRUTH.
+   Use it for identity, face, hair, skin tone, body shape, height, and body proportions.`}
 2. EACH GARMENT REFERENCE IMAGE = ITEM VISUAL SOURCE OF TRUTH.
    Use it for shape, silhouette, color, material, texture, pattern, logos, straps, closures, sole, seams, and visible construction.
 3. EACH ITEM NAME = SEMANTIC HINT.
@@ -223,9 +276,11 @@ export function buildTryOnPrompt({
 4. PLACEMENT HINT = LOCATION ONLY.
    Use it only to determine where the item belongs anatomically. Never let it transform the item into another clothing/accessory type.
 5. ${
-    hasReferenceImage
-      ? 'The FINAL INPUT IMAGE is the previously generated FRONT view. Use it only for continuity of pose, outfit fit, lighting, and background/scene appearance. If it conflicts with an original garment reference, the original garment reference wins for item appearance.'
-      : 'There is no previously generated front-view reference image.'
+    backWithFront
+      ? 'If the front view conflicts with a garment reference about an item\'s appearance, the garment reference wins.'
+      : hasReferenceImage
+        ? 'The LAST image is a previously generated front view. Use it only for continuity of pose, outfit fit and lighting. If it conflicts with a garment reference, the garment reference wins for item appearance.'
+        : 'There is no previously generated front-view image.'
   }`
 
   const layeringInstruction = `LAYERING & WEARING LOGIC:
@@ -239,7 +294,7 @@ export function buildTryOnPrompt({
   if (angle === 'back' && hasReferenceImage) {
     const rearPoseInstruction = preservePose
       ? `POSE CONSISTENCY:
-- Use the FINAL INPUT IMAGE (the generated front view) as the pose-continuity reference.
+- Use IMAGE 1 (the generated front view) as the pose-continuity reference.
 - Preserve the same body configuration: stance, leg positions, hip angle, shoulder angle, head tilt, and arm positions.
 - Rotate the viewpoint/person relationship by 180 degrees into a true rear view. Do NOT horizontally mirror the person.
 - Preserve left/right anatomical sides correctly.
@@ -321,6 +376,8 @@ ITEM FIDELITY:
 - A broad category/placement hint must never convert one item type into another.
 
 ${poseInstruction}
+
+${OUTFIT_REPLACEMENT_RULE}
 
 ${NON_APPAREL_OBJECT_RULE}
 

@@ -4,6 +4,8 @@ export type TryOnAngle = (typeof TRY_ON_ANGLES)[number]
 export type GarmentPromptInfo = {
   name: string
   category: string
+  /** Mô tả ngắn tiếng Anh từ thuộc tính AI đã đọc (loại cụ thể, màu, hoạ tiết, chất liệu, độ dài). */
+  details?: string
   /** true: ảnh sản phẩm của shop (món từ bài KOC), có thể có người mẫu, nền, chữ hoặc nhiều màu. */
   shopPhoto?: boolean
 }

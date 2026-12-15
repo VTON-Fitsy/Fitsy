@@ -38,6 +38,16 @@ export const GARMENT_SUBTYPES = [
 ] as const
 export type GarmentSubType = (typeof GARMENT_SUBTYPES)[number]
 
+/** Kiểu món nhóm theo loại, để prompt chấm thuộc tính chỉ cho model chọn kiểu khớp với món trong ảnh. */
+export const SUBTYPES_BY_CATEGORY = {
+  tops: ['shirt', 'polo', 't_shirt', 'tank_top', 'sweater', 'hoodie', 'turtleneck', 'bodysuit'],
+  outerwear: ['blazer', 'suit_jacket', 'puffer', 'leather_jacket', 'coat', 'trench', 'windbreaker', 'cardigan', 'denim_jacket', 'hoodie'],
+  bottoms: ['jeans', 'trousers', 'shorts', 'sport_shorts', 'skirt', 'joggers', 'leggings', 'hakama'],
+  onepiece: ['dress', 'jumpsuit', 'romper', 'ao_dai', 'slip_dress', 'overalls', 'kimono', 'hanbok', 'swimsuit', 'bodysuit'],
+  shoes: ['sneakers', 'running_shoes', 'loafers', 'oxfords', 'derby', 'heels', 'boots', 'sandals', 'flip_flops', 'slippers', 'suede_shoes', 'canvas_shoes', 'geta'],
+  accessories: ['belt', 'suspenders', 'tie', 'socks', 'bag', 'backpack', 'hat', 'scarf', 'gloves', 'watch', 'jewelry', 'sunglasses', 'umbrella'],
+} as const satisfies Record<'tops' | 'outerwear' | 'bottoms' | 'onepiece' | 'shoes' | 'accessories', readonly GarmentSubType[]>
+
 export const GARMENT_FITS = ['tight', 'regular', 'loose'] as const
 export type GarmentFit = (typeof GARMENT_FITS)[number]
 

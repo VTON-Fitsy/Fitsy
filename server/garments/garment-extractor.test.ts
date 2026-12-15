@@ -184,6 +184,8 @@ describe('GarmentExtractorService', () => {
     expect(report.items[0]!.name).toBe('Quần jean xanh')
     expect(imagePrompts).toHaveLength(1)
     expect(imagePrompts[0]).toContain('blue jeans')
+    // FLUX nhận tên tiếng Anh, không nhận tên tiếng Việt.
+    expect(imagePrompts[0]).not.toContain('Quần jean xanh')
   })
 
   const singleWithVision = (items: unknown[]) => {
@@ -569,5 +571,23 @@ describe('reasoningParam', () => {
     expect(reasoningParam('')).toBeUndefined()
     expect(reasoningParam('turbo')).toBeUndefined()
     expect(reasoningParam(undefined)).toBeUndefined()
+  })
+})
+
+describe('buildFlatlayPrompt', () => {
+  it('dùng tên tiếng Anh, giữ đúng chi tiết món và nền trắng', async () => {
+    const { buildFlatlayPrompt } = await import('./garment-extractor.js')
+    const prompt = buildFlatlayPrompt({ category: 'tops', name: 'Áo thun trắng', names: { vi: 'Áo thun trắng', en: 'White t-shirt' }, description: 'white cotton t-shirt with a black "NYC" print across the chest.' })
+    expect(prompt).toContain('a single White t-shirt: white cotton t-shirt with a black "NYC" print across the chest.')
+    expect(prompt).toContain('Recreate this exact White t-shirt from the reference photo')
+    expect(prompt).toContain('pure white background')
+    expect(prompt).not.toContain('Áo thun')
+  })
+
+  it('đồ theo đôi vẽ đủ một đôi; không ảnh tham chiếu thì không nhắc tới ảnh tham chiếu', async () => {
+    const { buildFlatlayPrompt } = await import('./garment-extractor.js')
+    const prompt = buildFlatlayPrompt({ category: 'shoes', name: 'Giày trắng', description: 'white leather sneakers' }, true)
+    expect(prompt).toContain('one matching pair of Shoes')
+    expect(prompt).not.toMatch(/reference/i)
   })
 })

@@ -17,6 +17,8 @@ import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../
 import { generationCreditKey } from '../services/generation-requests.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import type { GarmentImageSource, GarmentPromptInfo } from '../providers/image-provider.js'
+import { namesMatching } from '../garments/garment.js'
+import { describeGarmentAttributes } from '../prompts/try-on-prompt.js'
 import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
 
 const MAX_GARMENTS_PER_GENERATION = 8
@@ -367,10 +369,15 @@ export function createGenerationRouter(
         return
       }
 
-      const wardrobeInfo: GarmentPromptInfo[] = selectedGarments.map((g) => ({
-        name: g!.name,
-        category: g!.category,
-      }))
+      // Tên tiếng Anh (nếu là tên AI đặt) và mô tả từ thuộc tính: model tạo ảnh hiểu tiếng Anh tốt hơn.
+      const wardrobeInfo: GarmentPromptInfo[] = selectedGarments.map((g) => {
+        const details = describeGarmentAttributes(g!.attributes)
+        return {
+          name: sanitizeKocLabel(namesMatching(g!.name, g!.names)?.en ?? g!.name) || 'item',
+          category: g!.category,
+          ...(details ? { details } : {}),
+        }
+      })
 
       // Món từ bài KOC: kiểm tra bài/sản phẩm rồi tải ảnh TRƯỚC khi giữ credit, để lỗi không mất lượt.
       // Sản phẩm không có ảnh mặt sau nên góc sau dùng lại ảnh sản phẩm.
