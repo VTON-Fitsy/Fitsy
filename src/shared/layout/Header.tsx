@@ -1,5 +1,5 @@
 import { BadgeDollarSign, Crown, Home, Images, LogOut, Settings, ShieldCheck, Shirt, ShoppingBag, UserRound, Users, WandSparkles } from 'lucide-react'
-import { startTransition, useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { startTransition, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import { appViewPaths, viewAvailable, type AppView } from '../../navigation'
 import type { AuthUser } from '../../types/auth'
 import { NotificationBell } from '../../features/social/NotificationBell'
@@ -54,8 +54,19 @@ export function Header({
   const trackRef = useRef<HTMLDivElement>(null)
   const [floatIndex, setFloatIndex] = useState(targetIndex)
   const [isDroplet, setIsDroplet] = useState(false)
-  const [dropletSquish, setDropletSquish] = useState({ sx: 1, sy: 1 })
   const floatRef = useRef(targetIndex)
+  const sliderRef = useRef<HTMLSpanElement>(null)
+  // Vẽ thấu kính thẳng vào style mỗi frame; state chỉ đổi theo bước 0.1 để icon cập nhật mà không render lại 60 lần/giây.
+  const paintLens = useCallback((index: number, sx = 1, sy = 1) => {
+    floatRef.current = index
+    const slider = sliderRef.current
+    if (slider) slider.style.transform = `translate3d(${index * 100}%, 0, 0) scale(${sx}, ${sy})`
+    const stepped = Math.round(index * 10) / 10
+    setFloatIndex((current) => (current === stepped ? current : stepped))
+  }, [])
+  useLayoutEffect(() => {
+    paintLens(floatRef.current)
+  }, [paintLens])
   const animRafRef = useRef(0)
   const dragRef = useRef<{
     active: boolean
@@ -77,10 +88,8 @@ export function Header({
     cancelAnimationFrame(animRafRef.current)
     const from = floatRef.current
     if (Math.abs(destination - from) < 0.005) {
-      floatRef.current = destination
-      setFloatIndex(destination)
+      paintLens(destination)
       setIsDroplet(false)
-      setDropletSquish({ sx: 1, sy: 1 })
       return
     }
 
@@ -90,10 +99,8 @@ export function Header({
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
     if (reducedMotion) {
-      floatRef.current = destination
-      setFloatIndex(destination)
+      paintLens(destination)
       setIsDroplet(false)
-      setDropletSquish({ sx: 1, sy: 1 })
       return
     }
 
@@ -108,28 +115,21 @@ export function Header({
       const c3 = c1 + 1
       const eased = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2)
       const next = from + (destination - from) * eased
-      floatRef.current = next
-      setFloatIndex(next)
 
       // Hiệu ứng giọt kính lồi phồng lên nhẹ ở giữa quãng trượt
       const bell = Math.sin(t * Math.PI)
-      setDropletSquish({
-        sx: 1 - bell * 0.08,
-        sy: 1 + bell * 0.16,
-      })
+      paintLens(next, 1 - bell * 0.08, 1 + bell * 0.16)
 
       if (t < 1) {
         animRafRef.current = requestAnimationFrame(tick)
       } else {
-        floatRef.current = destination
-        setFloatIndex(destination)
+        paintLens(destination)
         setIsDroplet(false)
-        setDropletSquish({ sx: 1, sy: 1 })
       }
     }
 
     animRafRef.current = requestAnimationFrame(tick)
-  }, [])
+  }, [paintLens])
 
   useEffect(() => () => cancelAnimationFrame(animRafRef.current), [])
 
@@ -191,12 +191,7 @@ export function Header({
     const vx = Math.abs(event.clientX - drag.lastX)
     drag.lastX = event.clientX
 
-    floatRef.current = next
-    setFloatIndex(next)
-    setDropletSquish({
-      sx: 0.9 + Math.min(0.14, vx * 0.008),
-      sy: 1.15 - Math.min(0.06, vx * 0.004),
-    })
+    paintLens(next, 0.9 + Math.min(0.14, vx * 0.008), 1.15 - Math.min(0.06, vx * 0.004))
   }
 
   const finishDrag = (event: PointerEvent<HTMLDivElement>) => {
@@ -296,10 +291,8 @@ export function Header({
           >
             {/* Thấu kính thủy tinh lỏng (Liquid Glass Lens) trượt và kéo trực tiếp được */}
             <span
+              ref={sliderRef}
               className={'app-nav-slider z-10 ' + (isDroplet ? 'is-droplet' : '')}
-              style={{
-                transform: `translate3d(${floatIndex * 100}%, 0, 0) scale(${dropletSquish.sx}, ${dropletSquish.sy})`,
-              }}
               aria-hidden="true"
             />
 

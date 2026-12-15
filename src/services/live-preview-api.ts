@@ -16,7 +16,7 @@ const readJson = async <T>(response: Response, fallback: string): Promise<T> => 
 
 export const livePreviewApi = {
   async status(): Promise<LivePreviewStatus> {
-    return readJson(await fetch('/api/live-preview/status', { cache: 'no-store' }), t('Không thể tải trạng thái thử trực tiếp.'))
+    return readJson(await apiFetch('/api/live-preview/status', { cache: 'no-store' }), t('Không thể tải trạng thái thử trực tiếp.'))
   },
   async start(input: LivePreviewStartRequest): Promise<LivePreviewStartResponse> {
     return readJson(await apiFetch('/api/live-preview/sessions', {

@@ -2860,4 +2860,6 @@ export const en: Record<string, string> = {
   "Đăng bộ đồ →": "Upload outfit →",
   "Đăng xuất mọi thiết bị": "Sign out of all devices",
   "ẢNH DỌC · 4:5": "PORTRAIT · 4:5",
+  "Không thực hiện được. Bạn thử lại nhé.": "Couldn't do that. Please try again.",
+  "Lượt tạo ảnh bị gián đoạn và đã được hoàn lượt. Bạn thử lại nhé.": "The image generation was interrupted and your credit was refunded. Please try again.",
 }

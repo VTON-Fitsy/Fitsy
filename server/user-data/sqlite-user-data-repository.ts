@@ -450,7 +450,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
         garment_ids_json, created_at, title, koc_items_json, inspiration_post_id, inspiration_credit
       FROM saved_outfits
       WHERE user_id = ?
-      ORDER BY created_at DESC
+      ORDER BY created_at DESC, id DESC
       ${paginated ? 'LIMIT ? OFFSET ?' : ''}
     `).all(...(paginated ? [userId, options.limit!, options.offset ?? 0] : [userId])) as Array<{
       id: string
@@ -511,7 +511,6 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
         back_image_url = excluded.back_image_url,
         back_image_key = excluded.back_image_key,
         garment_ids_json = excluded.garment_ids_json,
-        created_at = excluded.created_at,
         koc_items_json = COALESCE(@kocItemsJson, saved_outfits.koc_items_json),
         inspiration_post_id = CASE WHEN @hasInspirationPost = 1 THEN excluded.inspiration_post_id ELSE saved_outfits.inspiration_post_id END,
         inspiration_credit = COALESCE(@inspirationCredit, saved_outfits.inspiration_credit)

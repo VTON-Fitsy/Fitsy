@@ -58,7 +58,7 @@ export function SocialFeed({ header }: { header: ReactElement }) {
   </View>;
 
   return <FlatList<FeedEntry<SocialPost, SocialPoll>>
-    data={query.error || !data ? [] : shown}
+    data={!data ? [] : shown}
     keyExtractor={(entry) => entry.kind + '-' + entry.id}
     renderItem={({ item: entry }) => entry.kind === 'post'
       ? <FeedPostCard post={entry.post} me={me} now={now}/>
@@ -72,7 +72,7 @@ export function SocialFeed({ header }: { header: ReactElement }) {
     refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} tintColor={brand.primary}/>}
     contentContainerStyle={{ paddingBottom: spacing.xxl, gap: spacing.md }}
     ListHeaderComponent={listHeader}
-    ListEmptyComponent={query.error
+    ListEmptyComponent={query.error && !data
       ? <ScreenError message={query.error instanceof Error ? query.error.message : t('Chưa tải được bảng tin')} onRetry={() => void query.refetch()}/>
       : !data
         ? <View accessibilityRole="progressbar" accessibilityLabel={t('Đang tải…')} style={{ paddingHorizontal: spacing.md }}><ListSkeleton/></View>

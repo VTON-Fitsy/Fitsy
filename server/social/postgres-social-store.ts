@@ -566,13 +566,20 @@ export class PostgresSocialStore implements SocialService {
   async search(user: string, query: string): Promise<SocialPerson[]> {
     const search = prepareSocialSearch(query)
     if (!search || !isUuid(user)) return []
+    // Mỗi nhánh khớp đúng biểu thức của một index (btree text_pattern_ops cho tiền tố, GIN trigram
+    // cho %x%, migration 041). Nhánh username mặc định "user_…" chỉ chạy khi chuỗi tìm có thể khớp nó.
+    const defaultNames = search.value.startsWith('user') || 'user_'.startsWith(search.value)
     const run = (pattern: string) => this.pool.query<{ id: string }>(
-      `SELECT p.id FROM profiles p LEFT JOIN social_profiles s ON s.user_id = p.id
-       WHERE p.id <> $1
-         AND (public.vn_unaccent(coalesce(s.username, 'user_' || replace(p.id::text, '-', ''))) LIKE $2
-              OR ($3 = false AND public.vn_unaccent(p.display_name) LIKE $2))
-         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = p.id) OR (b.blocker_id = p.id AND b.blocked_id = $1))
-       LIMIT 200`, [user, pattern, search.usernameOnly])
+      `WITH hits AS (
+         SELECT s.user_id AS id FROM social_profiles s WHERE public.vn_unaccent(s.username) LIKE $2
+         UNION SELECT p.id FROM profiles p WHERE $3 = false AND public.vn_unaccent(p.display_name) LIKE $2
+         UNION SELECT p.id FROM profiles p WHERE $4 AND NOT EXISTS (SELECT 1 FROM social_profiles s WHERE s.user_id = p.id)
+           AND ('user_' || replace(p.id::text, '-', '')) LIKE $2
+       )
+       SELECT h.id FROM hits h
+       WHERE h.id <> $1
+         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = h.id) OR (b.blocker_id = h.id AND b.blocked_id = $1))
+       LIMIT 200`, [user, pattern, search.usernameOnly, defaultNames])
     const escaped = search.value.replace(/[\\%_]/g, char => `\\${char}`)
     const candidates = new Set((await run(`${escaped}%`)).rows.map(row => row.id))
     if (candidates.size < 20) for (const row of (await run(`%${escaped}%`)).rows) candidates.add(row.id)
@@ -694,6 +701,20 @@ export class PostgresSocialStore implements SocialService {
        UNION ALL SELECT o.image_url, true FROM social_poll_options o JOIN social_polls p ON p.id = o.poll_id WHERE p.owner_id = $1
        UNION ALL SELECT image_key, false FROM temporary_images WHERE owner_id = $1`, [user])
     return uniq(rows.rows.map(row => row.is_url ? imageKeyFromUrl(row.value) : row.value).filter((value): value is string => Boolean(value)))
+  }
+
+  async avatarOf(user: string): Promise<string> {
+    if (!isUuid(user)) return ''
+    const { rows } = await this.pool.query<{ avatar: string }>('SELECT avatar FROM social_profiles WHERE user_id = $1', [user])
+    return rows[0]?.avatar ?? ''
+  }
+
+  async ownedImageUrls(user: string, kind: 'post' | 'poll', id: string): Promise<string[]> {
+    if (!isUuid(user) || !isUuid(id)) return []
+    const { rows } = kind === 'post'
+      ? await this.pool.query<{ url: string }>('SELECT unnest(image_urls) AS url FROM social_posts WHERE id = $1 AND owner_id = $2', [id, user])
+      : await this.pool.query<{ url: string }>('SELECT o.image_url AS url FROM social_poll_options o JOIN social_polls p ON p.id = o.poll_id WHERE p.id = $1 AND p.owner_id = $2', [id, user])
+    return rows.map(row => row.url)
   }
 
   async deleteUserData(user: string): Promise<string[]> {

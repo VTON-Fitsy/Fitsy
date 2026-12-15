@@ -30,7 +30,7 @@ describe('garment colors', () => {
   it('reads each image once and survives broken images', async () => {
     const red = await solid(210, 30, 30)
     const read = vi.fn(async (key: string) => {
-      if (key === 'broken') throw new Error('missing')
+      if (key.startsWith('broken')) throw new Error('missing')
       return { buffer: red, mimeType: 'image/png' }
     })
     const cache = new GarmentColorCache({ read } as unknown as ImageStorage)

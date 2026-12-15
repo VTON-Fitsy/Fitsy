@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { appLanguage, prepareAppLanguage } from './i18n'
 import { loadFeatureFlags } from './lib/features'
+import { authApi } from './services/auth-api'
 import { applyDarkMode, initialDarkMode } from './lib/theme'
 import { AppErrorBoundary } from './shared/components/AppErrorBoundary'
 import './styles/index.css'
@@ -112,6 +113,8 @@ window.addEventListener('vite:preloadError', (event) => {
 // Cờ tính năng (admin bật/tắt) cần có trước khi vẽ menu và trang; tối đa ~2,5 giây, lỗi thì dùng mặc định.
 // P7: App được nạp sau khi có từ điển tiếng Anh (chỉ khi người dùng chọn tiếng Anh), để các câu khai báo
 // ở cấp module trong App và các màn của nó được dịch đúng. Người dùng tiếng Việt không phải tải từ điển.
+// Kiểm tra phiên đăng nhập song song, không chờ App và /api/config xong rồi mới bắt đầu.
+authApi.prefetchMe()
 const appModule = prepareAppLanguage().catch(() => undefined).then(() => import('./App'))
 void Promise.all([appModule, loadFeatureFlags().catch(() => undefined)]).then(([{ default: App }]) => {
   createRoot(document.getElementById('root')!).render(

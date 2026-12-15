@@ -60,7 +60,7 @@ export const tryOnApi = {
     outfitsRequest = null
   },
   async listResults(): Promise<TryOnResult[]> {
-    const response = await fetch('/api/generations/results')
+    const response = await apiFetch('/api/generations/results')
     if (!response.ok) throw new Error(await parseError(response))
     return ((await response.json()) as { items: TryOnResult[] }).items
   },
@@ -124,7 +124,7 @@ export const tryOnApi = {
     }
     if (!outfitsRequest) {
       const epoch = outfitsEpoch
-      const pending = fetch('/api/generations/outfits')
+      const pending = apiFetch('/api/generations/outfits')
         .then(async (response) => {
           if (!response.ok) throw new Error(await parseError(response))
           const items = ((await response.json()) as { items: SavedOutfit[] }).items
@@ -171,7 +171,7 @@ export const tryOnApi = {
 
   /** Bài KOC đang hiển thị (để mở lại khay "Từ bài KOC"). Bài đã ẩn trả lỗi 404. */
   async getKocPost(id: string): Promise<KocFeedPost> {
-    const response = await fetch(`/api/koc-feed/posts/${encodeURIComponent(id)}`, { cache: 'no-store' })
+    const response = await apiFetch(`/api/koc-feed/posts/${encodeURIComponent(id)}`, { cache: 'no-store' })
     const body = await response.json().catch(() => null) as (KocFeedPost & { message?: string }) | null
     if (!response.ok || !body) throw new Error(tServer(body?.message) ?? t('Bài không còn hiển thị.'))
     return body

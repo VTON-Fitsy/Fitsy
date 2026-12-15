@@ -142,7 +142,12 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
   // Mở Tủ đồ / Phòng thử thì tải lại gói: gói có thể vừa đổi ở trang khác (admin, nâng cấp) trong cùng tab.
   const reloadPlan = plan.reload
+  // Lúc mở trang usePlanStatus đã tải gói; chỉ tải lại khi chuyển sang Tủ đồ / Phòng thử sau đó.
+  const planMounted = useRef(false)
   useEffect(() => {
+    const firstRun = !planMounted.current
+    planMounted.current = true
+    if (firstRun) return
     if (activeView === 'wardrobe' || activeView === 'fitting') void reloadPlan()
   }, [activeView, reloadPlan])
 
@@ -162,9 +167,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
   useEffect(() => {
     let current = true
-    socialApi.snapshot()
-      .then((snapshot) => {
-        if (current) setAvatarUrl(snapshot.me.avatar.startsWith('/uploads/') ? snapshot.me.avatar : null)
+    socialApi.myAvatar()
+      .then((avatar) => {
+        if (current) setAvatarUrl(avatar.startsWith('/uploads/') ? avatar : null)
       })
       .catch(() => { if (current) setAvatarUrl(null) })
     return () => { current = false }
@@ -199,7 +204,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     setProfileUserId(id)
     const nextPath = `${appViewPaths['user-profile']}?id=${encodeURIComponent(id)}`
     if (window.location.pathname + window.location.search !== nextPath) {
-      window.history.pushState(null, '', nextPath)
+      // Đánh dấu mở từ trong app: nút "Quay lại" chỉ lùi lịch sử khi có trang trước thuộc app.
+      window.history.pushState({ fitsyProfile: true }, '', nextPath)
     }
     setActiveView('user-profile')
     if (window.scrollY > 120) {
@@ -479,8 +485,15 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             koc={user.role === 'koc'}
             onRemix={startRemix}
             onBack={() => {
-              window.history.back()
-              setActiveView(resolveAppView(window.location.pathname) ?? defaultAppView())
+              if ((window.history.state as { fitsyProfile?: boolean } | null)?.fitsyProfile) {
+                // popstate cập nhật trang đang xem.
+                window.history.back()
+                return
+              }
+              // Mở thẳng từ link chia sẻ: không có trang trước trong app, về trang mặc định thay vì rời site.
+              const fallback = defaultAppView()
+              window.history.replaceState(null, '', appViewPaths[fallback])
+              setActiveView(fallback)
             }}
           />
         )}

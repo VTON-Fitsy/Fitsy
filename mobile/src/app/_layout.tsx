@@ -3,7 +3,8 @@ import { Stack } from 'expo-router/stack';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import NetInfo from '@react-native-community/netinfo';
+import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -18,6 +19,12 @@ import { t } from '@/i18n';
 // Bật theo dõi lỗi sớm nhất có thể; không có EXPO_PUBLIC_SENTRY_DSN thì không làm gì.
 initObservability();
 SplashScreen.preventAutoHideAsync();
+
+// Mất mạng thì tạm dừng tải; có mạng lại thì React Query tự tải lại các màn đang mở.
+// `isConnected` còn null lúc mới mở app: coi như có mạng để không chặn lượt tải đầu.
+onlineManager.setEventListener((setOnline) => NetInfo.addEventListener((state) => {
+  setOnline(state.isConnected !== false);
+}));
 
 const queryClient = new QueryClient({
   defaultOptions: {

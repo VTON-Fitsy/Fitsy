@@ -53,6 +53,15 @@ const categoryExamples: Record<GarmentCategory, string> = {
   accessories: t('Ví dụ: Túi da nâu'),
 }
 
+/** Tải ảnh studio do AI tạo; phản hồi lỗi (HTML/JSON) không được coi là ảnh món đồ. */
+const fetchStudioImage = async (url: string): Promise<Blob> => {
+  const resp = await fetch(url + (url.includes('?') ? '&proxy=1' : '?proxy=1'))
+  if (!resp.ok) throw new Error(`studio image HTTP ${resp.status}`)
+  const blob = await resp.blob()
+  if (!blob.type.startsWith('image/')) throw new Error('studio image is not an image')
+  return blob
+}
+
 export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onSaved }: UploadGarmentModalProps) {
   const [language] = useState(readWebWardrobeLanguage)
   const photoCopy = intakeCopy[language]
@@ -61,6 +70,9 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const [storageFailed, setStorageFailed] = useState(false)
   const lastWrite = useRef<Promise<void>>(Promise.resolve())
   const [name, setName] = useState('')
+  // Tên đang gõ hiện tại: tách đồ bằng AI mất 10–30 giây, không được ghi đè tên người dùng gõ trong lúc chờ.
+  const nameRef = useRef(name)
+  nameRef.current = name
   const [frontFile, setFrontFile] = useState<File | null>(null)
   const [queuedPhotos, setQueuedPhotos] = useState<File[]>([])
   const [queueNotice, setQueueNotice] = useState('')
@@ -286,40 +298,43 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       if (aiItems.length > 1) {
         // Có NHIỀU đồ trong 1 ảnh (ví dụ: áo, quần, trang sức...)
         const multiCards: ExtractedGarmentCard[] = []
-        for (const item of aiItems) {
+        // Các món xử lý song song; thứ tự kết quả giữ theo thứ tự AI trả về.
+        const processed = await Promise.allSettled(aiItems.map(async (item) => {
+          const rawBlob = await fetchStudioImage(item.studioImageUrl)
+          let cleanedBlob = rawBlob
           try {
-            const resp = await fetch(item.studioImageUrl + (item.studioImageUrl.includes('?') ? '&proxy=1' : '?proxy=1'))
-            const rawBlob = await resp.blob()
-            let cleanedBlob = rawBlob
-            try {
-              const norm = await normalizeBlob(rawBlob, {
-                category: normalizerCategoryMap[item.category] ?? 'top',
-                scaleMode: 'fit',
-              })
-              cleanedBlob = norm.item
-            } catch { }
-
-            multiCards.push({
-              id: item.id,
-              category: item.category,
-              name: item.name,
-              description: item.description,
-              attributes: item.attributes,
-              names: item.names,
-              blob: cleanedBlob,
-              previewUrl: URL.createObjectURL(cleanedBlob),
-              selected: true,
+            const norm = await normalizeBlob(rawBlob, {
+              category: normalizerCategoryMap[item.category] ?? 'top',
+              scaleMode: 'fit',
             })
-          } catch (err) {
-            console.warn('Failed to process item from multi-extract:', err)
+            cleanedBlob = norm.item
+          } catch { }
+          return { item, blob: cleanedBlob }
+        }))
+        for (const outcome of processed) {
+          if (outcome.status === 'rejected') {
+            console.warn('Failed to process item from multi-extract:', outcome.reason)
+            continue
           }
+          const { item, blob } = outcome.value
+          multiCards.push({
+            id: item.id,
+            category: item.category,
+            name: item.name,
+            description: item.description,
+            attributes: item.attributes,
+            names: item.names,
+            blob,
+            previewUrl: URL.createObjectURL(blob),
+            selected: true,
+          })
         }
 
         if (multiCards.length > 0) {
           replaceExtractedItems(multiCards)
           const matched = multiCards.find((c) => c.category === defaultCategory) ?? multiCards[0]
           setFrontProcessed(matched.blob)
-          if (!name.trim()) {
+          if (!nameRef.current.trim()) {
             setName(matched.name)
             setAiNames(matched.names ?? null)
           }
@@ -332,8 +347,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         setAiAttributes(single.attributes ?? null)
         setAiNames(single.names ?? null)
         try {
-          const resp = await fetch(single.studioImageUrl + (single.studioImageUrl.includes('?') ? '&proxy=1' : '?proxy=1'))
-          const rawBlob = await resp.blob()
+          const rawBlob = await fetchStudioImage(single.studioImageUrl)
           try {
             const norm = await normalizeBlob(rawBlob, {
               category: normalizerCategoryMap[defaultCategory] ?? 'top',
@@ -343,7 +357,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           } catch {
             setFrontProcessed(rawBlob)
           }
-          if (!name.trim()) setName(single.name)
+          if (!nameRef.current.trim()) setName(single.name)
           setIsFluxRegenerated(true)
         } catch {
           // Fallback to base foreground

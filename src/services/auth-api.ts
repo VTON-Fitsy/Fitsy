@@ -15,12 +15,20 @@ const parseError = async (response: Response) => {
   }
 }
 
+let prefetchedMe: Promise<AuthUser | null> | null = null
+const fetchMe = async (): Promise<AuthUser | null> => {
+  const response = await apiFetch('/api/auth/me')
+  if (response.status === 401) return null
+  if (!response.ok) throw new Error(await parseError(response))
+  return ((await response.json()) as { user: AuthUser }).user
+}
+
 export const authApi = {
   /** Sign-in methods the server has enabled (Google needs GOOGLE_CLIENT_ID/SECRET). */
   async providers(): Promise<SocialProviders> {
     const none: SocialProviders = { google: false }
     try {
-      const response = await fetch('/api/auth/providers')
+      const response = await apiFetch('/api/auth/providers')
       if (!response.ok) return none
       return { ...none, ...(await response.json() as Partial<SocialProviders>) }
     } catch {
@@ -33,11 +41,21 @@ export const authApi = {
     window.location.assign('/api/auth/oauth/' + provider + '?next=' + encodeURIComponent(nextPath))
   },
 
+  /**
+   * Bắt đầu kiểm tra phiên ngay khi trang mở (main.tsx), song song với tải App và cờ tính năng.
+   * Lần gọi me() đầu tiên dùng lại kết quả này thay vì chờ thêm một vòng mạng.
+   */
+  prefetchMe() {
+    if (!prefetchedMe) {
+      prefetchedMe = fetchMe()
+      prefetchedMe.catch(() => undefined)
+    }
+  },
+
   async me(): Promise<AuthUser | null> {
-    const response = await fetch('/api/auth/me')
-    if (response.status === 401) return null
-    if (!response.ok) throw new Error(await parseError(response))
-    return ((await response.json()) as { user: AuthUser }).user
+    const prefetched = prefetchedMe
+    prefetchedMe = null
+    return prefetched ?? fetchMe()
   },
 
   async register(input: { displayName: string; email: string; password: string }): Promise<AuthUser> {

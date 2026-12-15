@@ -52,10 +52,10 @@ const readJson = async <T>(response: Response, fallback: string): Promise<T> => 
 
 export const shopApi = {
   async list(): Promise<ShopProduct[]> {
-    return (await readJson<{ items: ShopProduct[] }>(await fetch('/api/shop/products', { cache: 'no-store' }), t('Không tải được cửa hàng.'))).items
+    return (await readJson<{ items: ShopProduct[] }>(await apiFetch('/api/shop/products', { cache: 'no-store' }), t('Không tải được cửa hàng.'))).items
   },
   async listManaged(): Promise<ManagedShopProduct[]> {
-    return (await readJson<{ items: ManagedShopProduct[] }>(await fetch('/api/shop/products/manage', { cache: 'no-store' }), t('Không tải được sản phẩm của bạn.'))).items
+    return (await readJson<{ items: ManagedShopProduct[] }>(await apiFetch('/api/shop/products/manage', { cache: 'no-store' }), t('Không tải được sản phẩm của bạn.'))).items
   },
   async create(input: NewShopProductInput): Promise<ManagedShopProduct> {
     return readJson(await apiFetch('/api/shop/products', {

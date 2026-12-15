@@ -112,7 +112,16 @@ export function NotificationBell() {
         // Navigation still succeeds; a later refresh restores server state if needed.
       }
     }
-    window.location.assign(href)
+    const target = new URL(href, window.location.origin)
+    if (target.pathname === window.location.pathname) {
+      // Trang đích đang mở sẵn: tải lại để trang đọc tham số mới.
+      window.location.assign(href)
+      return
+    }
+    // Chuyển trang trong app (không tải lại cả trang): giữ lựa chọn ở Phòng thử, khay KOC, cấu hình đã tải.
+    setIsOpen(false)
+    window.history.pushState(null, '', href)
+    window.dispatchEvent(new PopStateEvent('popstate'))
   }
 
   const markAllAsRead = async () => {

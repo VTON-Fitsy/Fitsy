@@ -26,7 +26,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readPendingExtract, readWardrobePageSize, removeOutfitTitle, writeWardrobePageSize } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
-import { imageUploadFile } from '@/services/image-upload';
+import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { kocPostHref } from '@/services/koc-api';
 import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardrobePhoto, type ExtractPhotoKind, type WardrobePhotoDraft } from '@/services/wardrobe-photo-drafts';
 import { useChromeScroll } from '@/providers/chrome-provider';
@@ -38,6 +38,7 @@ import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, war
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
 import { STARTER_CLOSET_ENABLED, useFeature } from '@/hooks/use-feature-flags';
 import { appLanguage, appLocale, t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
 type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' };
@@ -171,8 +172,21 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     initialPageParam: 0,
     queryFn: ({ pageParam }) => apiRequest<PageResponse<Garment>>(`/api/garments?limit=${GARMENT_FETCH_SIZE}&offset=${pageParam}`),
     getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
-    refetchInterval: awaitingServer ? 8_000 : false,
   });
+  // Chờ máy chủ tách xong: chỉ hỏi tổng số món (1 dòng) mỗi 8 giây, đổi thì mới tải lại cả danh sách.
+  const garmentProbe = useQuery({
+    queryKey: ['garments', 'probe', userId],
+    enabled: awaitingServer && Boolean(userId),
+    queryFn: ({ signal }) => apiRequest<PageResponse<Garment>>('/api/garments?limit=1&offset=0', { signal }),
+    refetchInterval: awaitingServer ? 8_000 : false,
+    gcTime: 0,
+  });
+  const loadedGarmentTotal = garments.data?.pages[0]?.total;
+  const probedGarmentTotal = garmentProbe.data?.total;
+  useEffect(() => {
+    if (probedGarmentTotal === undefined || loadedGarmentTotal === undefined || probedGarmentTotal === loadedGarmentTotal) return;
+    void queryClient.invalidateQueries({ queryKey: ['garments', 'catalog', userId] });
+  }, [probedGarmentTotal, loadedGarmentTotal, queryClient, userId]);
   const outfits = useInfiniteQuery({
     queryKey: ['saved-outfits', 'catalog', session?.user.id],
     enabled: Boolean(session),
@@ -270,7 +284,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     mutationFn: async ({ draft, baseTotal, category: singleCategory, count }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null; count: number }) => {
       if (!userId) throw new ApiError(t('Bạn cần đăng nhập lại.'), 401);
       const form = new FormData();
-      form.append('file', imageUploadFile(draft.asset, 'garment.jpg'));
+      form.append('file', imageUploadFile(await shrinkForUpload(draft.asset), 'garment.jpg'));
       form.append('category', singleCategory ?? 'tops');
       // Tên món do AI đặt theo ngôn ngữ giao diện đang dùng.
       form.append('language', appLanguage());
@@ -417,7 +431,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const searchError = searchReady ? search.error : null;
   const isFetchingMore = searchActive ? search.isFetchingNextPage
     : mode === 'garments' ? garments.isFetchingNextPage : outfits.isFetchingNextPage;
-  const loadError = garments.error ?? outfits.error ?? plans.error;
+  const loadError = (garments.data === undefined ? garments.error : null) ?? (outfits.data === undefined ? outfits.error : null) ?? (plans.data === undefined ? plans.error : null);
   if (loadError) {
     return <ScreenError
       message={loadError instanceof Error ? loadError.message : t('Không thể tải kho đồ.')}
@@ -925,7 +939,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ outfitId: outfit.id, visibility, groupIds: visibility === 'groups' ? groupIds : [] }),
         });
-        queryClient.setQueryData(['social'], snapshot);
+        void storeSocialSnapshot(queryClient, snapshot);
       }
       if (titleChanged) {
         await apiRequest('/api/generations/outfits/' + encodeURIComponent(outfit.id) + '/title', {

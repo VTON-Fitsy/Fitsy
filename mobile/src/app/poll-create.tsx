@@ -20,6 +20,7 @@ import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { appLocale, t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 /** Tối đa 1 ngày. Không chọn thì máy chủ dùng mặc định 1 ngày. */
 const DURATIONS = [1, 2, 3, 6, 12, 24] as const;
@@ -78,7 +79,7 @@ export default function PollCreateRoute() {
       }),
     onSuccess: (snapshot) => {
       haptic.success();
-      queryClient.setQueryData(['social'], snapshot);
+      void storeSocialSnapshot(queryClient, snapshot);
       router.replace('/polls');
     },
   });

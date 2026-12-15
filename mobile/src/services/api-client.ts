@@ -48,8 +48,8 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
   if (requestInit.signal?.aborted) controller.abort();
   else requestInit.signal?.addEventListener('abort', onExternalAbort, { once: true });
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
-  let response: Response;
   try {
+    let response: Response;
     const { data } = await getSessionWithTimeout(Math.min(timeoutMs, 10_000));
     if (expectedUserId && data.session?.user.id !== expectedUserId) {
       throw new ApiError(t('Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.'), 401, 'account_changed');
@@ -80,6 +80,13 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
         response = await request();
       }
     }
+    // Đọc thân phản hồi khi đồng hồ chờ còn chạy, để thân trả chậm cũng bị huỷ đúng hạn.
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({})) as { message?: string; code?: string };
+      throw new ApiError(tServer(body.message) ?? t('Không thể kết nối máy chủ.'), response.status, body.code);
+    }
+    if (response.status === 204) return undefined as T;
+    return await response.json() as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (__DEV__) console.warn('API request failed:', method, path, error);
@@ -98,13 +105,6 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
     clearTimeout(timeout);
     requestInit.signal?.removeEventListener('abort', onExternalAbort);
   }
-
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({})) as { message?: string; code?: string };
-    throw new ApiError(tServer(body.message) ?? t('Không thể kết nối máy chủ.'), response.status, body.code);
-  }
-  if (response.status === 204) return undefined as T;
-  return response.json() as Promise<T>;
 }
 
 /**

@@ -19,7 +19,11 @@ describe('social router /post-delete', () => {
 
   const start = async (hooks?: SocialRouterHooks) => {
     const snapshot = { posts: [], creatorFeed: [ownPost], marker: 'snapshot' }
-    const store = { snapshot: vi.fn(async () => snapshot), act: vi.fn(async () => ({ ...snapshot, marker: 'acted' })) }
+    const store = {
+      snapshot: vi.fn(async () => snapshot),
+      act: vi.fn(async () => ({ ...snapshot, marker: 'acted' })),
+      ownedImageUrls: vi.fn(async (userId: string, _kind: string, id: string) => (userId === ownPost.owner.id && id === ownPost.id ? ownPost.imageUrls : [])),
+    }
     const cleanup = { enqueue: vi.fn(async () => undefined) }
     const app = express()
     app.use(express.json())

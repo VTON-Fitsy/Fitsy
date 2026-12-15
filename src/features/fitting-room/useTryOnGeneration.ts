@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyOutfitCustomizations, removeOutfitCustomization } from '../../services/outfit-customizations'
 import { SelectionLimitError, tryOnApi, type GenerationRemix } from '../../services/try-on-api'
 import { PLAN_CHANGED_EVENT } from '../plans/usePlanStatus'
@@ -7,6 +7,7 @@ import { MAX_SAVED_OUTFITS, type AngleGenerationState, type CreditStatus, type S
 import { t } from '../../i18n'
 
 const angles: TryOnAngle[] = ['front', 'back']
+const FULL_RELOAD_AFTER_MS = 60_000
 const createInitialState = (): Record<TryOnAngle, AngleGenerationState> => ({
   front: { status: 'idle', result: null, error: null },
   back: { status: 'idle', result: null, error: null },
@@ -39,6 +40,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     [outfit],
   )
 
+  const lastFullLoad = useRef(0)
   const refreshHistory = useCallback(async () => {
     setHistoryError(null)
     try {
@@ -62,6 +64,17 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     }
     window.addEventListener('focus', syncHistory)
     document.addEventListener('visibilitychange', syncHistory)
+    // Chuyển qua lại các trang không cần tải lại kết quả và bộ đồ vừa tải (dưới 1 phút): tạo ảnh chỉ đi
+    // qua hook này. Credit thì vẫn hỏi lại vì tách đồ ở Tủ đồ cũng dùng credit.
+    if (Date.now() - lastFullLoad.current < FULL_RELOAD_AFTER_MS) {
+      setIsHistoryLoading(false)
+      void tryOnApi.getCredits().then((credits) => { if (active) setCreditStatus(credits) }).catch(() => undefined)
+      return () => {
+        active = false
+        window.removeEventListener('focus', syncHistory)
+        document.removeEventListener('visibilitychange', syncHistory)
+      }
+    }
     Promise.all([tryOnApi.listResults(), tryOnApi.listOutfits(), tryOnApi.getCredits()])
       .then(([results, outfits, credits]) => {
         if (!active) return
@@ -74,6 +87,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
         })
         setHistory(applyOutfitCustomizations(outfits))
         setCreditStatus(credits)
+        lastFullLoad.current = Date.now()
       })
       .catch((error: unknown) => {
         if (active) setHistoryError(error instanceof Error ? error.message : t('Không thể tải dữ liệu kết quả.'))

@@ -73,7 +73,7 @@ const SAVE_OUTFIT_SQL = `
   ON CONFLICT (id) DO UPDATE SET
     front_image_url=EXCLUDED.front_image_url, front_image_key=EXCLUDED.front_image_key,
     back_image_url=EXCLUDED.back_image_url, back_image_key=EXCLUDED.back_image_key,
-    garment_ids=EXCLUDED.garment_ids, created_at=EXCLUDED.created_at,
+    garment_ids=EXCLUDED.garment_ids,
     koc_items=COALESCE($9::jsonb, saved_outfits.koc_items),
     inspiration_post_id=CASE WHEN $12::boolean THEN EXCLUDED.inspiration_post_id ELSE saved_outfits.inspiration_post_id END,
     inspiration_credit=COALESCE($11::boolean, saved_outfits.inspiration_credit)
@@ -286,7 +286,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
       ? ` LIMIT $${values.push(options.limit)} OFFSET $${values.push(options.offset ?? 0)}`
       : ''
     const result = await this.pool.query<SavedOutfitRow>(`SELECT ${SAVED_OUTFIT_COLUMNS}
-      FROM saved_outfits WHERE user_id = $1 ORDER BY created_at DESC${pagination}`, values)
+      FROM saved_outfits WHERE user_id = $1 ORDER BY created_at DESC, id DESC${pagination}`, values)
     return result.rows.map(toSavedOutfit)
   }
 

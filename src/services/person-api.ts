@@ -24,7 +24,7 @@ export type UploadPersonImageInput = {
 
 export const personApi = {
   async get(): Promise<PersonImage | null> {
-    const response = await fetch('/api/person-image')
+    const response = await apiFetch('/api/person-image')
     if (!response.ok) throw new Error(await parseError(response))
     return ((await response.json()) as PersonImageResponse).item
   },
@@ -42,7 +42,7 @@ export const personApi = {
   },
 
   async listHistory(): Promise<PersonImageHistoryItem[]> {
-    const response = await fetch('/api/person-images')
+    const response = await apiFetch('/api/person-images')
     if (!response.ok) throw new Error(await parseError(response))
     return ((await response.json()) as PersonImageHistoryResponse).items
   },

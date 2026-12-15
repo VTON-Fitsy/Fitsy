@@ -24,6 +24,10 @@ export const createSmtpMailer = (env: NodeJS.ProcessEnv = process.env): Feedback
     port,
     secure: port === 465,
     auth: { user, pass },
+    // Mặc định socket chờ tới ~10 phút: SMTP treo sẽ giữ request phản hồi rất lâu.
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
   })
   const from = env.SMTP_FROM?.trim() || `Fitsy <${user}>`
   return {

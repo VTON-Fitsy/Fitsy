@@ -13,10 +13,11 @@ import { Notice } from '@/components/notice';
 import { SegmentedControl } from '@/components/segmented-control';
 import { apiRequest } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
-import { imageUploadFile } from '@/services/image-upload';
+import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { storeSocialSnapshot } from '@/services/social-cache';
 
 const MAX_IMAGES = 3;
 type Visibility = 'friends' | 'private';
@@ -53,9 +54,10 @@ export default function PostCreateRoute() {
   };
 
   const publish = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       const form = new FormData();
-      assets.forEach((asset, index) => form.append('images', imageUploadFile(asset, `outfit-${index + 1}.jpg`)));
+      const prepared = await Promise.all(assets.map(shrinkForUpload));
+      prepared.forEach((asset, index) => form.append('images', imageUploadFile(asset, `outfit-${index + 1}.jpg`)));
       form.append('kind', 'post');
       form.append('caption', caption.trim());
       form.append('visibility', visibility);
@@ -65,7 +67,7 @@ export default function PostCreateRoute() {
     },
     onSuccess: (snapshot) => {
       haptic.success();
-      queryClient.setQueryData(['social'], snapshot);
+      void storeSocialSnapshot(queryClient, snapshot);
       router.back();
     },
   });
