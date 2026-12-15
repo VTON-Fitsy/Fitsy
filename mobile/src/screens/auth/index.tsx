@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Redirect } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -16,7 +18,7 @@ import { FitsyMark, FitsyWordmark } from '@/components/fitsy-mark';
 import { Notice } from '@/components/notice';
 import { SegmentedControl } from '@/components/segmented-control';
 import { TextField } from '@/components/text-field';
-import { useAuth, type SocialProvider } from '@/providers/auth-provider';
+import { isEmailNotConfirmedError, useAuth, type SocialProvider } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
 import { radius, shadows, spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
@@ -51,7 +53,10 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   const [selectedMode, setSelectedMode] = useState<AuthMode>(
     initialMode === 'reset' || auth.recoveryMode ? 'reset' : initialMode,
   );
-  const mode = auth.recoveryMode ? 'reset' : selectedMode;
+  // Mở lại màn đặt mật khẩu từ liên kết đã dùng (app tải lại khi đổi ngôn ngữ): về đăng nhập/vào app.
+  const mode = auth.recoveryMode
+    ? 'reset'
+    : selectedMode === 'reset' && auth.staleInitialLink ? 'login' : selectedMode;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -59,12 +64,13 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [socialBusy, setSocialBusy] = useState<SocialProvider | null>(null);
-  // Máy chủ quyết định có hiện nút Google không (cần GOOGLE_CLIENT_ID/SECRET).
+  // Máy chủ quyết định có hiện nút Google không (cần GOOGLE_CLIENT_ID/SECRET). Máy chủ đang ngủ có thể
+  // mất tới ~75 giây mới trả lời: trong lúc chờ thì báo đang kết nối, lỗi thì cho thử lại, không để nút biến mất.
   const providers = useQuery({
     queryKey: ['auth-providers'],
     queryFn: () => apiRequest<Partial<Record<SocialProvider, boolean>>>('/api/auth/providers'),
     staleTime: 5 * 60_000,
-    retry: false,
+    // Dùng quy tắc thử lại chung (không thử lại khi hết giờ/mất mạng, để không chờ thêm 75 giây).
   });
   const [resending, setResending] = useState(false);
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
@@ -90,7 +96,9 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   };
 
   const leaveRecovery = async (nextMode: 'login' | 'forgot') => {
-    if (mode === 'reset' && auth.session) {
+    // Bỏ dở phiên đặt lại mật khẩu thì đăng xuất phiên đó. Liên kết lỗi thì phiên đang có (nếu có)
+    // không phải phiên đặt lại mật khẩu, nên giữ nguyên.
+    if (mode === 'reset' && auth.session && !auth.linkError) {
       try {
         await auth.signOut();
       } catch {
@@ -150,10 +158,15 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
       } else {
         await auth.resetPassword(password);
         auth.finishRecovery();
+        // Như web: lưu xong thì vào app ngay (phiên đặt lại mật khẩu đã là phiên đăng nhập).
+        setSelectedMode('login');
+        setPassword('');
+        setConfirmPassword('');
+        Alert.alert(t('Đã lưu mật khẩu mới.'));
       }
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : t('Không thể xác thực tài khoản.');
-      if (/xác minh email|email chưa được xác minh/i.test(message)) {
+      if (isEmailNotConfirmedError(cause)) {
         setAwaitingConfirmation(true);
         setNotice(message);
       } else {
@@ -360,6 +373,20 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
               onPress={() => void submit()}
             />
 
+            {(mode === 'login' || mode === 'register') && providers.data === undefined && (
+              (providers.isError && !providers.isFetching) || providers.fetchStatus === 'paused'
+                ? <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void providers.refetch()}
+                  style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
+                  <AppText variant="subhead" style={{ color: colors.success, fontWeight: '700', textAlign: 'center' }}>{t('Không tải được đăng nhập bằng Google. Thử lại')}</AppText>
+                </Pressable>
+                : <View accessibilityRole="progressbar" accessibilityLabel={t('Đang kết nối máy chủ…')} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm }}>
+                  <ActivityIndicator size="small" color={colors.secondaryLabel}/>
+                  <AppText variant="caption">{t('Đang kết nối máy chủ…')}</AppText>
+                </View>
+            )}
+
             {enabledProviders.length > 0 && (mode === 'login' || mode === 'register') && <>
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.separator }}/>
@@ -391,7 +418,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
             {mode === 'reset' && (!auth.session || auth.linkError) && (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => changeMode('forgot')}
+                onPress={() => void leaveRecovery('forgot')}
                 style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.6 : 1 })}>
                 <AppText variant="subhead" style={{ color: colors.success, fontWeight: '700' }}>{t('Yêu cầu liên kết mới')}</AppText>
               </Pressable>

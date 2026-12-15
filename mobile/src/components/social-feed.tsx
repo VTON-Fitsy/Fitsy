@@ -11,6 +11,7 @@ import { timeAgo } from '@/components/notifications-sheet';
 import { PollSummaryCard } from '@/components/profile-feed';
 import { GridEmpty, PersonName, ProfileAvatar } from '@/components/profile-ui';
 import { ScreenError } from '@/components/screen-state';
+import { Notice } from '@/components/notice';
 import { ListSkeleton } from '@/components/skeleton';
 import { useIsKoc } from '@/hooks/use-account-role';
 import { useModeration } from '@/hooks/use-moderation';
@@ -49,12 +50,19 @@ export function SocialFeed({ header }: { header: ReactElement }) {
   const shown = entries.slice(0, visible);
 
   // P11: FlatList chỉ dựng các thẻ gần màn hình, nên bấm "Xem thêm" nhiều lần không giữ hết ảnh trong bộ nhớ.
+  // KOL/KOC đăng bài qua KOC Studio (web), không đăng ảnh hay tạo bình chọn trên bảng tin: máy chủ từ chối.
   const listHeader = <View style={{ gap: spacing.md }}>
     {header}
-    <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md }}>
+    {!isKoc && <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md }}>
       <AppButton title={t('Đăng ảnh')} icon="photo" onPress={() => router.push('/post-create')} style={{ flex: 1 }}/>
-      {!isKoc && <AppButton title={t('Tạo bình chọn')} icon="people" variant="secondary" onPress={() => router.push('/poll-create')} style={{ flex: 1 }}/>}
-    </View>
+      <AppButton title={t('Tạo bình chọn')} icon="people" variant="secondary" onPress={() => router.push('/poll-create')} style={{ flex: 1 }}/>
+    </View>}
+    {/* Tải lại thất bại khi đã có dữ liệu: giữ bảng tin cũ và báo lỗi. */}
+    {query.error && data
+      ? <View style={{ paddingHorizontal: spacing.md }}>
+          <Notice tone="error" text={query.error instanceof Error ? query.error.message : t('Chưa tải được bảng tin')}/>
+        </View>
+      : null}
   </View>;
 
   return <FlatList<FeedEntry<SocialPost, SocialPoll>>
@@ -62,7 +70,7 @@ export function SocialFeed({ header }: { header: ReactElement }) {
     keyExtractor={(entry) => entry.kind + '-' + entry.id}
     renderItem={({ item: entry }) => entry.kind === 'post'
       ? <FeedPostCard post={entry.post} me={me} now={now}/>
-      : <View style={{ paddingHorizontal: spacing.md }}><PollSummaryCard poll={entry.poll} now={now} viewerId={me}/></View>}
+      : <View style={{ paddingHorizontal: spacing.md }}><PollSummaryCard poll={entry.poll} now={now} viewerId={me} withMenu={Boolean(me)}/></View>}
     extraData={now}
     initialNumToRender={4}
     windowSize={7}
@@ -77,7 +85,7 @@ export function SocialFeed({ header }: { header: ReactElement }) {
       : !data
         ? <View accessibilityRole="progressbar" accessibilityLabel={t('Đang tải…')} style={{ paddingHorizontal: spacing.md }}><ListSkeleton/></View>
         : <GridEmpty title={t('Chưa có outfit nào')} text={t('Tải ảnh để chia sẻ với bạn bè hoặc tạo bình chọn.')}/>}
-    ListFooterComponent={entries.length > shown.length && !query.error
+    ListFooterComponent={entries.length > shown.length
       ? <Pressable
           accessibilityRole="button"
           onPress={() => setVisible((count) => count + FEED_PAGE_SIZE)}

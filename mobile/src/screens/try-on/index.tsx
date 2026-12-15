@@ -19,7 +19,7 @@ import { useShake } from '@/hooks/use-shake';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { haptic } from '@/services/haptics';
 import { pickOutfit } from '@/services/outfit-picker';
-import { fetchOutfitSuggestions, getDefaultVibe, type RecommendedOutfit, type Vibe } from '@/services/recommendation';
+import { DEFAULT_WEATHER_INPUT, fetchOutfitSuggestions, getDefaultVibe, toWeatherInput, type RecommendedOutfit, type Vibe } from '@/services/recommendation';
 import type { WeatherNow } from '@/services/weather';
 import { router, useFocusEffect } from 'expo-router';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
@@ -32,7 +32,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
-import { useFeatureFlags } from '@/hooks/use-feature-flags';
+import { featureFlagsKey, useFeatureFlags } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
 
 /** Bề ngang thẻ món đồ trong dải chọn đồ (cố định để danh sách ngang tính vị trí không cần đo). */
@@ -98,11 +98,10 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   // Nâng state dịp và thời tiết để lắc máy dùng đúng dữ liệu hiển thị trên thẻ
   const [occasion, setOccasion] = useState<Vibe>(getDefaultVibe);
   const [currentWeather, setCurrentWeather] = useState<WeatherNow | null>(null);
-  const lastShakeIndexRef = useRef<number>(-1);
   // Cuộn xuống thu header và thanh tab, cuộn lên thì hiện lại.
   const onChromeScroll = useChromeScroll();
-  // Danh sách bộ ở lần lắc trước: danh sách đổi (dịp, thời tiết, tủ đồ) thì quay vòng lại từ bộ tốt nhất.
-  const lastShakeListRef = useRef('');
+  // Bộ máy chủ đã đưa ra qua các lần lắc (theo tính chất + thời tiết): lần lắc sau xin bộ khác các bộ này.
+  const shakeShownRef = useRef<{ context: string; ids: string[] }>({ context: '', ids: [] });
   // Phải tích lại mỗi khi đổi ảnh toàn thân, giống bản web.
   const [privacyConsent, setPrivacyConsent] = useState(false);
   // Tắt: nền studio xám trơn. Bật: giữ nguyên bối cảnh trong ảnh gốc.
@@ -193,9 +192,12 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = garments;
   // Bộ được gợi ý/áp dụng có thể chứa món ở trang chưa tải: tải nốt để không bỏ rơi món đó.
   const selectionUnloaded = selected.some((id) => !garmentItems.some((item) => item.id === id));
+  // Thẻ gợi ý xin tải nốt tủ đồ (bộ đã lưu có món ở trang chưa tải).
+  const [needAllGarments, setNeedAllGarments] = useState(false);
+  const requestAllGarments = useCallback(() => setNeedAllGarments(true), []);
   useEffect(() => {
-    if ((searchTerm || selectionUnloaded) && hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [searchTerm, selectionUnloaded, hasNextPage, isFetchingNextPage, fetchNextPage]);
+    if ((searchTerm || selectionUnloaded || needAllGarments) && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [searchTerm, selectionUnloaded, needAllGarments, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const upload = useMutation({
     mutationFn: async () => {
       const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -276,6 +278,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     onError: (error) => {
       // Gói đã đổi (vd. hạ gói) mà app còn giữ giới hạn cũ: tải lại gói để bộ đếm và bước chọn đồ đúng giới hạn mới.
       if (error instanceof ApiError && error.code === 'selection_limit') void queryClient.invalidateQueries({ queryKey: ['plans'] });
+      // Admin vừa tắt "Thử đồ": tải lại cờ tính năng để nút tạo khoá và nói rõ lý do.
+      if (error instanceof ApiError && error.code === 'feature_disabled') void queryClient.invalidateQueries({ queryKey: featureFlagsKey });
       // Lỗi mạng vẫn có thể là ảnh đã tạo xong trên server: làm mới danh sách và lượt còn lại.
       void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
       void queryClient.invalidateQueries({ queryKey: ['credits'] });
@@ -327,33 +331,47 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       ids.length === selectedGarmentIds.length && ids.every((id) => selectedGarmentIds.includes(id));
 
     // Dùng đúng tính chất và thời tiết đang hiện trên thẻ; máy chủ không trả được thì ghép trên máy.
+    // Mỗi lần lắc chỉ xin một bộ (máy chủ chỉ ghi nhận bộ thật sự hiện ra), bỏ các bộ đã lắc ra trước đó.
     const selectionBefore = selectedRef.current;
-    // Admin tắt "Gợi ý outfit": không gọi API (máy chủ sẽ trả 503), ghép ngẫu nhiên trên máy như khi lỗi.
-    const result = { outfits: features.recommendations
-      ? await fetchOutfitSuggestions(session?.user.id ?? null, occasion, currentWeather).catch((): RecommendedOutfit[] => [])
-      : [] };
-    // Người dùng đã tự chọn món khác trong lúc chờ: không ghi đè lựa chọn của họ.
-    if (selectedRef.current !== selectionBefore) return;
-    const listKey = result.outfits.map((outfit) => outfit.id).join('|');
-    if (listKey !== lastShakeListRef.current) {
-      lastShakeListRef.current = listKey;
-      lastShakeIndexRef.current = -1;
-    }
-    let pickedIndex = -1;
-    let pickedIds: string[] = [];
-    // Quay vòng danh sách bộ máy trả về, lấy bộ đầu tiên khác bộ đang chọn.
-    for (let step = 1; step <= result.outfits.length; step += 1) {
-      const index = (lastShakeIndexRef.current + step) % result.outfits.length;
-      const ids = idsOf(result.outfits[index]);
-      if (ids.length >= minPick && !sameAsCurrent(ids)) {
-        pickedIndex = index;
-        pickedIds = ids;
-        break;
+    const shakeWeather = currentWeather ? toWeatherInput(currentWeather) : DEFAULT_WEATHER_INPUT;
+    const shakeContext = `${occasion}|${shakeWeather.temperatureC}|${shakeWeather.condition}`;
+    if (shakeShownRef.current.context !== shakeContext) shakeShownRef.current = { context: shakeContext, ids: [] };
+    const shown = shakeShownRef.current;
+    const pickFrom = (outfits: RecommendedOutfit[]) => {
+      for (const outfit of outfits) {
+        if (shown.ids.includes(outfit.id)) continue;
+        const ids = idsOf(outfit);
+        // Bộ trùng bộ đang chọn (vd. vừa "Thử ngay"): coi như đã xem, lần sau máy chủ bỏ qua.
+        shown.ids.push(outfit.id);
+        if (ids.length >= minPick && !sameAsCurrent(ids)) return ids;
       }
+      return null;
+    };
+    // Admin tắt "Gợi ý outfit": không gọi API (máy chủ sẽ trả 503), ghép ngẫu nhiên trên máy như khi lỗi.
+    const ask = () => features.recommendations
+      ? fetchOutfitSuggestions(session?.user.id ?? null, occasion, currentWeather, { limit: 1, excludeOutfitIds: shown.ids }).catch((): RecommendedOutfit[] => [])
+      : Promise.resolve<RecommendedOutfit[]>([]);
+    // Máy chủ có thể cần vài giây (chấm tủ đồ): báo đang tìm, không để lần lắc im lặng.
+    const searching = t('Đang tìm bộ phù hợp…');
+    if (features.recommendations) setNotice({ tone: 'info', text: searching });
+    let first = await ask();
+    // Máy chủ đã quay lại từ đầu (trả bộ đã lắc ra): bắt đầu vòng mới.
+    if (first.length === 1 && shown.ids.includes(first[0].id)) shown.ids.length = 0;
+    let serverIds = pickFrom(first);
+    // Bộ máy chủ đưa trùng bộ đang chọn: xin thêm một lần, bỏ bộ đó.
+    if (!serverIds && first.length === 1 && selectedRef.current === selectionBefore) {
+      first = await ask();
+      serverIds = pickFrom(first);
     }
-    // Không còn bộ nào khác trong danh sách (máy chủ lỗi, hoặc chỉ ra được một bộ):
+    // Người dùng đã tự chọn món khác trong lúc chờ: không ghi đè lựa chọn của họ.
+    if (selectedRef.current !== selectionBefore) {
+      setNotice((current) => (current?.text === searching ? null : current));
+      return;
+    }
+    let pickedIds: string[] = serverIds ?? [];
+    // Máy chủ không đưa được bộ nào khác (lỗi, tắt gợi ý, hoặc chỉ ra được bộ đang chọn):
     // ghép ngẫu nhiên từ tủ đồ theo thời tiết vài lần cho tới khi ra bộ khác bộ đang chọn.
-    if (pickedIndex === -1) {
+    if (!serverIds) {
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const picked = pickOutfit(garmentItems, { random: Math.random, maxItems: shakeMax, weather: currentWeather });
         const ids = fitAroundKoc(Array.from(new Set(picked.ids)), shakeMax);
@@ -367,8 +385,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         setNotice({ tone: 'info', text: t('Tủ đồ chưa đủ món để phối bộ khác.') });
         return;
       }
-    } else {
-      lastShakeIndexRef.current = pickedIndex;
     }
     haptic.medium();
     setSelected(pickedIds);
@@ -498,8 +514,12 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   const hiddenCount = previewEntries.length - visibleSelected.length;
   const preview = latestFront?.imageUrl ?? personItem?.imageUrl ?? null;
   const generatingFront = generate.isPending && generate.variables === 'front';
-  const canGenerate = !generate.isPending && Boolean(personItem) && totalSelected > 0 && privacyConsent && !outfitsFull;
-  const generateHint = outfitsFull
+  // Admin tắt "Thử đồ" (trang admin → Tính năng): khoá nút tạo và nói rõ lý do, không gửi để chờ lỗi.
+  const tryOnPaused = !features.try_on;
+  const canGenerate = !generate.isPending && !tryOnPaused && Boolean(personItem) && totalSelected > 0 && privacyConsent && !outfitsFull;
+  const generateHint = tryOnPaused
+    ? t('Tính năng này đang tạm dừng. Vui lòng thử lại sau.')
+    : outfitsFull
     ? t('Mục Outfit đã đầy ({0} bộ). Xoá bớt hoặc nâng gói để tạo thêm.', outfitLimit)
     : !personItem
     ? t('Thêm ảnh toàn thân để bắt đầu.')
@@ -587,7 +607,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       </View>}
       {/* Góc sau chỉ tạo sau khi góc trước của lần này thành công: góc trước vừa lỗi thì ẩn,
           không tạo góc sau dựa trên ảnh góc trước của bộ cũ. */}
-      {latestFront && !(generate.isError && generate.variables === 'front') && <AppButton title={t('Thêm góc sau')} variant="secondary" loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || totalSelected === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
+      {latestFront && !(generate.isError && generate.variables === 'front') && <AppButton title={t('Thêm góc sau')} variant="secondary" loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || tryOnPaused || totalSelected === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
     </View>}
     {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? t('Hãy đăng ký thêm để tiếp tục tạo ảnh.') : mutationError instanceof Error ? mutationError.message : t('Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.')}/>}
     {exhausted && <AppButton title={t('Xem các gói đăng ký')} variant="secondary" onPress={() => router.push('/plans')}/>}
@@ -608,6 +628,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       onOpenPost={() => router.push(kocPostHref(kocTrayId))}/>}
     {features.recommendations && <WeatherCard
       garments={garmentItems}
+      garmentsComplete={!hasNextPage}
+      onNeedGarments={requestAllGarments}
       maxItems={maxSelected}
       occasion={occasion}
       onOccasionChange={setOccasion}

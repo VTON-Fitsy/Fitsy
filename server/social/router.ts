@@ -5,6 +5,7 @@ import type { ImageStorage } from '../storage/image-storage.js'
 import type { SocialService } from './social-service.js'
 import type { SharedOutfit, SocialProfileView, SocialSnapshot } from './types.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
+import { KOC_DENIED } from './koc-policy.js'
 
 const avatarUpload = createImageUpload(1).single('avatar')
 const postUpload = createImageUpload(3).array('images', 3)
@@ -56,7 +57,8 @@ export function createSocialRouter(
   const router = Router()
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next() })
   const kocOn = async () => (typeof hooks.kocEnabled === 'function' ? await hooks.kocEnabled() : hooks.kocEnabled ?? true)
-  const out = async (snapshot: SocialSnapshot) => ((await kocOn()) ? snapshot : withoutKocSnapshot(snapshot))
+  // serverTime: giờ máy chủ, để app tính hạn bình chọn đúng cả khi giờ trên máy người dùng bị lệch.
+  const out = async (snapshot: SocialSnapshot): Promise<SocialSnapshot> => ({ ...((await kocOn()) ? snapshot : withoutKocSnapshot(snapshot)), serverTime: Date.now() })
   router.get('/', async (req,res,next) => { try { const snapshot = await store.snapshot(req.authUser.id); res.json(await out(snapshot)) } catch (error) { next(error) } })
   router.get('/notifications', async (req,res,next) => {
     try {
@@ -132,7 +134,12 @@ export function createSocialRouter(
       next(error)
     }
   })
-  router.post('/publish', postUpload, async (req,res,next) => {
+  // KOC đăng bài qua KOC Studio (cả bài ảnh lẫn bình chọn ảnh đều bị chặn): từ chối ngay, trước khi nhận,
+  // nén và lưu ảnh, thay vì để tầng store từ chối sau khi đã tải xong.
+  router.post('/publish', (req,res,next) => {
+    if (req.authUser.role === 'koc') { res.status(403).json({ message: KOC_DENIED }); return }
+    next()
+  }, postUpload, async (req,res,next) => {
     const savedKeys: string[] = []
     try {
       const files = Array.isArray(req.files) ? req.files : []

@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
+import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { FriendHistoryToggle } from '@/components/friend-history-toggle';
 import { AppIcon } from '@/components/icon';
 import { ProfileFeed } from '@/components/profile-feed';
 import { Notice } from '@/components/notice';
@@ -13,6 +15,7 @@ import { useIsKoc } from '@/hooks/use-account-role';
 import { useFollowAction } from '@/hooks/use-follow-action';
 import { FOLLOW_ENABLED } from '@/hooks/use-feature-flags';
 import { useModeration } from '@/hooks/use-moderation';
+import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialProfileView, SocialSnapshot } from '@/types/api';
@@ -39,6 +42,9 @@ export default function UserProfileRoute() {
   const id = typeof rawId === 'string' ? rawId : '';
   const inviteCode = typeof invite === 'string' && invite ? invite : undefined;
   const [tab, setTab] = useState<Tab>('posts');
+  // T12: cho bạn mới xem bài "Bạn bè" 15 ngày trước khi kết bạn (gửi kèm khi gửi và khi nhận lời mời).
+  const [sharePast15d, setSharePast15d] = useState(false);
+  const { session } = useAuth();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const profile = useQuery({
     queryKey: ['social-profile', id],
@@ -50,7 +56,7 @@ export default function UserProfileRoute() {
   // KOL/KOC không theo dõi, không kết bạn (vẫn bỏ theo dõi, từ chối, huỷ lời mời cũ được).
   const isKoc = useIsKoc();
   const friendAction = useMutation({
-    mutationFn: ({ action, body }: { action: 'request' | 'request-response'; body: Record<string, unknown> }) => apiRequest<SocialSnapshot>('/api/social/' + action, {
+    mutationFn: ({ action, body }: { action: 'request' | 'request-response' | 'unfriend'; body: Record<string, unknown> }) => apiRequest<SocialSnapshot>('/api/social/' + action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -61,6 +67,28 @@ export default function UserProfileRoute() {
     },
   });
 
+  // T9: vừa chặn người này (từ menu "…", màn Báo cáo hay một bài trên hồ sơ) thì đóng hồ sơ, không hiện màn lỗi.
+  // Mở hồ sơ của người đã chặn từ trước thì hiện thông báo thay cho lỗi "Hồ sơ không khả dụng".
+  const blocked = Boolean(social.data?.blocked.some((person) => person.id === id));
+  // Trạng thái chặn lúc snapshot có lần đầu: chỉ tự đóng khi chặn xảy ra trong lúc đang xem hồ sơ.
+  const [blockedAtLoad, setBlockedAtLoad] = useState<boolean | null>(social.data ? blocked : null);
+  if (blockedAtLoad === null && social.data) setBlockedAtLoad(blocked);
+  const closed = useRef(false);
+  useEffect(() => {
+    if (!blocked || blockedAtLoad !== false || closed.current) return;
+    closed.current = true;
+    if (router.canGoBack()) router.back();
+  }, [blocked, blockedAtLoad]);
+
+  if (blocked) return <>
+    <Stack.Screen options={{ title: t('Hồ sơ') }}/>
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.lg, backgroundColor: colors.background }}>
+      <AppIcon name="lock" size={28} color={colors.secondaryLabel}/>
+      <AppText variant="headline" style={{ textAlign: 'center' }}>{t('Bạn đã chặn người này')}</AppText>
+      <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Bạn có thể bỏ chặn trong Cài đặt.')}</AppText>
+      {router.canGoBack() && <AppButton title={t('Quay lại')} variant="secondary" onPress={() => router.back()}/>}
+    </View>
+  </>;
   if (profile.error) return <>
     <Stack.Screen options={{ title: t('Hồ sơ') }}/>
     <ScreenError message={profile.error instanceof Error ? profile.error.message : t('Không thể tải hồ sơ.')} onRetry={() => void profile.refetch()}/>
@@ -72,16 +100,30 @@ export default function UserProfileRoute() {
 
   const view = profile.data;
   const person = view.person;
-  const isMe = social.data?.me.id === person.id;
+  // L21: snapshot chưa tải xong thì nhận ra chính mình bằng phiên đăng nhập (cùng id người dùng).
+  const isMe = (social.data?.me.id ?? session?.user.id) === person.id;
   // Ưu tiên trạng thái mới nhất từ snapshot (vừa bấm Theo dõi ở màn khác), rồi mới tới dữ liệu hồ sơ.
   const following = social.data?.followingIds ? social.data.followingIds.includes(person.id) : Boolean(view.following);
   const posts = view.posts ?? [];
   const polls = view.polls ?? [];
   const postCount = polls.length + posts.filter((post) => post.imageUrls.length > 0).length;
-  const friend = Boolean(view.friend) || Boolean(social.data?.friends.some((item) => item.id === person.id));
+  // Danh sách bạn trong snapshot là mới nhất (vừa kết bạn / huỷ kết bạn); chưa có snapshot thì dùng dữ liệu hồ sơ.
+  const friend = social.data ? social.data.friends.some((item) => item.id === person.id) : Boolean(view.friend);
   const incoming = social.data?.incoming.find((request) => request.from.id === person.id);
   const outgoing = social.data?.outgoing.find((request) => request.to.id === person.id);
   const friendError = friendAction.error ?? follow.error;
+  // T11: huỷ kết bạn như web (UserProfilePage), luôn hỏi lại trước.
+  const confirmUnfriend = () => Alert.alert(
+    t('Huỷ kết bạn'),
+    t('Bạn có chắc chắn muốn huỷ kết bạn với') + ' ' + person.name + ' ' + t('không?'),
+    [
+      { text: t('Giữ lại'), style: 'cancel' },
+      { text: t('Xác nhận huỷ'), style: 'destructive', onPress: () => friendAction.mutate({ action: 'unfriend', body: { targetId: person.id } }) },
+    ],
+  );
+  // Lời mời đang chờ chỉ biết khi snapshot đã tải; trước đó không hiện nút kết bạn để tránh gửi trùng.
+  const relationReady = social.data !== undefined;
+  const offersFriendship = !friend && !outgoing && !isKoc && !person.koc;
 
   const onFollowPress = () => {
     if (following) {
@@ -97,12 +139,12 @@ export default function UserProfileRoute() {
   return <>
     <Stack.Screen options={{
       title: person.name,
-      // Báo cáo / chặn người này. Chặn xong không còn xem được hồ sơ nên quay lại.
-      headerRight: isMe ? undefined : () => <Pressable
+      // Báo cáo / chặn người này. Chặn xong không còn xem được hồ sơ: màn tự đóng (xem T9 ở trên).
+      headerRight: isMe || !relationReady ? undefined : () => <Pressable
         accessibilityRole="button"
         accessibilityLabel={t('Tuỳ chọn khác')}
         hitSlop={12}
-        onPress={() => moderation.openMenu({ ownerId: person.id, ownerName: person.name, kind: 'profile' }, () => router.back())}>
+        onPress={() => moderation.openMenu({ ownerId: person.id, ownerName: person.name, kind: 'profile' })}>
         <AppText style={{ fontSize: 22, fontWeight: '700', color: colors.label }}>…</AppText>
       </Pressable>,
     }}/>
@@ -132,17 +174,18 @@ export default function UserProfileRoute() {
               ? <PillButton title={following ? t('Đang theo dõi') : t('Theo dõi')} variant={following ? 'outline' : 'solid'} loading={follow.isPending} onPress={onFollowPress}/>
               : null}
         </View>
-        {!isMe && ((!isKoc && !person.koc) || friend || incoming || outgoing) && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+        {!isMe && relationReady && ((!isKoc && !person.koc) || friend || incoming || outgoing) && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           {friend
-            ? <PillButton title={t('Bạn bè')} variant="outline" disabled/>
+            ? <PillButton title={t('Bạn bè')} variant="outline" loading={friendAction.isPending} onPress={confirmUnfriend}/>
             : incoming
               ? (isKoc || person.koc)
                 ? <PillButton title={t('Từ chối lời mời')} variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'decline' } })}/>
-                : <PillButton title={t('Chấp nhận lời mời')} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'accept' } })}/>
+                : <PillButton title={t('Chấp nhận lời mời')} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: incoming.id, decision: 'accept', sharePast15d } })}/>
               : outgoing
                 ? <PillButton title={t('Huỷ lời mời')} variant="outline" loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request-response', body: { id: outgoing.id, decision: 'cancel' } })}/>
-                : <PillButton title={t('Kết bạn')} variant={person.creator ? 'outline' : 'solid'} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request', body: { targetId: person.id, ...(inviteCode ? { inviteCode } : {}) } })}/>}
+                : <PillButton title={t('Kết bạn')} variant={person.creator ? 'outline' : 'solid'} loading={friendAction.isPending} onPress={() => friendAction.mutate({ action: 'request', body: { targetId: person.id, sharePast15d, ...(inviteCode ? { inviteCode } : {}) } })}/>}
         </View>}
+        {!isMe && relationReady && offersFriendship && <FriendHistoryToggle value={sharePast15d} onChange={setSharePast15d}/>}
         {friendError && <Notice tone="error" text={friendError instanceof Error ? friendError.message : t('Thao tác thất bại.')}/>}
       </View>
 
@@ -157,7 +200,7 @@ export default function UserProfileRoute() {
               <UnderlineTabs options={tabs} value={tab} onChange={setTab}/>
             </View>
             {tab === 'posts'
-              ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id} emptyText={FOLLOW_ENABLED && person.creator && !following && !isMe && !isKoc ? t('Theo dõi để không bỏ lỡ outfit mới.') : undefined}/>
+              ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id ?? session?.user.id} emptyText={FOLLOW_ENABLED && person.creator && !following && !isMe && !isKoc ? t('Theo dõi để không bỏ lỡ outfit mới.') : undefined}/>
               : view.outfits.length
                 ? <ImageGrid fit="cover" aspectRatio={3 / 4} items={view.outfits.map((outfit) => ({ key: outfit.id, path: outfit.frontImageUrl, title: 'Outfit' }))}/>
                 : <GridEmpty icon="hanger" title={t('Chưa có outfit được chia sẻ')}/>}

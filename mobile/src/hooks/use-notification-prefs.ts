@@ -53,6 +53,11 @@ export function useNotificationPrefs() {
   return { prefs, setPref };
 }
 
+/** Xoá tùy chọn thông báo đã lưu trên máy (khi đăng xuất), để tài khoản sau dùng mặc định. */
+export async function clearNotificationPrefs() {
+  await authStorage.removeItem(STORAGE_KEY).catch(() => undefined);
+}
+
 /** Bỏ các thông báo thuộc nhóm người dùng đã tắt. */
 export function filterNotifications(notifications: SocialNotification[], prefs: NotificationPrefs) {
   return notifications.filter((item) => prefs[groupOf(item)]);

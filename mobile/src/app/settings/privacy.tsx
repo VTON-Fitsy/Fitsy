@@ -5,7 +5,8 @@ import { ActivityIndicator, View } from 'react-native';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { PressableScale } from '@/components/pressable-scale';
-import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { OfflineNotice } from '@/components/offline-notice';
+import { ScreenError, ScreenLoading, ScreenOffline } from '@/components/screen-state';
 import { ChoiceRow, errorMessage, type Feedback, FeedbackMessage, SettingsCard, SettingsScreen, SwitchRow } from '@/components/settings-ui';
 import { apiRequest } from '@/services/api-client';
 import { recommendationsQueryKey } from '@/services/recommendation';
@@ -23,8 +24,11 @@ type ProfileVisibility = NonNullable<SocialSnapshot['me']['profileVisibility']>;
 export default function PrivacySettingsRoute() {
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   if (social.error && social.data === undefined) return <ScreenError message={errorMessage(social.error, t('Không thể tải quyền riêng tư.'))} onRetry={() => void social.refetch()}/>;
+  // Mất mạng thì React Query tạm dừng lượt tải: báo ngoại tuyến thay vì khung tải quay mãi.
+  if (social.data === undefined && social.fetchStatus === 'paused') return <ScreenOffline onRetry={() => void social.refetch()}/>;
   if (social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải quyền riêng tư…')}/>;
   return <SettingsScreen>
+    <OfflineNotice/>
     <PrivacyCard snapshot={social.data}/>
     <WardrobeConsentCard/>
     <BlockedCard snapshot={social.data}/>
@@ -37,6 +41,8 @@ function WardrobeConsentCard() {
   const [feedback, setFeedback] = useState<Feedback>(null);
   const consent = useQuery({ queryKey: wardrobeConsentQueryKey, queryFn: ({ signal }) => fetchWardrobeConsent(signal) });
   const save = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: (next: boolean) => saveWardrobeConsent(next),
     onMutate: async (next) => {
       setFeedback(null);
@@ -76,6 +82,8 @@ function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const save = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: () => apiRequest<SocialSnapshot>('/api/social/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -133,6 +141,8 @@ function BlockedCard({ snapshot }: { snapshot: SocialSnapshot }) {
   const queryClient = useQueryClient();
   const [feedback, setFeedback] = useState<Feedback>(null);
   const unblock = useMutation({
+    // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
+    networkMode: 'always',
     mutationFn: (targetId: string) => apiRequest<SocialSnapshot>('/api/social/unblock', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

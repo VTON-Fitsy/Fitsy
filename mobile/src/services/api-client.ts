@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import { fetch as expoFetch } from 'expo/fetch';
 
 import { AuthSessionTimeoutError, getSessionWithTimeout, supabase } from './supabase';
@@ -34,8 +35,12 @@ const coldReadTimeoutMs = 75_000;
 const possiblyAsleepAfterMs = 14 * 60_000;
 let lastResponseAt = 0;
 
+const offlineError = () => new ApiError(t('Bạn đang ngoại tuyến. Hãy kiểm tra kết nối mạng rồi thử lại.'), 0, 'network_error');
+
 export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Promise<T> {
   if (apiConfigurationError) throw new ApiError(apiConfigurationError, 503, 'configuration_missing');
+  // Mất mạng thì báo ngay, không chờ hết giờ rồi báo nhầm "máy chủ phản hồi quá lâu".
+  if (!onlineManager.isOnline()) throw offlineError();
   const { timeoutMs: configuredTimeoutMs, expectedUserId, ...requestInit } = init;
   const method = (requestInit.method ?? 'GET').toUpperCase();
   const isReadRequest = ['GET', 'HEAD', 'OPTIONS'].includes(method);
@@ -90,8 +95,13 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (__DEV__) console.warn('API request failed:', method, path, error);
-    const timedOut = error instanceof AuthSessionTimeoutError
-      || (controller.signal.aborted && !requestInit.signal?.aborted);
+    // Mất mạng giữa chừng: báo mất mạng, kể cả khi lượt gọi đã chờ tới hết giờ.
+    if (!onlineManager.isOnline() && !requestInit.signal?.aborted) throw offlineError();
+    // Lấy/làm mới phiên quá giờ không có nghĩa máy chủ Fitsy chậm; mã riêng để React Query thử lại một lần.
+    if (error instanceof AuthSessionTimeoutError) {
+      throw new ApiError(t('Chưa khôi phục được phiên đăng nhập. Vui lòng thử lại.'), 0, 'session_timeout');
+    }
+    const timedOut = controller.signal.aborted && !requestInit.signal?.aborted;
     throw new ApiError(
       timedOut
         ? t('Máy chủ phản hồi quá lâu. Vui lòng thử lại sau ít phút.')

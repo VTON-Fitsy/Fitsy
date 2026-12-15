@@ -1,38 +1,31 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { KocInspirationLink } from '@/components/outfit-garment-list';
+import { AudiencePicker, audienceBody, audienceCount, type AudienceValue } from '@/components/poll-audience';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
-import { FOLLOW_ENABLED } from '@/hooks/use-feature-flags';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, SavedOutfit, SocialSnapshot } from '@/types/api';
-import { appLocale, t } from '@/i18n';
+import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
 
 /** Tối đa 1 ngày. Không chọn thì máy chủ dùng mặc định 1 ngày. */
 const DURATIONS = [1, 2, 3, 6, 12, 24] as const;
 const durationLabel = (hours: number) => hours === 24 ? t('1 ngày') : hours + t(' giờ');
 
-type Audience = 'public' | 'friends' | 'friends_except' | 'specific';
-const AUDIENCES: { value: Audience; label: string; hint: string; icon: 'explore' | 'people' | 'minus' | 'check' }[] = [
-  { value: 'public', label: t('Công khai'), hint: FOLLOW_ENABLED ? t('Mọi bạn bè và người theo dõi') : t('Mọi bạn bè'), icon: 'explore' },
-  { value: 'friends', label: t('Bạn bè'), hint: t('Tất cả bạn bè'), icon: 'people' },
-  { value: 'friends_except', label: t('Bạn bè ngoại trừ…'), hint: t('Bỏ bớt vài người'), icon: 'minus' },
-  { value: 'specific', label: t('Bạn bè cụ thể'), hint: t('Chỉ những người bạn chọn'), icon: 'check' },
-];
+// Máy chủ không còn nhận 'Công khai' (server/social/poll-audience.ts); web cũng đã bỏ lựa chọn này.
 
 const QUICK_QUESTIONS = [
   t('Mình nên chọn bộ nào?'),
@@ -44,6 +37,8 @@ const QUICK_QUESTIONS = [
 ];
 
 const MAX_OPTIONS = 3;
+/** Số outfit mỗi trang (máy chủ cho tối đa 100). */
+const OUTFIT_PAGE_SIZE = 60;
 
 /** Tạo bình chọn từ 2–3 outfit đã lưu, gửi cho bạn bè quẹt chọn giúp. */
 export default function PollCreateRoute() {
@@ -51,10 +46,17 @@ export default function PollCreateRoute() {
   const brand = useBrandColors();
   const queryClient = useQueryClient();
   const { session } = useAuth();
-  const outfits = useQuery({
-    queryKey: ['saved-outfits', 'poll'],
-    queryFn: () => apiRequest<PageResponse<SavedOutfit>>('/api/generations/outfits?limit=100&offset=0'),
+  // L27: tải theo trang để chọn được cả outfit cũ hơn 100 bộ mới nhất.
+  const outfits = useInfiniteQuery({
+    queryKey: ['saved-outfits', 'poll', 'pages'],
+    initialPageParam: 0,
+    queryFn: ({ pageParam }) => apiRequest<PageResponse<SavedOutfit>>('/api/generations/outfits?limit=' + OUTFIT_PAGE_SIZE + '&offset=' + pageParam),
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
   });
+  const outfitItems = useMemo(() => {
+    const seen = new Set<string>();
+    return (outfits.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => !seen.has(item.id) && Boolean(seen.add(item.id)));
+  }, [outfits.data?.pages]);
   const social = useQuery({
     queryKey: ['social'],
     queryFn: () => apiRequest<SocialSnapshot>('/api/social'),
@@ -65,10 +67,8 @@ export default function PollCreateRoute() {
   const [picked, setPicked] = useState<string[]>([]);
   const [title, setTitle] = useState('');
   const [hours, setHours] = useState<number | null>(null);
-  const [audience, setAudience] = useState<Audience>('friends');
-  // friends_except: những người bị loại; specific: những người được chọn.
-  const [excluded, setExcluded] = useState<string[]>([]);
-  const [chosen, setChosen] = useState<string[]>([]);
+  // friends_except: excludedIds là những người bị loại; specific: recipientIds là những người được chọn.
+  const [audience, setAudience] = useState<AudienceValue>({ audience: 'friends', excludedIds: [], recipientIds: [] });
 
   const create = useMutation({
     mutationFn: (body: Record<string, unknown>) =>
@@ -89,7 +89,7 @@ export default function PollCreateRoute() {
       <Notice tone="info" text={t('Tài khoản KOL/KOC không dùng được tính năng này.')}/>
     </View>;
   }
-  const error = outfits.error ?? social.error;
+  const error = (outfits.data ? null : outfits.error) ?? social.error;
   if (error) {
     return (
       <ScreenError
@@ -104,14 +104,8 @@ export default function PollCreateRoute() {
   if (!outfits.data || !social.data) return <ScreenLoading variant="grid" label={t('Đang tải dữ liệu…')}/>;
 
   const friends = social.data.friends;
-  const followerCount = social.data.followerCount ?? 0;
-  const recipientCount = audience === 'public'
-    ? friends.length + followerCount
-    : audience === 'friends'
-      ? friends.length
-      : audience === 'friends_except'
-        ? friends.filter((friend) => !excluded.includes(friend.id)).length
-        : chosen.length;
+  // Chỉ bạn bè nhận bình chọn; người theo dõi không còn được tính.
+  const recipientCount = audienceCount(audience, friends);
   const toggleOutfit = (id: string) => {
     haptic.select();
     setPicked((list) =>
@@ -121,13 +115,6 @@ export default function PollCreateRoute() {
         ? list
         : [...list, id]
     );
-  };
-
-  const toggleFriend = (id: string) => {
-    haptic.select();
-    const update = (list: string[]) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id];
-    if (audience === 'specific') setChosen(update);
-    else setExcluded(update);
   };
 
   const canSubmit = picked.length >= 2 && recipientCount > 0 && !create.isPending;
@@ -197,7 +184,7 @@ export default function PollCreateRoute() {
             </View>
           </View>
 
-          {outfits.data.items.length < 2 ? (
+          {outfitItems.length < 2 && !outfits.hasNextPage ? (
             <View
               style={{
                 paddingVertical: spacing.lg,
@@ -222,7 +209,7 @@ export default function PollCreateRoute() {
             </View>
           ) : (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {outfits.data.items.map((outfit) => {
+              {outfitItems.map((outfit) => {
                 const order = picked.indexOf(outfit.id);
                 const isSelected = order >= 0;
                 // Chỉ hiện khi bạn bè cũng sẽ thấy: bật ghi nguồn và bài KOC còn đăng.
@@ -281,6 +268,17 @@ export default function PollCreateRoute() {
                 );
               })}
             </View>
+          )}
+          {outfits.hasNextPage && (
+            <AppButton
+              title={t('Tải thêm outfit')}
+              variant="secondary"
+              loading={outfits.isFetchingNextPage}
+              onPress={() => void outfits.fetchNextPage()}
+            />
+          )}
+          {outfits.isFetchNextPageError && (
+            <Notice tone="error" text={outfits.error instanceof Error ? outfits.error.message : t('Không thể tải dữ liệu.')}/>
           )}
         </View>
 
@@ -413,88 +411,17 @@ export default function PollCreateRoute() {
             <StepBadge n={4}/>
             <AppText variant="headline" style={{ fontSize: 16, flex: 1 }}>{t('Gửi cho ai?')}</AppText>
           </View>
-          <View style={{ gap: spacing.xs }}>
-            {AUDIENCES.map((option) => {
-              const selected = audience === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => {
-                    haptic.select();
-                    setAudience(option.value);
-                  }}
-                  style={{
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    gap: spacing.sm,
-                    minHeight: 52,
-                    paddingHorizontal: spacing.md,
-                    borderRadius: radius.lg,
-                    borderWidth: 1.5,
-                    borderColor: selected ? brand.primary : colors.separator,
-                    backgroundColor: selected ? brand.secondary : colors.surface,
-                  }}
-                >
-                  <AppIcon name={option.icon} size={18} color={selected ? brand.primary : colors.secondaryLabel} />
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <AppText style={{ fontSize: 15, fontWeight: '700', color: colors.label }}>{option.label}</AppText>
-                    <AppText variant="caption">{option.hint}</AppText>
-                  </View>
-                  <AppIcon name={selected ? 'checkboxOn' : 'checkboxOff'} size={20} color={selected ? brand.primary : colors.secondaryLabel} />
-                </Pressable>
-              );
-            })}
-          </View>
-          {audience === 'public' && (
-            <AppText variant="caption">{t('Bình chọn hiện ở mục Bài đăng trên trang cá nhân của bạn với mọi bạn bè')}{FOLLOW_ENABLED && followerCount > 0 ? t(' và {0} người theo dõi', followerCount.toLocaleString(appLocale())) : ''}.
-            </AppText>
-          )}
-
-          {friends.length === 0 && audience !== 'public' ? (
-            <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.md, gap: spacing.sm }}>
-              <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Bạn chưa có bạn bè trên Fitsy.')}</AppText>
-              <AppButton title={t('Tìm bạn bè ngay')} variant="secondary" onPress={() => router.navigate('/(tabs)/friends')} />
-            </View>
-          ) : (audience === 'friends_except' || audience === 'specific') && (
-            <View style={{ gap: spacing.xs }}>
-              <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>
-                {audience === 'specific' ? t('Chọn người nhận · ') + chosen.length : t('Chạm để bỏ người không nhận · ') + excluded.length}
-              </AppText>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-                {friends.map((friend) => {
-                  const marked = audience === 'specific' ? chosen.includes(friend.id) : excluded.includes(friend.id);
-                  const receives = audience === 'specific' ? marked : !marked;
-                  return (
-                    <Pressable
-                      key={friend.id}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: receives }}
-                      accessibilityLabel={friend.name + (receives ? t(', nhận bình chọn') : t(', không nhận'))}
-                      onPress={() => toggleFriend(friend.id)}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        minHeight: 36,
-                        paddingHorizontal: 12,
-                        borderRadius: radius.full,
-                        backgroundColor: receives ? brand.primary : colors.groupedBackground,
-                        borderWidth: 1,
-                        borderColor: receives ? brand.primary : colors.separator,
-                      }}
-                    >
-                      <AppIcon name={receives ? 'check' : 'minus'} size={14} color={receives ? colors.onBrand : colors.secondaryLabel} />
-                      <AppText variant="caption" style={{ fontWeight: '700', color: receives ? colors.onBrand : colors.label, textDecorationLine: receives ? 'none' : 'line-through' }}>
-                        {friend.name}
-                      </AppText>
-                    </Pressable>
-                  );
-                })}
+          <AudiencePicker
+            value={audience}
+            onChange={setAudience}
+            friends={friends}
+            emptyFriends={
+              <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.md, gap: spacing.sm }}>
+                <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Bạn chưa có bạn bè trên Fitsy.')}</AppText>
+                <AppButton title={t('Tìm bạn bè ngay')} variant="secondary" onPress={() => router.navigate({ pathname: '/(tabs)/friends', params: { mode: 'friends' } })} />
               </View>
-            </View>
-          )}
+            }
+          />
         </View>
 
         {create.error && (
@@ -516,10 +443,8 @@ export default function PollCreateRoute() {
               create.mutate({
                 outfitIds: picked,
                 title: title.trim(),
-                audience,
                 ...(hours ? { hours } : {}),
-                ...(audience === 'friends_except' ? { excludedIds: excluded } : {}),
-                ...(audience === 'specific' ? { recipientIds: chosen } : {}),
+                ...audienceBody(audience),
               })
             }
           />

@@ -44,18 +44,21 @@ import {
 } from '@/services/looks-api';
 import { sendOutfitFeedback } from '@/services/feedback-api';
 import {
+  DEFAULT_WEATHER_INPUT,
   getDefaultVibe,
   recommendationsQueryKey,
   swapSlotGarment,
+  toWeatherInput,
   useOutfitRecommendations,
   type RecommendedOutfit,
+  type SlotName,
   type Vibe,
 } from '@/services/recommendation';
 import { saveWardrobeConsent, wardrobeConsentQueryKey } from '@/services/wardrobe-consent';
 import { CITIES, DEFAULT_CITY, describeWeather, fetchWeather, type City, type WeatherNow } from '@/services/weather';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
-import { t } from '@/i18n';
+import { t, tServer } from '@/i18n';
 
 const GPS_ID = 'gps';
 
@@ -68,6 +71,7 @@ let cardHasAnimatedOnce = false;
 // Tham chiếu cố định khi chưa tải xong, để useMemo phía dưới không tính lại mỗi lần render.
 const NO_SAVED_LOOKS: SavedLook[] = [];
 const NO_WORN_DAYS: WornDay[] = [];
+const NO_IDS: string[] = [];
 // Ghi bộ đã lưu / lịch sử chạy lần lượt theo thứ tự bấm, nên kết quả cuối khớp lần bấm cuối.
 const SAVED_LOOKS_WRITE = ['saved-looks', 'write'];
 const WORN_LOG_WRITE = ['worn-log', 'write'];
@@ -81,7 +85,23 @@ type WeatherCardProps = {
   onWeatherChange?: (weather: WeatherNow | null) => void;
   onApply: (ids: string[]) => void;
   onOpenWardrobe?: () => void;
+  /**
+   * `garments` là toàn bộ tủ đồ (đã tải hết các trang). Khi chưa hết, món không có trong danh sách
+   * có thể chỉ là chưa tải, không phải đã xoá.
+   */
+  garmentsComplete?: boolean;
+  /** Bộ đã lưu có món chưa tải: xin màn cha tải nốt tủ đồ. */
+  onNeedGarments?: () => void;
 };
+
+const outfitGarments = (outfit: RecommendedOutfit) => [
+  outfit.slots.tops,
+  outfit.slots.onepiece,
+  outfit.slots.bottoms,
+  outfit.slots.outerwear,
+  outfit.slots.shoes,
+  ...(outfit.slots.accessories ?? []),
+].filter((item): item is Garment => Boolean(item));
 
 /**
  * Thẻ "HÔM NAY MẶC GÌ?":
@@ -98,6 +118,8 @@ export function WeatherCard({
   onWeatherChange,
   onApply,
   onOpenWardrobe,
+  garmentsComplete = true,
+  onNeedGarments,
 }: WeatherCardProps) {
   const colors = useColors();
   const brand = useBrandColors();
@@ -371,14 +393,28 @@ export function WeatherCard({
     onWeatherChange?.(weather.data ?? null);
   }, [weather.data, onWeatherChange]);
 
-  // Bộ đã bỏ qua trong phiên: xem hết lô hiện tại thì xin lô mới không có các bộ này.
-  const skippedOutfitIdsRef = useRef<string[]>([]);
-  const [excludedOutfitIds, setExcludedOutfitIds] = useState<string[]>([]);
+  // Bộ đã bỏ qua trong phiên: xem hết lô hiện tại thì xin lô mới không có các bộ này. Danh sách gắn với
+  // tính chất và thời tiết đang xem: đổi một trong hai (hoặc chọn thành phố khác) thì bắt đầu lại từ đầu.
+  const weatherInput = weather.data ? toWeatherInput(weather.data) : DEFAULT_WEATHER_INPUT;
+  const exclusionContext = `${occasion}|${weatherInput.temperatureC}|${weatherInput.condition}`;
+  const skippedRef = useRef<{ context: string; ids: string[] }>({ context: '', ids: [] });
+  const skippedIds = () => {
+    if (skippedRef.current.context !== exclusionContext) skippedRef.current = { context: exclusionContext, ids: [] };
+    return skippedRef.current.ids;
+  };
+  const [exclusion, setExclusion] = useState<{ context: string; ids: string[] }>({ context: '', ids: [] });
+  const excludedOutfitIds = exclusion.context === exclusionContext ? exclusion.ids : NO_IDS;
+  const resetExclusions = () => {
+    skippedRef.current = { context: '', ids: [] };
+    setExclusion({ context: '', ids: [] });
+  };
 
   // Gợi ý do máy chủ chấm theo bộ luật (dùng chung với web); máy chủ tự trừ điểm món vừa mặc và cộng gu học được.
   const {
     outfits,
     gapInsights,
+    gaps,
+    noMatch,
     missingShoes,
     analysisConsent,
     isLoading: outfitsLoading,
@@ -419,39 +455,54 @@ export function WeatherCard({
     );
   }, [analysisConsent, queryClient]);
 
+  // Máy chủ quay lại từ đầu (lô mới có bộ đã bỏ qua): bắt đầu vòng mới, để lần hết lô sau chỉ bỏ các bộ
+  // của vòng này thay vì bỏ mọi bộ (khi đó máy chủ chỉ trả lại đúng lô đầu).
+  const outfitIdsKey = outfits.map((item) => item.id).join(',');
+  useEffect(() => {
+    if (!excludedOutfitIds.length || outfitsLoading || !outfitIdsKey) return;
+    if (outfitIdsKey.split(',').some((id) => excludedOutfitIds.includes(id))) {
+      skippedRef.current = { context: exclusionContext, ids: [] };
+    }
+  }, [outfitIdsKey, excludedOutfitIds, outfitsLoading, exclusionContext]);
+
   // Tính bộ đang xem ngay trong render: tìm theo id đã chọn, không còn thì về bộ tốt nhất.
   const selectedIndex = Math.max(0, outfits.findIndex((item) => item.id === selectedBaseId));
   const baseOutfit = outfits.length > 0 ? outfits[selectedIndex] : null;
 
+  const garmentIdSet = useMemo(() => new Set(garments.map((item) => item.id)), [garments]);
+  // Chỉ coi một món là đã xoá khi đã tải hết tủ đồ; chưa hết thì có thể món nằm ở trang chưa tải.
+  const knownMissing = (id: string) => garmentsComplete && !garmentIdSet.has(id);
+
   const activeOutfit = useMemo(() => {
     if (!baseOutfit) return null;
-    if (swapOverride && swapOverride.baseId === baseOutfit.id) {
-      // Kiểm tra xem mọi món trong bộ đã đổi vẫn còn trong garments
-      const swapped = swapOverride.outfit;
-      const swappedGarments = [
-        swapped.slots.tops,
-        swapped.slots.onepiece,
-        swapped.slots.bottoms,
-        swapped.slots.outerwear,
-        swapped.slots.shoes,
-        ...(swapped.slots.accessories ?? []),
-      ].filter((g): g is Garment => Boolean(g));
-
-      const allStillPresent = swappedGarments.every((sg) =>
-        garments.some((g) => g.id === sg.id)
-      );
-
-      if (allStillPresent) {
-        return swapped;
-      }
+    // Bộ đã đổi món chỉ hiện khi mọi món vẫn còn trong tủ (món vừa bị xoá thì quay về bộ gốc).
+    if (swapOverride && swapOverride.baseId === baseOutfit.id
+      && !outfitGarments(swapOverride.outfit).some((item) => garmentsComplete && !garmentIdSet.has(item.id))) {
+      return swapOverride.outfit;
     }
     return baseOutfit;
-  }, [baseOutfit, swapOverride, garments]);
+  }, [baseOutfit, swapOverride, garmentIdSet, garmentsComplete]);
+
+  // Bộ đã lưu có món chưa tải (tủ nhiều hơn một trang): xin tải nốt, không coi các món đó là đã xoá.
+  const savedLooksNeedGarments = !garmentsComplete && savedLooks.some((look) => look.garmentIds.some((id) => !garmentIdSet.has(id)));
+  useEffect(() => {
+    if (savedLooksNeedGarments) onNeedGarments?.();
+  }, [savedLooksNeedGarments, onNeedGarments]);
+
+  // Đổi món tại chỗ: một lượt mỗi lần; đổi bộ/tính chất/thành phố thì bỏ kết quả của lượt đang chờ.
+  const [swappingSlot, setSwappingSlot] = useState<SlotName | null>(null);
+  const swapSeqRef = useRef(0);
+  const resetSwap = () => {
+    swapSeqRef.current += 1;
+    setSwappingSlot(null);
+    setSwapOverride(null);
+  };
 
   const look = weather.data ? describeWeather(weather.data.code) : null;
 
   const applyCity = (id: string) => {
-    setSwapOverride(null);
+    resetSwap();
+    resetExclusions();
     setSelectedBaseId(null);
     setCityId(id);
     setPicking(false);
@@ -496,7 +547,8 @@ export function WeatherCard({
   };
 
   const handleOccasionChange = (next: Vibe) => {
-    setSwapOverride(null);
+    resetSwap();
+    resetExclusions();
     setSelectedBaseId(null);
     if (onOccasionChange) {
       onOccasionChange(next);
@@ -505,18 +557,35 @@ export function WeatherCard({
     }
   };
 
-  const handleSwapGarment = (slotCategory: 'tops' | 'bottoms' | 'onepiece' | 'outerwear' | 'shoes') => {
-    if (!activeOutfit || !baseOutfit) return;
-    const removed = activeOutfit.slots[slotCategory];
+  const handleSwapGarment = (slotCategory: SlotName) => {
+    if (!activeOutfit || !baseOutfit || swappingSlot) return;
+    const current = activeOutfit;
+    const removed = current.slots[slotCategory];
     const baseId = baseOutfit.id;
-    void swapSlotGarment(activeOutfit, slotCategory, occasion, weather.data ?? null)
+    const seq = ++swapSeqRef.current;
+    setSwappingSlot(slotCategory);
+    void swapSlotGarment(current, slotCategory, occasion, weather.data ?? null)
       .then((swapped) => {
-        if (!swapped) return;
-        // Món bị đổi đi là tín hiệu "không hợp" với phần còn lại của bộ.
-        if (removed) sendOutfitFeedback('swapped', outfitIds(activeOutfit), removed.id);
+        if (seq !== swapSeqRef.current) return;
+        if (!swapped) {
+          setLookNotice(t('Không còn món nào khác hợp để thay.'));
+          return;
+        }
+        // Bộ mới có món không còn trong tủ thì không hiện được: không ghi nhận đổi món.
+        if (outfitGarments(swapped).some((item) => knownMissing(item.id))) {
+          setLookNotice(t('Không đổi được món lúc này.'));
+          return;
+        }
         setSwapOverride({ baseId, outfit: swapped });
+        // Món bị đổi đi là tín hiệu "không hợp" với phần còn lại của bộ; chỉ gửi khi bộ mới đã hiện.
+        if (removed) sendOutfitFeedback('swapped', outfitIds(current), removed.id);
       })
-      .catch(() => setLookNotice(t('Không đổi được món lúc này.')));
+      .catch(() => {
+        if (seq === swapSeqRef.current) setLookNotice(t('Không đổi được món lúc này.'));
+      })
+      .finally(() => {
+        if (seq === swapSeqRef.current) setSwappingSlot(null);
+      });
   };
 
   const handleApply = () => {
@@ -583,19 +652,34 @@ export function WeatherCard({
     setLookNotice(t('Đã bỏ lưu một bộ.'));
   };
 
+  // Còn bộ khác để xem: lô có từ 2 bộ, hoặc lô sau khi bỏ qua chỉ còn 1 bộ (bấm tiếp thì quay lại lô đầu).
+  const canShowNext = !outfitsLoading && (outfits.length > 1 || (outfits.length === 1 && excludedOutfitIds.length > 0));
   const handleNextOutfit = () => {
-    if (outfits.length <= 1) return;
+    if (!baseOutfit || !canShowNext) return;
     haptic.light();
-    if (activeOutfit && activeIds.length > 0) sendOutfitFeedback('skipped', activeIds);
-    setSwapOverride(null);
-    if (baseOutfit && !skippedOutfitIdsRef.current.includes(baseOutfit.id)) skippedOutfitIdsRef.current.push(baseOutfit.id);
-    if (selectedIndex === outfits.length - 1) {
-      // Đã xem hết lô: xin lô mới bỏ các bộ đã lướt qua (lô mới về thì bộ tốt nhất hiện trước).
-      setExcludedOutfitIds([...skippedOutfitIdsRef.current]);
-      setSelectedBaseId(null);
+    const skipped = skippedIds();
+    // Mỗi bộ chỉ ghi "bỏ qua" một lần trong một vòng xem.
+    if (!skipped.includes(baseOutfit.id)) {
+      if (activeIds.length > 0) sendOutfitFeedback('skipped', activeIds);
+      skipped.push(baseOutfit.id);
+    }
+    resetSwap();
+    if (selectedIndex < outfits.length - 1) {
+      setSelectedBaseId(outfits[selectedIndex + 1].id);
       return;
     }
-    setSelectedBaseId(outfits[selectedIndex + 1].id);
+    setSelectedBaseId(null);
+    // Lô chỉ còn một bộ (máy chủ chưa nối thêm bộ từ đầu): quay lại lô đầu, bắt đầu vòng mới.
+    if (outfits.length <= 1) {
+      skippedRef.current = { context: exclusionContext, ids: [] };
+      setExclusion({ context: exclusionContext, ids: [] });
+      return;
+    }
+    // Đã xem hết lô: xin lô mới bỏ các bộ đã lướt qua (lô mới về thì bộ tốt nhất hiện trước).
+    // Danh sách trùng lô đang xem (máy chủ đã quay vòng): lô hiện tại là vòng mới, xem lại từ đầu.
+    const next = [...skipped];
+    if (next.join(',') === excludedOutfitIds.join(',')) skippedRef.current = { context: exclusionContext, ids: [] };
+    setExclusion({ context: exclusionContext, ids: next });
   };
 
   const goToWardrobe = () => {
@@ -645,6 +729,24 @@ export function WeatherCard({
         variant="caption"
         style={{ fontWeight: '700', color: usingGps ? colors.onBrand : colors.secondaryLabel }}>{t('Vị trí hiện tại')}</AppText>
     </Pressable>
+  );
+
+  // Ô thiếu khiến không ghép được bộ (thiếu giày vẫn có gợi ý phần quần áo).
+  const blockingGap = gaps.find((gap) => gap.slot !== 'shoes');
+  // "Bộ đã lưu" mở được cả khi gợi ý lỗi hoặc không có bộ nào.
+  const savedLooksStrip = (
+    <SavedLooks
+      looks={savedLooks}
+      garments={garments}
+      complete={garmentsComplete}
+      onApply={(look, items) => {
+        haptic.success();
+        // Chưa tải hết tủ đồ: gửi đủ id của bộ, phòng thử tự tải nốt món ở trang sau.
+        const ids = garmentsComplete ? items.map((item) => item.id) : look.garmentIds;
+        onApply(ids.slice(0, maxItems));
+      }}
+      onRemove={handleRemoveLook}
+    />
   );
 
   return (
@@ -868,6 +970,7 @@ export function WeatherCard({
               outfit={activeOutfit}
               onSwapGarment={handleSwapGarment}
               canSwap={garments.length > 1}
+              swappingSlot={swappingSlot}
               skipInitialAnimation={skipEntering}
             />
 
@@ -894,8 +997,9 @@ export function WeatherCard({
               <PressableScale
                 accessibilityRole="button"
                 accessibilityLabel={t('Xem bộ khác')}
+                accessibilityState={{ disabled: !canShowNext }}
                 scaleTo={0.97}
-                disabled={outfits.length <= 1}
+                disabled={!canShowNext}
                 onPress={handleNextOutfit}
                 style={{
                   flex: 1,
@@ -906,7 +1010,7 @@ export function WeatherCard({
                   backgroundColor: colors.surface,
                   borderWidth: 1,
                   borderColor: colors.separator,
-                  opacity: outfits.length <= 1 ? 0.5 : 1,
+                  opacity: canShowNext ? 1 : 0.5,
                 }}>
                 <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.label, fontWeight: '700', fontSize: 15 }}>{t('Bộ khác')}</AppText>
               </PressableScale>
@@ -946,22 +1050,14 @@ export function WeatherCard({
               </AppText>
             )}
 
-            <SavedLooks
-              looks={savedLooks}
-              garments={garments}
-              onApply={(_look, items) => {
-                haptic.success();
-                onApply(items.map((item) => item.id).slice(0, maxItems));
-              }}
-              onRemove={handleRemoveLook}
-            />
+            {savedLooksStrip}
 
             {/* 5. Gợi ý khác: dải thẻ nhỏ cuộn ngang (chỉ hiện khi có từ 2 bộ trở lên) */}
             <OutfitThumbnails
               outfits={outfits}
               selectedIndex={selectedIndex}
               onSelect={(index) => {
-                setSwapOverride(null);
+                resetSwap();
                 setSelectedBaseId(outfits[index]?.id ?? null);
               }}
             />
@@ -977,16 +1073,28 @@ export function WeatherCard({
               style={{ minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.full, backgroundColor: brand.primary }}>
               <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 15 }}>{t('Thử lại')}</AppText>
             </PressableScale>
+            {lookNotice && (
+              <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.secondaryLabel }}>
+                {lookNotice}
+              </AppText>
+            )}
+            {savedLooksStrip}
           </View>
         ) : (
           // Trạng thái tủ đồ rỗng hoặc thiếu món không thể gợi ý
           <View style={{ gap: spacing.sm, paddingVertical: spacing.xs }}>
             <AppText variant="subhead" style={{ color: colors.label }}>
-              {gapInsights.length > 0
-                ? `${gapInsights[0].title}. ${gapInsights[0].description}`
-                : t('Tủ đồ chưa đủ món để tạo gợi ý outfit.')}
+              {noMatch
+                ? t('Không tìm thấy outfit phù hợp.')
+                : gapInsights.length > 0
+                  ? `${gapInsights[0].title}. ${gapInsights[0].description}`
+                  : tServer(blockingGap?.message) ?? t('Tủ đồ chưa đủ món để tạo gợi ý outfit.')}
             </AppText>
-            {gapInsights.length > 0 && (
+            {noMatch ? (
+              <AppText variant="caption" style={{ color: colors.secondaryLabel }}>
+                {t('Tủ đồ có đủ món nhưng chưa bộ nào hợp tính chất và thời tiết này. Thử tính chất khác hoặc thêm món phù hợp.')}
+              </AppText>
+            ) : gapInsights.length > 0 && (
               <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{t('Gợi ý:')}{' '}{gapInsights[0].suggestedItem} ({gapInsights[0].benefitText})
               </AppText>
             )}
@@ -1009,6 +1117,12 @@ export function WeatherCard({
               <AppIcon name="plus" size={18} color={colors.onBrand} />
               <AppText variant="headline" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: colors.onBrand, fontWeight: '700', fontSize: 15 }}>{t('Thêm món đồ')}</AppText>
             </PressableScale>
+            {lookNotice && (
+              <AppText variant="caption" accessibilityLiveRegion="polite" style={{ color: colors.secondaryLabel }}>
+                {lookNotice}
+              </AppText>
+            )}
+            {savedLooksStrip}
           </View>
         )}
       </Animated.View>

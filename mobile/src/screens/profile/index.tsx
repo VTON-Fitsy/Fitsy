@@ -157,7 +157,7 @@ export function ProfileScreen() {
           {/* KOL/KOC chỉ thấy tổng số người theo dõi, không có danh sách. */}
           {isCreator
             ? FOLLOW_ENABLED && <ProfileStat value={social.data.followerCount ?? 0} label={t('Người theo dõi')}/>
-            : <ProfileStat value={social.data.friends.length} label={t('Bạn bè')} onPress={() => router.push('/friends')}/>}
+            : <ProfileStat value={social.data.friends.length} label={t('Bạn bè')} onPress={() => router.navigate({ pathname: '/(tabs)/friends', params: { mode: 'friends' } })}/>}
           {FOLLOW_ENABLED && (!isKoc || following.length > 0) && <ProfileStat value={following.length} label={t('Đang theo dõi')} onPress={() => router.push('/follows')}/>}
         </View>}
       </View>

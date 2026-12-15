@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { useState, type ReactNode } from 'react';
-import { Pressable, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -20,6 +20,8 @@ type OutfitPreviewProps = {
   outfit: RecommendedOutfit;
   onSwapGarment: (slotCategory: SlotCategory) => void;
   canSwap?: boolean;
+  /** Ô đang chờ máy chủ đổi món: hiện vòng chờ ở ô đó và khoá đổi món tới khi xong. */
+  swappingSlot?: SlotCategory | null;
   /** Mở lại màn đã có dữ liệu: không chạy hiệu ứng hiện ảnh lần đầu (đổi món sau đó vẫn có hiệu ứng). */
   skipInitialAnimation?: boolean;
 };
@@ -49,7 +51,7 @@ const tileStyle: ViewStyle = {
   justifyContent: 'center',
 };
 
-export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipInitialAnimation = false }: OutfitPreviewProps) {
+export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingSlot = null, skipInitialAnimation = false }: OutfitPreviewProps) {
   const colors = useColors();
   const brand = useBrandColors();
   const { session } = useAuth();
@@ -77,6 +79,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
   const scoreLabel = outfitScoreLabel(outfit);
 
   const handleSwap = (category: SlotCategory) => {
+    if (swappingSlot) return;
     haptic.light();
     onSwapGarment(category);
   };
@@ -103,17 +106,27 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, skipIniti
         {visible.map(({ category, garment }): ReactNode => {
           const label = CATEGORY_NAMES[category];
           if (swapAllowed && category !== 'accessories') {
+            const swapping = swappingSlot === category;
             return (
               <PressableScale
                 key={category}
                 accessibilityRole="button"
                 accessibilityLabel={t('Đổi {0}, đang là {1}', label, garment.name)}
                 accessibilityHint={t('Chạm để đổi món khác trong tủ đồ')}
+                accessibilityState={{ busy: swapping, disabled: Boolean(swappingSlot) }}
+                disabled={Boolean(swappingSlot)}
                 scaleTo={0.97}
                 hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 onPress={() => handleSwap(category)}
                 style={[tileStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
                 {tileImage(garment)}
+                {swapping && (
+                  <View
+                    pointerEvents="none"
+                    style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, opacity: 0.75 }}>
+                    <ActivityIndicator size="small" color={brand.primary as string} />
+                  </View>
+                )}
               </PressableScale>
             );
           }

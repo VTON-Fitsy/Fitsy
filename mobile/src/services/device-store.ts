@@ -59,6 +59,10 @@ export async function writeWeatherCity(id: string) {
   await authStorage.setItem(WEATHER_CITY_KEY, id).catch(() => undefined);
 }
 
+export async function clearWeatherCity() {
+  await authStorage.removeItem(WEATHER_CITY_KEY).catch(() => undefined);
+}
+
 const WEATHER_PLACE_KEY = 'fitsy.weather-place';
 export type SavedPlace = { name: string; latitude: number; longitude: number; savedAt: number };
 
@@ -166,6 +170,10 @@ export async function readWardrobePageSize(): Promise<WardrobePageSize> {
 
 export async function writeWardrobePageSize(size: WardrobePageSize) {
   await authStorage.setItem(WARDROBE_PAGE_SIZE_KEY, String(size)).catch(() => undefined);
+}
+
+export async function clearWardrobePageSize() {
+  await authStorage.removeItem(WARDROBE_PAGE_SIZE_KEY).catch(() => undefined);
 }
 
 const lastRecommendationsKey = (userId: string) => 'fitsy.last-recommendations.' + userId;

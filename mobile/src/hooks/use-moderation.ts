@@ -4,6 +4,7 @@ import { Alert, Platform } from 'react-native';
 
 import { apiRequest } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
+import { storeSocialSnapshot } from '@/services/social-cache';
 import type { SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
 
@@ -23,14 +24,15 @@ const postSocial = (action: string, body: Record<string, unknown>) => apiRequest
 
 /**
  * Menu "…" cho nội dung của người khác (Báo cáo, Chặn) và xác nhận xoá cho nội dung của mình.
- * onBlocked: chạy sau khi chặn thành công (vd. rời trang cá nhân không còn xem được).
+ * onBlocked: chạy sau khi chặn thành công. Trang cá nhân của người khác tự đóng khi người đó bị chặn (app/user/[id].tsx).
  */
 export function useModeration() {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: ({ action, body }: { action: string; body: Record<string, unknown> }) => postSocial(action, body),
     onSuccess: (snapshot) => {
-      queryClient.setQueryData(['social'], snapshot);
+      // Huỷ lượt tải ['social'] đang chạy trước khi ghi, để bài vừa xoá/ẩn/chặn không hiện lại.
+      void storeSocialSnapshot(queryClient, snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-profile'] });
     },
     onError: (error) => Alert.alert(t('Thao tác thất bại.'), error instanceof Error ? error.message : undefined),

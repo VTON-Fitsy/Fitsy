@@ -1,114 +1,282 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, Stack } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
+import { router, Stack, useNavigation } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { Notice } from '@/components/notice';
+import { PressableScale } from '@/components/pressable-scale';
 import { SegmentedControl } from '@/components/segmented-control';
+import { useIsKoc } from '@/hooks/use-account-role';
 import { apiRequest } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
-import type { SocialSnapshot } from '@/types/api';
+import type { SocialGroup, SocialPerson, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
 
 const MAX_IMAGES = 3;
-type Visibility = 'friends' | 'private';
-const VISIBILITY_OPTIONS = [
-  { value: 'friends', label: t('Bạn bè') },
-  { value: 'private', label: t('Chỉ mình tôi') },
-] as const satisfies readonly { value: Visibility; label: string }[];
+type Kind = 'post' | 'poll';
+type Visibility = 'private' | 'friends' | 'groups';
+/** Máy chủ gửi kèm thành viên nhóm (FriendGroup); kiểu chung của app chưa khai báo trường này. */
+type GroupWithMembers = SocialGroup & { members?: SocialPerson[] };
+const KIND_OPTIONS = [
+  { value: 'post', label: t('Đăng ảnh') },
+  { value: 'poll', label: t('Tạo bình chọn') },
+] as const satisfies readonly { value: Kind; label: string }[];
+const VISIBILITY_LABEL: Record<Visibility, string> = { private: t('Chỉ mình tôi'), friends: t('Bạn bè'), groups: t('Nhóm') };
+const POLL_HOURS = [1, 2, 3, 6, 12, 24] as const;
 
-/** Đăng 1–3 ảnh outfit lên bảng tin (bạn bè hoặc chỉ mình tôi). Máy chủ nén ảnh. */
+/**
+ * Đăng 1–3 ảnh outfit lên bảng tin, hoặc tạo bình chọn bằng 2–3 ảnh (như PostComposer trên web).
+ * Ảnh được thu nhỏ ngay khi chọn rồi mới kiểm dung lượng; máy chủ nén tiếp.
+ * Đóng màn (Huỷ, vuốt xuống) khi đang tải sẽ huỷ request.
+ */
 export default function PostCreateRoute() {
   const colors = useColors();
   const brand = useBrandColors();
   const queryClient = useQueryClient();
+  const isKoc = useIsKoc();
+  const navigation = useNavigation();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
+  const [kind, setKind] = useState<Kind>('post');
   const [caption, setCaption] = useState('');
-  const [visibility, setVisibility] = useState<Visibility>(() => social.data?.me.defaultVisibility === 'private' ? 'private' : 'friends');
+  const [hours, setHours] = useState<number>(24);
+  // Chưa chọn thì theo quyền mặc định trong Cài đặt; snapshot chưa tải thì "Chỉ mình tôi" như web.
+  const [chosenVisibility, setChosenVisibility] = useState<Visibility | null>(null);
+  const [groupIds, setGroupIds] = useState<string[]>([]);
   const [pickError, setPickError] = useState('');
+  const [formError, setFormError] = useState('');
+  const [preparing, setPreparing] = useState(false);
+
+  // Huỷ request tải ảnh khi màn đóng, và không điều hướng từ một màn đã đóng.
+  const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      abortRef.current?.abort();
+    };
+  }, []);
+
+  const groups: GroupWithMembers[] = social.data?.groups ?? [];
+  const defaultVisibility: Visibility = social.data?.me.defaultVisibility ?? 'private';
+  const wanted = chosenVisibility ?? defaultVisibility;
+  // Bình chọn không có "Chỉ mình tôi"; không có nhóm thì không có "Nhóm".
+  const visibilityValues: Visibility[] = [
+    ...(kind === 'post' ? ['private' as const] : []),
+    'friends',
+    ...(groups.length > 0 || wanted === 'groups' ? ['groups' as const] : []),
+  ];
+  const visibility: Visibility = visibilityValues.includes(wanted) ? wanted : 'friends';
+  const visibilityOptions = visibilityValues.map((value) => ({ value, label: VISIBILITY_LABEL[value] }));
 
   const pick = async () => {
     setPickError('');
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.9,
-      allowsMultipleSelection: true,
-      selectionLimit: MAX_IMAGES,
-    });
+    setFormError('');
+    let result: ImagePicker.ImagePickerResult;
+    try {
+      result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.9,
+        allowsMultipleSelection: true,
+        selectionLimit: MAX_IMAGES - assets.length,
+      });
+    } catch {
+      setPickError(t('Không thể mở thư viện ảnh.'));
+      return;
+    }
     if (result.canceled) return;
-    const usable = result.assets.filter((asset) => {
-      try { imageUploadFile(asset, 'outfit.jpg'); return true; } catch { return false; }
-    }).slice(0, MAX_IMAGES);
-    if (usable.length < result.assets.length) setPickError(t('Ảnh cần có định dạng JPG, PNG hoặc WebP.'));
-    setAssets(usable);
+    setPreparing(true);
+    try {
+      // Thu nhỏ (và đổi HEIC sang JPEG) trước, rồi mới kiểm định dạng và dung lượng 10 MB.
+      const prepared = await Promise.all(result.assets.slice(0, MAX_IMAGES - assets.length).map(shrinkForUpload));
+      if (!mountedRef.current) return;
+      const usable: ImagePicker.ImagePickerAsset[] = [];
+      let firstError = '';
+      for (const asset of prepared) {
+        try {
+          imageUploadFile(asset, 'outfit.jpg');
+          usable.push(asset);
+        } catch (error) {
+          if (!firstError) firstError = error instanceof Error ? error.message : t('Không thể đọc ảnh.');
+        }
+      }
+      if (firstError) setPickError(firstError);
+      setAssets((current) => [...current, ...usable].slice(0, MAX_IMAGES));
+    } finally {
+      if (mountedRef.current) setPreparing(false);
+    }
+  };
+
+  const removeAsset = (index: number) => {
+    haptic.select();
+    setAssets((current) => current.filter((_, position) => position !== index));
+    setFormError('');
+  };
+
+  const changeKind = (next: Kind) => {
+    setKind(next);
+    setFormError('');
   };
 
   const publish = useMutation({
     mutationFn: async () => {
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
       const form = new FormData();
+      // Ảnh đã được thu nhỏ lúc chọn; gọi lại chỉ để chắc chắn (ảnh đã nhỏ thì trả nguyên).
       const prepared = await Promise.all(assets.map(shrinkForUpload));
+      if (controller.signal.aborted) throw new Error(t('Đã huỷ.'));
       prepared.forEach((asset, index) => form.append('images', imageUploadFile(asset, `outfit-${index + 1}.jpg`)));
-      form.append('kind', 'post');
-      form.append('caption', caption.trim());
+      form.append('kind', kind);
+      form.append(kind === 'poll' ? 'title' : 'caption', caption.trim());
       form.append('visibility', visibility);
-      form.append('groupIds', '[]');
+      form.append('groupIds', JSON.stringify(visibility === 'groups' ? groupIds : []));
+      // Bình chọn gửi bạn bè: để trống thì máy chủ gửi cho mọi bạn bè hiện tại; nhóm thì máy chủ tự lấy thành viên.
       form.append('recipientIds', '[]');
-      return apiRequest<SocialSnapshot>('/api/social/publish', { method: 'POST', body: form, timeoutMs: 120_000 });
+      form.append('hours', String(hours));
+      return apiRequest<SocialSnapshot>('/api/social/publish', { method: 'POST', body: form, timeoutMs: 120_000, signal: controller.signal });
     },
     onSuccess: (snapshot) => {
-      haptic.success();
       void storeSocialSnapshot(queryClient, snapshot);
-      router.back();
     },
   });
 
+  const submit = () => {
+    if (isKoc) return;
+    if (!assets.length || (kind === 'poll' && assets.length < 2)) {
+      setFormError(kind === 'poll' ? t('Bình chọn cần 2–3 ảnh.') : t('Hãy chọn ít nhất một ảnh.'));
+      return;
+    }
+    if (visibility === 'groups' && !groupIds.length) { setFormError(t('Hãy chọn ít nhất một nhóm.')); return; }
+    if (kind === 'poll') {
+      const me = social.data?.me.id;
+      const chosenGroups = groups.filter((group) => groupIds.includes(group.id));
+      const knowsMembers = chosenGroups.every((group) => Array.isArray(group.members));
+      const recipients = visibility === 'groups'
+        ? (knowsMembers ? chosenGroups.flatMap((group) => group.members ?? []).filter((person) => person.id !== me).length : 1)
+        : social.data ? social.data.friends.length : 1;
+      if (!recipients) { setFormError(t('Bạn cần có bạn bè hoặc thành viên nhóm để tạo bình chọn.')); return; }
+    }
+    setFormError('');
+    publish.mutate(undefined, {
+      // Chỉ chạy khi màn còn mở: màn đã đóng thì không gọi router.back() (sẽ đóng nhầm màn khác).
+      onSuccess: () => {
+        if (!mountedRef.current || !navigation.isFocused()) return;
+        haptic.success();
+        router.back();
+      },
+    });
+  };
+
+  if (isKoc) {
+    return <>
+      <Stack.Screen options={{ title: t('Đăng ảnh') }}/>
+      <View style={{ flex: 1, padding: spacing.md, backgroundColor: colors.background }}>
+        <Notice tone="error" text={t('Tài khoản KOL/KOC không dùng được tính năng này.')}/>
+      </View>
+    </>;
+  }
+
+  const busy = publish.isPending || preparing;
   return <>
-    <Stack.Screen options={{ title: t('Đăng ảnh') }}/>
+    <Stack.Screen options={{ title: kind === 'poll' ? t('Tạo bình chọn') : t('Đăng ảnh') }}/>
     <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={{ padding: spacing.md, gap: spacing.md, paddingBottom: spacing.xxl }}>
-      <Pressable
+      <SegmentedControl options={KIND_OPTIONS} value={kind} onChange={changeKind} stretch/>
+      {assets.length > 0 && <View style={{ flexDirection: 'row', gap: spacing.xs, width: '100%' }}>
+        {assets.map((asset, index) => <View key={asset.uri} style={{ flex: 1 }}>
+          <Image
+            accessibilityLabel={t('Ảnh outfit {0}', index + 1)}
+            source={{ uri: asset.uri }}
+            style={{ width: '100%', aspectRatio: 3 / 4, borderRadius: radius.md }}
+            contentFit="cover"/>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('Bỏ ảnh outfit {0}', index + 1)}
+            hitSlop={8}
+            disabled={publish.isPending}
+            onPress={() => removeAsset(index)}
+            style={{ position: 'absolute', top: 6, right: 6, width: 30, height: 30, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.6)' }}>
+            <AppIcon name="close" size={16} color={colors.onBrand}/>
+          </Pressable>
+        </View>)}
+      </View>}
+      {assets.length < MAX_IMAGES && <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t('Chọn 1–3 ảnh outfit')}
+        accessibilityLabel={assets.length ? t('Thêm ảnh ({0}/3)', assets.length) : t('Chọn 1–3 ảnh outfit')}
+        accessibilityState={{ busy: preparing, disabled: busy }}
+        disabled={busy}
         onPress={() => void pick()}
-        style={{ minHeight: 180, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
-        {assets.length
-          ? <View style={{ flexDirection: 'row', gap: spacing.xs, width: '100%' }}>
-              {assets.map((asset) => <Image key={asset.uri} source={{ uri: asset.uri }} style={{ flex: 1, aspectRatio: 3 / 4, borderRadius: radius.md }} contentFit="cover"/>)}
-            </View>
+        style={{ minHeight: assets.length ? 72 : 180, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
+        {preparing
+          ? <ActivityIndicator color={brand.primary}/>
           : <View style={{ alignItems: 'center', gap: spacing.xs }}>
               <AppIcon name="gallery" size={28} color={brand.primary}/>
-              <AppText variant="headline">{t('Chọn 1–3 ảnh outfit')}</AppText>
+              <AppText variant="headline">{assets.length ? t('Thêm ảnh ({0}/3)', assets.length) : t('Chọn 1–3 ảnh outfit')}</AppText>
             </View>}
-      </Pressable>
+      </Pressable>}
       {pickError ? <Notice tone="error" text={pickError}/> : null}
       <TextInput
-        accessibilityLabel={t('Nội dung')}
+        accessibilityLabel={kind === 'poll' ? t('Câu hỏi') : t('Nội dung')}
         value={caption}
         onChangeText={setCaption}
-        maxLength={500}
+        maxLength={kind === 'poll' ? 120 : 500}
         multiline
-        placeholder={t('Viết vài dòng về outfit…')}
+        placeholder={kind === 'poll' ? t('Mình nên chọn bộ nào?') : t('Viết vài dòng về outfit…')}
         placeholderTextColor={colors.secondaryLabel}
         style={{ minHeight: 88, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 16, textAlignVertical: 'top' }}/>
       <View style={{ gap: spacing.xs }}>
         <AppText variant="subhead">{t('Quyền riêng tư')}</AppText>
-        <SegmentedControl options={VISIBILITY_OPTIONS} value={visibility} onChange={setVisibility} stretch/>
+        <SegmentedControl options={visibilityOptions} value={visibility} onChange={(next) => { setChosenVisibility(next); setFormError(''); }} stretch/>
+        {visibility === 'groups' && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs }}>
+          {groups.map((group) => <Chip
+            key={group.id}
+            label={group.name}
+            active={groupIds.includes(group.id)}
+            onPress={() => setGroupIds((current) => current.includes(group.id) ? current.filter((id) => id !== group.id) : [...current, group.id])}/>)}
+        </View>}
       </View>
+      {kind === 'poll' && <View style={{ gap: spacing.xs }}>
+        <AppText variant="subhead">{t('Thời hạn')}</AppText>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          {POLL_HOURS.map((value) => <Chip key={value} label={value === 24 ? t('1 ngày') : t('{0} giờ', value)} active={hours === value} onPress={() => setHours(value)}/>)}
+        </View>
+      </View>}
+      {formError ? <Notice tone="error" text={formError}/> : null}
       {publish.error && <Notice tone="error" text={publish.error instanceof Error ? publish.error.message : t('Không thể đăng outfit.')}/>}
-      <AppButton title={t('Đăng outfit')} loading={publish.isPending} loadingTitle={t('Đang tải…')} disabled={!assets.length} onPress={() => publish.mutate()}/>
+      <AppButton
+        title={kind === 'poll' ? t('Đăng bình chọn') : t('Đăng outfit')}
+        loading={publish.isPending}
+        loadingTitle={t('Đang tải…')}
+        disabled={!assets.length || preparing}
+        onPress={submit}/>
     </KeyboardScrollView>
   </>;
+}
+
+function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const brand = useBrandColors();
+  return <PressableScale
+    accessibilityRole="button"
+    accessibilityState={{ selected: active }}
+    onPress={() => { haptic.select(); onPress(); }}
+    scaleTo={0.94}
+    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.primary : colors.surface }}>
+    <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{label}</AppText>
+  </PressableScale>;
 }

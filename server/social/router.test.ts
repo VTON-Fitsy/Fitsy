@@ -112,3 +112,46 @@ describe('withoutKocSnapshot (luồng KOC tắt)', () => {
     }
   })
 })
+
+describe('social router /publish (KOC)', () => {
+  const start = async (role: PublicUser['role']) => {
+    const store = { snapshot: vi.fn(async () => ({ posts: [] })), act: vi.fn(async () => ({ posts: [] })) }
+    const images = { save: vi.fn(async () => 'saved.webp'), publicUrl: vi.fn((key: string) => `/uploads/${key}`) }
+    const app = express()
+    app.use((request, _response, next) => { request.authUser = { ...user, role }; next() })
+    app.use('/api/social', createSocialRouter(store as unknown as SocialService, images as unknown as ImageStorage))
+    const server = app.listen(0)
+    await new Promise<void>(resolve => server.once('listening', () => resolve()))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/social/publish`
+    return { store, images, server, url }
+  }
+
+  it('từ chối tài khoản KOC trước khi nhận, nén hay lưu ảnh', async () => {
+    const { store, images, server, url } = await start('koc')
+    try {
+      const form = new FormData()
+      form.append('images', new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: 'image/jpeg' }), 'outfit.jpg')
+      form.append('kind', 'post')
+      const response = await fetch(url, { method: 'POST', body: form })
+      expect(response.status).toBe(403)
+      expect(await response.json()).toEqual({ message: 'Tài khoản KOL/KOC không dùng được tính năng này.' })
+      expect(images.save).not.toHaveBeenCalled()
+      expect(store.act).not.toHaveBeenCalled()
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+
+  it('người dùng thường vẫn vào luồng đăng (thiếu ảnh thì báo 400)', async () => {
+    const { store, server, url } = await start('user')
+    try {
+      const form = new FormData()
+      form.append('kind', 'post')
+      const response = await fetch(url, { method: 'POST', body: form })
+      expect(response.status).toBe(400)
+      expect(store.act).not.toHaveBeenCalled()
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  })
+})

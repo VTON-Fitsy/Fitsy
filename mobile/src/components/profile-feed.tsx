@@ -20,10 +20,12 @@ import { t } from '@/i18n';
 
 /**
  * Mục "Bài đăng" trên trang cá nhân: bình chọn (mới nhất trước) rồi lưới ảnh đã đăng.
- * Chạm một bình chọn mở màn bình chọn, nơi người nhận quẹt chọn và chủ xem kết quả.
+ * Chạm một bình chọn mở đúng bình chọn đó trên màn bình chọn, nơi người nhận quẹt chọn và chủ xem kết quả.
  * Ô của bài KOC đã duyệt mở màn chi tiết bài (món, Mua, Phối lại); ô khác mở trình xem ảnh.
+ * onBlocked: chạy sau khi chặn chủ một bài/bình chọn qua menu "…". Không cần truyền trên trang cá nhân của người
+ * khác: app/user/[id].tsx tự đóng khi người đó vào danh sách chặn.
  */
-export function ProfileFeed({ polls, posts, viewerId, emptyText }: { polls: SocialPoll[]; posts: SocialPost[]; viewerId?: string; emptyText?: string }) {
+export function ProfileFeed({ polls, posts, viewerId, emptyText, onBlocked }: { polls: SocialPoll[]; posts: SocialPost[]; viewerId?: string; emptyText?: string; onBlocked?: () => void }) {
   const now = useNow(60_000);
   const kocEnabled = useFeature('koc');
   const imagePosts = posts.filter((post) => post.imageUrls.length > 0);
@@ -39,14 +41,14 @@ export function ProfileFeed({ polls, posts, viewerId, emptyText }: { polls: Soci
   if (!polls.length && !imagePosts.length) return <GridEmpty title={t('Chưa có bài đăng')} text={emptyText}/>;
   return <View style={{ gap: spacing.md }}>
     {polls.length > 0 && <View style={{ gap: spacing.sm, paddingHorizontal: spacing.md }}>
-      {[...polls].sort((a, b) => b.createdAt - a.createdAt).map((poll) => <PollSummaryCard key={poll.id} poll={poll} now={now} viewerId={viewerId} withMenu={Boolean(viewerId)}/>)}
+      {[...polls].sort((a, b) => b.createdAt - a.createdAt).map((poll) => <PollSummaryCard key={poll.id} poll={poll} now={now} viewerId={viewerId} withMenu={Boolean(viewerId)} onBlocked={onBlocked}/>)}
     </View>}
-    {imagePosts.length > 0 && <PostGrid posts={imagePosts} kocItemCounts={kocItemCounts} viewerId={viewerId}/>}
+    {imagePosts.length > 0 && <PostGrid posts={imagePosts} kocItemCounts={kocItemCounts} viewerId={viewerId} onBlocked={onBlocked}/>}
   </View>;
 }
 
 /** Lưới 3 cột ảnh bìa bài đăng (tỉ lệ 3:4). Bài KOC có nhãn số món ở góc. */
-function PostGrid({ posts, kocItemCounts, viewerId }: { posts: SocialPost[]; kocItemCounts: Map<string, number>; viewerId?: string }) {
+function PostGrid({ posts, kocItemCounts, viewerId, onBlocked }: { posts: SocialPost[]; kocItemCounts: Map<string, number>; viewerId?: string; onBlocked?: () => void }) {
   const colors = useColors();
   const moderation = useModeration();
   const { session } = useAuth();
@@ -82,7 +84,7 @@ function PostGrid({ posts, kocItemCounts, viewerId }: { posts: SocialPost[]; koc
           disabled={moderation.pending}
           onPress={() => post.owner.id === viewerId
             ? moderation.confirmDelete('post', post.id)
-            : moderation.openMenu({ ownerId: post.owner.id, ownerName: post.owner.name, kind: 'post', id: post.id })}
+            : moderation.openMenu({ ownerId: post.owner.id, ownerName: post.owner.name, kind: 'post', id: post.id }, onBlocked)}
           style={{ position: 'absolute', top: 4, right: 4, width: 28, height: 28, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.45)' }}>
           <AppText style={{ fontSize: 16, lineHeight: 18, fontWeight: '700', color: colors.onBrand }}>…</AppText>
         </Pressable>}
@@ -93,7 +95,9 @@ function PostGrid({ posts, kocItemCounts, viewerId }: { posts: SocialPost[]; koc
 
 const AUDIENCE_LABEL = { public: t('Công khai'), friends: t('Bạn bè'), friends_except: t('Bạn bè ngoại trừ'), specific: t('Cụ thể') } as const;
 
-export function PollSummaryCard({ poll, now, viewerId, withMenu = false }: { poll: SocialPoll; now: number; viewerId?: string; withMenu?: boolean }) {
+
+/** onBlocked: chỉ truyền khi màn đang mở là nội dung của chủ bình chọn (vd. trang cá nhân) và cần rời đi sau khi chặn. */
+export function PollSummaryCard({ poll, now, viewerId, withMenu = false, onBlocked }: { poll: SocialPoll; now: number; viewerId?: string; withMenu?: boolean; onBlocked?: () => void }) {
   const colors = useColors();
   const moderation = useModeration();
   const brand = useBrandColors();
@@ -108,7 +112,7 @@ export function PollSummaryCard({ poll, now, viewerId, withMenu = false }: { pol
   return <PressableScale
     accessibilityRole="button"
     accessibilityLabel={t('Bình chọn {0}. {1}. {2}', poll.title, status, voteLine)}
-    onPress={() => router.push('/polls')}
+    onPress={() => router.push({ pathname: '/polls', params: { poll: poll.id } })}
     scaleTo={0.98}
     style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
@@ -124,7 +128,7 @@ export function PollSummaryCard({ poll, now, viewerId, withMenu = false }: { pol
             disabled={moderation.pending}
             onPress={() => isOwner
               ? moderation.openOwnPollMenu(poll.id, poll.title, !ended)
-              : moderation.openMenu({ ownerId: poll.owner.id, ownerName: poll.owner.name, kind: 'poll', id: poll.id })}
+              : moderation.openMenu({ ownerId: poll.owner.id, ownerName: poll.owner.name, kind: 'poll', id: poll.id }, onBlocked)}
             style={{ width: 28, height: 22, alignItems: 'flex-end', justifyContent: 'center' }}>
             <AppText style={{ fontSize: 18, lineHeight: 20, fontWeight: '700', color: colors.secondaryLabel }}>…</AppText>
           </Pressable>

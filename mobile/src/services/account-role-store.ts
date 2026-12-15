@@ -14,3 +14,8 @@ export async function readRememberedRole(userId: string): Promise<AccountRole | 
 export async function rememberRole(userId: string, role: AccountRole) {
   await authStorage.setItem(roleKey(userId), role).catch(() => undefined);
 }
+
+/** Quên role đã lưu của một tài khoản (khi đăng xuất). */
+export async function forgetRole(userId: string) {
+  await authStorage.removeItem(roleKey(userId)).catch(() => undefined);
+}

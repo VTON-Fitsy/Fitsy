@@ -1,5 +1,6 @@
+import * as SecureStore from 'expo-secure-store';
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { Appearance, useColorScheme } from 'react-native';
+import { Appearance, Platform, useColorScheme } from 'react-native';
 
 import { authStorage } from '@/services/auth-storage';
 import { darkBrand, darkColors, lightBrand, lightColors, ThemeContext, type ThemeValue } from './colors';
@@ -21,14 +22,30 @@ const SchemePreferenceContext = createContext<SchemePreferenceValue>({ preferenc
 const isPreference = (value: unknown): value is SchemePreference => value === 'system' || value === 'light' || value === 'dark';
 
 /**
+ * Đọc đồng bộ lựa chọn đã lưu ngay lúc dựng app (giống ngôn ngữ trong `i18n.ts`), để màn đầu tiên
+ * sau splash đã đúng chế độ sáng/tối, không nháy theo chế độ của hệ thống rồi mới đổi.
+ * Cùng khoá và cùng kho với `authStorage` (giá trị ngắn nên luôn lưu thẳng dưới khoá này).
+ */
+function readSavedPreference(): SchemePreference | null {
+  try {
+    const saved = Platform.OS === 'web' ? globalThis.localStorage?.getItem(STORAGE_KEY) ?? null : SecureStore.getItem(STORAGE_KEY);
+    return isPreference(saved) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Chế độ sáng/tối của app: người dùng chọn Sáng, Tối hoặc Theo hệ thống (lưu trên máy).
  * Đồng thời báo cho phần native (Alert, bàn phím, thanh trạng thái) theo cùng chế độ qua `Appearance.setColorScheme`.
  */
 export function SchemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPreferenceState] = useState<SchemePreference>('system');
+  const [preference, setPreferenceState] = useState<SchemePreference>(() => readSavedPreference() ?? 'system');
   const system = useColorScheme();
 
   useEffect(() => {
+    // Phòng khi đọc đồng bộ không được (vd. kho chưa sẵn sàng): đọc lại kiểu bất đồng bộ như trước.
+    if (readSavedPreference() !== null) return;
     let cancelled = false;
     void authStorage.getItem(STORAGE_KEY).catch(() => null).then((saved) => {
       if (!cancelled && isPreference(saved)) setPreferenceState(saved);

@@ -29,6 +29,17 @@ export function AppHeader() {
   // Nhóm thông báo đã tắt trong Cài đặt → Thông báo thì không hiện và không tính vào số chưa đọc.
   const notifications = filterNotifications(social.data?.notifications ?? [], prefs);
   const unread = notifications.filter((item) => !item.read).length;
+  // T10: lời mời kết bạn mở thẳng mục Bạn bè (có lời mời đã nhận), không phải Bảng tin.
+  const openFriends = () => {
+    setNotificationsOpen(false);
+    router.navigate({ pathname: '/(tabs)/friends', params: { mode: 'friends' } });
+  };
+  // T14: mở đúng bình chọn của thông báo, như web /bang-tin?poll=<id>.
+  const openPolls = (pollId?: string) => {
+    setNotificationsOpen(false);
+    if (pollId) router.push({ pathname: '/polls', params: { poll: pollId } });
+    else router.push('/polls');
+  };
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md }}>
@@ -51,8 +62,8 @@ export function AppHeader() {
         visible={notificationsOpen}
         notifications={notifications}
         onClose={() => setNotificationsOpen(false)}
-        onOpenFriends={() => { setNotificationsOpen(false); router.navigate('/(tabs)/friends'); }}
-        onOpenPolls={() => { setNotificationsOpen(false); router.push('/polls'); }}
+        onOpenFriends={openFriends}
+        onOpenPolls={openPolls}
       />
     </View>
   );

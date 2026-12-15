@@ -1,14 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, Switch, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, Switch, TextInput, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { Notice } from '@/components/notice';
-import { apiRequest } from '@/services/api-client';
+import { ApiError, apiRequest } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
@@ -36,20 +36,41 @@ export default function ReportRoute() {
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [detail, setDetail] = useState('');
   const [alsoBlock, setAlsoBlock] = useState(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const submit = useMutation({
     mutationFn: async () => {
       if (!params.targetId || !reason) throw new Error(t('Hãy chọn lý do báo cáo.'));
       const content = kind === 'post' && params.id ? { postId: params.id } : kind === 'poll' && params.id ? { pollId: params.id } : {};
-      let snapshot = await postSocial('report', { targetId: params.targetId, reason: reportReasonText(reason, { kind, id: params.id }, detail), ...content });
+      let snapshot: SocialSnapshot | null = null;
+      let alreadyReported = false;
+      try {
+        snapshot = await postSocial('report', { targetId: params.targetId, reason: reportReasonText(reason, { kind, id: params.id }, detail), ...content });
+      } catch (error) {
+        // 409: đã có báo cáo đang mở về người này (vd. báo cáo hồ sơ lần hai). Vẫn chặn nếu người dùng chọn.
+        if (!(error instanceof ApiError && error.status === 409)) throw error;
+        alreadyReported = true;
+      }
       if (alsoBlock) snapshot = await postSocial('block', { targetId: params.targetId });
-      return snapshot;
+      return { snapshot, alreadyReported, blocked: alsoBlock };
     },
-    onSuccess: (snapshot) => {
-      haptic.success();
-      void storeSocialSnapshot(queryClient, snapshot);
+    onSuccess: ({ snapshot }) => {
+      if (snapshot) void storeSocialSnapshot(queryClient, snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-profile'] });
-      router.back();
+    },
+  });
+
+  const send = () => submit.mutate(undefined, {
+    onSuccess: ({ alreadyReported, blocked }) => {
+      haptic.success();
+      const thanks = alreadyReported ? t('Bạn đã báo cáo người này. Đội ngũ đang xem xét.') : t('Cảm ơn bạn. Fitsy sẽ xem xét báo cáo này.');
+      Alert.alert(blocked ? t('Đã chặn {0}.', name) : thanks, blocked ? thanks : undefined);
+      // Trang cá nhân bên dưới (app/user/[id].tsx) tự đóng khi thấy người đó đã bị chặn, nên ở đây chỉ đóng màn Báo cáo.
+      if (mountedRef.current) router.back();
     },
   });
 
@@ -89,7 +110,7 @@ export default function ReportRoute() {
         <Switch value={alsoBlock} onValueChange={setAlsoBlock} accessibilityLabel={t('Chặn luôn {0}', name)}/>
       </View>
       {submit.error && <Notice tone="error" text={submit.error instanceof Error ? submit.error.message : t('Thao tác thất bại.')}/>}
-      <AppButton title={t('Gửi báo cáo')} loading={submit.isPending} disabled={!reason || !params.targetId} onPress={() => submit.mutate()}/>
+      <AppButton title={t('Gửi báo cáo')} loading={submit.isPending} disabled={!reason || !params.targetId} onPress={send}/>
     </KeyboardScrollView>
   </>;
 }

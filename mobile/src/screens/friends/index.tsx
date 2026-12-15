@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, RefreshControl, TextInput, View } from 'r
 import { useEffect, useState, type ReactElement } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 
+import { FriendHistoryToggle } from '@/components/friend-history-toggle';
 import { InspirationFeed } from '@/components/inspiration-feed';
 import { SocialFeed } from '@/components/social-feed';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
@@ -83,9 +84,14 @@ function FriendsPane({ header }: { header: ReactElement }) {
   // KOL/KOC không kết bạn: không gửi, không nhận lời mời (vẫn từ chối / huỷ được lời mời cũ).
   const isKoc = useIsKoc();
   const [search, setSearch] = useState('');
-  const typedSearch = search.replace(/^@/, '').trim();
+  // T12: cho bạn mới xem bài "Bạn bè" 15 ngày trước khi kết bạn (gửi kèm khi gửi và khi nhận lời mời).
+  const [sharePast15d, setSharePast15d] = useState(false);
+  // L28: giữ dấu "@" khi gửi lên máy chủ (chỉ tìm theo username); chỉ bỏ nó khi đếm số ký tự.
+  const rawSearch = search.trim();
+  const typedSearch = rawSearch.replace(/^@/, '').trim();
   // Chờ người dùng ngừng gõ rồi mới gọi máy chủ, thay vì một request cho mỗi ký tự.
-  const normalizedSearch = useDebouncedValue(typedSearch, 300);
+  const normalizedSearch = useDebouncedValue(rawSearch, 300);
+  const normalizedTerm = normalizedSearch.replace(/^@/, '').trim();
 
   const query = useQuery({
     queryKey: ['social'],
@@ -94,12 +100,12 @@ function FriendsPane({ header }: { header: ReactElement }) {
   const searchQuery = useQuery({
     queryKey: ['social-search', normalizedSearch],
     queryFn: () => apiRequest<SocialPerson[]>('/api/social/search?q=' + encodeURIComponent(normalizedSearch)),
-    enabled: normalizedSearch.length >= 2,
+    enabled: normalizedTerm.length >= 2,
     // Giữ kết quả cũ trong lúc tải kết quả mới, danh sách không nháy trống.
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
-  const searching = typedSearch.length >= 2 && (typedSearch !== normalizedSearch || searchQuery.isFetching);
+  const searching = typedSearch.length >= 2 && (rawSearch !== normalizedSearch || searchQuery.isFetching);
   const showResults = typedSearch.length >= 2;
   const action = useMutation({
     mutationFn: ({ action: actionName, body }: SocialAction) => apiRequest<SocialSnapshot>('/api/social/' + actionName, {
@@ -132,7 +138,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
     action.mutate({ action: actionName, body });
   };
   const respond = (id: string, decision: 'accept' | 'decline' | 'cancel') => {
-    const body = { id, decision };
+    const body = decision === 'accept' ? { id, decision, sharePast15d } : { id, decision };
     return { busy: isBusy(body), disabled: action.isPending, onPress: () => act('request-response', body) };
   };
 
@@ -154,7 +160,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
     }
     // KOC không kết bạn và không nhận lời mời kết bạn.
     if (isKoc || person.koc) return null;
-    const body = { targetId: person.id };
+    const body = { sharePast15d, targetId: person.id };
     return <SmallAction label={t('Kết bạn')} busy={isBusy(body)} disabled={action.isPending} onPress={() => act('request', body)}/>;
   };
 
@@ -168,6 +174,8 @@ function FriendsPane({ header }: { header: ReactElement }) {
       contentContainerStyle={{ paddingBottom: spacing.xxl, gap: spacing.md }}>
       {header}
       <View style={{ paddingHorizontal: spacing.md, gap: spacing.md }}>
+      {/* T13: lỗi thao tác hiện ngay đầu danh sách, bấm để tắt (không còn nằm cuối trang). */}
+      {action.error && <Notice tone="error" text={action.error instanceof Error ? action.error.message : t('Không thể thực hiện thao tác.')} onDismiss={() => action.reset()}/>}
       <Section title={isKoc ? t('Tìm tài khoản') : t('Tìm bạn bè')}>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <TextInput
@@ -217,6 +225,8 @@ function FriendsPane({ header }: { header: ReactElement }) {
         </View>}
       </Section>
 
+      {!isKoc && <FriendHistoryToggle value={sharePast15d} onChange={setSharePast15d}/>}
+
       {data.incoming.length > 0 && (
         <Section title={t('Lời mời đã nhận · ') + data.incoming.length}>
           {data.incoming.map((request) => (
@@ -262,7 +272,6 @@ function FriendsPane({ header }: { header: ReactElement }) {
           : data.friends.map((person) => <Animated.View key={person.id} entering={FadeIn.duration(200)} layout={LinearTransition.duration(200)}><PersonRow person={person} accessToken={session?.access_token} onPress={() => openProfile(person)}/></Animated.View>)}
       </Section>}
 
-      {action.error && <Notice tone="error" text={action.error instanceof Error ? action.error.message : t('Không thể thực hiện thao tác.')} />}
       </View>
     </KeyboardScrollView>
   );

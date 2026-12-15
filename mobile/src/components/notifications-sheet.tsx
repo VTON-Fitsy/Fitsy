@@ -42,15 +42,16 @@ export function timeAgo(timestamp: number, now = Date.now()) {
 }
 
 /**
- * Danh sách thông báo mở từ chuông ở Trang chủ. Lời mời kết bạn mở tab Khám phá; bình chọn và kết quả
- * mở màn bình chọn (đây là lối vào chính để quẹt chọn giúp bạn bè).
+ * Danh sách thông báo mở từ chuông ở Trang chủ. Lời mời kết bạn mở mục Bạn bè (nơi có lời mời đã nhận);
+ * bình chọn và kết quả mở đúng bình chọn đó trên màn bình chọn (lối vào chính để quẹt chọn giúp bạn bè).
  */
 export function NotificationsSheet({ visible, notifications, onClose, onOpenFriends, onOpenPolls }: {
   visible: boolean;
   notifications: SocialNotification[];
   onClose: () => void;
   onOpenFriends: () => void;
-  onOpenPolls: () => void;
+  /** `pollId`: bình chọn của thông báo (id đích của thông báo bình chọn/kết quả), mở đúng bình chọn đó. */
+  onOpenPolls: (pollId?: string) => void;
 }) {
   const colors = useColors();
   const brand = useBrandColors();
@@ -116,7 +117,7 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
                 if (!item.read) markRead.mutate(item.id);
                 if (isReviewKind(item.kind)) onClose();
                 else if (item.kind === 'request') onOpenFriends();
-                else onOpenPolls();
+                else onOpenPolls(item.targetId || undefined);
               }}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.md, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.separator, backgroundColor: pressed ? colors.groupedBackground : 'transparent' })}>
               <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: item.read ? colors.groupedBackground : brand.secondary }}>

@@ -6,7 +6,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
 import { readLastRecommendations, writeLastRecommendations } from '@/services/device-store';
 import type { WeatherNow } from '@/services/weather';
-import type { Garment, OutfitSuggestion, RecommendationResponse } from '@/types/api';
+import type { ClosetGap, Garment, OutfitSuggestion, RecommendationResponse } from '@/types/api';
 import { defaultVibe, localizeOutfitExplanation, outfitTitle, SCORE_TIER_LABELS, VIBE_OPTIONS, type Vibe } from '../../../src/shared/recommendation/vibes';
 import type { WardrobeLanguage } from '../../../src/shared/wardrobe/ui-language';
 import { appLanguage, t } from '@/i18n';
@@ -111,8 +111,15 @@ export const recommendationsQueryKey = ['garments', 'recommendations'] as const;
 
 export type RecommendResult = {
   outfits: RecommendedOutfit[];
-  /** Khoảng trống tủ đồ (phân tích trên máy) khi chưa có bộ nào. */
+  /** Khoảng trống tủ đồ (phân tích trên máy) khi tủ thiếu áo hoặc quần để ghép bộ. */
   gapInsights: ClosetGapInsight[];
+  /** Ô máy chủ báo còn thiếu (áo/đồ một mảnh, quần/váy, giày), đọc trên toàn bộ tủ đồ. */
+  gaps: ClosetGap[];
+  /**
+   * Tủ đủ áo và quần nhưng không bộ nào qua luật (tính chất, thời tiết, màu/kiểu đã cấm):
+   * không được báo "tủ đồ chưa đủ món".
+   */
+  noMatch: boolean;
   missingShoes: boolean;
   /** Lựa chọn phân tích tủ đồ từ máy chủ; chỉ lấy từ kết quả mới (không phải bản đã lưu), undefined khi chưa biết. */
   analysisConsent: boolean | null | undefined;
@@ -126,25 +133,40 @@ export type RecommendResult = {
 
 /** Máy chủ nhận tối đa ngần này bộ đã bỏ qua; gửi những bộ gần nhất. */
 const MAX_EXCLUDED_OUTFITS = 30;
+const DEFAULT_LIMIT = 5;
+/**
+ * Chờ tối đa chừng này mỗi lượt (React Query thử lại một lần). Máy chủ chấm xong trong khoảng 10 giây
+ * kể cả khi chờ phân tích tủ đồ; máy chủ đang ngủ thì lượt thử lại gặp máy chủ đã thức.
+ */
+const RECOMMENDATION_TIMEOUT_MS = 30_000;
+/** Ô thiếu thì không ghép được bộ nào (thiếu giày vẫn gợi ý phần quần áo). */
+const BLOCKING_GAP_SLOTS: readonly ClosetGap['slot'][] = ['tops', 'bottoms'];
+
+type LoadOptions = { signal?: AbortSignal; timeoutMs?: number; excludeOutfitIds?: readonly string[]; limit?: number };
 
 async function loadRecommendations(
   userId: string | null,
   vibe: Vibe,
   weatherInput: RecommendationWeatherInput,
-  options: { signal?: AbortSignal; timeoutMs?: number; excludeOutfitIds?: readonly string[] } = {},
+  options: LoadOptions = {},
 ): Promise<{ data: RecommendationResponse; stale: boolean }> {
+  const limit = options.limit ?? DEFAULT_LIMIT;
+  // Chỉ lô đầu (đủ số bộ, chưa bỏ qua bộ nào) mới là "kết quả gần nhất" để hiện lại khi mất mạng.
+  const primary = !options.excludeOutfitIds?.length && limit === DEFAULT_LIMIT;
   try {
     const excludeOutfitIds = options.excludeOutfitIds?.length ? { excludeOutfitIds: options.excludeOutfitIds.slice(-MAX_EXCLUDED_OUTFITS) } : {};
     const data = await apiRequest<RecommendationResponse>('/api/outfit-recommendations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ vibe, weather: weatherInput, limit: 5, ...excludeOutfitIds }),
+      body: JSON.stringify({ vibe, weather: weatherInput, limit, ...excludeOutfitIds }),
       signal: options.signal,
-      timeoutMs: options.timeoutMs,
+      timeoutMs: options.timeoutMs ?? RECOMMENDATION_TIMEOUT_MS,
     });
-    if (userId) void writeLastRecommendations(userId, vibe, data);
+    if (userId && primary) void writeLastRecommendations(userId, vibe, data);
     return { data, stale: false };
   } catch (error) {
+    // Lượt bị huỷ (đổi tính chất, rời màn) không phải lỗi mạng: không hiện bản lưu.
+    if (options.signal?.aborted) throw error;
     const cached = userId ? await readLastRecommendations(userId, vibe) : null;
     if (cached) return { data: cached, stale: true };
     throw error;
@@ -169,17 +191,22 @@ export function useOutfitRecommendations(
   const query = useQuery({
     queryKey: [...recommendationsQueryKey, userId, vibe, weatherInput.temperatureC, weatherInput.condition, excludeOutfitIds.join(',')],
     queryFn: ({ signal }) => loadRecommendations(userId, vibe, weatherInput, { signal, excludeOutfitIds }),
-    // Lấy lô mới sau khi bỏ qua: giữ lô đang xem cho tới khi lô mới về, không nháy trạng thái tải.
-    placeholderData: excludeOutfitIds.length ? (previous) => previous : undefined,
+    // Không giữ lô cũ trong lúc chờ lô mới: thẻ hiện trạng thái tải, không hiện lại bộ vừa bỏ qua
+    // (bấm "Thử ngay" lúc đó sẽ áp dụng nhầm bộ cũ).
     enabled: enabled && Boolean(userId),
     staleTime: 5 * 60_000,
     retry: 1,
   });
   const outfits = (query.data?.data.outfits ?? []).map((outfit) => toOutfit(outfit, weather));
   const failed = query.isError && !query.data;
+  const gaps = query.data?.data.gaps ?? [];
+  const empty = outfits.length === 0 && Boolean(query.data);
+  const blocked = gaps.some((gap) => BLOCKING_GAP_SLOTS.includes(gap.slot));
   return {
     outfits,
-    gapInsights: outfits.length === 0 && query.isSuccess ? analyzeClosetGaps(garments, weatherInput) : [],
+    gapInsights: empty && blocked ? analyzeClosetGaps(garments, weatherInput).filter((insight) => insight.type === 'missing_essential') : [],
+    gaps,
+    noMatch: empty && !blocked,
     missingShoes: query.data?.data.missingShoes ?? false,
     analysisConsent: query.data && !query.data.stale ? query.data.data.analysisConsent : undefined,
     isLoading: query.isPending && enabled,
@@ -189,9 +216,22 @@ export function useOutfitRecommendations(
   };
 }
 
-/** Lấy danh sách gợi ý một lần (lắc máy để đổi bộ): chờ tối đa 10 giây để lắc máy không treo lâu. */
-export async function fetchOutfitSuggestions(userId: string | null, vibe: Vibe, weather: WeatherNow | null): Promise<RecommendedOutfit[]> {
-  const { data } = await loadRecommendations(userId, vibe, weather ? toWeatherInput(weather) : DEFAULT_WEATHER_INPUT, { timeoutMs: 10_000 });
+/**
+ * Lấy bộ gợi ý cho lắc máy: mặc định chỉ xin một bộ (máy chủ chỉ ghi nhận bộ thật sự hiện ra), bỏ các
+ * bộ đã lắc ra trước đó. Chờ tối đa 15 giây để lắc máy không treo lâu.
+ */
+export async function fetchOutfitSuggestions(
+  userId: string | null,
+  vibe: Vibe,
+  weather: WeatherNow | null,
+  options: { limit?: number; excludeOutfitIds?: readonly string[] } = {},
+): Promise<RecommendedOutfit[]> {
+  // Mất mạng thì trả lô đã lưu gần nhất (nhiều bộ): màn tự bỏ các bộ đã lắc ra.
+  const { data } = await loadRecommendations(userId, vibe, weather ? toWeatherInput(weather) : DEFAULT_WEATHER_INPUT, {
+    timeoutMs: 15_000,
+    limit: options.limit ?? 1,
+    excludeOutfitIds: options.excludeOutfitIds,
+  });
   return data.outfits.map((outfit) => toOutfit(outfit, weather));
 }
 

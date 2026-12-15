@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -25,6 +25,9 @@ import { t } from '@/i18n';
 
 const STYLE_OPTIONS: ChipOption<string>[] = KOC_STYLE_TAGS.map((tag) => ({ value: tag.id, label: tag.label }));
 const OCCASION_OPTIONS: ChipOption<string>[] = KOC_OCCASION_TAGS.map((tag) => ({ value: tag.id, label: tag.label }));
+
+/** Số trang rỗng liên tiếp (kèm cursor) tối đa được tự tải tiếp, tránh vòng lặp vô hạn nếu máy chủ trả sai. */
+const MAX_EMPTY_PAGES = 5;
 
 const toggle = (list: string[], value: string) => list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 
@@ -55,6 +58,19 @@ export function InspirationFeed({ header }: { header: ReactElement }) {
     const seen = new Set<string>();
     return (feed.data?.pages.flatMap((page) => page.items) ?? []).filter((card) => !seen.has(card.id) && Boolean(seen.add(card.id)));
   }, [feed.data?.pages]);
+
+  // Trang rỗng nhưng còn cursor (bài bị ẩn/chặn hết trong trang): danh sách không dài thêm nên onEndReached
+  // không chạy lại; tự tải trang sau, tối đa MAX_EMPTY_PAGES trang rỗng liên tiếp.
+  const pages = feed.data?.pages;
+  const trailingEmpty = useMemo(() => {
+    let count = 0;
+    for (let index = (pages?.length ?? 0) - 1; index >= 0 && !pages![index]!.items.length; index -= 1) count += 1;
+    return count;
+  }, [pages]);
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed;
+  useEffect(() => {
+    if (trailingEmpty > 0 && trailingEmpty < MAX_EMPTY_PAGES && hasNextPage && !isFetchingNextPage && !isFetchNextPageError) void fetchNextPage();
+  }, [trailingEmpty, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   const scopeOptions: ChipOption<InspirationScope>[] = [
     { value: 'all', label: t('Tất cả') },
@@ -103,7 +119,11 @@ export function InspirationFeed({ header }: { header: ReactElement }) {
             <Notice tone="error" text={t('Không tải thêm được bài. Kiểm tra mạng rồi thử lại.')}/>
             <AppButton title={t('Tải thêm')} variant="secondary" onPress={() => void feed.fetchNextPage()}/>
           </View>
-        : undefined}
+        : hasNextPage && trailingEmpty >= MAX_EMPTY_PAGES
+          ? <View style={{ paddingHorizontal: spacing.md }}>
+              <AppButton title={t('Tải thêm')} variant="secondary" onPress={() => void feed.fetchNextPage()}/>
+            </View>
+          : undefined}
   />;
 }
 

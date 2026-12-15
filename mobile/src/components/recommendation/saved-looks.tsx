@@ -13,6 +13,8 @@ import { t } from '@/i18n';
 type SavedLooksProps = {
   looks: SavedLook[];
   garments: Garment[];
+  /** `garments` là toàn bộ tủ đồ; chưa đủ thì món vắng mặt có thể chỉ là chưa tải, không phải đã xoá. */
+  complete?: boolean;
   onApply: (look: SavedLook, items: Garment[]) => void;
   onRemove: (look: SavedLook) => void;
 };
@@ -20,14 +22,16 @@ type SavedLooksProps = {
 /**
  * Dải "Bộ đã lưu": bộ người dùng lưu từ gợi ý mà chưa tạo ảnh AI. Chạm để chọn bộ vào phòng thử,
  * nhấn giữ để bỏ lưu. Món đã bị xoá khỏi tủ thì không hiện; bộ không còn đủ 2 món thì ẩn.
+ * Tủ đồ chưa tải hết: bộ có món chưa tải vẫn hiện (với các món đã có) để không biến mất nhầm.
  */
-export function SavedLooks({ looks, garments, onApply, onRemove }: SavedLooksProps) {
+export function SavedLooks({ looks, garments, complete = true, onApply, onRemove }: SavedLooksProps) {
   const colors = useColors();
   const { session } = useAuth();
   const byId = new Map(garments.map((item) => [item.id, item]));
   const usable = looks
     .map((look) => ({ look, items: look.garmentIds.map((id) => byId.get(id)).filter((item): item is Garment => Boolean(item)) }))
-    .filter((entry) => entry.items.length >= 2);
+    // Chưa tải hết tủ: chỉ cần còn một món đã tải để hiện ảnh; món còn lại đang được tải nốt.
+    .filter((entry) => entry.items.length >= (complete ? 2 : 1));
   if (usable.length === 0) return null;
 
   return (
