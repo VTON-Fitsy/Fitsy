@@ -124,17 +124,21 @@ export type RecommendResult = {
   refetch: () => void;
 };
 
+/** Máy chủ nhận tối đa ngần này bộ đã bỏ qua; gửi những bộ gần nhất. */
+const MAX_EXCLUDED_OUTFITS = 30;
+
 async function loadRecommendations(
   userId: string | null,
   vibe: Vibe,
   weatherInput: RecommendationWeatherInput,
-  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+  options: { signal?: AbortSignal; timeoutMs?: number; excludeOutfitIds?: readonly string[] } = {},
 ): Promise<{ data: RecommendationResponse; stale: boolean }> {
   try {
+    const excludeOutfitIds = options.excludeOutfitIds?.length ? { excludeOutfitIds: options.excludeOutfitIds.slice(-MAX_EXCLUDED_OUTFITS) } : {};
     const data = await apiRequest<RecommendationResponse>('/api/outfit-recommendations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ vibe, weather: weatherInput, limit: 5 }),
+      body: JSON.stringify({ vibe, weather: weatherInput, limit: 5, ...excludeOutfitIds }),
       signal: options.signal,
       timeoutMs: options.timeoutMs,
     });
@@ -151,13 +155,22 @@ async function loadRecommendations(
  * Gợi ý outfit do máy chủ chấm theo bộ luật (dùng chung với web). Client chỉ gửi tính chất và thời tiết.
  * Mất mạng hoặc máy chủ đang khởi động thì hiện kết quả thành công gần nhất của tài khoản (isStale).
  */
-export function useOutfitRecommendations(garments: Garment[], vibe: Vibe, weather: WeatherNow | null, enabled = true): RecommendResult {
+export function useOutfitRecommendations(
+  garments: Garment[],
+  vibe: Vibe,
+  weather: WeatherNow | null,
+  enabled = true,
+  /** Bộ người dùng đã bỏ qua trong phiên ("Bộ khác"): máy chủ không gợi ý lại. */
+  excludeOutfitIds: readonly string[] = [],
+): RecommendResult {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const weatherInput = weather ? toWeatherInput(weather) : DEFAULT_WEATHER_INPUT;
   const query = useQuery({
-    queryKey: [...recommendationsQueryKey, userId, vibe, weatherInput.temperatureC, weatherInput.condition],
-    queryFn: ({ signal }) => loadRecommendations(userId, vibe, weatherInput, { signal }),
+    queryKey: [...recommendationsQueryKey, userId, vibe, weatherInput.temperatureC, weatherInput.condition, excludeOutfitIds.join(',')],
+    queryFn: ({ signal }) => loadRecommendations(userId, vibe, weatherInput, { signal, excludeOutfitIds }),
+    // Lấy lô mới sau khi bỏ qua: giữ lô đang xem cho tới khi lô mới về, không nháy trạng thái tải.
+    placeholderData: excludeOutfitIds.length ? (previous) => previous : undefined,
     enabled: enabled && Boolean(userId),
     staleTime: 5 * 60_000,
     retry: 1,

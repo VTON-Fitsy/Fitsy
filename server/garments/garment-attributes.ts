@@ -82,6 +82,11 @@ export type GarmentAttributes = {
    * giống hệt dùng lại kết quả, khỏi gọi model.
    */
   imageHash?: string
+  /**
+   * Màu chủ đạo đo trên ảnh bằng k-means (chỉ máy chủ ghi, client không gửi được), tối đa 3 màu,
+   * nhiều nhất đứng đầu. Có cả với món chưa được AI chấm, nên bộ luật vẫn phối màu được.
+   */
+  palette?: Array<{ hex: string; share: number }>
 }
 
 /** Các trường model chấm, theo phiên bản ra đời: lên phiên bản mới chỉ cần hỏi phần mới. */
@@ -93,6 +98,19 @@ export type AttributeField = (typeof ATTRIBUTE_FIELDS_BY_VERSION)[keyof typeof A
 export const ALL_ATTRIBUTE_FIELDS: AttributeField[] = Object.values(ATTRIBUTE_FIELDS_BY_VERSION).flat()
 
 const IMAGE_HASH_PATTERN = /^[a-f0-9]{64}$/
+const HEX_PATTERN = /^#[0-9a-f]{6}$/
+
+/** Đọc màu chủ đạo đã lưu; dữ liệu sai thì bỏ. */
+export const parsePalette = (raw: unknown): GarmentAttributes['palette'] => {
+  if (!Array.isArray(raw)) return undefined
+  const palette = raw
+    .filter((item): item is { hex: string; share: number } => Boolean(item) && typeof item === 'object'
+      && typeof (item as { hex?: unknown }).hex === 'string' && HEX_PATTERN.test((item as { hex: string }).hex.toLowerCase())
+      && typeof (item as { share?: unknown }).share === 'number' && (item as { share: number }).share >= 0 && (item as { share: number }).share <= 1)
+    .slice(0, 3)
+    .map((item) => ({ hex: item.hex.toLowerCase(), share: item.share }))
+  return palette.length ? palette : undefined
+}
 
 const pickAll = <T extends string>(allowed: readonly T[], value: unknown, max: number): T[] => {
   if (!Array.isArray(value)) return []
@@ -206,7 +224,7 @@ export const attributesAfterCategoryChange = (previous: GarmentAttributes, categ
   const fallback = defaultAttributesFor(category)
   const { imageHash: _imageHash, ...rest } = previous
   if (previous.source === 'user') return { ...rest, coverage: fallback.coverage, layer: fallback.layer }
-  if (previous.source === 'inferred') return { ...fallback, setId: previous.setId }
+  if (previous.source === 'inferred') return { ...fallback, setId: previous.setId, ...(previous.palette ? { palette: previous.palette } : {}) }
   const { subType: _subType, fit: _fit, length: _length, ...fromImage } = rest
   return {
     ...fromImage,
@@ -234,6 +252,8 @@ export const parseStoredAttributes = (raw: unknown, category: string): GarmentAt
   const parsed = sanitizeGarmentAttributes(record, category, source, typeof record.setId === 'string' ? record.setId : null)
   // sanitize bỏ imageHash (để client không gửi được); bản lưu trong DB do máy chủ ghi thì giữ lại.
   if (typeof record.imageHash === 'string' && IMAGE_HASH_PATTERN.test(record.imageHash)) parsed.imageHash = record.imageHash
+  const palette = parsePalette(record.palette)
+  if (palette) parsed.palette = palette
   // Bản lưu cũ hơn phiên bản hiện tại: giữ đúng số phiên bản (thiếu thì 1) để backfill chỉ hỏi trường mới.
   const version = typeof record.version === 'number' && Number.isInteger(record.version) && record.version >= 1 && record.version <= CURRENT_ATTRIBUTES_VERSION
     ? record.version as GarmentAttributes['version']
@@ -266,7 +286,7 @@ export function mergeAnalyzedAttributes(
 ): GarmentAttributes {
   const full = !previous || fields.length === ALL_ATTRIBUTE_FIELDS.length
   const merged: GarmentAttributes = full
-    ? { ...fresh, setId: previous?.setId ?? fresh.setId }
+    ? { ...fresh, setId: previous?.setId ?? fresh.setId, ...(previous?.palette ? { palette: previous.palette } : {}) }
     : { ...previous }
   if (!full) {
     for (const field of fields) {

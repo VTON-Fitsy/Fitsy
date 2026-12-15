@@ -1,6 +1,6 @@
 import type { GarmentSubType } from '../garments/garment-attributes.js'
 import { attrs, coreItems, itemViolation, LAYERABLE_ONEPIECES, outfitViolation } from './hard-rules.js'
-import { colorScore, preferenceScore, proportionScore, targetWarmth, tierOf, totalScore, weatherScore } from './scoring.js'
+import { colorScore, learnedBonus, novelty, preferenceScore, proportionScore, rankingPenalty, targetWarmth, tierOf, totalScore, weatherScore } from './scoring.js'
 import { VIBE_RULES, type EngineContext, type EngineGarment, type OutfitSlots, type ScoredOutfit, type ScoreParts, type SlotName } from './types.js'
 
 export type ClosetGap = { slot: 'tops' | 'bottoms' | 'shoes'; message: string }
@@ -12,6 +12,12 @@ const TIME_BUDGET_MS = 300
 const MAX_ACCESSORIES = 2
 /** Bộ 55–69 chỉ hiện khi số bộ từ 70 điểm ít hơn mức này ("tủ thiếu lựa chọn"). */
 const MIN_GOOD_OUTFITS = 3
+/** Một đôi giày / chiếc quần / áo khoác xuất hiện tối đa chừng này lần trong một lượt gợi ý (khi tủ đủ đồ). */
+const MAX_REPEAT_IN_SET = 2
+/** Điểm ngẫu nhiên tối đa cộng khi xếp hạng bộ chưa từng có phản hồi, để thỉnh thoảng thử bộ mới. */
+const EXPLORE_MAX = 4
+/** Số đôi giày tốt nhất giữ lại cho mỗi thân bộ khi chọn lô hiển thị. */
+const SHOE_OPTIONS_PER_BODY = 3
 
 const PART_PHRASES: Record<keyof ScoreParts, string> = {
   weather: 'hợp thời tiết',
@@ -25,7 +31,8 @@ const isSubType = (garment: EngineGarment, ...types: GarmentSubType[]) => {
   return Boolean(subType && types.includes(subType))
 }
 
-type Evaluated = Omit<ScoredOutfit, 'tier'> & { tier: ScoredOutfit['tier'] | null }
+/** `rank`: điểm dùng để xếp hạng (điểm hiển thị trừ món vừa mặc, món chưa phân tích). */
+type Evaluated = Omit<ScoredOutfit, 'tier'> & { tier: ScoredOutfit['tier'] | null; rank: number }
 
 function originalSet(slots: OutfitSlots): boolean {
   const core = coreItems(slots)
@@ -42,7 +49,7 @@ function evaluate(slots: OutfitSlots, ctx: EngineContext): Evaluated | null {
     preference: preferenceScore(slots, ctx),
   }
   const isOriginalSet = originalSet(slots)
-  const score = totalScore(parts, isOriginalSet)
+  const score = Math.min(100, Math.max(0, totalScore(parts, isOriginalSet) + learnedBonus(slots, ctx)))
   const { temperatureC } = ctx.weather
   const label = VIBE_RULES[ctx.vibe].label
   const best = (Object.keys(parts) as Array<keyof ScoreParts>).reduce((a, b) => (parts[b] > parts[a] ? b : a))
@@ -57,6 +64,7 @@ function evaluate(slots: OutfitSlots, ctx: EngineContext): Evaluated | null {
     isOriginalSet,
     tags,
     explanation: `${label}, ${PART_PHRASES[best]}, hợp ${Math.round(temperatureC)}°C.`,
+    rank: score - rankingPenalty(slots, ctx),
   }
 }
 
@@ -104,7 +112,35 @@ function closetGaps(garments: EngineGarment[]): ClosetGap[] {
   return gaps
 }
 
-const asResult = (outfit: Evaluated): ScoredOutfit => ({ ...outfit, tier: outfit.tier ?? 'acceptable' })
+const asResult = ({ rank: _rank, ...outfit }: Evaluated): ScoredOutfit => ({ ...outfit, tier: outfit.tier ?? 'acceptable' })
+
+/**
+ * Chọn các bộ hiển thị theo thứ tự xếp hạng, ưu tiên đa dạng: mỗi áo/đồ một mảnh một lần, mỗi giày,
+ * quần, áo khoác tối đa MAX_REPEAT_IN_SET lần. Thiếu bộ thì nới dần (bỏ giới hạn lặp, rồi cho trùng thân).
+ */
+function pickDiverse(ranked: Evaluated[], limit: number): Evaluated[] {
+  const picked: Evaluated[] = []
+  const tryPass = (allowRepeat: boolean, allowSameBody: boolean) => {
+    for (const candidate of ranked) {
+      if (picked.length >= limit) return
+      if (picked.includes(candidate)) continue
+      const body = (candidate.slots.onepiece ?? candidate.slots.tops)!.id
+      if (!allowSameBody && picked.some((item) => (item.slots.onepiece ?? item.slots.tops)!.id === body)) continue
+      if (!allowRepeat) {
+        const tooMany = (['shoes', 'bottoms', 'outerwear'] as const).some((slot) => {
+          const id = candidate.slots[slot]?.id
+          return id !== undefined && picked.filter((item) => item.slots[slot]?.id === id).length >= MAX_REPEAT_IN_SET
+        })
+        if (tooMany) continue
+      }
+      picked.push(candidate)
+    }
+  }
+  tryPass(false, false)
+  tryPass(true, false)
+  tryPass(true, true)
+  return picked
+}
 
 /**
  * Gợi ý các bộ theo bộ luật hai tầng. Lọc từng món theo luật cấm đơn lẻ, giữ vài chục ứng viên mỗi ô,
@@ -115,8 +151,15 @@ export function recommendOutfits(
   garments: EngineGarment[],
   context: EngineContext,
   limit: number,
-  options: { timeBudgetMs?: number } = {},
+  options: {
+    timeBudgetMs?: number
+    /** Id các bộ (id món chính nối bằng ':') người dùng đã bỏ qua trong phiên: không gợi ý lại. */
+    excludeOutfitIds?: readonly string[]
+    /** Nguồn ngẫu nhiên cho phần khám phá; không truyền thì xếp hạng xác định (dùng cho test). */
+    random?: () => number
+  } = {},
 ): { outfits: ScoredOutfit[]; gaps: ClosetGap[]; missingShoes: boolean } {
+  const excluded = new Set(options.excludeOutfitIds ?? [])
   const timeBudget = options.timeBudgetMs ?? TIME_BUDGET_MS
   const started = Date.now()
   const outOfTime = () => Date.now() - started > timeBudget
@@ -159,34 +202,33 @@ export function recommendOutfits(
     }
     for (const outerwear of outerOptions) {
       const draft: OutfitSlots = outerwear ? { ...base, outerwear } : base
-      let best: Evaluated | null = null
+      // Giữ vài đôi giày tốt nhất cho mỗi thân bộ (không chỉ đôi đứng đầu), để khi chọn lô hiển thị
+      // còn phương án đổi giày thay vì một đôi lặp lại ở mọi bộ.
+      const withShoes: Evaluated[] = []
       for (const shoe of shoes) {
         const evaluated = evaluate({ ...draft, shoes: shoe }, ctx)
-        if (evaluated && (!best || evaluated.score > best.score)) best = evaluated
+        if (evaluated && !excluded.has(evaluated.id)) withShoes.push(evaluated)
+      }
+      withShoes.sort((a, b) => b.rank - a.rank)
+      for (const option of withShoes.slice(0, SHOE_OPTIONS_PER_BODY)) {
+        candidates.push(evaluate(withAccessories(option.slots, accessories, ctx), ctx) ?? option)
       }
       // Không đôi nào hợp bộ này (vd. trời mưa mà chỉ có giày da lộn): vẫn gợi ý phần quần áo.
-      const bestCtx = best ? ctx : shoelessCtx
-      if (!best) best = evaluate(draft, shoelessCtx)
-      if (!best) continue
-      candidates.push(evaluate(withAccessories(best.slots, accessories, bestCtx), bestCtx) ?? best)
+      if (!withShoes.length) {
+        const shoeless = evaluate(draft, shoelessCtx)
+        if (shoeless && !excluded.has(shoeless.id)) candidates.push(evaluate(withAccessories(shoeless.slots, accessories, shoelessCtx), shoelessCtx) ?? shoeless)
+      }
     }
     if (outOfTime()) break
   }
 
-  candidates.sort((a, b) => b.score - a.score)
-  const ordered: Evaluated[] = []
-  const usedBodies = new Set<string>()
-  for (const candidate of candidates) {
-    const bodyId = (candidate.slots.onepiece ?? candidate.slots.tops)!.id
-    if (usedBodies.has(bodyId)) continue
-    usedBodies.add(bodyId)
-    ordered.push(candidate)
-  }
-  for (const candidate of candidates) if (!ordered.includes(candidate)) ordered.push(candidate)
-
-  const good = ordered.filter((item) => item.score >= 70)
-  const acceptable = good.length < MIN_GOOD_OUTFITS ? ordered.filter((item) => item.score >= 55 && item.score < 70) : []
-  const outfits = [...good, ...acceptable].slice(0, limit).map(asResult)
+  // Khám phá có kiểm soát: bộ chưa từng có phản hồi được cộng một chút ngẫu nhiên khi xếp hạng.
+  const explore = new Map<Evaluated, number>()
+  for (const candidate of candidates) explore.set(candidate, options.random ? options.random() * EXPLORE_MAX * novelty(candidate.slots, ctx) : 0)
+  const byRank = [...candidates].sort((a, b) => (b.rank + explore.get(b)!) - (a.rank + explore.get(a)!))
+  const good = byRank.filter((item) => item.score >= 70)
+  const acceptable = good.length < MIN_GOOD_OUTFITS ? byRank.filter((item) => item.score >= 55 && item.score < 70) : []
+  const outfits = pickDiverse([...good, ...acceptable], limit).map(asResult)
   return {
     outfits,
     gaps: closetGaps(garments),
@@ -206,7 +248,7 @@ export function swapOutfitSlot(garments: EngineGarment[], current: OutfitSlots, 
     if (slot === 'onepiece' && (current.bottoms || current.tops)) options.push({ ...current, onepiece: item, bottoms: undefined, tops: undefined })
     for (const option of options) {
       const evaluated = evaluate(option, ctx)
-      if (evaluated && (!best || evaluated.score > best.score)) best = evaluated
+      if (evaluated && (!best || evaluated.rank > best.rank)) best = evaluated
     }
   }
   return best ? asResult(best) : null

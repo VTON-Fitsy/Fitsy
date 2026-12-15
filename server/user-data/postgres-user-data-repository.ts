@@ -16,7 +16,7 @@ import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { PostgresPool } from '../storage/postgres.js'
 import type { ListOptions } from '../http/pagination.js'
-import type { DeletedUserData, OnboardingStatus, UserDataRepository } from './user-data-repository.js'
+import type { DeletedUserData, OnboardingStatus, RecommendationImpression, UserDataRepository } from './user-data-repository.js'
 
 const iso = (value: Date | string): string => new Date(value).toISOString()
 
@@ -445,6 +445,15 @@ export class PostgresUserDataRepository implements UserDataRepository {
     `, [userId, event.kind, [...new Set(event.garmentIds)], event.removedId, keepSince, Math.max(0, maxEvents - 1)])
   }
 
+  async addRecommendationImpression(userId: string, impression: RecommendationImpression, keepSince: string): Promise<void> {
+    await this.pool.query(`
+      WITH inserted AS (
+        INSERT INTO recommendation_impressions (user_id, vibe, shown, outfit_ids, excluded) VALUES ($1, $2, $3, $4, $5)
+      )
+      DELETE FROM recommendation_impressions WHERE user_id=$1 AND created_at < $6::timestamptz
+    `, [userId, impression.vibe, impression.shown, impression.outfitIds, impression.excluded, keepSince])
+  }
+
   async listFeedbackSince(userId: string, since: string, limit: number): Promise<FeedbackEventRecord[]> {
     const result = await this.pool.query<{ kind: FeedbackKind; garment_ids: string[]; removed_id: string | null; created_at: Date | string }>(`
       SELECT kind, garment_ids, removed_id, created_at FROM outfit_feedback
@@ -501,7 +510,10 @@ export class PostgresUserDataRepository implements UserDataRepository {
         INSERT INTO wardrobe_analysis_consents (user_id, allowed, decided_at) VALUES ($1, $2, now())
         ON CONFLICT (user_id) DO UPDATE SET allowed=EXCLUDED.allowed, decided_at=EXCLUDED.decided_at
       `, [userId, allowed])
-      if (!allowed) await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
+      if (!allowed) {
+        await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
+        await client.query('UPDATE recommendation_impressions SET outfit_ids=NULL WHERE user_id=$1 AND outfit_ids IS NOT NULL', [userId])
+      }
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)
@@ -545,6 +557,7 @@ export class PostgresUserDataRepository implements UserDataRepository {
       await client.query('DELETE FROM saved_looks WHERE user_id=$1', [userId])
       await client.query('DELETE FROM outfit_worn_log WHERE user_id=$1', [userId])
       await client.query('DELETE FROM outfit_feedback WHERE user_id=$1', [userId])
+      await client.query('DELETE FROM recommendation_impressions WHERE user_id=$1', [userId])
       await client.query('DELETE FROM style_profiles WHERE user_id=$1', [userId])
       await client.query('DELETE FROM wardrobe_analysis_consents WHERE user_id=$1', [userId])
       await client.query('COMMIT')

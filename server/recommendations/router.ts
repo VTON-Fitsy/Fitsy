@@ -9,6 +9,8 @@ import type { PublicUser } from '../auth/auth-store.js'
 import { computeAffinity, feedbackKeepSince, MAX_FEEDBACK_EVENTS } from '../user-data/outfit-feedback.js'
 import { utcDate } from '../user-data/saved-look.js'
 import type { UserDataRepository } from '../user-data/user-data-repository.js'
+import { backfillPalettes } from '../garments/garment-enrichment.js'
+import type { LocalAttributeModel } from '../garments/local-attribute-model.js'
 import { recommendOutfits, swapOutfitSlot } from './engine.js'
 import { SAMPLE_GARMENT_RECORDS } from './sample-wardrobe.js'
 import {
@@ -26,15 +28,30 @@ import {
 const SLOTS: readonly SlotName[] = ['tops', 'bottoms', 'onepiece', 'outerwear', 'shoes']
 const DEFAULT_LIMIT = 5
 const MAX_LIMIT = 6
-/** Món mặc trong ngần này ngày gần nhất bị trừ điểm để gợi ý không lặp lại. */
-const RECENT_WORN_DAYS = 3
+/**
+ * Món mặc trong ngần này ngày gần nhất bị hạ hạng để gợi ý luân phiên. 3 ngày thì mô phỏng mặc bộ đầu
+ * mỗi ngày quay vòng 4 bộ trong 2 tuần; 7 ngày lên 8 bộ.
+ */
+const RECENT_WORN_DAYS = 7
 const MAX_SWAP_IDS = 12
+/** Bộ người dùng đã bỏ qua trong phiên gửi lên để không gợi ý lại. */
+const MAX_EXCLUDED_OUTFITS = 30
+const MAX_OUTFIT_ID_LENGTH = 300
+/** Thời gian tối đa tính bù màu chủ đạo cho đồ cũ trong một lượt gợi ý; phần còn lại để lượt sau. */
+const PALETTE_BACKFILL_MS = 1_500
 
 type OutfitResponse = Omit<ScoredOutfit, 'slots'> & {
   slots: Partial<Record<SlotName, GarmentResponse>> & { accessories: GarmentResponse[] }
 }
 
-type ParsedRequest = { vibe: EngineContext['vibe']; weather: WeatherInput; sample: boolean; avoidHeavyLayers: boolean; preferLight: boolean }
+type ParsedRequest = {
+  vibe: EngineContext['vibe']
+  weather: WeatherInput
+  sample: boolean
+  avoidHeavyLayers: boolean
+  preferLight: boolean
+  excludeOutfitIds: string[]
+}
 
 const finiteIn = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 
@@ -55,6 +72,9 @@ function parseRequest(body: unknown): ParsedRequest | string {
     sample: value.sample === true,
     avoidHeavyLayers: value.avoidHeavyLayers === true,
     preferLight: value.preferLight === true,
+    excludeOutfitIds: Array.isArray(value.excludeOutfitIds)
+      ? [...new Set(value.excludeOutfitIds.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= MAX_OUTFIT_ID_LENGTH))].slice(0, MAX_EXCLUDED_OUTFITS)
+      : [],
   }
 }
 
@@ -78,6 +98,8 @@ export type RecommendationRouterOptions = {
   analyzer?: GarmentAttributeAnalyzer
   /** Giới hạn số món được chấm theo gói (N món mới nhất = số món tủ đồ của gói). */
   plans?: PlanService
+  /** Model trên máy chủ điền thuộc tính còn thiếu, chạy nền (không chặn gợi ý). */
+  localAttributes?: LocalAttributeModel
 }
 
 export function createRecommendationRouter(
@@ -103,6 +125,11 @@ export function createRecommendationRouter(
 
   const loadContext = async (userId: string, request: ParsedRequest, analysisAllowed: boolean) => {
     const records = request.sample ? SAMPLE_GARMENT_RECORDS : await garments.list(userId)
+    // Màu chủ đạo (k-means trên ảnh, không AI) cho đồ cũ chưa có; chạy cả khi chưa cho phép phân tích.
+    if (!request.sample) {
+      await backfillPalettes(records, images, garments, { budgetMs: PALETTE_BACKFILL_MS }).catch(() => 0)
+      options.localAttributes?.enqueue(userId, records)
+    }
     const [profile, events, worn] = request.sample
       ? [null, [], []]
       : await Promise.all([
@@ -151,7 +178,23 @@ export function createRecommendationRouter(
       const analysisConsent = parsed.sample ? null : await userData.getWardrobeAnalysisConsent(request.authUser.id)
       if (analysisConsent === true) await analyzeIfNeeded(request.authUser)
       const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisConsent === true)
-      const result = recommendOutfits(wardrobe, ctx, (rawLimit as number | undefined) ?? DEFAULT_LIMIT)
+      const limit = (rawLimit as number | undefined) ?? DEFAULT_LIMIT
+      // Bộ mẫu luôn ra cùng kết quả; tủ thật thỉnh thoảng thử bộ chưa có phản hồi.
+      const random = parsed.sample ? undefined : Math.random
+      let result = recommendOutfits(wardrobe, ctx, limit, { excludeOutfitIds: parsed.excludeOutfitIds, random })
+      // Tủ nhỏ đã lướt hết mọi bộ: quay lại từ đầu thay vì báo không có gợi ý.
+      if (!result.outfits.length && parsed.excludeOutfitIds.length) result = recommendOutfits(wardrobe, ctx, limit, { random })
+      if (!parsed.sample) {
+        // Đo tỉ lệ chọn bộ gợi ý; chỉ lưu id bộ khi đã cho phép phân tích tủ đồ. Lỗi ghi không ảnh hưởng gợi ý.
+        void (async () => userData.addRecommendationImpression(request.authUser.id, {
+          vibe: parsed.vibe,
+          shown: result.outfits.length,
+          outfitIds: analysisConsent === true ? result.outfits.map((outfit) => outfit.id) : null,
+          excluded: parsed.excludeOutfitIds.length,
+        }, feedbackKeepSince()))().catch((error: unknown) => {
+          console.warn(`[recommendations] Could not log impression: ${error instanceof Error ? error.message : 'unknown'}`)
+        })
+      }
       response.setHeader('Cache-Control', 'private, no-store')
       response.json({
         outfits: result.outfits.map((outfit) => respond(outfit, byId, nameLanguage(request))),

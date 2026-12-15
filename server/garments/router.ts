@@ -19,7 +19,9 @@ import type { CreditService } from '../credits/credit-service.js'
 import type { CreditReservation } from '../credits/types.js'
 import { AuthError } from '../auth/auth-service.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
-import { GarmentColorCache } from './garment-colors.js'
+import { dominantPalette, GarmentColorCache } from './garment-colors.js'
+import { withPalette } from './garment-enrichment.js'
+import type { LocalAttributeModel } from './local-attribute-model.js'
 import { attributesAfterCategoryChange, sanitizeGarmentAttributes } from './garment-attributes.js'
 import { GarmentAttributeAnalyzer } from './attribute-analyzer.js'
 
@@ -85,6 +87,7 @@ export function createGarmentRouter(
   credits?: CreditService,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
   analyzer?: GarmentAttributeAnalyzer,
+  localAttributes?: LocalAttributeModel,
 ) {
   const router = Router()
   const attributeAnalyzer = analyzer ?? new GarmentAttributeAnalyzer(repository, images, () => extractor ?? new GarmentExtractorService(images, {
@@ -371,6 +374,11 @@ export function createGarmentRouter(
       const [frontOriginalKey, frontProcessedKey, backOriginalKey, backProcessedKey] = uploads
         .map((result) => (result as PromiseFulfilledResult<string | null>).value)
 
+      // Màu chủ đạo đo trên ảnh đã tách nền (k-means, không AI): bộ luật phối màu dùng được ngay cả khi
+      // món chưa được AI chấm. Lỗi thì bỏ qua, gợi ý sẽ tính bù sau.
+      const attributes = parseAttributesField(request.body.attributes, category)
+      const palette = await dominantPalette(frontProcessed.buffer).catch(() => [])
+
       const record: GarmentRecord = {
         id: randomUUID(),
         userId: request.authUser.id,
@@ -383,7 +391,7 @@ export function createGarmentRouter(
         backOriginalKey: backOriginalKey ?? null,
         backProcessedKey: backProcessedKey ?? null,
         createdAt: new Date().toISOString(),
-        attributes: parseAttributesField(request.body.attributes, category),
+        attributes: palette.length ? withPalette(attributes, category, palette) : attributes,
       }
 
       const created = await repository.createIfBelowLimit(record, maxItems)
@@ -395,6 +403,8 @@ export function createGarmentRouter(
       }
       // The garment row now references these images; a later failure must not remove them.
       savedKeys.length = 0
+      // Điền thuộc tính còn thiếu bằng model trên máy chủ, chạy nền sau khi trả kết quả.
+      localAttributes?.enqueue(record.userId, [record])
       response.status(201).json(toResponse(record, images, nameLanguage(request)))
     } catch (error) {
       await discardImages(cleanup, savedKeys, 'garment_upload_failed')

@@ -371,6 +371,10 @@ export function WeatherCard({
     onWeatherChange?.(weather.data ?? null);
   }, [weather.data, onWeatherChange]);
 
+  // Bộ đã bỏ qua trong phiên: xem hết lô hiện tại thì xin lô mới không có các bộ này.
+  const skippedOutfitIdsRef = useRef<string[]>([]);
+  const [excludedOutfitIds, setExcludedOutfitIds] = useState<string[]>([]);
+
   // Gợi ý do máy chủ chấm theo bộ luật (dùng chung với web); máy chủ tự trừ điểm món vừa mặc và cộng gu học được.
   const {
     outfits,
@@ -387,6 +391,7 @@ export function WeatherCard({
     weather.data ?? null,
     // Chờ thời tiết lần đầu (hoặc biết chắc là không có) rồi mới gọi, để không gọi hai lần lúc mở thẻ.
     Boolean(weather.data) || weather.isError || !(cityId === null || initialLocating || weather.isLoading || weather.isPending),
+    excludedOutfitIds,
   );
 
   // Xin phép phân tích tủ đồ: hỏi tối đa một lần mỗi lần mở thẻ, chỉ khi máy chủ vừa báo chưa chọn
@@ -583,7 +588,14 @@ export function WeatherCard({
     haptic.light();
     if (activeOutfit && activeIds.length > 0) sendOutfitFeedback('skipped', activeIds);
     setSwapOverride(null);
-    setSelectedBaseId(outfits[(selectedIndex + 1) % outfits.length].id);
+    if (baseOutfit && !skippedOutfitIdsRef.current.includes(baseOutfit.id)) skippedOutfitIdsRef.current.push(baseOutfit.id);
+    if (selectedIndex === outfits.length - 1) {
+      // Đã xem hết lô: xin lô mới bỏ các bộ đã lướt qua (lô mới về thì bộ tốt nhất hiện trước).
+      setExcludedOutfitIds([...skippedOutfitIdsRef.current]);
+      setSelectedBaseId(null);
+      return;
+    }
+    setSelectedBaseId(outfits[selectedIndex + 1].id);
   };
 
   const goToWardrobe = () => {

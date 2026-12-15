@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { context, garment, outfit } from './__tests__/helpers.js'
-import { colorScore, preferenceScore, proportionScore, targetWarmth, tierOf, totalScore, weatherScore } from './scoring.js'
+import { colorScore, learnedBonus, novelty, preferenceScore, proportionScore, RECENT_WORN_PENALTY, rankingPenalty, targetWarmth, tierOf, totalScore, UNANALYZED_PENALTY, weatherScore } from './scoring.js'
 
 const tee = (attributes = {}) => garment('tee', 'tops', { subType: 't_shirt', warmth: 1, colors: ['white'], ...attributes })
 const pants = (attributes = {}) => garment('pants', 'bottoms', { subType: 'trousers', warmth: 2, colors: ['black'], ...attributes })
@@ -71,15 +71,43 @@ describe('preferenceScore', () => {
     expect(liked).toBeGreaterThan(base)
   })
 
-  it('món vừa mặc bị trừ điểm', () => {
+  it('món vừa mặc bị hạ hạng (không đổi điểm hiển thị)', () => {
     const slots = outfit({ tops: tee(), bottoms: pants(), shoes: shoes() })
-    expect(preferenceScore(slots, context({ recentWornIds: ['tee', 'pants'] }))).toBeLessThan(preferenceScore(slots, context()))
+    const worn = context({ recentWornIds: ['tee', 'pants'] })
+    expect(preferenceScore(slots, worn)).toBe(preferenceScore(slots, context()))
+    expect(rankingPenalty(slots, worn)).toBe(2 * RECENT_WORN_PENALTY)
+  })
+
+  it('món chưa phân tích bị hạ hạng; món model đã điền kiểu thì không', () => {
+    const unanalyzed = garment('raw', 'tops', { source: 'inferred', colors: [] })
+    const filled = garment('filled', 'tops', { source: 'inferred', subType: 't_shirt', colors: [] })
+    expect(rankingPenalty(outfit({ tops: unanalyzed, bottoms: pants() }), context())).toBe(UNANALYZED_PENALTY)
+    expect(rankingPenalty(outfit({ tops: filled, bottoms: pants() }), context())).toBe(0)
   })
 
   it('cộng điểm gu học từ hành vi, kẹp trong khoảng cho phép', () => {
     const slots = outfit({ tops: tee(), bottoms: pants(), shoes: shoes() })
-    const loved = preferenceScore(slots, context({ affinity: { items: {}, pairs: { 'pants|tee': 50 }, eventCount: 10 } }))
-    expect(loved - preferenceScore(slots, context())).toBe(10)
+    expect(learnedBonus(slots, context({ affinity: { items: {}, pairs: { 'pants|tee': 1 }, eventCount: 10 } }))).toBe(5)
+    expect(learnedBonus(slots, context({ affinity: { items: { tee: 1, pants: 1, shoes: 1 }, pairs: { 'pants|tee': 1, 'shoes|tee': 1 }, eventCount: 10 } }))).toBe(8)
+    expect(learnedBonus(slots, context({ affinity: { items: { tee: -1, pants: -1 }, pairs: { 'pants|tee': -1, 'shoes|tee': -1, 'pants|shoes': -1 }, eventCount: 10 } }))).toBe(-12)
+    expect(learnedBonus(slots, context())).toBe(0)
+  })
+
+  it('bộ đã có phản hồi ít được khám phá hơn bộ mới', () => {
+    const slots = outfit({ tops: tee(), bottoms: pants(), shoes: shoes() })
+    expect(novelty(slots, context())).toBe(1)
+    expect(novelty(slots, context({ affinity: { items: {}, pairs: { 'pants|tee': 0.5 }, eventCount: 3 } }))).toBeLessThan(1)
+  })
+})
+
+describe('colorScore với màu đo từ ảnh', () => {
+  const withPalette = (id: string, category: 'tops' | 'bottoms' | 'shoes', hex: string) =>
+    garment(id, category, { colors: [], palette: [{ hex, share: 1 }] })
+
+  it('màu trung tính phối được với nhau, hai màu nhấn lệch tông bị trừ', () => {
+    const neutral = colorScore(outfit({ tops: withPalette('t', 'tops', '#f2efe9'), bottoms: withPalette('b', 'bottoms', '#1f2a44'), shoes: withPalette('s', 'shoes', '#ffffff') }))
+    const clash = colorScore(outfit({ tops: withPalette('t', 'tops', '#e02020'), bottoms: withPalette('b', 'bottoms', '#20c020'), shoes: withPalette('s', 'shoes', '#e0d020') }))
+    expect(neutral).toBeGreaterThan(clash)
   })
 })
 

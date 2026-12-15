@@ -1,5 +1,6 @@
 // @vitest-environment node
 import express from 'express'
+import sharp from 'sharp'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -10,10 +11,17 @@ import type { GarmentRecord } from '../garments/garment.js'
 import { SqliteGarmentRepository } from '../garments/sqlite-garment-repository.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
+import { resetPaletteAttempts } from '../garments/garment-enrichment.js'
 import { createRecommendationRouter } from './router.js'
 
 const user: PublicUser = { id: 'user-1', email: 'u@example.com', displayName: 'User', createdAt: new Date().toISOString(), role: 'user', status: 'active' }
-const images = { publicUrl: (key: string) => `/uploads/${encodeURIComponent(key)}` } as unknown as ImageStorage
+const images = {
+  publicUrl: (key: string) => `/uploads/${encodeURIComponent(key)}`,
+  read: async () => ({
+    buffer: await sharp({ create: { width: 20, height: 20, channels: 4, background: { r: 30, g: 60, b: 170, alpha: 1 } } }).png().toBuffer(),
+    mimeType: 'image/png',
+  }),
+} as unknown as ImageStorage
 
 const record = (id: string, category: GarmentRecord['category'], attributes: Record<string, unknown>, userId = 'user-1'): GarmentRecord => ({
   id, userId, name: id, category,
@@ -94,6 +102,36 @@ describe('outfit recommendation routes', () => {
     expect(after.analysisConsent).toBe(true)
     const sample = await (await post('', { vibe: 'everyday', weather, sample: true })).json() as Record<string, unknown>
     expect('analysisConsent' in sample).toBe(false)
+  })
+
+  it('không trả lại bộ đã bỏ qua; lướt hết thì quay lại từ đầu', async () => {
+    seed()
+    const first = await (await post('', { vibe: 'everyday', weather })).json() as { outfits: Array<{ id: string }> }
+    const skipped = first.outfits[0]!.id
+    const next = await (await post('', { vibe: 'everyday', weather, excludeOutfitIds: [skipped, 42, 'x'.repeat(400)] })).json() as { outfits: Array<{ id: string }> }
+    expect(next.outfits.map((outfit) => outfit.id)).not.toContain(skipped)
+    const all = await (await post('', { vibe: 'everyday', weather, excludeOutfitIds: first.outfits.map((outfit) => outfit.id) })).json() as { outfits: unknown[] }
+    expect(all.outfits.length).toBeGreaterThan(0)
+  })
+
+  it('ghi lượt gợi ý; chỉ lưu id bộ khi đã cho phép phân tích tủ đồ', async () => {
+    seed()
+    const spy = vi.spyOn(userData, 'addRecommendationImpression')
+    await post('', { vibe: 'everyday', weather })
+    expect(spy.mock.calls[0]![1]).toMatchObject({ vibe: 'everyday', outfitIds: null })
+    userData.setWardrobeAnalysisConsent('user-1', true)
+    await post('', { vibe: 'everyday', weather, excludeOutfitIds: ['a:b'] })
+    expect(spy.mock.calls[1]![1].outfitIds?.length).toBeGreaterThan(0)
+    expect(spy.mock.calls[1]![1].excluded).toBe(1)
+    await post('', { vibe: 'everyday', weather, sample: true })
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('tính bù màu chủ đạo cho món cũ từ ảnh', async () => {
+    resetPaletteAttempts()
+    seed()
+    await post('', { vibe: 'everyday', weather })
+    expect(garments.findById('user-1', 'tee')?.attributes?.palette?.length).toBeGreaterThan(0)
   })
 
   it('tủ mẫu trả ít nhất một bộ dù tủ người dùng trống', async () => {
