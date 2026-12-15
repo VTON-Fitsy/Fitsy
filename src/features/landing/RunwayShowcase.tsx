@@ -368,6 +368,51 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
     settleRaf.current = requestAnimationFrame(settle)
   }
 
+  /** Thanh tiến độ phân đoạn giống video gốc (dùng ở góc phải trên tablet/desktop, ở hàng nút dưới đáy trên điện thoại). */
+  const renderProgress = (className: string) => (
+    <div className={`items-center gap-0 sm:gap-1 ${className}`} role="tablist" aria-label={copy.chooseLook}>
+      {looks.map((entry, idx) => {
+        const isActive = idx === shown
+        return (
+          <button
+            key={entry.image}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            aria-label={`${copy.look} ${idx + 1} · ${entry.title}`}
+            onClick={(event) => { event.stopPropagation(); goTo(idx) }}
+            className="group flex min-h-[32px] min-w-[20px] items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1A17]/40 sm:min-h-0 sm:min-w-0 sm:py-1.5"
+          >
+            <span className={`relative block h-[2px] overflow-hidden rounded-full transition-all duration-500 ${isActive ? 'w-5 bg-[#1C1A17]/20' : 'w-2 bg-[#1C1A17]/15 group-hover:bg-[#1C1A17]/35'}`}>
+              {isActive && (
+                <span
+                  key={`${active}-${paused}`}
+                  className="absolute inset-0 origin-left bg-[#1C1A17]"
+                  style={{
+                    transform: 'scaleX(0)',
+                    animation: !reduce && !paused && !suspended && !interacting ? `runway-progress ${AUTOPLAY_MS}ms linear forwards` : 'none',
+                  }}
+                />
+              )}
+            </span>
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  /** Nút trước/sau: màu cố định sáng vì sân khấu luôn sáng, không theo lớp đổi màu của chế độ tối. */
+  const navButton = (direction: 'prev' | 'next') => (
+    <button
+      type="button"
+      aria-label={direction === 'prev' ? copy.previous : copy.next}
+      onClick={(event) => { event.stopPropagation(); if (direction === 'prev') prev(); else next() }}
+      className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#1C1A17]/15 bg-[#FBF9F5]/85 text-[#1C1A17] shadow-[0_2px_8px_rgba(40,30,20,0.10)] backdrop-blur-md"
+    >
+      {direction === 'prev' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+    </button>
+  )
+
   return (
     <section id="try-on-demo" className="flex sm:min-h-[calc(100dvh-62px)] flex-col justify-center bg-transparent px-4 pb-24 pt-10 sm:px-6 sm:pb-28 sm:pt-12">
       <div className={`mx-auto w-full max-w-6xl overflow-hidden rounded-[1.25rem] border bg-[#F7F5F1] text-[#1C1A17] transition-colors duration-700 sm:rounded-[1.5rem] ${night ? 'border-white/10 shadow-[0_24px_64px_rgba(0,0,0,0.45)]' : 'border-black/[0.06] shadow-[0_24px_64px_rgba(30,24,16,0.10)]'}`}>
@@ -498,70 +543,37 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
               )
             })}
 
-            {/* Chữ góc dưới phải */}
-            <div className="pointer-events-none absolute bottom-5 right-4 z-40 text-right sm:bottom-8 sm:right-8">
+            {/* Chữ góc dưới phải. Điện thoại: nằm trên một nền mờ và đứng trên hàng nút để không chồng lên người mẫu. */}
+            <div className="pointer-events-none absolute bottom-[60px] right-3 z-40 max-w-[calc(100%-24px)] rounded-xl bg-[#F7F5F1]/80 px-3 py-2 text-right shadow-[0_4px_16px_rgba(40,30,20,0.08)] backdrop-blur-md sm:bottom-8 sm:right-8 sm:max-w-none sm:rounded-none sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none">
               <p className="text-[17px] italic leading-none sm:text-[22px]" >
                 <LetterReveal text={current.title} reduce={reduce} />
               </p>
-              <p className="mt-2 flex items-start justify-end font-display text-[26px] font-light leading-none tracking-[0.3em] sm:text-[38px]" aria-hidden="true">
+              <p className="mt-2 flex items-start justify-end font-display text-[22px] font-light leading-none tracking-[0.3em] sm:text-[38px]" aria-hidden="true">
                 <span>{copy.look}&nbsp;</span>
                 <RollingDigit value={Math.floor(lookNumber / 10)} reduce={reduce} />
                 <RollingDigit value={lookNumber % 10} reduce={reduce} />
               </p>
-              <div className="pointer-events-auto mt-3 flex flex-col items-end gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
+              <div className="pointer-events-auto mt-2 flex flex-col items-end gap-2 sm:mt-3 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
                 <button
                   type="button"
                   onClick={(event) => { event.stopPropagation(); onTryNow?.(shown) }}
                   onPointerEnter={() => setInteracting(true)}
                   onPointerLeave={() => { if (!stageRef.current?.contains(document.activeElement)) setInteracting(false) }}
-                  className="text-[9px] font-semibold uppercase tracking-[0.2em] underline underline-offset-4 hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black"
+                  className="min-h-8 text-[9px] font-semibold uppercase tracking-[0.2em] underline underline-offset-4 hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black sm:min-h-0"
                 >
                   {copy.tryLook}
                 </button>
-                {/* Thanh tiến độ phân đoạn giống video gốc */}
-                <div className="flex items-center gap-0 sm:gap-1" role="tablist" aria-label={copy.chooseLook}>
-                  {looks.map((entry, idx) => {
-                    const isActive = idx === shown
-                    return (
-                      <button
-                        key={entry.image}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        aria-label={`${copy.look} ${idx + 1} · ${entry.title}`}
-                        onClick={(event) => { event.stopPropagation(); goTo(idx) }}
-                        className="group flex min-h-[32px] min-w-[24px] items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C1A17]/40 sm:min-h-0 sm:min-w-0 sm:py-1.5"
-                      >
-                        <span className={`relative block h-[2px] overflow-hidden rounded-full transition-all duration-500 ${isActive ? 'w-5 bg-black/20' : 'w-2 bg-black/15 group-hover:bg-black/35'}`}>
-                          {isActive && (
-                            <span
-                              key={`${active}-${paused}`}
-                              className="absolute inset-0 origin-left bg-[#1C1A17]"
-                              style={{
-                                transform: 'scaleX(0)',
-                                animation: !reduce && !paused && !suspended && !interacting ? `runway-progress ${AUTOPLAY_MS}ms linear forwards` : 'none',
-                              }}
-                            />
-                          )}
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
+                {renderProgress('hidden sm:flex')}
               </div>
             </div>
 
-            {/* Nút điều hướng cho cảm ứng / bàn phím (con trỏ chuột dùng vòng tròn theo chuột) */}
-            {!finePointer && (
-              <div className="absolute bottom-5 left-4 z-40 flex gap-2">
-                <button type="button" aria-label={copy.previous} onClick={(event) => { event.stopPropagation(); prev() }} className="flex size-11 items-center justify-center rounded-full border border-black/20 bg-white/60 backdrop-blur">
-                  <ChevronLeft size={15} />
-                </button>
-                <button type="button" aria-label={copy.next} onClick={(event) => { event.stopPropagation(); next() }} className="flex size-11 items-center justify-center rounded-full border border-black/20 bg-white/60 backdrop-blur">
-                  <ChevronRight size={15} />
-                </button>
-              </div>
-            )}
+            {/* Nút trước/sau + vạch chỉ số. Điện thoại: một hàng riêng dưới đáy, nút ở hai đầu, vạch ở giữa (không đè nhau).
+                Tablet trở lên: vạch nằm ở góc phải, hai nút đứng cạnh nhau ở góc trái. Con trỏ chuột dùng vòng tròn theo chuột. */}
+            <div className={`absolute inset-x-3 bottom-3 z-40 flex items-center gap-2 sm:inset-x-auto sm:bottom-5 sm:left-4 ${finePointer ? 'justify-end sm:hidden' : 'justify-between sm:justify-start'}`}>
+              {!finePointer && navButton('prev')}
+              {renderProgress('flex rounded-full bg-[#F7F5F1]/80 px-1 backdrop-blur-md sm:hidden')}
+              {!finePointer && navButton('next')}
+            </div>
 
             {/* Con trỏ tuỳ biến: vòng tròn biến hình pill khi bấm / chuyển bộ */}
             {finePointer && cursor && (
