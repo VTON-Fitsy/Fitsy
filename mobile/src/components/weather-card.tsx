@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
@@ -59,6 +59,7 @@ import { CITIES, DEFAULT_CITY, describeWeather, fetchWeather, type City, type We
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
 import { t, tServer } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 const GPS_ID = 'gps';
 
@@ -444,7 +445,7 @@ export function WeatherCard({
         })
         .catch(() => setLookNotice(t('Không lưu được lựa chọn phân tích tủ đồ.')));
     };
-    Alert.alert(
+    showDialog(
       t('Cho phép Fitsy phân tích tủ đồ?'),
       t('Ảnh món đồ được gửi cho AI để nhận diện kiểu dáng, màu và độ ấm. Fitsy học gu của bạn từ những bộ bạn áp dụng, bỏ qua hoặc đổi món. Bạn có thể đổi lựa chọn này trong Cài đặt bất cứ lúc nào.'),
       [

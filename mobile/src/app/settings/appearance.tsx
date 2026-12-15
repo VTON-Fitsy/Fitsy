@@ -1,10 +1,11 @@
-import { Alert } from 'react-native';
+
 
 import { AppText } from '@/components/app-text';
 import { ChoiceRow, SettingsCard, SettingsScreen } from '@/components/settings-ui';
 import { appLanguage, setAppLanguage, t } from '@/i18n';
 import { schemeLabels, useResolvedScheme, useSchemePreference } from '@/theme';
 import { wardrobeLanguages, type WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
+import { showDialog } from '@/components/app-dialog';
 
 export default function AppearanceSettingsRoute() {
   const { preference, setPreference } = useSchemePreference();
@@ -13,7 +14,7 @@ export default function AppearanceSettingsRoute() {
 
   const changeLanguage = (next: WardrobeLanguage) => {
     if (next === language) return;
-    Alert.alert(
+    showDialog(
       t('Đổi ngôn ngữ?'),
       t('App sẽ tải lại để áp dụng ngôn ngữ mới.'),
       [

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Alert, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -12,6 +12,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialNotification, SocialSnapshot } from '@/types/api';
 import { appLocale, t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { showDialog } from '@/components/app-dialog';
 
 /**
  * Thông báo duyệt bài/sản phẩm KOC (kể cả bài tạm ẩn vì nhiều người báo sai sản phẩm):
@@ -93,7 +94,7 @@ export function NotificationsSheet({ visible, notifications, onClose, onOpenFrie
     },
     onSuccess: (snapshot) => storeSocialSnapshot(queryClient, snapshot),
   });
-  const confirmRemoveAll = () => Alert.alert(t('Xoá tất cả thông báo?'), undefined, [
+  const confirmRemoveAll = () => showDialog(t('Xoá tất cả thông báo?'), undefined, [
     { text: t('Huỷ'), style: 'cancel' },
     { text: t('Xoá'), style: 'destructive', onPress: () => remove.mutate(undefined) },
   ]);

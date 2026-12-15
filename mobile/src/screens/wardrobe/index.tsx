@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -39,6 +39,7 @@ import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-langua
 import { STARTER_CLOSET_ENABLED, useFeature } from '@/hooks/use-feature-flags';
 import { appLanguage, appLocale, t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { showDialog } from '@/components/app-dialog';
 
 type AiExtractedGarment = { id: string; category: GarmentCategory; name: string; studioImageUrl: string };
 type FailedExtraction = { category: GarmentCategory; name: string; reason: 'moderated' | 'failed' | 'not_detected' };
@@ -362,7 +363,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         if (source === 'camera' && Platform.OS !== 'web') {
           const permission = await ImagePicker.requestCameraPermissionsAsync();
           if (!permission.granted) {
-            Alert.alert(extractCopy.camera, extractCopy.cameraPermission);
+            showDialog(extractCopy.camera, extractCopy.cameraPermission);
             return;
           }
         }
@@ -892,7 +893,7 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert(t('Xoá món đồ?'), t('Món đồ sẽ bị xoá khỏi tủ.'), [
+      onPress={() => showDialog(t('Xoá món đồ?'), t('Món đồ sẽ bị xoá khỏi tủ.'), [
         { text: t('Huỷ'), style: 'cancel' },
         { text: t('Xoá'), style: 'destructive', onPress: () => remove.mutate() },
       ])}
@@ -1024,7 +1025,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
     {error && <Notice tone="error" text={error instanceof Error ? error.message : t('Không thể cập nhật outfit.')}/>}
     <AppButton title={t('Lưu thay đổi')} loading={save.isPending} disabled={!changed || needsGroup || busy} onPress={() => {
       if (policyChanged && visibility === 'private' && pollsUsing > 0) {
-        Alert.alert(t('Chuyển outfit sang "Chỉ mình tôi"?'), t('{0} bình chọn của bạn đang dùng outfit này sẽ bị xoá cùng các lượt chọn.', pollsUsing), [
+        showDialog(t('Chuyển outfit sang "Chỉ mình tôi"?'), t('{0} bình chọn của bạn đang dùng outfit này sẽ bị xoá cùng các lượt chọn.', pollsUsing), [
           { text: t('Huỷ'), style: 'cancel' },
           { text: t('Vẫn lưu'), style: 'destructive', onPress: () => save.mutate() },
         ]);
@@ -1033,7 +1034,7 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
     <Pressable
       accessibilityRole="button"
       disabled={busy}
-      onPress={() => Alert.alert(t('Xoá outfit?'), pollsUsing > 0
+      onPress={() => showDialog(t('Xoá outfit?'), pollsUsing > 0
         ? t('Outfit sẽ bị xoá khỏi danh sách.') + ' ' + t('{0} bình chọn của bạn đang dùng outfit này cũng sẽ bị gỡ.', pollsUsing)
         : t('Outfit sẽ bị xoá khỏi danh sách.'), [
         { text: t('Huỷ'), style: 'cancel' },

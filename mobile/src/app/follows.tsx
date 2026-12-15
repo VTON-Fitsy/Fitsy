@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, Stack, router } from 'expo-router';
 import { type ReactNode, useMemo, useState } from 'react';
-import { Alert, Pressable, RefreshControl, TextInput, View } from 'react-native';
+import { Pressable, RefreshControl, TextInput, View } from 'react-native';
 
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppText } from '@/components/app-text';
@@ -17,6 +17,7 @@ import { radius, spacing, useColors } from '@/theme';
 import type { SocialPerson, SocialSnapshot } from '@/types/api';
 import { personMention, usernameHandle } from '../../../src/shared/social/username';
 import { t } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 const matches = (person: SocialPerson, term: string) => !term || normalize(person.name + ' ' + person.username).includes(term);
@@ -62,7 +63,7 @@ function FollowsScreen() {
 
   const toggleFollow = (person: SocialPerson) => {
     if (followingIds.has(person.id)) {
-      Alert.alert(t('Bỏ theo dõi {0}?', personMention(person)), t('Bạn sẽ không còn thấy bài mới của họ trong mục KOL/KOC.'), [
+      showDialog(t('Bỏ theo dõi {0}?', personMention(person)), t('Bạn sẽ không còn thấy bài mới của họ trong mục KOL/KOC.'), [
         { text: t('Huỷ'), style: 'cancel' },
         {
           text: t('Bỏ theo dõi'), style: 'destructive', onPress: () => follow.mutate({ action: 'unfollow', targetId: person.id }, {

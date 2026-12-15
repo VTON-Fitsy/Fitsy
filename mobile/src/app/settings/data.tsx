@@ -2,7 +2,7 @@ import { onlineManager, useMutation } from '@tanstack/react-query';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
@@ -17,6 +17,7 @@ import { apiRequest } from '@/services/api-client';
 import { supabase } from '@/services/supabase';
 import type { Garment, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 const PAGE = 100;
 const MAX_PAGES = 50;
@@ -105,7 +106,7 @@ export default function DataSettingsRoute() {
     onSuccess: async () => {
       // Đăng xuất như bình thường (kể cả khi vừa mất mạng) rồi báo đã xoá xong.
       await auth.signOut().catch(() => undefined);
-      Alert.alert(t('Tài khoản của bạn đã được xoá.'));
+      showDialog(t('Tài khoản của bạn đã được xoá.'));
     },
     onError: (error) => setFeedback({ tone: 'error', text: errorMessage(error, t('Không thể xóa tài khoản.')) }),
   });
@@ -160,7 +161,7 @@ export default function DataSettingsRoute() {
         variant="destructive"
         loading={deleteAccount.isPending}
         disabled={!online || destructionActive || reauthenticating || (hasPassword !== false && !deletePassword)}
-        onPress={() => Alert.alert(
+        onPress={() => showDialog(
           t('Xóa vĩnh viễn tài khoản?'),
           [auth.user?.email, t('Dữ liệu cá nhân và nội dung đã đăng sẽ bị xóa. Giao dịch bắt buộc lưu sẽ được ẩn danh.')].filter(Boolean).join('\n\n'),
           [

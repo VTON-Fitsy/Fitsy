@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { useAuth } from '@/providers/auth-provider';
@@ -8,6 +8,7 @@ import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PersonImageHistoryItem } from '@/types/api';
 import { t } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 type Props = {
   items: PersonImageHistoryItem[];
@@ -29,7 +30,7 @@ export function PersonImageHistoryStrip({ items, max, busyId, disabled, onSelect
   if (items.length < 2) return null;
   const confirmDelete = (item: PersonImageHistoryItem) => {
     haptic.warning();
-    Alert.alert(
+    showDialog(
       t('Xoá ảnh khỏi lịch sử?'),
       item.active
         ? t('Đây là ảnh đang dùng. Outfit đã lưu vẫn được giữ trong mục Outfit.')

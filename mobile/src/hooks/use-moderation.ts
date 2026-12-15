@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Alert, Platform } from 'react-native';
 
 import { apiRequest } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { storeSocialSnapshot } from '@/services/social-cache';
 import type { SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { showDialog } from '@/components/app-dialog';
 
 export type ModerationTarget = {
   ownerId: string;
@@ -35,11 +35,11 @@ export function useModeration() {
       void storeSocialSnapshot(queryClient, snapshot);
       void queryClient.invalidateQueries({ queryKey: ['social-profile'] });
     },
-    onError: (error) => Alert.alert(t('Thao tác thất bại.'), error instanceof Error ? error.message : undefined),
+    onError: (error) => showDialog(t('Thao tác thất bại.'), error instanceof Error ? error.message : undefined),
   });
 
   const confirmBlock = (target: ModerationTarget, onBlocked?: () => void) => {
-    Alert.alert(
+    showDialog(
       t('Chặn {0}?', target.ownerName),
       t('Hai bạn sẽ không còn là bạn bè và không thấy bài đăng, bình chọn hay trang cá nhân của nhau. Bạn có thể bỏ chặn trong Cài đặt.'),
       [
@@ -59,7 +59,7 @@ export function useModeration() {
   const hidePost = (id: string) => mutation.mutate({ action: 'post-hide', body: { id } }, {
     onSuccess: () => {
       haptic.success();
-      Alert.alert(t('Đã ẩn bài đăng.'), undefined, [
+      showDialog(t('Đã ẩn bài đăng.'), undefined, [
         { text: t('Hoàn tác'), onPress: () => mutation.mutate({ action: 'post-unhide', body: { id } }) },
         { text: 'OK' },
       ]);
@@ -70,21 +70,20 @@ export function useModeration() {
   const openMenu = (target: ModerationTarget, onBlocked?: () => void, canHide = false) => {
     haptic.select();
     const hideId = canHide && target.kind === 'post' ? target.id : undefined;
-    // Android chỉ cho tối đa 3 nút: khi có "Ẩn", chạm ra ngoài để đóng thay cho nút Huỷ.
-    Alert.alert(target.ownerName, undefined, [
+    showDialog(target.ownerName, undefined, [
       ...(hideId ? [{ text: t('Ẩn bài đăng'), onPress: () => hidePost(hideId) }] : []),
       {
         text: t('Báo cáo'),
         onPress: () => router.push({ pathname: '/report', params: { targetId: target.ownerId, name: target.ownerName, kind: target.kind, ...(target.id ? { id: target.id } : {}) } }),
       },
       { text: t('Chặn {0}', target.ownerName), style: 'destructive', onPress: () => confirmBlock(target, onBlocked) },
-      ...(hideId && Platform.OS === 'android' ? [] : [{ text: t('Huỷ'), style: 'cancel' as const }]),
+      { text: t('Huỷ'), style: 'cancel' },
     ], { cancelable: true });
   };
 
   /** Xoá nội dung của mình, luôn hỏi lại vì không khôi phục được. */
   const confirmDelete = (kind: 'post' | 'poll', id: string, onDeleted?: () => void) => {
-    Alert.alert(
+    showDialog(
       kind === 'post' ? t('Xoá bài đăng') : t('Xoá bình chọn'),
       kind === 'post'
         ? t('Bài và ảnh trong bài sẽ bị xoá vĩnh viễn, không khôi phục được.')
@@ -105,7 +104,7 @@ export function useModeration() {
   /** Menu "…" cho bình chọn của mình: kết thúc sớm (khi còn mở) và xoá (có xác nhận). */
   const openOwnPollMenu = (id: string, title: string, active: boolean) => {
     haptic.select();
-    Alert.alert(title, undefined, [
+    showDialog(title, undefined, [
       ...(active ? [{ text: t('Kết thúc bình chọn'), onPress: () => mutation.mutate({ action: 'poll-close', body: { id } }, { onSuccess: () => haptic.success() }) }] : []),
       { text: t('Xoá bình chọn'), style: 'destructive' as const, onPress: () => confirmDelete('poll', id) },
       { text: t('Huỷ'), style: 'cancel' as const },

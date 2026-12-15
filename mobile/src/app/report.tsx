@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, Switch, TextInput, View } from 'react-native';
+import { Pressable, Switch, TextInput, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
@@ -15,6 +15,7 @@ import type { SocialSnapshot } from '@/types/api';
 import { REPORT_REASONS, reportReasonText, type ReportReason, type ReportSubject } from '../../../src/shared/social/moderation';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { showDialog } from '@/components/app-dialog';
 
 const postSocial = (action: string, body: Record<string, unknown>) => apiRequest<SocialSnapshot>('/api/social/' + action, {
   method: 'POST',
@@ -68,7 +69,7 @@ export default function ReportRoute() {
     onSuccess: ({ alreadyReported, blocked }) => {
       haptic.success();
       const thanks = alreadyReported ? t('Bạn đã báo cáo người này. Đội ngũ đang xem xét.') : t('Cảm ơn bạn. Fitsy sẽ xem xét báo cáo này.');
-      Alert.alert(blocked ? t('Đã chặn {0}.', name) : thanks, blocked ? thanks : undefined);
+      showDialog(blocked ? t('Đã chặn {0}.', name) : thanks, blocked ? thanks : undefined);
       // Trang cá nhân bên dưới (app/user/[id].tsx) tự đóng khi thấy người đó đã bị chặn, nên ở đây chỉ đóng màn Báo cáo.
       if (mountedRef.current) router.back();
     },
