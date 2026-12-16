@@ -32,11 +32,9 @@ const vi = {
   closet: 'Tủ đồ mẫu', board: 'Bộ đang phối', shuffle: 'Gợi ý bộ khác', undo: 'Dùng lại bộ trước',
   keep: 'Giữ', release: 'Bỏ giữ', locked: 'Đang giữ', noAlternative: 'Hãy bỏ giữ một món để tìm bộ phối khác.',
   wrongSlot: 'Hãy thả món vào đúng nhóm.',
-  footerTagline: 'Tủ đồ số và phòng thử đồ AI, giúp bạn mặc đẹp từ những món đã có.',
   footerExplore: 'Khám phá', footerAccount: 'Tài khoản', footerSupport: 'Hỗ trợ',
   signUp: 'Tạo tài khoản', privacy: 'Quyền riêng tư', terms: 'Điều khoản', contact: 'Liên hệ',
   backToTop: 'Lên đầu trang', rights: 'Bảo lưu mọi quyền.',
-  photoPromise: 'Ảnh của bạn chỉ dùng để thử đồ và xoá được bất cứ lúc nào.',
 }
 
 export const landingCopy = {
@@ -70,11 +68,9 @@ export const landingCopy = {
     closet: 'Sample wardrobe', board: 'Current outfit', shuffle: 'Suggest another outfit', undo: 'Restore the previous outfit',
     keep: 'Keep', release: 'Unlock', locked: 'Locked', noAlternative: 'Unlock a piece to try a different outfit.',
     wrongSlot: 'Drop the piece in its matching slot.',
-    footerTagline: 'A digital wardrobe and AI fitting room for dressing well with what you own.',
     footerExplore: 'Explore', footerAccount: 'Account', footerSupport: 'Support',
     signUp: 'Create account', privacy: 'Privacy', terms: 'Terms', contact: 'Contact',
     backToTop: 'Back to top', rights: 'All rights reserved.',
-    photoPromise: 'Your photos are only used for try-ons and can be deleted any time.',
   },
 } satisfies Record<LandingLanguage, typeof vi>
 
