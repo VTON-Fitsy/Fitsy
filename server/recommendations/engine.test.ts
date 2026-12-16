@@ -46,16 +46,46 @@ describe('recommendOutfits', () => {
     }
   })
 
-  it('vẫn tìm được giày hợp tính chất khi nhóm giày đầu toàn đôi quá thường ngày', () => {
+  it('thử giày ngoài nhóm đầu trước khi gợi ý thiếu giày', () => {
+    // Trời mưa: 12 đôi da lộn (được ưa thích hơn) đều hỏng HC-09, chỉ đôi loafer ngoài nhóm đầu dùng được.
     const items = [
-      garment('blouse', 'tops', { subType: 'blouse', styles: ['formal'], formality: 5, warmth: 2, colors: ['white'] }),
-      garment('skirt', 'bottoms', { subType: 'skirt', styles: ['formal'], formality: 5, warmth: 2, colors: ['black'] }),
-      ...Array.from({ length: 12 }, (_, i) => garment(`sneaker-${i}`, 'shoes', { subType: 'sneakers', styles: ['party'], formality: 3, warmth: 2, colors: ['white'] })),
-      garment('pumps', 'shoes', { subType: 'heels', styles: ['casual'], formality: 5, warmth: 2, colors: ['black'] }),
+      garment('tee', 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }),
+      garment('jeans', 'bottoms', { subType: 'jeans', styles: ['casual'], formality: 2, warmth: 2, colors: ['blue'] }),
+      ...Array.from({ length: 12 }, (_, i) => garment(`suede-${i}`, 'shoes', { subType: 'suede_shoes', styles: ['casual', 'street'], formality: 2, warmth: 2, colors: ['brown'] })),
+      garment('loafers', 'shoes', { subType: 'loafers', styles: ['office'], formality: 2, warmth: 2, colors: ['black'] }),
     ]
-    const { outfits } = recommendOutfits(items, context({ vibe: 'elegant' }), 3)
+    const { outfits } = recommendOutfits(items, context({ weather: { temperatureC: 24, condition: 'rainy' } }), 3)
     expect(outfits.length).toBeGreaterThan(0)
-    expect(outfits.every((result) => result.slots.shoes?.id === 'pumps')).toBe(true)
+    expect(outfits.every((result) => result.slots.shoes?.id === 'loafers')).toBe(true)
+  })
+
+  it('món AI gắn trái mùa xuống sau món đúng mùa', () => {
+    const items = [
+      garment('winter-tee', 'tops', { subType: 't_shirt', styles: ['casual', 'street'], formality: 2, warmth: 2, seasons: ['winter'], colors: ['white'] }),
+      garment('summer-tee', 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 2, seasons: ['summer'], colors: ['white'] }),
+      garment('jeans', 'bottoms', { subType: 'jeans', styles: ['casual'], formality: 2, warmth: 2, colors: ['blue'] }),
+      garment('sneakers', 'shoes', { subType: 'sneakers', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }),
+    ]
+    const { outfits } = recommendOutfits(items, context({ weather: { temperatureC: 30, condition: 'sunny' } }), 2)
+    expect(outfits[0]?.slots.tops?.id).toBe('summer-tee')
+  })
+
+  it('gợi ý túi/trang sức hợp tính chất và không lặp cùng phụ kiện giữa các bộ', () => {
+    const items = [
+      ...['a', 'b', 'c'].map((id) => garment(`tee-${id}`, 'tops', { subType: 't_shirt', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] })),
+      garment('jeans', 'bottoms', { subType: 'jeans', styles: ['casual'], formality: 2, warmth: 2, colors: ['blue'] }),
+      garment('sneakers', 'shoes', { subType: 'sneakers', styles: ['casual'], formality: 2, warmth: 2, colors: ['white'] }),
+      garment('bag-1', 'accessories', { subType: 'bag', styles: ['casual'], formality: 2, colors: ['black'] }),
+      garment('bag-2', 'accessories', { subType: 'bag', styles: ['casual'], formality: 2, colors: ['beige'] }),
+      garment('ring', 'accessories', { subType: 'jewelry', styles: ['casual'], formality: 2, colors: ['white'] }),
+      garment('gala-clutch', 'accessories', { subType: 'bag', styles: ['formal'], formality: 5, colors: ['black'] }),
+    ]
+    const { outfits } = recommendOutfits(items, context(), 3)
+    expect(outfits.length).toBe(3)
+    const picked = outfits.map((result) => result.slots.accessories.find((item) => item.id !== 'belt')?.id)
+    expect(picked.every(Boolean)).toBe(true)
+    expect(new Set(picked).size).toBe(3)
+    expect(picked).not.toContain('gala-clutch')
   })
 
   it('tủ rỗng trả outfits rỗng và gaps đủ ba ô', () => {

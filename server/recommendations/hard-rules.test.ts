@@ -25,7 +25,9 @@ describe('itemViolation', () => {
   })
 
   it('VIBE loại món trang trọng lệch quá 1 bậc so với tính chất', () => {
-    expect(itemViolation(garment('gym', 'tops', { formality: 1 }), context({ vibe: 'elegant' }))).toBe('VIBE')
+    expect(itemViolation(garment('gym', 'tops', { formality: 1, source: 'vision' }), context({ vibe: 'elegant' }))).toBe('VIBE')
+    // Món chưa phân tích chỉ có trang trọng mặc định: không loại theo tính chất.
+    expect(itemViolation(garment('unknown', 'tops', {}), context({ vibe: 'elegant' }))).toBeNull()
     expect(itemViolation(garment('blazer', 'outerwear', { formality: 3 }), context({ vibe: 'elegant' }))).toBeNull()
   })
 
@@ -85,8 +87,15 @@ describe('outfitViolation', () => {
     expect(outfitViolation(outfit({ tops: shirt(), bottoms: jeans() }), context({ wardrobeHasShoes: false }))).toBeNull()
   })
 
-  it('HC-05 biên độ trang trọng không quá 1', () => {
-    expect(outfitViolation(outfit({ tops: shirt({ formality: 2 }), bottoms: jeans({ subType: 'trousers', formality: 4 }), shoes: sneakers({ formality: 3 }) }), context({ vibe: 'smart' }))).toBe('HC-05')
+  it('HC-05 biên độ trang trọng không quá 2', () => {
+    expect(outfitViolation(outfit({ tops: shirt({ formality: 1 }), bottoms: jeans({ subType: 'trousers', formality: 4 }), shoes: sneakers({ formality: 3 }) }), context({ vibe: 'preppy' }))).toBe('HC-05')
+    expect(outfitViolation(outfit({ tops: shirt({ formality: 2 }), bottoms: jeans({ subType: 'trousers', formality: 4 }), shoes: sneakers({ formality: 3 }) }), context({ vibe: 'smart' }))).toBeNull()
+  })
+
+  it('HC-05/HC-06 bỏ qua món chưa phân tích', () => {
+    const unknownTop = garment('unknown-top', 'tops', {})
+    const slots = outfit({ tops: unknownTop, bottoms: jeans({ subType: 'trousers', formality: 5 }), shoes: sneakers({ subType: 'loafers', formality: 4 }) })
+    expect(outfitViolation(slots, context({ vibe: 'elegant' }))).toBeNull()
   })
 
   it('HC-05 cho sneaker tối giản đi với smart casual', () => {
@@ -106,8 +115,11 @@ describe('outfitViolation', () => {
   })
 
   it('HC-07 biên độ độ ấm không quá 2', () => {
+    const cold = context({ weather: { temperatureC: 5, condition: 'cold' } })
     const puffer = garment('puffer', 'outerwear', { subType: 'puffer', warmth: 5, formality: 2 })
-    expect(outfitViolation(outfit({ tops: shirt({ warmth: 2 }), outerwear: puffer, bottoms: jeans({ subType: 'shorts', warmth: 1 }), shoes: sneakers() }), context({ weather: { temperatureC: 5, condition: 'cold' } }))).toBe('HC-07')
+    expect(outfitViolation(outfit({ tops: shirt({ subType: 'sweater', warmth: 5 }), bottoms: jeans({ subType: 'shorts', warmth: 1 }), shoes: sneakers() }), cold)).toBe('HC-07')
+    // Chỉ xét thân bộ: áo phao dày ngoài áo sơ mi và váy mỏng vẫn được.
+    expect(outfitViolation(outfit({ tops: shirt({ warmth: 2 }), outerwear: puffer, bottoms: jeans({ subType: 'skirt', warmth: 1 }), shoes: sneakers() }), cold)).toBeNull()
   })
 
   it('HC-08 trời 15°C áo ba lỗ hoặc áo mỏng không áo khoác bị loại', () => {

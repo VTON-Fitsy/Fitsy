@@ -1,4 +1,4 @@
-import type { GarmentSubType } from '../garments/garment-attributes.js'
+import type { GarmentSeason, GarmentSubType } from '../garments/garment-attributes.js'
 import { pairKey } from '../user-data/outfit-feedback.js'
 import { areAnalogous, areComplementary, colorFamilyOf, hexToHsl, hueHarmonyScore, isOffWhite, lightnessOf, NEUTRAL_FAMILIES, type ColorFamily } from './colors.js'
 import { attrs, coreItems, isUnanalyzed, primaryFamily } from './hard-rules.js'
@@ -30,6 +30,26 @@ export function targetWarmth(temperatureC: number): number {
   return 4.75
 }
 
+/**
+ * Mùa hợp nhiệt độ hiện tại. Suy từ nhiệt độ chứ không từ tháng: ở Việt Nam tháng không nói được trời
+ * nóng hay lạnh (miền Nam quanh năm như hè), còn mùa AI gắn cho món là "món này mặc khi trời thế nào".
+ */
+export function seasonsForTemperature(temperatureC: number): GarmentSeason[] {
+  if (temperatureC >= 28) return ['summer']
+  if (temperatureC >= 22) return ['spring', 'summer']
+  if (temperatureC >= 15) return ['spring', 'autumn']
+  if (temperatureC >= 8) return ['autumn', 'winter']
+  return ['winter']
+}
+
+/** Món có gắn mùa mà không mùa nào hợp nhiệt độ hiện tại (món chưa gắn mùa không bị tính). */
+export function isOutOfSeason(item: EngineGarment, ctx: EngineContext): boolean {
+  const seasons = attrs(item).seasons
+  if (!seasons?.length) return false
+  const now = seasonsForTemperature(ctx.weather.temperatureC)
+  return !seasons.some((season) => now.includes(season))
+}
+
 /** Phần Thời tiết (0–100): độ ấm so mục tiêu, số lớp, chất liệu và màu theo nắng/ẩm/gió/mưa. */
 export function weatherScore(slots: OutfitSlots, ctx: EngineContext): number {
   const { temperatureC, condition, humidity } = ctx.weather
@@ -43,6 +63,7 @@ export function weatherScore(slots: OutfitSlots, ctx: EngineContext): number {
   if (!wantedLayers.includes(layers)) score -= 15
 
   const core = coreItems(slots)
+  score -= 10 * core.filter((item) => isOutOfSeason(item, ctx)).length
   if (temperatureC >= 25) {
     const breathable = core.filter((item) => ['linen', 'cotton', 'silk'].includes(attrs(item).material ?? '')).length
     score += Math.min(10, breathable * 5)
