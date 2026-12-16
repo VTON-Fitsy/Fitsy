@@ -32,17 +32,17 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
   {
     title: 'Gió nhẹ & jeans xanh',
     image: look(2),
-    items: items(2, [['windbreaker', 'Áo gió có mũ màu be'], ['henley', 'Áo henley vải tổ ong'], ['jeans', 'Quần jeans xanh'], ['beltbag', 'Túi đeo hông đen'], ['sneakers', 'Giày sneaker xám']]),
+    items: items(2, [['windbreaker', 'Áo gió có mũ màu be'], ['henley', 'Áo henley vải tổ ong'], ['jeans', 'Quần jeans xanh'], ['beltbag', 'Túi đeo hông đen'], ['sunglasses', 'Kính râm đen'], ['sneakers', 'Giày sneaker xám']]),
   },
   {
     title: 'Sơ mi kẻ & short linen',
     image: look(3),
-    items: items(3, [['hat', 'Mũ cói rộng vành'], ['shirt', 'Sơ mi kẻ sọc xanh'], ['shorts', 'Quần short linen trắng'], ['sandals', 'Dép quai chéo da nâu']]),
+    items: items(3, [['hat', 'Mũ cói rộng vành'], ['shirt', 'Sơ mi kẻ sọc xanh'], ['shorts', 'Quần short linen trắng'], ['sandals', 'Dép quai chéo da nâu'], ['earrings', 'Khuyên tai vòng vàng']]),
   },
   {
     title: 'Khoác hồng & váy tầng',
     image: look(4),
-    items: items(4, [['cap', 'Mũ nồi be'], ['jacket', 'Áo khoác hồng lót caro'], ['dress', 'Váy thun trắng xếp tầng'], ['boots', 'Bốt da lộn khóa cài']]),
+    items: items(4, [['cap', 'Mũ nồi be'], ['jacket', 'Áo khoác hồng lót caro'], ['dress', 'Váy thun trắng xếp tầng'], ['socks', 'Tất ren kem'], ['boots', 'Bốt da lộn khóa cài'], ['earrings', 'Khuyên tai vòng bạc']]),
   },
   {
     title: 'Blazer đen & váy len',
@@ -57,7 +57,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
   {
     title: 'Linen mùa hè',
     image: look(7),
-    items: items(7, [['shirt', 'Sơ mi linen cổ bẻ xanh xám'], ['tank', 'Áo ba lỗ trắng'], ['belt', 'Thắt lưng da tết'], ['bracelet', 'Vòng tay da tết'], ['shorts', 'Quần short linen dây rút'], ['espadrilles', 'Giày lười da lộn']]),
+    items: items(7, [['shirt', 'Sơ mi linen cổ bẻ xanh xám'], ['tank', 'Áo ba lỗ trắng'], ['belt', 'Thắt lưng da tết'], ['bracelet', 'Vòng tay da tết'], ['shorts', 'Quần short linen dây rút'], ['espadrilles', 'Giày lười da lộn'], ['sunglasses', 'Kính râm đồi mồi']]),
   },
   {
     title: 'Len bạc hà & váy voan',
@@ -67,12 +67,12 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
   {
     title: 'Polo len kem',
     image: look(9),
-    items: items(9, [['polo', 'Áo polo len gân màu kem'], ['trousers', 'Quần âu xếp ly màu be'], ['sneakers', 'Giày sneaker da trắng']]),
+    items: items(9, [['polo', 'Áo polo len gân màu kem'], ['trousers', 'Quần âu xếp ly màu be'], ['sneakers', 'Giày sneaker da trắng'], ['sunglasses', 'Kính râm đen']]),
   },
   {
     title: 'Trench ngắn & sơ mi tím',
     image: look(10),
-    items: items(10, [['trench', 'Áo trench ngắn màu be'], ['blouse', 'Áo sơ mi tím nhạt'], ['trousers', 'Quần âu lửng màu kem'], ['bag', 'Túi đeo vai da nâu'], ['slingbacks', 'Giày slingback mũi nhọn nâu']]),
+    items: items(10, [['trench', 'Áo trench ngắn màu be'], ['blouse', 'Áo sơ mi tím nhạt'], ['trousers', 'Quần âu lửng màu kem'], ['bag', 'Túi đeo vai da nâu'], ['slingbacks', 'Giày slingback mũi nhọn nâu'], ['scarf', 'Khăn lụa họa tiết hoa']]),
   },
 ]
 
