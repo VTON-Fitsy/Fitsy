@@ -1,6 +1,6 @@
 import type { GarmentSubType } from '../garments/garment-attributes.js'
-import { attrs, coreItems, itemViolation, LAYERABLE_ONEPIECES, outfitViolation } from './hard-rules.js'
-import { colorScore, learnedBonus, novelty, preferenceScore, proportionScore, rankingPenalty, targetWarmth, tierOf, totalScore, weatherScore } from './scoring.js'
+import { attrs, coreItems, isUnanalyzed, itemViolation, LAYERABLE_ONEPIECES, outfitViolation } from './hard-rules.js'
+import { colorScore, isOutOfSeason, learnedBonus, novelty, preferenceScore, proportionScore, rankingPenalty, targetWarmth, tierOf, totalScore, weatherScore } from './scoring.js'
 import { VIBE_RULES, type EngineContext, type EngineGarment, type OutfitSlots, type ScoredOutfit, type ScoreParts, type SlotName } from './types.js'
 
 export type ClosetGap = { slot: 'tops' | 'bottoms' | 'shoes'; message: string }
@@ -79,8 +79,10 @@ function prescore(item: EngineGarment, ctx: EngineContext): number {
   // Món lệch xa mức trang trọng của tính chất vẫn qua lọc từng món (±1 bậc) nhưng hầu như luôn hỏng
   // HC-05/HC-06 khi ghép: không trừ thì ô giày (giữ 8 đôi) có thể toàn đôi không dùng được, bộ ra thiếu giày.
   const [min, max] = VIBE_RULES[ctx.vibe].formality
-  const formalityGap = item.category === 'accessories' || ctx.vibe === 'traditional' ? 0 : Math.abs(attrs(item).formality - (min + max) / 2) * 8
-  return preferenceScore(solo, ctx) - warmthGap - formalityGap
+  const formalityGap = item.category === 'accessories' || ctx.vibe === 'traditional' || isUnanalyzed(item) ? 0 : Math.abs(attrs(item).formality - (min + max) / 2) * 8
+  // Món trái mùa (AI gắn mùa không hợp nhiệt độ hiện tại) xuống cuối nhóm ứng viên.
+  const seasonGap = item.category !== 'accessories' && isOutOfSeason(item, ctx) ? 15 : 0
+  return preferenceScore(solo, ctx) - warmthGap - formalityGap - seasonGap
 }
 
 function topCandidates(garments: EngineGarment[], category: EngineGarment['category'], ctx: EngineContext): EngineGarment[] {
@@ -92,22 +94,49 @@ function topCandidates(garments: EngineGarment[], category: EngineGarment['categ
     .map(({ item }) => item)
 }
 
-/** Phụ kiện theo thời tiết/bộ đồ: tối đa 2 món, chỉ khi bộ vẫn qua luật cấm. */
-function withAccessories(slots: OutfitSlots, accessories: EngineGarment[], ctx: EngineContext): OutfitSlots {
+/** Món điểm nhấn thêm sau phụ kiện theo thời tiết: túi, trang sức, đồng hồ (balo chỉ cho bộ thường ngày/năng động). */
+const STYLE_ACCESSORIES: GarmentSubType[] = ['bag', 'jewelry', 'watch']
+
+/**
+ * Phụ kiện: trước hết món theo thời tiết/bộ đồ (khăn, găng, kính, mũ, ô, thắt lưng), rồi một món điểm nhấn
+ * hợp mức trang trọng của tính chất; tối đa 2 món, chỉ khi bộ vẫn qua luật cấm. `used` đếm số lần mỗi món đã
+ * xuất hiện trong lượt gợi ý: món ít dùng được thử trước, để các bộ không cùng một chiếc kính hay túi.
+ */
+function withAccessories(slots: OutfitSlots, accessories: EngineGarment[], ctx: EngineContext, used?: Map<string, number>): OutfitSlots {
   const { temperatureC, condition } = ctx.weather
-  const wanted = (item: EngineGarment) =>
+  const forWeather = (item: EngineGarment) =>
     (temperatureC <= 15 && isSubType(item, 'scarf', 'gloves'))
     || (condition === 'sunny' && temperatureC >= 25 && isSubType(item, 'sunglasses', 'hat'))
     || (condition === 'rainy' && isSubType(item, 'umbrella'))
     || (Boolean(slots.bottoms) && isSubType(slots.bottoms!, 'jeans', 'trousers') && isSubType(item, 'belt'))
+  const [min, max] = VIBE_RULES[ctx.vibe].formality
+  const forStyle = (item: EngineGarment) =>
+    (isSubType(item, ...STYLE_ACCESSORIES) || (isSubType(item, 'backpack') && (ctx.vibe === 'everyday' || ctx.vibe === 'active')))
+    && (ctx.vibe === 'traditional' || (attrs(item).formality >= min - 1 && attrs(item).formality <= max + 1))
+  const order = used ? [...accessories].sort((a, b) => (used.get(a.id) ?? 0) - (used.get(b.id) ?? 0)) : accessories
   let result = slots
-  for (const item of accessories) {
-    if (result.accessories.length >= MAX_ACCESSORIES) break
-    if (!wanted(item) || result.accessories.some((picked) => attrs(picked).subType === attrs(item).subType)) continue
+  const tryAdd = (item: EngineGarment) => {
+    if (result.accessories.length >= MAX_ACCESSORIES || result.accessories.some((picked) => attrs(picked).subType === attrs(item).subType)) return false
     const next = { ...result, accessories: [...result.accessories, item] }
-    if (!outfitViolation(next, ctx)) result = next
+    if (outfitViolation(next, ctx)) return false
+    result = next
+    return true
   }
+  // Đồ theo thời tiết chừa một chỗ cho món điểm nhấn (trời nắng không lấy cả kính lẫn mũ mà bỏ túi).
+  for (const item of order) if (result.accessories.length < MAX_ACCESSORIES - 1 && forWeather(item)) tryAdd(item)
+  for (const item of order) if (forStyle(item) && tryAdd(item)) break
+  for (const item of order) if (forWeather(item)) tryAdd(item)
   return result
+}
+
+/** Trộn thứ tự (Fisher–Yates) bằng nguồn ngẫu nhiên truyền vào. */
+function shuffled<T>(items: T[], random: () => number): T[] {
+  const copy = [...items]
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[copy[i], copy[j]] = [copy[j]!, copy[i]!]
+  }
+  return copy
 }
 
 function closetGaps(garments: EngineGarment[]): ClosetGap[] {
@@ -179,7 +208,10 @@ export function recommendOutfits(
   const shoes = topCandidates(garments, 'shoes', filterCtx)
   // Giày ngoài nhóm đầu: chỉ thử khi không đôi nào trong nhóm đầu hợp thân bộ, trước khi đành gợi ý thiếu giày.
   const spareShoes = garments.filter((item) => item.category === 'shoes' && !shoes.includes(item) && !itemViolation(item, filterCtx))
-  const accessories = topCandidates(garments, 'accessories', filterCtx)
+  // Có nguồn ngẫu nhiên thì trộn phụ kiện trước khi lấy nhóm đầu: phụ kiện thường ngang điểm nhau, không trộn
+  // thì nhóm đầu luôn là vài món đầu tủ và mọi lượt cùng một chiếc kính.
+  const accessoryPool = garments.filter((item) => item.category === 'accessories')
+  const accessories = topCandidates(options.random ? shuffled(accessoryPool, options.random) : accessoryPool, 'accessories', filterCtx)
   // HC-04 chỉ bắt giày khi còn đôi dùng được; không còn thì gợi ý phần quần áo và nhắc thêm giày.
   const ctx: EngineContext = { ...context, wardrobeHasShoes: shoes.length > 0 }
   const shoelessCtx: EngineContext = { ...context, wardrobeHasShoes: false }
@@ -243,7 +275,14 @@ export function recommendOutfits(
   const byRank = [...candidates].sort((a, b) => (b.rank + explore.get(b)!) - (a.rank + explore.get(a)!))
   const good = byRank.filter((item) => item.score >= 70)
   const acceptable = good.length < MIN_GOOD_OUTFITS ? byRank.filter((item) => item.score >= 55 && item.score < 70) : []
-  const outfits = pickDiverse([...good, ...acceptable], limit).map(asResult)
+  // Chọn lại phụ kiện theo thứ tự hiển thị, đếm món đã dùng để các bộ trong lượt không lặp cùng phụ kiện.
+  const used = new Map<string, number>()
+  const outfits = pickDiverse([...good, ...acceptable], limit).map((picked) => {
+    const outfitCtx = picked.slots.shoes ? ctx : shoelessCtx
+    const redone = evaluate(withAccessories({ ...picked.slots, accessories: [] }, accessories, outfitCtx, used), outfitCtx) ?? picked
+    for (const item of redone.slots.accessories) used.set(item.id, (used.get(item.id) ?? 0) + 1)
+    return asResult(redone)
+  })
   return {
     outfits,
     gaps: closetGaps(garments),

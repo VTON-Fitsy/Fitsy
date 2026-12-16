@@ -66,10 +66,10 @@ Theo file luật của chủ dự án, với các điều chỉnh đã thống n
 - HC-03 trùng chức năng (2 áo cổ cứng, 2 áo khoác nặng, 2 quần, thắt lưng + dây đeo quần).
 - HC-04 đủ bộ tối thiểu: (đồ một mảnh hoặc áo + quần) + giày. **Ngoại lệ:** tủ chưa có đôi giày nào thì
   vẫn gợi ý phần quần áo và kèm lời nhắc "Thêm giày để hoàn thiện".
-- HC-05 biên độ trang trọng ≤ 1 (ngoại lệ sneaker tối giản với smart casual/suit trẻ).
+- HC-05 biên độ trang trọng ≤ 2, bỏ qua món chưa phân tích (ngoại lệ sneaker tối giản với smart casual/suit trẻ). Nới từ ≤ 1 sau khi chấm với 100 bộ stylist (16/12).
 - HC-06 trang trọng trung bình phải nằm trong khoảng của tính chất đã chọn (lệch tối đa 1), cùng các cặp
   cấm liệt kê trong file. Tính chất Truyền thống chỉ nhận bộ toàn đồ `traditional`.
-- HC-07 biên độ độ ấm ≤ 2; HC-08 giới hạn theo nhiệt độ; HC-09 điều kiện mưa.
+- HC-07 biên độ độ ấm ≤ 2 trên thân bộ (áo, quần/váy, đồ một mảnh; không tính áo khoác và giày); HC-08 giới hạn theo nhiệt độ; HC-09 điều kiện mưa.
 - HC-10 món thuộc màu/phong cách người dùng đã cấm.
 - HC-11 phụ kiện (cà vạt, tất trắng với giày tây, đồ da lệch tông).
 - **HC-12 (thêm):** đồ truyền thống và đồ hóa trang chỉ đi với đồ cùng loại. Kiểm tra theo phong cách

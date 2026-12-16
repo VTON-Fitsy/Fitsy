@@ -48,6 +48,8 @@ export function itemViolation(garment: EngineGarment, ctx: EngineContext): RuleC
   if (attributes.styles.some((style) => ctx.profile.bannedStyles.includes(style))) return 'HC-10'
   if (garment.category === 'accessories') return null
   if (ctx.vibe === 'traditional') return hasStyle(garment, 'traditional') ? null : 'VIBE'
+  // Món chưa phân tích chỉ có trang trọng mặc định (2): không biết thật nên không loại theo tính chất.
+  if (isUnanalyzed(garment)) return null
   const [min, max] = VIBE_RULES[ctx.vibe].formality
   if (attributes.formality < min - 1 || attributes.formality > max + 1) return 'VIBE'
   return null
@@ -84,16 +86,18 @@ export function outfitViolation(slots: OutfitSlots, ctx: EngineContext): RuleCod
   // hay áo choàng nghi lễ bị gắn nhầm "traditional" (kimono + áo choàng tốt nghiệp).
   if (onepiece && outerwear && hasStyle(onepiece, 'traditional') && !(onepiece.setId && onepiece.setId === outerwear.setId)) return 'HC-12'
 
-  // HC-05 biên độ trang trọng ≤ 1; sneaker tối giản được đi với smart casual/suit trẻ.
+  // HC-05 biên độ trang trọng ≤ 2 (chấm với 100 bộ stylist: ≤ 1 chặn cả blouse + short + cao gót);
+  // sneaker tối giản được đi với smart casual/suit trẻ. Món chưa phân tích không tính (trang trọng là mặc định).
+  const analyzed = core.filter((item) => !isUnanalyzed(item))
   const sneakerException = shoes && isSubType(shoes, 'sneakers') && attrs(shoes).formality === 2
     && core.filter((item) => item !== shoes).every((item) => attrs(item).formality >= 3 && attrs(item).formality <= 4)
-  const formalityItems = sneakerException ? core.filter((item) => item !== shoes) : core
+  const formalityItems = sneakerException ? analyzed.filter((item) => item !== shoes) : analyzed
   const formalities = formalityItems.map((item) => attrs(item).formality)
-  if (Math.max(...formalities) - Math.min(...formalities) > 1) return 'HC-05'
+  if (formalities.length && Math.max(...formalities) - Math.min(...formalities) > 2) return 'HC-05'
 
   // HC-06 trang trọng trung bình lệch tâm tính chất tối đa 1, và các cặp cấm.
-  if (ctx.vibe !== 'traditional') {
-    const average = core.reduce((sum, item) => sum + attrs(item).formality, 0) / core.length
+  if (ctx.vibe !== 'traditional' && analyzed.length) {
+    const average = analyzed.reduce((sum, item) => sum + attrs(item).formality, 0) / analyzed.length
     if (Math.abs(average - vibeTarget(ctx)) > 1) return 'HC-06'
   }
   const formal = core.some((item) => attrs(item).formality >= 4)
@@ -104,8 +108,9 @@ export function outfitViolation(slots: OutfitSlots, ctx: EngineContext): RuleCod
   // File luật cấm jeans RÁCH với giày tây; chưa nhận biết được jeans rách nên chỉ cấm quần short/jogger.
   if (dressShoes && bottoms && isSubType(bottoms, 'shorts', 'sport_shorts', 'joggers')) return 'HC-06'
 
-  // HC-07 biên độ độ ấm ≤ 2.
-  const warmths = core.map((item) => attrs(item).warmth)
+  // HC-07 biên độ độ ấm ≤ 2, chỉ trên thân bộ (áo, quần/váy, đồ một mảnh): áo khoác dày ngoài váy mỏng
+  // là phối thường gặp; áo khoác và giày đã được xét theo thời tiết ở HC-08 và phần điểm thời tiết.
+  const warmths = [onepiece, tops, bottoms].filter((item): item is EngineGarment => Boolean(item)).map((item) => attrs(item).warmth)
   if (Math.max(...warmths) - Math.min(...warmths) > 2) return 'HC-07'
 
   // HC-08 trời lạnh phải có lớp giữ nhiệt.
