@@ -67,8 +67,12 @@ export async function landingBrowserSmoke(browser, base) {
     await page.getByRole('heading', { name: /Phòng thử đồ ảo/i }).waitFor()
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
       'Landing must not scroll horizontally on a phone.')
-    // Màn cảm ứng có nút Bộ trước/Bộ sau dưới sân khấu.
-    await page.getByRole('button', { name: 'Bộ sau', exact: true }).tap()
+    // Điện thoại không có nút mũi tên Bộ trước/Bộ sau: chạm nửa phải sân khấu để sang bộ sau.
+    assert.equal(await page.getByRole('button', { name: 'Bộ sau', exact: true }).isVisible(), false,
+      'Runway arrows must be hidden on a phone.')
+    const stage = page.getByRole('group', { name: /^Sàn diễn · .* 1\/\d+$/ })
+    const box = await stage.boundingBox()
+    await stage.tap({ position: { x: box.width * 0.8, y: box.height * 0.4 } })
     await page.getByRole('group', { name: /^Sàn diễn · .* 2\/\d+$/ }).waitFor()
     await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true })
   } finally { await touch.close() }
