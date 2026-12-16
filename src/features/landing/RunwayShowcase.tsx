@@ -57,7 +57,7 @@ export const RUNWAY_LOOKS: RunwayLook[] = [
   {
     title: 'Linen mùa hè',
     image: look(7),
-    items: items(7, [['shirt', 'Sơ mi linen cổ bẻ xanh xám'], ['tank', 'Áo ba lỗ trắng'], ['belt', 'Thắt lưng da tết'], ['bracelet', 'Vòng tay da tết'], ['shorts', 'Quần short linen dây rút'], ['espadrilles', 'Giày lười da lộn'], ['sunglasses', 'Kính râm đồi mồi']]),
+    items: items(7, [['shirt', 'Sơ mi linen cổ bẻ xanh xám'], ['tank', 'Áo ba lỗ trắng'], ['shorts', 'Quần short linen dây rút'], ['belt', 'Thắt lưng da tết'], ['bracelet', 'Vòng tay da tết'], ['espadrilles', 'Giày lười da lộn'], ['sunglasses', 'Kính râm đồi mồi']]),
   },
   {
     title: 'Len bạc hà & váy voan',
@@ -407,7 +407,7 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
       type="button"
       aria-label={direction === 'prev' ? copy.previous : copy.next}
       onClick={(event) => { event.stopPropagation(); if (direction === 'prev') prev(); else next() }}
-      className="flex size-11 shrink-0 items-center justify-center rounded-full border border-[#1C1A17]/15 bg-[#FBF9F5]/85 text-[#1C1A17] shadow-[0_2px_8px_rgba(40,30,20,0.10)] backdrop-blur-md"
+      className="hidden size-11 shrink-0 items-center sm:flex justify-center rounded-full border border-[#1C1A17]/15 bg-[#FBF9F5]/85 text-[#1C1A17] shadow-[0_2px_8px_rgba(40,30,20,0.10)] backdrop-blur-md"
     >
       {direction === 'prev' ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
     </button>
@@ -567,9 +567,9 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
               </div>
             </div>
 
-            {/* Nút trước/sau + vạch chỉ số. Điện thoại: một hàng riêng dưới đáy, nút ở hai đầu, vạch ở giữa (không đè nhau).
+            {/* Nút trước/sau + vạch chỉ số. Điện thoại: chỉ vạch chỉ số ở giữa đáy, không có nút mũi tên (vuốt hoặc chạm để chuyển bộ).
                 Tablet trở lên: vạch nằm ở góc phải, hai nút đứng cạnh nhau ở góc trái. Con trỏ chuột dùng vòng tròn theo chuột. */}
-            <div className={`absolute inset-x-3 bottom-3 z-40 flex items-center gap-2 sm:inset-x-auto sm:bottom-5 sm:left-4 ${finePointer ? 'justify-end sm:hidden' : 'justify-between sm:justify-start'}`}>
+            <div className={`absolute inset-x-3 bottom-3 z-40 flex items-center gap-2 sm:inset-x-auto sm:bottom-5 sm:left-4 ${finePointer ? 'justify-end sm:hidden' : 'justify-center sm:justify-start'}`}>
               {!finePointer && navButton('prev')}
               {renderProgress('flex rounded-full bg-[#F7F5F1]/80 px-1 backdrop-blur-md sm:hidden')}
               {!finePointer && navButton('next')}

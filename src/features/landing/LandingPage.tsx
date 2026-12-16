@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import {
   ArrowRight,
-  Lock,
   Sun,
   Moon,
 } from 'lucide-react'
@@ -417,11 +416,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
                       : '!text-[#241F1B] [&_.align-super]:!text-[#E5484D]'
                   }`}
                 />
-                <p className="mt-3 text-sm leading-relaxed [color:var(--fitsy-muted)]">{copy.footerTagline}</p>
-                <p className="mt-4 flex items-start gap-2 text-xs leading-relaxed [color:var(--fitsy-muted)]">
-                  <Lock size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                  {copy.photoPromise}
-                </p>
                 <label className="mt-5 flex items-center gap-2 text-sm font-medium">
                   {copy.language}
                   <select
