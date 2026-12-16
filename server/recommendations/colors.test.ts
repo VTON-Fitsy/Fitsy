@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areAnalogous, areComplementary, colorFamilyOf, isOffWhite, lightnessOf, NEUTRAL_FAMILIES } from './colors.js'
+import { areAnalogous, areComplementary, colorFamilyOf, colorFamilyOfHex, isOffWhite, lightnessOf, NEUTRAL_FAMILIES } from './colors.js'
 
 describe('colorFamilyOf', () => {
   it('quy tên màu Gemini về họ màu', () => {
@@ -9,6 +9,11 @@ describe('colorFamilyOf', () => {
     expect(colorFamilyOf('cream')).toBe('beige')
     expect(colorFamilyOf('olive')).toBe('green')
     expect(colorFamilyOf('light blue')).toBe('blue')
+  })
+
+  it('đỏ rất nhạt từ ảnh là hồng, đỏ đậm vẫn là đỏ', () => {
+    expect(colorFamilyOfHex('#f4c2c2')).toBe('pink')
+    expect(colorFamilyOfHex('#c0392b')).toBe('red')
   })
 
   it('tên lạ trả null', () => {

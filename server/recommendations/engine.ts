@@ -72,8 +72,15 @@ function evaluate(slots: OutfitSlots, ctx: EngineContext): Evaluated | null {
 function prescore(item: EngineGarment, ctx: EngineContext): number {
   const slot = item.category === 'accessories' ? undefined : item.category
   const solo: OutfitSlots = { accessories: slot ? [] : [item], ...(slot ? { [slot]: item } : {}) }
-  const warmthGap = item.category === 'tops' || item.category === 'onepiece' ? Math.abs(attrs(item).warmth - targetWarmth(ctx.weather.temperatureC)) * 10 : 0
-  return preferenceScore(solo, ctx) - warmthGap
+  const gap = Math.abs(attrs(item).warmth - targetWarmth(ctx.weather.temperatureC))
+  // Giày cũng xét độ ấm (nhẹ hơn thân trên): không thì trời 5°C ô giày toàn sneaker/giày bệt, ghép với áo
+  // khoác dày thì hỏng HC-07 và bộ ra thiếu giày, dù tủ có boot.
+  const warmthGap = item.category === 'tops' || item.category === 'onepiece' ? gap * 10 : item.category === 'shoes' ? Math.max(0, gap - 1) * 8 : 0
+  // Món lệch xa mức trang trọng của tính chất vẫn qua lọc từng món (±1 bậc) nhưng hầu như luôn hỏng
+  // HC-05/HC-06 khi ghép: không trừ thì ô giày (giữ 8 đôi) có thể toàn đôi không dùng được, bộ ra thiếu giày.
+  const [min, max] = VIBE_RULES[ctx.vibe].formality
+  const formalityGap = item.category === 'accessories' || ctx.vibe === 'traditional' ? 0 : Math.abs(attrs(item).formality - (min + max) / 2) * 8
+  return preferenceScore(solo, ctx) - warmthGap - formalityGap
 }
 
 function topCandidates(garments: EngineGarment[], category: EngineGarment['category'], ctx: EngineContext): EngineGarment[] {
@@ -170,6 +177,8 @@ export function recommendOutfits(
   const onepieces = topCandidates(garments, 'onepiece', filterCtx)
   const outers = context.avoidHeavyLayers ? [] : topCandidates(garments, 'outerwear', filterCtx)
   const shoes = topCandidates(garments, 'shoes', filterCtx)
+  // Giày ngoài nhóm đầu: chỉ thử khi không đôi nào trong nhóm đầu hợp thân bộ, trước khi đành gợi ý thiếu giày.
+  const spareShoes = garments.filter((item) => item.category === 'shoes' && !shoes.includes(item) && !itemViolation(item, filterCtx))
   const accessories = topCandidates(garments, 'accessories', filterCtx)
   // HC-04 chỉ bắt giày khi còn đôi dùng được; không còn thì gợi ý phần quần áo và nhắc thêm giày.
   const ctx: EngineContext = { ...context, wardrobeHasShoes: shoes.length > 0 }
@@ -208,6 +217,12 @@ export function recommendOutfits(
       for (const shoe of shoes) {
         const evaluated = evaluate({ ...draft, shoes: shoe }, ctx)
         if (evaluated && !excluded.has(evaluated.id)) withShoes.push(evaluated)
+      }
+      if (!withShoes.length) {
+        for (const shoe of spareShoes) {
+          const evaluated = evaluate({ ...draft, shoes: shoe }, ctx)
+          if (evaluated && !excluded.has(evaluated.id)) withShoes.push(evaluated)
+        }
       }
       withShoes.sort((a, b) => b.rank - a.rank)
       for (const option of withShoes.slice(0, SHOE_OPTIONS_PER_BODY)) {

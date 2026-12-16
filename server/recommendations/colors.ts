@@ -101,6 +101,8 @@ export function colorFamilyOfHex(hex: string): ColorFamily | null {
   if (h >= 200 && h < 250 && l < 0.25) return 'navy'
   if (h >= 20 && h < 60 && s < 0.45 && l > 0.65) return 'beige'
   if (h >= 10 && h < 45 && l < 0.45) return 'brown'
+  // Đỏ/cam rất nhạt là hồng phấn (váy hồng pastel, giày hồng nude), không phải đỏ.
+  if ((h < 20 || h >= 330) && l >= 0.65) return 'pink'
   if (h < 12 || h >= 345) return 'red'
   if (h < 40) return 'orange'
   if (h < 68) return 'yellow'
