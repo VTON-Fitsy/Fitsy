@@ -25,54 +25,54 @@ const items = (n: number, list: [slug: string, name: string][]): RunwayItem[] =>
 
 export const RUNWAY_LOOKS: RunwayLook[] = [
   {
-    title: 'Sơ mi kẻ hồng',
+    title: 'Sơ mi khoác xanh rêu',
     image: look(1),
-    items: items(1, [['shirt', 'Sơ mi kẻ sọc hồng'], ['tie', 'Cà vạt sọc nâu kem'], ['joggers', 'Quần jogger kaki nâu'], ['sneakers', 'Giày vải cổ cao']]),
+    items: items(1, [['overshirt', 'Áo sơ mi khoác xanh rêu'], ['sweatshirt', 'Áo nỉ xám'], ['chinos', 'Quần kaki xanh navy'], ['backpack', 'Balo vải xanh rêu'], ['cap', 'Mũ lưỡi trai navy'], ['sneakers', 'Giày vải kem']]),
   },
   {
-    title: 'Kaki & ren trắng',
+    title: 'Gió nhẹ & jeans xanh',
     image: look(2),
-    items: items(2, [['jacket', 'Áo khoác kaki viền caro'], ['skirt', 'Chân váy ren trắng'], ['cap', 'Mũ nồi dạ'], ['tie', 'Cà vạt họa tiết đỏ gạch'], ['scarf', 'Khăn lụa chấm bi'], ['bag', 'Túi da nâu'], ['boots', 'Bốt da lộn']]),
+    items: items(2, [['windbreaker', 'Áo gió có mũ màu be'], ['henley', 'Áo henley vải tổ ong'], ['jeans', 'Quần jeans xanh'], ['beltbag', 'Túi đeo hông đen'], ['sneakers', 'Giày sneaker xám']]),
+  },
+  {
+    title: 'Sơ mi kẻ & short linen',
+    image: look(3),
+    items: items(3, [['hat', 'Mũ cói rộng vành'], ['shirt', 'Sơ mi kẻ sọc xanh'], ['shorts', 'Quần short linen trắng'], ['sandals', 'Dép quai chéo da nâu']]),
+  },
+  {
+    title: 'Khoác hồng & váy tầng',
+    image: look(4),
+    items: items(4, [['cap', 'Mũ nồi be'], ['jacket', 'Áo khoác hồng lót caro'], ['dress', 'Váy thun trắng xếp tầng'], ['boots', 'Bốt da lộn khóa cài']]),
+  },
+  {
+    title: 'Blazer đen & váy len',
+    image: look(5),
+    items: items(5, [['blazer', 'Áo blazer đen hai hàng khuy'], ['dress', 'Váy len cổ lọ màu kem'], ['bag', 'Túi đeo vai đen'], ['sneakers', 'Giày sneaker đế dày kem']]),
+  },
+  {
+    title: 'Áo phao & quần caro',
+    image: look(6),
+    items: items(6, [['puffer', 'Áo phao trần trám xanh lá'], ['gloves', 'Găng tay hở ngón xám'], ['trousers', 'Quần caro đen trắng'], ['boots', 'Bốt chelsea đen']]),
+  },
+  {
+    title: 'Linen mùa hè',
+    image: look(7),
+    items: items(7, [['shirt', 'Sơ mi linen cổ bẻ xanh xám'], ['tank', 'Áo ba lỗ trắng'], ['belt', 'Thắt lưng da tết'], ['bracelet', 'Vòng tay da tết'], ['shorts', 'Quần short linen dây rút'], ['espadrilles', 'Giày lười da lộn']]),
+  },
+  {
+    title: 'Len bạc hà & váy voan',
+    image: look(8),
+    items: items(8, [['knit', 'Áo len dệt lỗ bạc hà'], ['skirt', 'Chân váy voan tầng xanh cổ vịt'], ['slingbacks', 'Giày slingback kem']]),
   },
   {
     title: 'Polo len kem',
-    image: look(3),
-    items: items(3, [['polo', 'Áo polo len dệt kim'], ['trousers', 'Quần âu xếp ly màu kem'], ['sneakers', 'Giày sneaker trắng']]),
-  },
-  {
-    title: 'Cổ lọ nâu & quần ống loe',
-    image: look(4),
-    items: items(4, [['turtleneck', 'Áo len cổ lọ gân'], ['trousers', 'Quần âu cạp cao ống loe'], ['pumps', 'Giày mũi nhọn đen']]),
-  },
-  {
-    title: 'Măng tô đen & quần âu',
-    image: look(5),
-    items: items(5, [['coat', 'Áo măng tô dạ đen'], ['sweater', 'Áo len vắt chéo'], ['trousers', 'Quần âu ống rộng'], ['belt', 'Thắt lưng da nâu'], ['bag', 'Túi đeo vai da nâu'], ['heels', 'Giày cao gót mũi nhọn']]),
-  },
-  {
-    title: 'Hanbok đương đại',
-    image: look(6),
-    items: items(6, [['jeogori', 'Áo jeogori đen'], ['sash', 'Nơ thắt eo đen'], ['pants', 'Quần váy xếp ly kem'], ['shoes', 'Giày da buộc dây']]),
-  },
-  {
-    title: 'Kimono hoa tím',
-    image: look(7),
-    items: items(7, [['kimono', 'Kimono họa tiết mẫu đơn'], ['robe', 'Áo lót trắng'], ['hakama', 'Quần váy trắng'], ['obi', 'Đai obi trắng'], ['sandals', 'Dép zori']]),
-  },
-  {
-    title: 'Lệch vai & bốt nâu',
-    image: look(8),
-    items: items(8, [['shirt', 'Sơ mi trễ vai'], ['tie', 'Cà vạt nâu'], ['skirt', 'Chân váy chữ A nâu'], ['boots', 'Bốt da cao cổ']]),
-  },
-  {
-    title: 'Henley & quần túi hộp',
     image: look(9),
-    items: items(9, [['henley', 'Áo henley dài tay'], ['cargo', 'Quần túi hộp ống rộng'], ['shoes', 'Giày da buộc dây']]),
+    items: items(9, [['polo', 'Áo polo len gân màu kem'], ['trousers', 'Quần âu xếp ly màu be'], ['sneakers', 'Giày sneaker da trắng']]),
   },
   {
-    title: 'Khuy đôi & jeans cong',
+    title: 'Trench ngắn & sơ mi tím',
     image: look(10),
-    items: items(10, [['jacket', 'Áo khoác hai hàng khuy'], ['top', 'Áo thun dài tay đen'], ['jeans', 'Quần jeans ống cong'], ['cap', 'Mũ beret'], ['bag', 'Túi xích']]),
+    items: items(10, [['trench', 'Áo trench ngắn màu be'], ['blouse', 'Áo sơ mi tím nhạt'], ['trousers', 'Quần âu lửng màu kem'], ['bag', 'Túi đeo vai da nâu'], ['slingbacks', 'Giày slingback mũi nhọn nâu']]),
   },
 ]
 

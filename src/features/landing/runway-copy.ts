@@ -4,15 +4,15 @@ type LocalizedLook = [title: string, pieces: string[]]
 
 export const runwayNames = {
   'en': [
-    ["Pink striped shirt",["Pink striped shirt","Brown and cream striped tie","Brown khaki joggers","High-top canvas shoes"]],
-    ["Khaki and white lace",["Checked-trim khaki jacket","White lace skirt","Wool beret","Brick patterned tie","Polka dot silk scarf","Brown leather bag","Suede boots"]],
-    ["Cream knit polo",["Knit polo","Pleated cream trousers","White sneakers"]],
-    ["Brown turtleneck and flares",["Ribbed turtleneck","High-waisted flares","Black pointed pumps"]],
-    ["Black coat and trousers",["Black wool coat","Wrap sweater","Wide-leg trousers","Brown leather belt","Brown shoulder bag","Pointed heels"]],
-    ["Contemporary hanbok",["Black jeogori","Black sash","Cream pleated trousers","Lace-up leather shoes"]],
-    ["Purple floral kimono",["Peony kimono","White underrobe","White hakama","White obi","Zori sandals"]],
-    ["Off-shoulder shirt and boots",["Off-shoulder shirt","Brown tie","Brown A-line skirt","Tall leather boots"]],
-    ["Henley and cargo trousers",["Long-sleeved henley","Wide-leg cargo trousers","Lace-up leather shoes"]],
-    ["Double-breasted jacket and jeans",["Double-breasted jacket","Black long-sleeved tee","Barrel-leg jeans","Beret","Chain bag"]],
+    ["Olive overshirt",["Olive overshirt","Grey sweatshirt","Navy chinos","Olive canvas backpack","Navy baseball cap","Cream canvas sneakers"]],
+    ["Windbreaker and blue jeans",["Beige hooded windbreaker","Waffle-knit henley","Blue jeans","Black belt bag","Grey sneakers"]],
+    ["Striped shirt and linen shorts",["Wide-brim straw hat","Blue striped shirt","White linen shorts","Tan cross-strap sandals"]],
+    ["Pink jacket and tiered dress",["Beige newsboy cap","Gingham-lined pink jacket","White tiered T-shirt dress","Suede buckle boots"]],
+    ["Black blazer and knit dress",["Black double-breasted blazer","Cream turtleneck knit dress","Black shoulder bag","Cream chunky sneakers"]],
+    ["Puffer and checkerboard trousers",["Green quilted puffer jacket","Grey fingerless gloves","Black and white checkerboard trousers","Black chelsea boots"]],
+    ["Summer linen",["Sage camp-collar linen shirt","White tank top","Braided leather belt","Braided leather bracelet","Linen drawstring shorts","Suede loafers"]],
+    ["Mint knit and tulle skirt",["Mint pointelle knit top","Teal tiered tulle skirt","Cream slingbacks"]],
+    ["Cream knit polo",["Cream ribbed knit polo","Beige pleated trousers","White leather sneakers"]],
+    ["Short trench and lilac shirt",["Short beige trench coat","Lilac blouse","Cream cropped trousers","Tan leather shoulder bag","Tan pointed slingbacks"]],
   ],
 } satisfies Record<Exclude<LandingLanguage, 'vi'>, LocalizedLook[]>

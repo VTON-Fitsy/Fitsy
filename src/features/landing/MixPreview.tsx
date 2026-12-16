@@ -17,8 +17,8 @@ const dragType = 'application/x-fitsy-piece'
 
 const pieceImages: Record<string, string> = {
   'starter-white-tee': '/showcase/white-tee.webp',
-  'starter-beige-polo': '/showcase/runway/items/03-polo.webp',
-  'starter-blue-jeans': '/showcase/runway/items/10-jeans.webp',
+  'starter-beige-polo': '/showcase/runway/items/09-polo.webp',
+  'starter-blue-jeans': '/showcase/runway/items/02-jeans.webp',
   'starter-white-sneakers': '/showcase/sneakers.webp',
 }
 
