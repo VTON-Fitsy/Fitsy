@@ -46,6 +46,18 @@ describe('recommendOutfits', () => {
     }
   })
 
+  it('vẫn tìm được giày hợp tính chất khi nhóm giày đầu toàn đôi quá thường ngày', () => {
+    const items = [
+      garment('blouse', 'tops', { subType: 'blouse', styles: ['formal'], formality: 5, warmth: 2, colors: ['white'] }),
+      garment('skirt', 'bottoms', { subType: 'skirt', styles: ['formal'], formality: 5, warmth: 2, colors: ['black'] }),
+      ...Array.from({ length: 12 }, (_, i) => garment(`sneaker-${i}`, 'shoes', { subType: 'sneakers', styles: ['party'], formality: 3, warmth: 2, colors: ['white'] })),
+      garment('pumps', 'shoes', { subType: 'heels', styles: ['casual'], formality: 5, warmth: 2, colors: ['black'] }),
+    ]
+    const { outfits } = recommendOutfits(items, context({ vibe: 'elegant' }), 3)
+    expect(outfits.length).toBeGreaterThan(0)
+    expect(outfits.every((result) => result.slots.shoes?.id === 'pumps')).toBe(true)
+  })
+
   it('tủ rỗng trả outfits rỗng và gaps đủ ba ô', () => {
     const result = recommendOutfits([], context(), 5)
     expect(result.outfits).toEqual([])
