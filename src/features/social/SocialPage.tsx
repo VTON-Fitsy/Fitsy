@@ -240,9 +240,9 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
   }
 
   const openProfile = (id: string, inviteCode?: string) => {
-    // Trên desktop (≥ md): chuyển hẳn sang trang hồ sơ đầy đủ. Chưa có dữ liệu bạn bè thì cũng mở trang đầy đủ.
-    const isDesktop = typeof window !== 'undefined' && (window.innerWidth >= 768 || window.matchMedia('(min-width: 768px)').matches)
-    if (onOpenUserProfile && (isDesktop || !data)) {
+    // Điện thoại và máy tính đều chuyển hẳn sang trang hồ sơ đầy đủ. Chỉ mở bằng mã mời (cần kèm mã để
+    // gửi lời mời) thì vẫn dùng bảng hồ sơ nổi, vì trang đầy đủ chưa nhận mã mời.
+    if (onOpenUserProfile && (!inviteCode || !data)) {
       onOpenUserProfile(id)
     } else if (data) {
       setProfileTarget({ id, inviteCode })
