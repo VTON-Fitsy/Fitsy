@@ -34,7 +34,7 @@ import { downloadLookbookImage } from './lookbook-exporter'
 import { EVENT_PRESETS, inferVibeFromEventText, type EventInferenceResult } from './schedule-assistant'
 import { generateSmartShoppingList, type ShoppingItem } from './shopping-assistant'
 import type { RecommendationWeatherInput, WeatherCondition } from './types'
-import { fetchCurrentWeather } from './weather-service'
+import { fetchCurrentWeather, hasGeolocationPermission, readCachedWeather, writeCachedWeather } from './weather-service'
 import { t as tx } from '../../../i18n'
 
 type OutfitRecommendationModalProps = {
@@ -89,8 +89,9 @@ export function OutfitRecommendationModal({
 
   // Trạng thái hoàn cảnh & thời tiết
   const [vibe, setVibe] = useState<Vibe>(() => defaultVibe(new Date()))
-  const [temperatureC, setTemperatureC] = useState<number>(24)
-  const [condition, setCondition] = useState<WeatherCondition>('cloudy')
+  const [cachedWeather] = useState(() => readCachedWeather())
+  const [temperatureC, setTemperatureC] = useState<number>(cachedWeather?.temperatureC ?? 24)
+  const [condition, setCondition] = useState<WeatherCondition>(cachedWeather?.condition ?? 'cloudy')
   const [isLoadingWeather, setIsLoadingWeather] = useState(false)
   const [weatherNotice, setWeatherNotice] = useState<string | null>(null)
   const [weatherError, setWeatherError] = useState<string | null>(null)
@@ -264,6 +265,7 @@ export function OutfitRecommendationModal({
       } else {
         setTemperatureC(data.temperatureC)
         setCondition(data.condition)
+        writeCachedWeather(data)
         setWeatherNotice(
           located
             ? tx('Thời tiết: {0}°C, {1}.', data.temperatureC, data.condition === 'rainy' ? tx('mưa') : tx('tạnh'))
@@ -292,6 +294,18 @@ export function OutfitRecommendationModal({
       setWeatherError(tx('Không thể lấy thời tiết tự động.'))
     }
   }
+
+  // Chỉ tự lấy khi đã có quyền vị trí, để không bật hộp hỏi quyền lúc vừa mở gợi ý.
+  const detectWeatherRef = useRef(handleDetectWeather)
+  detectWeatherRef.current = handleDetectWeather
+  useEffect(() => {
+    if (!open || cachedWeather) return
+    let active = true
+    void hasGeolocationPermission().then((granted) => {
+      if (active && granted) void detectWeatherRef.current()
+    })
+    return () => { active = false }
+  }, [open, cachedWeather])
 
   // Đổi món tại chỗ (Swap slot): máy chủ tìm món cùng loại hợp nhất, giữ nguyên các món còn lại.
   const handleSwapSlot = async (rec: OutfitView, slotCategory: SwapSlot) => {

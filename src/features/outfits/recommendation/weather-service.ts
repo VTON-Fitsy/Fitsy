@@ -61,3 +61,39 @@ export async function fetchCurrentWeather(latitude?: number, longitude?: number)
     }
   }
 }
+
+const WEATHER_CACHE_KEY = 'fitsy:recommendation-weather'
+export const WEATHER_CACHE_TTL_MS = 60 * 60 * 1000
+
+export type CachedWeather = RecommendationWeatherInput & { fetchedAt: number }
+
+export function readCachedWeather(now = Date.now()): CachedWeather | null {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(WEATHER_CACHE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<CachedWeather>
+    if (typeof parsed.temperatureC !== 'number' || typeof parsed.condition !== 'string' || typeof parsed.fetchedAt !== 'number') return null
+    if (now - parsed.fetchedAt > WEATHER_CACHE_TTL_MS || parsed.fetchedAt > now) return null
+    return { temperatureC: parsed.temperatureC, condition: parsed.condition as WeatherCondition, fetchedAt: parsed.fetchedAt }
+  } catch {
+    return null
+  }
+}
+
+export function writeCachedWeather(weather: RecommendationWeatherInput, now = Date.now()) {
+  try {
+    localStorage.setItem(WEATHER_CACHE_KEY, JSON.stringify({ temperatureC: weather.temperatureC, condition: weather.condition, fetchedAt: now }))
+  } catch {
+    // localStorage có thể bị chặn (chế độ riêng tư): bỏ qua.
+  }
+}
+
+export async function hasGeolocationPermission(): Promise<boolean> {
+  try {
+    if (typeof navigator === 'undefined' || !navigator.permissions?.query) return false
+    const status = await navigator.permissions.query({ name: 'geolocation' })
+    return status.state === 'granted'
+  } catch {
+    return false
+  }
+}
