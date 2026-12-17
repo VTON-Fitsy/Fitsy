@@ -206,6 +206,22 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     )
   }, [])
 
+  /** Chọn lại các món của một bộ đồ đã lưu (đồ trong tủ và món từ bài KOC nếu bài còn hiển thị). */
+  const restoreSelection = useCallback(async (saved: SavedOutfit) => {
+    const store = useFittingRoomStore.getState()
+    store.clearKocTray()
+    store.loadOutfitGarments(saved.garmentIds)
+    const postId = saved.kocItems?.[0]?.postId
+    if (!postId) return
+    try {
+      const post = await tryOnApi.getKocPost(postId)
+      store.startRemix(post, (saved.kocItems ?? []).map((item) => item.position))
+      store.setInspirationCredit(saved.inspiration?.credit ?? true)
+    } catch {
+      // Bài KOC đã ẩn: giữ các món trong tủ đồ đã chọn lại.
+    }
+  }, [])
+
   return {
     states,
     generateAll,
@@ -218,12 +234,23 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     uploadOutfitPhoto,
     updateOutfit,
     clearResults: () => setStates(createInitialState()),
-    /** Sau khi chọn lại ảnh toàn thân cũ: server đã đưa kết quả của ảnh đó về, tải lại ô kết quả. */
+    /**
+     * Sau khi chọn lại ảnh toàn thân cũ: server đã đưa kết quả của ảnh đó về, tải lại ô kết quả và
+     * chọn lại đúng các món của bộ đồ góc trước, để tạo góc sau ngay mà không phải chọn lại đồ.
+     */
     reloadResults: async () => {
-      const results = await tryOnApi.listResults()
+      const [results, outfits] = await Promise.all([
+        tryOnApi.listResults(),
+        tryOnApi.listOutfits({ force: true }).catch(() => null),
+      ])
       const next = createInitialState()
       results.forEach((result) => { next[result.angle] = { status: 'success', result, error: null } })
       setStates(next)
+      if (!outfits) return
+      setHistory(outfits)
+      const front = results.find((result) => result.angle === 'front')
+      const saved = front ? outfits.find((outfit) => outfit.frontImageUrl === front.imageUrl) : undefined
+      if (saved) await restoreSelection(saved)
     },
     clearAllResults: () => {
       setStates(createInitialState())

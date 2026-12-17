@@ -234,12 +234,30 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   // Lịch sử ảnh toàn thân chỉ là tiện ích: lỗi tải thì ẩn đi, không chặn phòng thử.
   const personHistory = useQuery({ queryKey: ['person-image-history'], queryFn: () => apiRequest<PersonImageHistory>('/api/person-images') });
   const activatePerson = useMutation({
-    mutationFn: (item: PersonImageHistoryItem) => apiRequest<PersonImage>(`/api/person-images/${item.id}/activate`, { method: 'POST' }),
-    onSuccess: (item, chosen) => {
+    mutationFn: async (item: PersonImageHistoryItem) => {
+      const person = await apiRequest<PersonImage>(`/api/person-images/${item.id}/activate`, { method: 'POST' });
+      // Server đã đưa kết quả thử đồ của ảnh này về ô hiện tại: lấy luôn bộ đồ của góc trước để chọn lại món.
+      const [restored, outfits] = await Promise.all([
+        apiRequest<{ items: TryOnResult[] }>('/api/generations/results').catch(() => null),
+        apiRequest<{ items: SavedOutfit[] }>('/api/generations/outfits').catch(() => null),
+      ]);
+      const front = restored?.items.find((result) => result.angle === 'front');
+      const outfit = front ? outfits?.items.find((entry) => entry.frontImageUrl === front.imageUrl) ?? null : null;
+      return { person, restored, outfit };
+    },
+    onSuccess: ({ person: item, restored, outfit }, chosen) => {
       queryClient.setQueryData(['person-image'], { item });
-      // Server đã đưa kết quả thử đồ của ảnh này về ô hiện tại.
-      void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
+      if (restored) queryClient.setQueryData(['try-on-results'], restored);
+      else void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
       void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
+      // Chọn lại đúng các món của bộ góc trước để tạo góc sau ngay, không phải chọn lại đồ.
+      if (outfit) {
+        setSelected(outfit.garmentIds);
+        const kocPost = outfit.kocItems?.[0]?.postId ?? null;
+        setKocTrayId(kocPost);
+        setKocSelected(kocPost ? (outfit.kocItems ?? []).map((entry) => entry.position) : null);
+        setCreditInspiration(outfit.inspiration?.credit ?? true);
+      }
       setPrivacyConsent(false);
       haptic.success();
       setNotice({ tone: 'success', text: chosen.hasResults ? t('Đã dùng lại ảnh này, kèm kết quả thử đồ trước đó.') : t('Đã dùng lại ảnh này.') });
