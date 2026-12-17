@@ -147,7 +147,7 @@ export type KocPublicPost = { id: string; styleTags: string[]; occasionTags: str
 
 export type KocQueueProduct = ShopProduct & { ownerName: string; ownerEmail: string }
 
-/* ---------- Bước 3: bảng tin "Cảm hứng", lưu bài, muốn mua, báo sản phẩm, phối lại ---------- */
+/* ---------- Bảng tin "Cảm hứng", lưu bài, muốn mua, báo sản phẩm, phối lại ---------- */
 
 /** Lý do báo "sản phẩm không đúng" cho một món trong bài KOC. */
 export const KOC_REPORT_REASONS = [
@@ -287,7 +287,7 @@ export type OutfitKocItem = {
  */
 export type OutfitInspiration = { postId: string; kocName: string | null; credit: boolean; published: boolean }
 
-// ---- Số liệu bài KOC (bước 4) ----
+// ---- Số liệu bài KOC ----
 
 /** Loại tương tác ghi vào koc_post_events. */
 export type KocEventKind = 'view' | 'item_save' | 'remix' | 'click'

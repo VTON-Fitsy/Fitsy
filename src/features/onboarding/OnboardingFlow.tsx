@@ -200,7 +200,6 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
         defaultVisibility,
       })
 
-      // Lưu sở thích thời trang vào bộ nhớ cục bộ
       const stylePrefs = {
         styles: selectedStyles,
         palette: selectedPalettes,
@@ -338,7 +337,6 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                 <h2 className="font-display text-2xl font-bold text-ink">{t('Gu thời trang')}</h2>
                 <p className="mt-1.5 text-xs text-ink/50">{t('Chọn sở thích để nhận gợi ý phù hợp.')}</p>
 
-                {/* 1. Phong cách yêu thích */}
                 <div className="mt-6">
                   <label className="block text-xs font-bold uppercase tracking-wider text-ink/55 mb-2.5">{t('Phong cách')}</label>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -372,7 +370,6 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                   </div>
                 </div>
 
-                {/* 2. Bảng màu ưa chuộng */}
                 <div className="mt-6 pt-5 border-t border-black/[0.06]">
                   <label className="block text-xs font-bold uppercase tracking-wider text-ink/55 mb-2.5">{t('Bảng màu')}</label>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -410,7 +407,6 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                   </div>
                 </div>
 
-                {/* 3. Tiêu chí ưu tiên */}
                 <div className="mt-6 pt-5 border-t border-black/[0.06]">
                   <label className="block text-xs font-bold uppercase tracking-wider text-ink/55 mb-2.5">{t('Ưu tiên hàng đầu')}</label>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

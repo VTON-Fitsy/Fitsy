@@ -135,7 +135,6 @@ export function UserProfilePage({
 
   return (
     <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
-      {/* Back button */}
       <button
         type="button"
         onClick={onBack}
@@ -151,18 +150,14 @@ export function UserProfilePage({
         </div>
       ) : (
         <fieldset disabled={busy} className="block">
-          {/* ======== HERO CARD ======== */}
           <section className="overflow-hidden rounded-[28px] border border-black/[0.07] bg-panel/95 shadow-[0_16px_42px_rgba(23,33,29,0.055)] backdrop-blur-md">
-            {/* Banner */}
             <div className="relative h-24 w-full overflow-hidden bg-gradient-to-r from-[#17221c] via-[#24352a] to-[#1a261e] sm:h-28">
               <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-15" />
               <div className="pointer-events-none absolute -right-12 -top-16 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
             </div>
 
-            {/* Profile info */}
             <div className="px-5 pb-6 pt-5 sm:px-8 sm:pb-7">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-                {/* Avatar + identity */}
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
                   <div className="size-20 shrink-0 overflow-hidden rounded-full border-2 border-black/[0.08] bg-sand-100 shadow-sm sm:size-24">
                     <Avatar
@@ -186,7 +181,6 @@ export function UserProfilePage({
                       </p>
                     )}
 
-                    {/* Stats */}
                     <div className="mt-3 flex flex-wrap items-center gap-5">
                       {/* Số người theo dõi chỉ có khi xem hồ sơ của chính mình. */}
                       {followEnabled && view.followerCount !== undefined && (
@@ -213,7 +207,6 @@ export function UserProfilePage({
                   </div>
                 </div>
 
-                {/* Action buttons */}
                 {!self && (
                   <div className="flex flex-wrap items-center gap-2 pb-0.5">
                     {/* KOL/KOC không theo dõi mới, nhưng vẫn bỏ theo dõi được. */}
@@ -245,7 +238,6 @@ export function UserProfilePage({
           </section>
           {actionError && <p role="alert" className="mt-3 rounded-2xl bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700">{actionError}</p>}
 
-          {/* ======== CONTENT ======== */}
           {view.locked && !creator ? (
             <div className="mt-8 flex flex-col items-center gap-3 rounded-[28px] border border-dashed border-black/[0.1] bg-panel/60 px-6 py-16 text-center">
               <Lock size={30} className="text-ink/25" />
@@ -288,7 +280,6 @@ export function UserProfilePage({
         </fieldset>
       )}
 
-      {/* Modal xác nhận huỷ kết bạn */}
       {showUnfriendConfirm && view && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"
@@ -327,7 +318,6 @@ export function UserProfilePage({
         </div>
       )}
 
-      {/* Modal xác nhận bỏ theo dõi */}
       {showUnfollowConfirm && view && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"

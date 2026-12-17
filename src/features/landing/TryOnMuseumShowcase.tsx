@@ -120,11 +120,9 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
     setTimeout(() => setIsTransitioning(false), 200)
   }, [])
 
-  // Auto-switch look every 4 seconds when in interactive mode
   useEffect(() => {
     if (activeTab !== 'interactive') return
 
-    // Respect prefers-reduced-motion safely
     if (
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -133,7 +131,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
       return
     }
 
-    // Pause when hovered, focused, out of view, or tab hidden
     if (isHovered || isFocused || !inView) return
 
     const interval = setInterval(() => {
@@ -144,7 +141,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
     return () => clearInterval(interval)
   }, [activeTab, isHovered, isFocused, inView, handleNext])
 
-  // Keyboard arrow navigation (← / →) when interactive tab is active
   useEffect(() => {
     if (activeTab !== 'interactive') return
 
@@ -181,13 +177,11 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
       onFocusCapture={() => setIsFocused(true)}
       onBlurCapture={() => setIsFocused(false)}
     >
-      {/* Lưới chấm mờ rất nhẹ */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.08)_1px,transparent_1px)] [background-size:24px_24px] opacity-60"
       />
 
-      {/* Hai quầng aurora tím #6E4BF2 và hồng #FF5A6E trôi chậm phía sau */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -left-20 top-1/4 size-[480px] sm:size-[620px] rounded-full bg-[#6E4BF2]/20 blur-[120px] animate-aurora-1 motion-reduce:!animate-none"
@@ -198,20 +192,17 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
       />
 
       <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-8 lg:px-12">
-        {/* Section Header: Tiêu đề lớn, tối đa 8 từ */}
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end mb-10 sm:mb-14">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-[11px] font-semibold tracking-wider text-white uppercase backdrop-blur-md shadow-2xs">
               <span>{t('CÔNG NGHỆ THỬ ĐỒ AI THẾ HỆ MỚI')}</span>
             </div>
 
-            {/* Tiêu đề lớn: 7 từ (<= 8 từ theo yêu cầu) */}
             <h2 className="mt-3.5 font-display text-[2rem] sm:text-[2.75rem] font-extrabold leading-[1.16] tracking-tight text-white">{t('Thử đồ trực quan bằng ảnh AI')}</h2>
 
             <p className="mt-2 text-xs sm:text-sm text-white/70 font-light max-w-lg leading-relaxed">{t('Trực quan hóa dáng người cùng chất liệu thực tế trước khi mặc mỗi ngày.')}</p>
           </div>
 
-          {/* Ba tab dạng viên thuốc kính mờ, tab đang chọn là nút trắng chữ đen */}
           <div
             className="flex flex-wrap items-center gap-1.5 rounded-full border border-white/15 bg-white/10 p-1.5 backdrop-blur-xl shadow-lg self-start md:self-auto"
             aria-label={t('Chế độ trải nghiệm')}
@@ -255,14 +246,9 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
           </div>
         </div>
 
-        {/* ====================================================================
-            TAB 1: THỬ ĐỒ (Nền tối, Ken Burns, viền tiến trình 4s, thumbnails tròn)
-            ==================================================================== */}
         {activeTab === 'interactive' && (
           <div id="panel-interactive" role="tabpanel" aria-labelledby="tab-interactive" className="space-y-8 animate-in fade-in duration-300">
-            {/* Centerpiece Try-on Card trên nền tối */}
             <div className="grid grid-cols-1 items-center gap-8 rounded-3xl border border-white/10 bg-white/5 p-5 sm:p-8 lg:p-10 backdrop-blur-md shadow-2xl lg:grid-cols-12 lg:gap-12">
-              {/* Ảnh lớn bên trái */}
               <div className="lg:col-span-7">
                 <div className="relative mx-auto max-w-md overflow-hidden rounded-2xl border border-white/15 bg-black/40 shadow-2xl">
                   <div className="relative aspect-[3/4] w-full overflow-hidden bg-stone-900">
@@ -276,13 +262,11 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                       }`}
                     />
 
-                    {/* AI Generated Badge (Hồng rất nhạt #FFF1F3) */}
                     <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 rounded-full bg-[#FFF1F3]/95 border border-[#FF5A6E]/30 px-3 py-1 shadow-md backdrop-blur-md">
                       <span className="size-1.5 rounded-full bg-[#FF5A6E]" />
                       <span className="text-[10px] font-bold text-[#111114] tracking-wide">{t('Tạo bởi AI')}</span>
                     </div>
 
-                    {/* Look counter badge */}
                     <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 px-3 py-1 text-white shadow-md">
                       <span className="size-1.5 rounded-full bg-[#6E4BF2]" />
                       <span className="text-[10px] font-semibold tracking-wider">{t('Mẫu thử')}{' '}{currentLook.id} / 0{CURATED_LOOKS.length}
@@ -292,7 +276,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                 </div>
               </div>
 
-              {/* Thông tin bên phải: tên trang phục + dịp mặc + chất liệu ngắn */}
               <div className="flex flex-col justify-between lg:col-span-5">
                 <div
                   className={`transition-all duration-300 ${
@@ -335,7 +318,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
               </div>
             </div>
 
-            {/* Thumbnails TRÒN bên dưới với viền chạy sáng tiến trình 4 giây thay cho chấm */}
             <div>
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
@@ -362,7 +344,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                 </div>
               </div>
 
-              {/* Thumbnails tròn với viền chạy sáng tiến trình 4s quanh thumbnail đang chọn */}
               <div className="flex items-center justify-center gap-3 sm:gap-6 overflow-x-auto pb-2 scrollbar-none">
                 {CURATED_LOOKS.map((look, idx) => {
                   const isActive = idx === activeIndex
@@ -375,7 +356,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                       aria-label={t('Chọn mẫu {0} - {1}', look.id, look.shortName)}
                     >
                       <div className="relative size-14 sm:size-16 rounded-full p-[2px] transition-transform duration-200 group-hover:scale-105">
-                        {/* Viền tiến trình tròn 4 giây quanh thumbnail đang chọn */}
                         {isActive && (
                           <svg
                             key={`ring-${progressKey}`}
@@ -405,7 +385,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                           </svg>
                         )}
 
-                        {/* Thumbnail tròn */}
                         <div
                           className={`size-full rounded-full overflow-hidden border-2 transition-all duration-300 ${
                             isActive
@@ -437,9 +416,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
           </div>
         )}
 
-        {/* ====================================================================
-            TAB 2: PHỐI THỬ (OutfitComposer trên nền tối)
-            ==================================================================== */}
         {activeTab === 'composer' && (
           <div id="panel-composer" role="tabpanel" aria-labelledby="tab-composer" className="space-y-6 animate-in fade-in duration-300">
             <div className="text-center max-w-lg mx-auto">
@@ -450,9 +426,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
           </div>
         )}
 
-        {/* ====================================================================
-            TAB 3: VIDEO (Viền gradient tím-hồng mảnh, nút tròn kính mờ ở góc)
-            ==================================================================== */}
         {activeTab === 'video' && (
           <div id="panel-video" role="tabpanel" aria-labelledby="tab-video" className="animate-in fade-in duration-300">
             <div
@@ -483,12 +456,10 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                   className="w-full h-auto max-h-[640px] object-contain mx-auto block"
                 >{t('Trình duyệt của bạn không hỗ trợ thẻ video.')}</video>
 
-                {/* Nút phát/dừng tròn kính mờ ở góc */}
                 <div className="absolute top-4 right-4 z-20 flex size-11 sm:size-12 items-center justify-center rounded-full bg-black/40 backdrop-blur-md border border-white/25 text-white shadow-lg transition-transform duration-200 group-hover:scale-110">
                   {isVideoPlaying ? <Pause size={18} /> : <Play size={18} className="translate-x-0.5" />}
                 </div>
 
-                {/* Lớp phủ giữa màn hình khi tạm dừng */}
                 {!isVideoPlaying && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35 backdrop-blur-[2px] transition-all duration-300">
                     <div className="flex size-16 sm:size-20 items-center justify-center rounded-full bg-white/90 text-[#111114] shadow-2xl backdrop-blur-md transition-transform duration-200 group-hover:scale-110">
@@ -502,7 +473,6 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
         )}
       </div>
 
-      {/* SVG animation keyframes */}
       <style>{`
         @keyframes progress-ring-spin {
           0% {

@@ -250,7 +250,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   });
 
   const maxItems = plans.data?.current.entitlements.wardrobeItems ?? 0;
-  // Hạn mức tách cả bộ theo gói (Plus 5, Pro 10, Max 20; Free = 0, chỉ được thêm từng món).
+  // Hạn mức tách cả bộ theo gói (Free = 0, chỉ được thêm từng món).
   const extractLimit = plans.data?.current.entitlements.extractItemsPerPhoto ?? LEGACY_EXTRACT_ITEMS;
   const unlimited = plans.data?.current.unlimited ?? false;
   const garmentItems = useMemo(() => garments.data?.pages.flatMap((page) => page.items) ?? [], [garments.data?.pages]);

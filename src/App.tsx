@@ -151,7 +151,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     if (activeView === 'wardrobe' || activeView === 'fitting') void reloadPlan()
   }, [activeView, reloadPlan])
 
-  // Tiêu đề tab đổi theo trang đang xem, ví dụ "Tủ đồ".
   useEffect(() => {
     document.title = appViewTitle(activeView)
   }, [activeView])
@@ -486,7 +485,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             onRemix={startRemix}
             onBack={() => {
               if ((window.history.state as { fitsyProfile?: boolean } | null)?.fitsyProfile) {
-                // popstate cập nhật trang đang xem.
                 window.history.back()
                 return
               }
@@ -686,7 +684,6 @@ function AccountApp() {
       : <NotFoundPage onHome={handleBackToLanding} />
   }
 
-  // If user navigated to landing page (either as guest or logged-in)
   if (isLandingView && guestRoute.view === 'landing') {
     return (
       <Suspense fallback={<PageFallback />}>

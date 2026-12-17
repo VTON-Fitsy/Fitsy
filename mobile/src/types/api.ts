@@ -76,7 +76,6 @@ export type SavedOutfit = {
   inspiration?: OutfitInspiration | null;
 };
 
-/** `creator`: tài khoản KOL/KOC đã được xác minh (hiện dấu tích). */
 /** `creator`: KOL/KOC hoặc admin. `koc`: đúng tài khoản KOC — không kết bạn, không xin ý kiến. */
 export type SocialPerson = { id: string; username: string; name: string; avatar: string; creator?: boolean; koc?: boolean };
 export type SocialSnapshot = {
@@ -106,7 +105,7 @@ export type SocialSnapshot = {
   followerCount?: number;
   /** KOL/KOC tôi đang theo dõi. */
   following?: SocialPerson[];
-  /** Giờ máy chủ (ms) lúc tạo phản hồi, để không phụ thuộc đồng hồ máy khi tính hạn bình chọn. Máy chủ hiện chưa gửi. */
+  /** Giờ máy chủ (ms) lúc tạo phản hồi, để không phụ thuộc đồng hồ máy khi tính hạn bình chọn. */
   serverTime?: number;
 };
 
@@ -159,10 +158,10 @@ export type PlanEntitlements = {
   wardrobeItems: number;
   savedOutfits: number;
   selectedGarments: number;
-  /** Lượt thử trực tiếp bằng camera trong mỗi 30 ngày; 0 = gói không có. */
+  /** Lượt thử trực tiếp bằng camera trong mỗi chu kỳ tính lượt; 0 = gói không có. */
   livePreviewSessions: number;
   livePreviewSeconds: number;
-  /** Gói được chọn chế độ Nhanh (Pro, Max). */
+  /** Gói được chọn chế độ Nhanh. */
   livePreviewFastMode: boolean;
   /** Số món tối đa AI tách từ một ảnh bộ đồ; 0 = gói không có. Máy chủ cũ chưa gửi trường này. */
   extractItemsPerPhoto?: number;

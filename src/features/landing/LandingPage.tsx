@@ -189,7 +189,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
       />
       <ScrollProgress />
 
-      {/* Phân trang dọc cho từng tab bên phải */}
       <nav
         aria-label={copy.sectionNavigation}
         className="fixed right-3 sm:right-5 top-1/2 z-40 hidden -translate-y-1/2 sm:flex flex-col items-end gap-2"
@@ -223,11 +222,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
           )
         })}
       </nav>
-      {/* ====================================================================
-          1. NAVIGATION BAR
-          Sticky, >8px adds 1px shadow and increased background blur
-          Active section is underlined in purple via scroll-spy
-          ==================================================================== */}
       <header
         className={`sticky top-0 z-40 transition-all duration-500 ${
           isNightMode
@@ -240,7 +234,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
         }`}
       >
         <div className="mx-auto flex h-[50px] sm:h-[62px] max-w-7xl items-center justify-between px-4 sm:px-8 lg:px-12">
-          {/* Brandmark */}
           <BrandLogo
             hideMark
             wordmarkClassName={`text-2xl ${
@@ -250,7 +243,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
             }`}
           />
 
-          {/* Right CTA + Blinds Toggle */}
           <div className="flex items-center gap-2.5 sm:gap-3">
             {currentUser ? (
               <div className="flex items-center gap-2 sm:gap-3">
@@ -285,11 +277,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
         </div>
       </header>
 
-      {/* ====================================================================
-          2. HERO SECTION
-          Bố cục một cột căn giữa
-          Nền có 2 quầng sáng tím #6E4BF2 và hồng #FF5A6E trôi chậm
-          ==================================================================== */}
       <section
         id="hero-section"
         className={`relative w-full overflow-hidden bg-transparent transition-colors duration-700 selection:bg-[#6E4BF2] selection:text-white ${
@@ -298,7 +285,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
             : 'text-[#241F1B]'
         }`}
       >
-        {/* Nền hero: 2 quầng sáng tím #6E4BF2 và hồng #FF5A6E mờ trôi chậm */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute left-[10%] top-[25%] -translate-x-1/2 -translate-y-1/2 size-[440px] sm:size-[580px] rounded-full bg-[#6E4BF2]/10 blur-[110px] animate-aurora-1 motion-reduce:!animate-none -z-0"
@@ -309,7 +295,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
         />
 
         <div className="relative mx-auto flex w-full max-w-7xl flex-col items-center justify-center px-4 sm:px-8 lg:px-12 py-10 sm:py-16 lg:py-24 min-h-[100dvh]">
-          {/* Nhãn nhỏ, Tiêu đề lớn, Dòng phụ ngắn, Hai nút: căn giữa */}
           <div className="w-full max-w-4xl text-center flex flex-col items-center justify-center">
             {/* Tiêu đề lớn chuyển sắc ấm: tách 2 dòng cân đối, không rớt chữ "Ảo" */}
             <h1
@@ -335,7 +320,6 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
 
             <p className="mt-4 max-w-xl text-base leading-relaxed [color:var(--fitsy-muted)]">{copy.heroDetail}</p>
 
-            {/* Hai nút: Chính đậm, Phụ viền */}
             <div className="mt-6 sm:mt-10 flex flex-wrap items-center justify-center gap-3">
               {currentUser ? (
                 <>
@@ -380,33 +364,19 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
         </div>
       </section>
 
-      {/* ====================================================================
-          4. INTERACTIVE TRY-ON SHOWCASE (Demo thử đồ duy nhất)
-          Auto-switches every 3.4s, progress indicator, keyboard navigation
-          ==================================================================== */}
       <RunwayShowcase onTryNow={handleTryNow} copy={copy} language={language} night={isNightMode} suspended={supportOpen} />
 
-      {/* ====================================================================
-          5. UNIFIED HOW IT WORKS & CORE FEATURES (Quote-Deck Showcard)
-          ==================================================================== */}
       <FeatureDeck night={isNightMode} copy={copy} />
 
-      {/* ====================================================================
-          7. CLOSING CTA & FOOTER
-          ==================================================================== */}
       <div id="closing-section">
         <MeshCta copy={copy} night={isNightMode} onAction={() => handleTryNow()} />
 
-        {/* ====================================================================
-            8. FOOTER: link gạch chân + chữ FITSY khổng lồ mờ dần
-            ==================================================================== */}
         <footer
           id="page-footer"
           className={`relative z-10 bg-transparent pt-14 sm:pt-20 transition-colors duration-700 ${isNightMode ? 'text-[#F5F5F5]' : 'text-[#241F1B]'}`}
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-8 lg:px-12">
             <div className={`grid grid-cols-2 gap-x-6 gap-y-10 border-t pt-10 lg:grid-cols-[1.4fr_1fr_1fr_1fr] ${isNightMode ? 'border-white/10' : 'border-black/[0.08]'}`}>
-              {/* Cột thương hiệu */}
               <div className="col-span-2 max-w-xs lg:col-span-1">
                 <BrandLogo
                   hideMark

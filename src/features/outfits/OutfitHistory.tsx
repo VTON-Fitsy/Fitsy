@@ -404,11 +404,9 @@ export function OutfitHistory({
                       <p className="bg-sage-100 px-4 py-2 text-xs font-bold text-sage-800">{t('★ Outfit chính thức · Bạn bè đã bình chọn')}</p>
                     )}
 
-                    {/* Image Area - Cân đối tỉ lệ cố định h-64 sm:h-72 */}
                     <div className="p-3">
                       {backImageUrl ? (
                         <div className="grid h-64 sm:h-72 w-full grid-cols-2 gap-2">
-                          {/* Góc trước */}
                           <div
                             onClick={() => setLightbox({ src: frontImageUrl, alt: t('{0} (mặt trước)', displayTitle) })}
                             className="group/img relative h-full w-full cursor-zoom-in overflow-hidden rounded-2xl bg-[#eeece6] transition hover:opacity-95"
@@ -434,7 +432,6 @@ export function OutfitHistory({
                             </span>
                           </div>
 
-                          {/* Góc sau */}
                           <div
                             onClick={() => setLightbox({ src: backImageUrl, alt: t('{0} (mặt sau)', displayTitle) })}
                             className="group/img relative h-full w-full cursor-zoom-in overflow-hidden rounded-2xl bg-[#eeece6] transition hover:opacity-95"
@@ -463,7 +460,6 @@ export function OutfitHistory({
                           </div>
                         </div>
                       ) : (
-                        /* Đồ 1 góc: Giữ đúng chiều cao h-64 sm:h-72, ảnh căn giữa nền #eeece6 tỉ lệ đồng đều */
                         <div
                           onClick={() => setLightbox({ src: frontImageUrl, alt: t('{0} (mặt trước)', displayTitle) })}
                           className="group/img relative h-64 sm:h-72 w-full cursor-zoom-in overflow-hidden rounded-2xl bg-[#eeece6] transition hover:opacity-95"
@@ -491,7 +487,6 @@ export function OutfitHistory({
                       )}
                     </div>
 
-                    {/* Metadata & Actions */}
                     <div className="flex items-center justify-between border-t border-black/[0.05] px-4 py-3 sm:px-5">
                       <button
                         type="button"
@@ -529,7 +524,6 @@ export function OutfitHistory({
                             {editBusyId === outfit.id ? <LoaderCircle size={15} className="animate-spin" /> : <Shirt size={15} />}
                           </button>
                         )}
-                        {/* Nút Xoá bộ thử */}
                         <button
                           type="button"
                           onClick={() => setPendingDelete(outfit)}
@@ -609,7 +603,6 @@ export function OutfitHistory({
         </div>
       </section>
 
-      {/* Lightbox Phóng to ảnh */}
       <ImageLightbox
         open={Boolean(lightbox)}
         src={lightbox?.src ?? ''}
@@ -644,7 +637,6 @@ export function OutfitHistory({
         />
       )}
 
-      {/* Modal Chỉnh sửa bộ thử */}
       {editingOutfit && (() => {
         const custom = customizations[editingOutfit.id]
         const resolvedEditingOutfit: SavedOutfit = {
@@ -675,7 +667,6 @@ export function OutfitHistory({
         )
       })()}
 
-      {/* Modal Xem 2 góc */}
       {preview && (() => {
         const custom = customizations[preview.id]
         const previewTitle = (preview.title ?? custom?.title) || formatDate(preview.createdAt)

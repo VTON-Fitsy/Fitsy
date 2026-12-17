@@ -98,7 +98,7 @@ export interface KocRepository {
   /** Tên, email, cờ "KOC tin cậy" của các tài khoản. */
   ownerInfo(userIds: string[]): MaybePromise<Record<string, KocOwnerInfo>>
 
-  /* ----- Bước 3: bảng tin "Cảm hứng" ----- */
+  /* ----- Bảng tin "Cảm hứng" ----- */
 
   /**
    * Bài 'published' cho bảng tin, `publishedAt` mới nhất trước rồi `id` giảm dần, sau mốc `before`.

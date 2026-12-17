@@ -411,10 +411,8 @@ export function createGenerationRouter(
 
       const preservePose = request.body.preservePose !== false
 
-      // KHI TẠO ẢNH GÓC SAU:
-      // Lấy trực tiếp ảnh góc trước đã hoàn thiện làm personImageUrl!
-      // Không truyền ảnh selfie gốc nữa để loại bỏ triệt để việc AI nhặt lại phụ kiện cũ
-      // (khăn bandana, túi xách cũ, điện thoại...) từ ảnh selfie ban đầu.
+      // Góc sau lấy ảnh góc trước đã hoàn thiện làm ảnh người, không dùng selfie gốc: AI hay nhặt lại
+      // phụ kiện cũ trong selfie (khăn bandana, túi xách, điện thoại...).
       const personImageUrl = angle === 'back' && frontReference
         ? frontReference
         : images.publicUrl(person.imageKey)

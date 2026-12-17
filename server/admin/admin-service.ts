@@ -73,7 +73,7 @@ export class AdminService{
   private requireAdmin(user:PublicUser){if(user.role!=='admin')throw new AuthError(403,'Chỉ quản trị viên được thực hiện thao tác này.')}
   async summary(actor:PublicUser){this.canRead(actor);return this.repository.summary()}
   /**
-   * Danh sách người dùng theo trang (T15): mặc định 50, tối đa 100 dòng mỗi lần.
+   * Danh sách người dùng theo trang (T15).
    * Moderator chỉ thấy email đã che bớt; email đầy đủ chỉ dành cho admin.
    */
   async users(actor:PublicUser,query:{search?:string;role?:string;status?:string;limit?:unknown;offset?:unknown}){

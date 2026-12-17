@@ -301,11 +301,11 @@ const shopProductRepository = persistenceBackend === 'postgres'
 const kocRepository = persistenceBackend === 'postgres'
   ? new PostgresKocRepository(postgresPool!)
   : new SqliteKocRepository(sqliteDatabasePath!)
-// Tỉ lệ bài tự đăng của KOC tin cậy được đưa vào hàng "Duyệt mẫu" (0–1, mặc định 25%).
+// Tỉ lệ (0–1) bài tự đăng của KOC tin cậy được đưa vào hàng "Duyệt mẫu".
 const kocSampleRate = Number(process.env.KOC_SAMPLE_RATE?.trim() || 0.25)
 const kocService = new KocService(kocRepository, shopProductRepository, social, admin, storageCleanup, {
   sampleRate: Number.isFinite(kocSampleRate) ? kocSampleRate : 0.25,
-  // Số người khác nhau báo sai sản phẩm thì bài tự tạm ẩn chờ duyệt lại (mặc định 3).
+  // Số người khác nhau báo sai sản phẩm thì bài tự tạm ẩn chờ duyệt lại.
   reportHideThreshold: parseReportHideThreshold(process.env.KOC_REPORT_HIDE_THRESHOLD),
 })
 // Cờ tính năng (trang admin → Tính năng). Chưa ai đổi thì KOC theo FEATURE_KOC, còn lại bật.

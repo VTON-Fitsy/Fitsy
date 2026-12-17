@@ -149,7 +149,7 @@ export const createShopRouter = (repository: ShopProductRepository) => {
 export type ShopClickAttribution = (productId: string, postId: unknown, position: unknown) => Promise<void>
 
 export const createShopRedirectHandler = (repository: ShopProductRepository, onKocClick?: ShopClickAttribution): RequestHandler[] => [
-  // Chặn bơm click: mỗi IP tối đa ~30 lượt/phút.
+  // Chặn bơm click theo IP.
   createTokenBucketRateLimit({ requestsPerMinute: 30, burst: 15, key: request => `shop-go:${request.ip ?? 'unknown'}`, message: 'Bạn bấm quá nhanh, thử lại sau ít phút.' }),
   async (request, response, next) => {
     try {

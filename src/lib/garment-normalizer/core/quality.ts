@@ -132,7 +132,6 @@ export function evaluateQuality(
   }
 
   // 4. blurry (WARN): Handcrafted Laplacian variance on interior garment pixels
-  // Convert RGB to grayscale on the fly
   let lapSum = 0
   let lapSqSum = 0
   let lapCount = 0
@@ -193,7 +192,6 @@ export function evaluateQuality(
     flags.push('low_fill')
   }
 
-  // Determine status & rejectReason
   let status: Status = 'OK'
   let rejectReason: string | undefined
 

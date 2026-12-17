@@ -91,7 +91,6 @@ export function DotMatrixRingLoader({ accessibilityLabel = t('Đang tạo outfit
           );
         })}
 
-        {/* Quầng sáng điểm dẫn đầu */}
         <View
           style={[
             styles.headGlow,
@@ -111,7 +110,6 @@ export function DotMatrixRingLoader({ accessibilityLabel = t('Đang tạo outfit
           ]}
         />
 
-        {/* Lưới ma trận điểm phần trăm ở chính giữa */}
         <View style={styles.matrixGrid}>
           {matrix.map((row, rIdx) => (
             <View key={rIdx} style={styles.matrixRow}>

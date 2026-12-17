@@ -248,9 +248,7 @@ export function Header({
             className="btn-mobile-glass group relative inline-flex h-11 items-center gap-3 rounded-full border border-black/15 bg-white/40 p-1.5 pr-5 text-ink shadow-[0_6px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:border-black/25 hover:bg-white/65 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
             title={tx('Quay lại trang chủ Fitsy')}
           >
-            {/* Vòng sáng đa sắc xoay quanh biểu tượng Home (glow-ring-button trong suốt) */}
             <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full">
-              {/* Lớp phát sáng mềm */}
               <span
                 aria-hidden="true"
                 className="glow-ring-spin pointer-events-none absolute -inset-[2px] rounded-full opacity-80 blur-[3px]"
@@ -259,7 +257,6 @@ export function Header({
                     'conic-gradient(from 0deg, transparent 0deg, #3B82F6 55deg, #F59E0B 130deg, #FFFFFF 175deg, transparent 220deg, #3B82F6 300deg, transparent 360deg)',
                 }}
               />
-              {/* Vành sáng sắc nét */}
               <span
                 aria-hidden="true"
                 className="glow-ring-spin pointer-events-none absolute inset-0 rounded-full p-[1.5px]"
@@ -277,7 +274,6 @@ export function Header({
           </button>
         </div>
 
-        {/* Liquid Glass Capsule Navigation Bar - Căn chính giữa trang */}
         <nav className="hidden justify-center lg:flex" aria-label={tx('Điều hướng chính')}>
           <div
             ref={trackRef}
@@ -289,7 +285,6 @@ export function Header({
             style={{ '--nav-count': navigationItems.length } as CSSProperties}
             className="app-nav-track relative flex h-12 w-full max-w-[410px] touch-none select-none items-center rounded-full p-1.5 sm:h-13 sm:w-[470px]"
           >
-            {/* Thấu kính thủy tinh lỏng (Liquid Glass Lens) trượt và kéo trực tiếp được */}
             <span
               ref={sliderRef}
               className={'app-nav-slider z-10 ' + (isDroplet ? 'is-droplet' : '')}

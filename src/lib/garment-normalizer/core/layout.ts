@@ -115,7 +115,6 @@ export function planGarmentPlacement(
       scale = targetMaxDim / Math.max(cropW, cropH)
     }
   } else {
-    // 'fit' mode
     scale = Math.min(targetBox / cropW, targetBox / cropH)
   }
 
@@ -143,7 +142,6 @@ export function planGarmentPlacement(
     destY = Math.round(C / 2.0 - newH / 2.0)
   }
 
-  // Check overflow
   if (destX < 0 || destY < 0 || destX + newW > C || destY + newH > C) {
     flags.push('overflow')
   }

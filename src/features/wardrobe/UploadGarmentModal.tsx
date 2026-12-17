@@ -313,7 +313,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setProgress(5)
 
     try {
-      // 1. Tách nền sơ bộ từ browser
       let baseForeground = frontFile as Blob
       try {
         baseForeground = await removeImageBackground(frontFile, (value) => {
@@ -323,7 +322,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         console.warn('Client background removal error, continuing with server extraction:', clientRemError)
       }
 
-      // 2. Gọi backend: AI tự động nhận diện tất cả món đồ có trong ảnh & gọi FLUX tái tạo ảnh studio
       setProgress(35)
 
       let aiItems: AiExtractedGarment[] = []
@@ -353,7 +351,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       refreshCredits()
 
       if (aiItems.length > 1) {
-        // Có NHIỀU đồ trong 1 ảnh (ví dụ: áo, quần, trang sức...)
         const multiCards: ExtractedGarmentCard[] = []
         // Các món xử lý song song; thứ tự kết quả giữ theo thứ tự AI trả về.
         const processed = await Promise.allSettled(aiItems.map(async (item) => {
@@ -441,7 +438,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         }
       }
 
-      // Xử lý mặt sau nếu người dùng tải lên
       if (backFile) {
         const rawBack = await removeImageBackground(backFile, (value) =>
           setProgress(85 + Math.round(value * 0.1)),
@@ -617,7 +613,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           </header>
 
           <div className="grid min-h-0 flex-1 items-stretch gap-4 overflow-y-auto overscroll-contain p-3 pb-6 sm:p-5 lg:grid-cols-[330px_minmax(0,1fr)] lg:gap-6 lg:overflow-hidden">
-            {/* Left Column: Form inputs and Action Buttons (LOCKED KHÔNG CHO SCROLL) */}
+            {/* Cột trái cố định, không cuộn */}
             <div className="flex h-auto shrink-0 flex-col justify-between space-y-3.5 overflow-visible rounded-3xl border border-black/[0.06] bg-[#faf9f6] p-4 shadow-[0_12px_34px_rgba(40,54,47,0.04)] sm:p-4.5 lg:h-full lg:overflow-hidden">
               <div className="space-y-3">
                 <div>
@@ -729,7 +725,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               </div>
 
               <div className="pt-2">
-                {/* Nút Tách nền */}
                 <button
                   type="button"
                   onClick={() => void removeBackgrounds()}
@@ -759,7 +754,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               </div>
             </div>
 
-            {/* Right Column: 4 preview cards filling the entire right frame (CHỈ SCROLL CỘT NÀY) */}
+            {/* Cột phải: 4 thẻ xem trước, chỉ cột này cuộn */}
             <div className="flex h-auto min-w-0 flex-col space-y-4 overflow-visible pr-0 lg:h-full lg:overflow-y-auto lg:pr-1 scrollbar-thin">
               <MultiPhotoPicker
                 disabled={!draftLoaded || isRemoving || isSaving}

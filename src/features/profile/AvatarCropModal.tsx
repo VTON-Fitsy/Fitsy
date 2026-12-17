@@ -46,7 +46,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
   const [isSaving, setIsSaving] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Tải ảnh khi file thay đổi
   useEffect(() => {
     if (!open || !file) {
       setImageLoaded(false)
@@ -75,7 +74,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     }
   }, [open, file])
 
-  // Vẽ ảnh và vòng tròn cắt lên canvas tương tác
   const renderCanvas = useCallback(() => {
     const canvas = canvasRef.current
     const img = imageRef.current
@@ -87,7 +85,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     const V = VIEWPORT_SIZE
     const D = CROP_DIAMETER
 
-    // Xóa khung vẽ
     ctx.clearRect(0, 0, V, V)
 
     // Tính tỉ lệ cơ sở để ảnh phủ kín đường tròn cắt (cover)
@@ -97,7 +94,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     const baseScale = Math.max(D / effWidth, D / effHeight)
     const currentScale = baseScale * zoom
 
-    // Vẽ ảnh với tâm quay và pan
     ctx.save()
     ctx.translate(V / 2 + pan.x, V / 2 + pan.y)
     ctx.rotate((rotation * Math.PI) / 180)
@@ -105,7 +101,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
     ctx.restore()
 
-    // Lớp phủ tối mờ bên ngoài vòng tròn crop (Dark Mask)
     ctx.save()
     ctx.fillStyle = 'rgba(15, 23, 20, 0.65)'
     ctx.beginPath()
@@ -113,23 +108,19 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     ctx.arc(V / 2, V / 2, D / 2, 0, Math.PI * 2, true)
     ctx.fill()
 
-    // Đường viền tròn hướng dẫn (Guide Ring)
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)'
     ctx.lineWidth = 2.5
     ctx.beginPath()
     ctx.arc(V / 2, V / 2, D / 2, 0, Math.PI * 2)
     ctx.stroke()
 
-    // Lưới căn chỉnh 3x3 tinh tế mờ bên trong
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)'
     ctx.lineWidth = 1
     ctx.beginPath()
-    // Đường ngang
     ctx.moveTo(V / 2 - D / 2, V / 2 - D / 6)
     ctx.lineTo(V / 2 + D / 2, V / 2 - D / 6)
     ctx.moveTo(V / 2 - D / 2, V / 2 + D / 6)
     ctx.lineTo(V / 2 + D / 2, V / 2 + D / 6)
-    // Đường dọc
     ctx.moveTo(V / 2 - D / 6, V / 2 - D / 2)
     ctx.lineTo(V / 2 - D / 6, V / 2 + D / 2)
     ctx.moveTo(V / 2 + D / 6, V / 2 - D / 2)
@@ -143,7 +134,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     renderCanvas()
   }, [renderCanvas])
 
-  // Chuột: Kéo để di chuyển vị trí (Pan)
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const point = toCanvasPoint(e.currentTarget, e.clientX, e.clientY)
     setIsDragging(true)
@@ -163,7 +153,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     setIsDragging(false)
   }
 
-  // Cảm ứng chạm (Touch / Mobile)
   const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
     if (e.touches.length === 1) {
       const touch = e.touches[0]
@@ -187,26 +176,22 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
     setIsDragging(false)
   }
 
-  // Lăn chuột phóng to / thu nhỏ
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     e.preventDefault()
     const delta = e.deltaY < 0 ? 0.08 : -0.08
     setZoom((prev) => Math.min(3, Math.max(1, Number((prev + delta).toFixed(2)))))
   }
 
-  // Xoay 90 độ
   const handleRotate = () => {
     setRotation((prev) => (prev + 90) % 360)
   }
 
-  // Đặt lại căn giữa và kích thước ban đầu
   const handleReset = () => {
     setZoom(1)
     setRotation(0)
     setPan({ x: 0, y: 0 })
   }
 
-  // Xuất ảnh chất lượng cao 512x512
   const handleConfirmCrop = async () => {
     const img = imageRef.current
     if (!img || !imageLoaded) return
@@ -230,7 +215,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
       const baseScale = Math.max(D / effWidth, D / effHeight)
       const currentScale = baseScale * zoom
 
-      // Vẽ vào canvas đích ở đúng vị trí tâm
       outCtx.save()
       outCtx.translate(OUTPUT_SIZE / 2 + pan.x * exportScaleFactor, OUTPUT_SIZE / 2 + pan.y * exportScaleFactor)
       outCtx.rotate((rotation * Math.PI) / 180)
@@ -238,7 +222,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
       outCtx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
       outCtx.restore()
 
-      // Chuyển canvas thành Blob WebP/JPEG chất lượng cao
       const blob = await new Promise<Blob | null>((resolve) => {
         outCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
       })
@@ -270,7 +253,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
         className="max-h-[100dvh] w-full max-w-[420px] space-y-4 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-t-[28px] border border-black/[0.08] bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-h-[92dvh] sm:rounded-[32px] sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Modal Header */}
         <div className="flex items-center justify-between pb-1 border-b border-black/[0.06]">
           <div>
             <h3 className="font-display text-base sm:text-lg font-bold text-ink flex items-center gap-2">
@@ -288,7 +270,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           </button>
         </div>
 
-        {/* Viewport Canvas Area */}
         <div className="relative mx-auto flex flex-col items-center">
           <div className="relative aspect-square w-full max-w-[320px] overflow-hidden rounded-2xl border border-black/10 bg-neutral-900 shadow-inner select-none cursor-grab active:cursor-grabbing">
             <canvas
@@ -320,7 +301,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           </div>
         </div>
 
-        {/* Zoom Controls */}
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between text-xs font-semibold text-ink/75">
             <span className="flex items-center gap-1">
@@ -361,7 +341,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           </div>
         </div>
 
-        {/* Quick Tools: Rotate & Reset */}
         <div className="flex items-center justify-between pt-1">
           <button
             type="button"
@@ -382,7 +361,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           </button>
         </div>
 
-        {/* Error message if any */}
         {errorMessage && (
           <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs font-medium text-red-700">
             <AlertCircle size={15} className="shrink-0" />
@@ -390,7 +368,6 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
           </div>
         )}
 
-        {/* Action Buttons */}
         <div className="flex items-center gap-3 pt-2">
           <button
             type="button"

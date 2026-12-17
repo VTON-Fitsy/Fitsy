@@ -257,7 +257,6 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
 
   return (
     <main className={`social-page mx-auto px-3 pb-6 pt-4 text-ink sm:px-6 sm:pb-20 sm:pt-8 ${mode === 'feed' ? 'max-w-[1080px]' : 'max-w-[1320px]'}`}>
-      {/* Page header */}
       <header className="mb-5 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
@@ -329,7 +328,6 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
           <div className="min-w-0">
             {mode === 'friends' ? (
               <>
-                {/* Tab bar */}
                 <nav className="mb-5 flex flex-wrap gap-2" aria-label={t('Bạn bè')}>
                   {friendsTabs.map(({ id, label, badge }) => (
                     <button

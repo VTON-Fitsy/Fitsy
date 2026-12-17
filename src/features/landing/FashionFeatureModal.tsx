@@ -20,7 +20,6 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
         className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-white/10 bg-[#0e121a] p-6 text-white shadow-2xl sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Close Button */}
         <button
           onClick={onClose}
           className="absolute right-5 top-5 grid size-9 place-items-center rounded-full border border-white/10 bg-white/5 text-white/60 transition hover:bg-white/15 hover:text-white"
@@ -29,7 +28,6 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
           <X size={18} />
         </button>
 
-        {/* Visual Banner Preview */}
         <div
           className="relative mb-6 flex h-40 w-full flex-col justify-end overflow-hidden rounded-2xl p-6"
           style={{
@@ -52,19 +50,16 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
           </div>
         </div>
 
-        {/* Category & Tag */}
         <div className="mb-4 flex items-center gap-2 text-xs font-semibold text-white/60">
           <span>{frame.category}</span>
           <span>•</span>
           <span style={{ color: frame.accent }}>{frame.tag}</span>
         </div>
 
-        {/* Description */}
         <p className="mb-8 text-sm leading-relaxed text-white/75">
           {frame.desc}
         </p>
 
-        {/* Action CTA */}
         <div className="flex items-center justify-between gap-3 border-t border-white/10 pt-5">
           <button
             type="button"

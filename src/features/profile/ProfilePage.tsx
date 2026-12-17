@@ -73,7 +73,6 @@ export function ProfilePage({
   const [kocPostId, setKocPostId] = useState<string | null>(null)
   const [wishlistKey, setWishlistKey] = useState(0)
 
-  // Trạng thái cho modal chỉnh sửa kích thước avatar
   const [cropFile, setCropFile] = useState<File | null>(null)
   const [isCropModalOpen, setIsCropModalOpen] = useState(false)
 
@@ -145,7 +144,6 @@ export function ProfilePage({
       return
     }
 
-    // Mở modal chỉnh sửa kích thước / zoom / xoay trước khi up
     setCropFile(file)
     setIsCropModalOpen(true)
     if (fileInputRef.current) fileInputRef.current.value = ''
@@ -203,9 +201,6 @@ export function ProfilePage({
 
   return (
     <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
-      {/* ========================================================= */}
-      {/* HERO BANNER & PROFILE CARD (Phong cách Atelier Studio) */}
-      {/* ========================================================= */}
       <input
         ref={fileInputRef}
         type="file"
@@ -217,18 +212,14 @@ export function ProfilePage({
       <section className="overflow-hidden rounded-[28px] border border-black/[0.07] bg-panel/95 shadow-[0_16px_42px_rgba(23,33,29,0.055)] backdrop-blur-md sm:grid sm:grid-cols-[minmax(250px,320px)_1fr]">
         {/* Ảnh nền: trên điện thoại nằm trên cùng, từ sm chiếm cột phải. */}
         <div className="relative h-28 w-full overflow-hidden bg-gradient-to-r from-[#17221c] via-[#24352a] to-[#1a261e] sm:order-2 sm:h-full sm:min-h-[320px]">
-          {/* Subtle Studio Micro-grid */}
           <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-15" />
           <div className="pointer-events-none absolute -right-12 -top-16 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
           <div className="pointer-events-none absolute -left-16 -bottom-16 size-64 rounded-full bg-amber-400/10 blur-3xl" />
         </div>
 
-        {/* Profile Info Header */}
         <div className="px-5 pb-5 sm:order-1 sm:flex sm:min-w-0 sm:flex-col sm:items-center sm:justify-center sm:px-5 sm:py-7 sm:text-center">
           <div>
-            {/* Cột trái: Avatar & Danh tính */}
             <div className="flex flex-col gap-4 sm:items-center">
-              {/* Avatar với viền kép tinh xảo */}
               <div className="group relative -mt-14 size-24 shrink-0 rounded-full bg-panel p-1.5 shadow-xl sm:mt-0 sm:size-32">
                 <button
                   type="button"
@@ -245,7 +236,6 @@ export function ProfilePage({
                   />
                 </button>
 
-                {/* Nút camera đổi avatar */}
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
@@ -258,7 +248,6 @@ export function ProfilePage({
                 </button>
               </div>
 
-              {/* Tên, Username */}
               <div className="min-w-0 max-w-full pb-0.5">
                 <div className="flex flex-wrap items-center gap-2 sm:justify-center">
                   <h1 className="truncate py-1 font-display text-2xl font-extrabold leading-normal tracking-tight text-ink sm:text-3xl">
@@ -266,7 +255,6 @@ export function ProfilePage({
                   </h1>
                 </div>
 
-                {/* Hàng số liệu thống kê (Chữ thuần không icon, không khung) */}
                 <div className="mt-4 flex w-full max-w-[320px] items-stretch divide-x divide-black/[0.08] sm:mx-auto">
                   <div className="flex flex-1 flex-col items-center gap-1 px-3 text-ink">
                     <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{polls.length + posts.length}</strong>
@@ -299,9 +287,6 @@ export function ProfilePage({
           {messageBanner}
         </div>
       </section>
-      {/* ========================================================= */}
-      {/* BỘ SƯU TẬP OUTFIT */}
-      {/* ========================================================= */}
       {loading ? (
         <div className="grid min-h-72 place-items-center">
           <Loader2 className="animate-spin text-ink" size={28} />
@@ -362,12 +347,10 @@ export function ProfilePage({
                     className="h-full w-full object-contain p-2.5 transition-transform duration-300 group-hover:scale-105"
                   />
 
-                  {/* 2-Góc Badge */}
                   {outfit.backImageUrl && (
                     <span className="absolute left-2.5 top-2.5 rounded-full border border-black/10 bg-black/60 px-2 py-0.5 text-[9px] font-bold text-white backdrop-blur-md">{t('2 góc nhìn')}</span>
                   )}
 
-                  {/* Hover Overlay phong cách Instagram */}
                   <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-black/80 via-black/20 to-transparent p-3 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100">
                     <div className="flex justify-end">
                       <button
@@ -414,7 +397,6 @@ export function ProfilePage({
         />
       )}
 
-      {/* Lightbox phóng to ảnh sắc nét khi click */}
       <ImageLightbox
         open={Boolean(lightboxImage)}
         src={lightboxImage?.src ?? ''}
@@ -422,7 +404,6 @@ export function ProfilePage({
         onClose={() => setLightboxImage(null)}
       />
 
-      {/* Modal Căn chỉnh kích thước & Cắt ảnh đại diện */}
       <AvatarCropModal
         open={isCropModalOpen}
         file={cropFile}

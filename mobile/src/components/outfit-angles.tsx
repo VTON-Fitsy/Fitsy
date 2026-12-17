@@ -20,9 +20,8 @@ type Angle = 'front' | 'back';
 const DEFAULT_RATIO = 4 / 5;
 
 /**
- * Ảnh outfit hiện trọn (không cắt) theo đúng tỉ lệ ảnh, căn giữa hoàn toàn.
- * Có 2 góc Trước / Sau: Vuốt trượt mượt mà (gesture swipe với realtime dot interpolation),
- * Khung chỉ báo hình bầu dục (capsule tròn 2 đầu) thanh lịch, thẩm mỹ cao.
+ * Ảnh outfit hiện trọn (không cắt) theo đúng tỉ lệ ảnh, căn giữa.
+ * Có 2 góc Trước / Sau: vuốt ngang để đổi góc, chấm chỉ báo chạy theo độ lệch cuộn.
  */
 export function OutfitAngles({
   front,
@@ -54,11 +53,9 @@ export function OutfitAngles({
   const uri = showing === 'back' && back ? back : front;
   const ratio = ratios[uri] ?? DEFAULT_RATIO;
 
-  // Chiều rộng của từng trang ảnh
   const fallbackWidth = compact ? Math.round(winWidth * 0.42) : Math.min(winWidth - 32, 380);
   const cardWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
 
-  // Realtime interpolation cho 2 chấm tròn theo độ lệch scroll
   const dot1Width = scrollX.interpolate({
     inputRange: [0, cardWidth],
     outputRange: [16, 6],
@@ -209,7 +206,6 @@ export function OutfitAngles({
           renderSingleImage(front, 'front')
         )}
 
-        {/* Khung hình bầu dục (capsule bo tròn 2 đầu hoàn hảo) chứa 2 chấm chỉ báo */}
         {hasBack && (
           <View
             style={{

@@ -166,7 +166,7 @@ export function createGarmentRouter(
       const maxItems = planStatus?.entitlements.wardrobeItems ?? MAX_GARMENTS_PER_USER
       // mode=single: luồng "Thêm món đồ" theo loại, chỉ tách 1 món và chỉ giữ chỗ 1 lượt.
       const single = request.body.mode === 'single'
-      // Tách cả bộ: hạn mức theo gói (Plus 5, Pro 10, Max 20; Free không có), người dùng chọn 1..hạn mức.
+      // Tách cả bộ: hạn mức theo gói (Free không có), người dùng chọn 1..hạn mức.
       const planExtractLimit = Math.min(
         MAX_DETECTED_TARGETS,
         planStatus?.entitlements.extractItemsPerPhoto ?? DEFAULT_EXTRACT_ITEMS_PER_PHOTO,
@@ -236,7 +236,7 @@ export function createGarmentRouter(
         visionModel: process.env.OPENROUTER_VISION_MODEL,
       })
 
-      // Món FLUX không tạo được bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
+      // Món không vẽ được ảnh sản phẩm bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
       const { items, failed } = await activeExtractor.extractWithReport(
         optimizedInput,
         'image/webp',

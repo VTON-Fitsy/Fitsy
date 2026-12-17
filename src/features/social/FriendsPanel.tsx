@@ -127,7 +127,6 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>
       )}
 
-      {/* FRIENDS tab */}
       {tab === 'friends' && (
         <>
           {/* KOL/KOC không kết bạn nên không có ai để tìm (trừ bạn cũ còn giữ). */}
@@ -199,7 +198,6 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
         </>
       )}
 
-      {/* REQUESTS tab */}
       {!koc && (tab === 'requests' || (code && tab === 'friends')) && (
         <Card>
           <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
@@ -247,7 +245,6 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
         </>
       )}
 
-      {/* GROUPS tab */}
       {tab === 'groups' && (
         <>
           {!koc && <Card>

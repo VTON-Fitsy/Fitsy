@@ -263,7 +263,6 @@ function CreatorDirectory({
         </>
       )}
 
-      {/* Modal xác nhận bỏ theo dõi */}
       {unfollowTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"

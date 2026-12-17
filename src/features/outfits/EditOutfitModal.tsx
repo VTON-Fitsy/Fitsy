@@ -171,12 +171,10 @@ export function EditOutfitModal({
         aria-label={t('Chỉnh sửa bộ thử')}
         className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-lg flex-col overflow-hidden border border-black/10 bg-panel shadow-2xl sm:h-auto sm:max-h-[92dvh] sm:rounded-[28px]"
       >
-        {/* Mobile drag handle indicator */}
         <div className="flex w-full justify-center pt-2.5 pb-0.5 sm:hidden" aria-hidden="true">
           <div className="h-1 w-10 rounded-full bg-black/20" />
         </div>
 
-        {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-black/[0.06] px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
             <span className="grid size-9 place-items-center rounded-2xl bg-sage-100 text-sage-800">
@@ -197,7 +195,6 @@ export function EditOutfitModal({
           </button>
         </div>
 
-        {/* Content */}
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
           {error && (
             <div className="mb-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-2.5 text-xs text-red-700" role="alert">
@@ -205,7 +202,6 @@ export function EditOutfitModal({
             </div>
           )}
 
-          {/* Visual Previews - Tỉ lệ khung vừa vặn chuẩn chỉnh */}
           <div className="mb-5">
             <div className="mb-2 flex items-center justify-between">
               <label className="text-xs font-bold text-ink/70">{t('Góc nhìn ảnh')}</label>
@@ -215,7 +211,6 @@ export function EditOutfitModal({
             </div>
 
             <div className={'grid gap-3 ' + (hasBack ? 'grid-cols-2' : 'max-w-[240px] mx-auto')}>
-              {/* Front view */}
               <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
                 <img
                   src={currentOutfit.frontImageUrl}
@@ -224,7 +219,6 @@ export function EditOutfitModal({
                 />
                 <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
 
-                {/* Action buttons on image */}
                 <div className="absolute right-2 top-2 flex items-center gap-1.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                   {onZoom && (
                     <button
@@ -249,7 +243,6 @@ export function EditOutfitModal({
                 </div>
               </div>
 
-              {/* Back view if exists */}
               {hasBack && currentOutfit.backImageUrl && (
                 <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
                   <img
@@ -261,7 +254,6 @@ export function EditOutfitModal({
                     {t('SAU')}
                   </span>
 
-                  {/* Action buttons on image */}
                   <div className="absolute right-2 top-2 flex items-center gap-1.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                     {onZoom && (
                       <button
@@ -289,7 +281,6 @@ export function EditOutfitModal({
             </div>
           </div>
 
-          {/* Title Input */}
           <div className="mb-6">
             <label className="mb-1.5 block text-xs font-bold text-ink">{t('Tên bộ thử')}</label>
             <input
@@ -349,7 +340,6 @@ export function EditOutfitModal({
             <OutfitGarmentList garmentIds={currentOutfit.garmentIds} garments={garments} kocItems={currentOutfit.kocItems} />
           </div>
 
-          {/* Footer Actions */}
           <div className="mt-auto flex items-center justify-end gap-2.5 pt-2">
             <button
               type="button"
@@ -368,7 +358,6 @@ export function EditOutfitModal({
           </div>
         </form>
 
-        {/* Modal Xác nhận gỡ ảnh (Có hỏi trước) */}
         {pendingRemoval && (
           <div
             className="absolute inset-0 z-30 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150"

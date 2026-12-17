@@ -46,9 +46,6 @@ export function saveMorningReminderConfig(config: MorningReminderConfig): void {
   }
 }
 
-/**
- * Kiểm tra xem đã đến giờ gửi thông báo gợi ý buổi sáng chưa.
- */
 export function shouldTriggerMorningReminder(
   config: MorningReminderConfig,
   currentDate: Date = new Date()
@@ -70,9 +67,6 @@ export function shouldTriggerMorningReminder(
   return config.lastNotifiedDate !== todayStr
 }
 
-/**
- * Đánh dấu đã gửi thông báo thành công cho ngày hôm nay.
- */
 export function markMorningReminderSent(
   config: MorningReminderConfig,
   currentDate: Date = new Date()

@@ -62,7 +62,6 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
 
   const color = inferColorFromName(name)
 
-  // Mặc định ban đầu theo category
   let warmth: 1 | 2 | 3 | 4 | 5 = 2
   let formality: FormalityLevel = 2
   let isRainSafe = false
@@ -213,7 +212,7 @@ export function inferGarmentAttributes(garment: Garment): InferredAttributes {
   } else if (cat === 'accessories') {
     // Phụ kiện (túi, nón, đồng hồ, kính, cà vạt, khăn, ô). So khớp nguyên từ (có dấu lẫn không dấu)
     // để "ô" không khớp nhầm "bông", "len" không khớp nhầm "Balenciaga".
-    // subType quyết định phụ kiện có được kèm vào bộ gợi ý hay không (xem scoreAccessory trong rule-engine).
+    // subType quyết định phụ kiện có được kèm vào bộ gợi ý hay không.
     // Bỏ trước các cụm có chữ "tie" nhưng không phải cà vạt ("tie-dye" là hoạ tiết loang, "hair tie" là dây buộc tóc).
     const words = removePhrases(toWordText(name), ['tie dye', 'hair tie'])
     const head = headWord(words)
