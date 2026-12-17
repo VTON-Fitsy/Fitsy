@@ -90,13 +90,15 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `OPENROUTER_TAGGING_MODEL`, `OPENROUTER_TAGGING_REASONING` | trống (dùng model vision) | Model rẻ hơn chấm thuộc tính món đồ cũ cho gợi ý outfit, và mức suy luận của nó |
 | `VILAO_API_KEY`, `VILAO_TAGGING_MODEL` | trống (dùng OpenRouter) | Đặt đủ cả hai thì việc chấm thuộc tính gọi Vilao (`api.vilao.ai`) với model bên đó, vd. `ktv/gpt-5.6-terra` |
 | `VILAO_VISION_MODEL` | trống (dùng `OPENROUTER_VISION_MODEL`) | Cùng `VILAO_API_KEY`: bước nhận diện món trong ảnh outfit gọi Vilao, vd. `gem/gemini-3.6-flash` (nên dùng model Gemini vì prompt đòi `box_2d`) |
+| `VILAO_SINGLE_ITEM_IMAGE_MODEL`, `VILAO_OUTFIT_ITEM_IMAGE_MODEL` | trống (dùng FLUX) | Cùng `VILAO_API_KEY`: vẽ ảnh sản phẩm qua Vilao ở luồng "Thêm 1 món" (vd. `dw/xai/grok-imagine-image`) và khi tách món từ ảnh outfit. Thử đồ vẫn dùng FLUX |
 | `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
 | `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |
 | `OPENROUTER_IMAGE_ASPECT_RATIO` | `4:5` | Tỷ lệ ảnh toàn thân |
 | `OPENROUTER_TIMEOUT_MS` | `120000` | Timeout mỗi request OpenRouter |
-| `AI_MAX_CONCURRENCY` | `1` (Render đặt `8`) | Số request tạo ảnh chạy song song mỗi tiến trình |
-| `AI_MAX_WAITING_REQUESTS` | `8` (Render đặt `24`) | Số request được xếp hàng; vượt thì trả 503 `ai_queue_busy` |
+| `AI_TRYON_CONCURRENCY`, `AI_SINGLE_ITEM_CONCURRENCY`, `AI_OUTFIT_ITEMS_CONCURRENCY` | theo `AI_MAX_CONCURRENCY` (Render đặt `6`, `2`, `3`) | Số lần tạo ảnh chạy song song mỗi tiến trình, mỗi luồng một hàng đợi riêng: thử đồ, "Thêm 1 món", tách nhiều món từ outfit |
+| `AI_MAX_CONCURRENCY` | `1` | Giá trị mặc định cho các hàng đợi trên khi chưa đặt biến riêng |
+| `AI_MAX_WAITING_REQUESTS` | `8` (Render đặt `24`) | Số request được xếp hàng ở mỗi hàng đợi; vượt thì trả 503 `ai_queue_busy` |
 | `AI_QUEUE_TIMEOUT_MS` | `30000` (Render đặt `25000`) | Thời gian chờ tối đa trong hàng |
 | `AI_DAILY_REQUEST_LIMIT` | trống (tắt) | Trần tổng request AI (tách đồ + tạo ảnh) của cả hệ thống mỗi 24 giờ |
 | `GEMINI_API_KEY`, `GEMINI_IMAGE_MODEL`, `GEMINI_TIMEOUT_MS` | trống, `gemini-3.1-flash-image`, `120000` | Khi dùng Gemini |

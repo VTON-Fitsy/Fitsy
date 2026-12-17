@@ -73,6 +73,15 @@ services:
       # holds only a few MB of images. Worst case = queue wait (AI_QUEUE_TIMEOUT_MS)
       # + one generation (OPENROUTER_TIMEOUT_MS) = 25 s + 120 s, under the mobile
       # app's 150 s write timeout. Raise one only if you lower the other.
+      # Mỗi luồng một hàng đợi riêng (thử đồ / "Thêm 1 món" / tách nhiều món từ outfit) để luồng đông
+      # hoặc model chậm không chiếm chỗ của thử đồ. Tổng 11 lần gọi cùng lúc; AI_MAX_CONCURRENCY là mặc định
+      # cho luồng nào chưa đặt biến riêng. Số chờ và thời gian chờ áp dụng cho từng hàng.
+      - key: AI_TRYON_CONCURRENCY
+        value: "6"
+      - key: AI_SINGLE_ITEM_CONCURRENCY
+        value: "2"
+      - key: AI_OUTFIT_ITEMS_CONCURRENCY
+        value: "3"
       - key: AI_MAX_CONCURRENCY
         value: "8"
       - key: AI_MAX_WAITING_REQUESTS

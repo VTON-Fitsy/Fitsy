@@ -70,6 +70,44 @@ describe('GarmentExtractorService', () => {
     expect(result[0]!.category).toBe('tops')
   })
 
+  it('luồng "Thêm 1 món" vẽ ảnh sản phẩm qua Vilao /images/edits khi có model Vilao; tách outfit vẫn dùng FLUX', async () => {
+    const calls: string[] = []
+    const fetchImpl = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input)
+      calls.push(url)
+      if (url === 'https://api.vilao.ai/v1/images/edits') {
+        expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer test-vilao-key')
+        const form = init?.body as FormData
+        expect(form.get('model')).toBe('dw/xai/grok-imagine-image')
+        expect(form.get('size')).toBe('1:1')
+        expect(String(form.get('prompt'))).toContain('white')
+        expect(form.get('image')).toBeInstanceOf(Blob)
+        return Response.json({ data: [{ b64_json: validPng.toString('base64') }] })
+      }
+      if (url.includes('openrouter.ai/api/v1/images')) {
+        expect(JSON.parse(String(init?.body)).model).toBe('black-forest-labs/flux-3-image-klein')
+        return Response.json({ data: [{ b64_json: validPng.toString('base64') }] })
+      }
+      return new Response('Not found', { status: 404 })
+    }) as unknown as typeof fetch
+    const extractor = new GarmentExtractorService(createMockStorage(), {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      vilaoApiKey: 'test-vilao-key',
+      vilaoSingleItemImageModel: 'dw/xai/grok-imagine-image',
+      fetchImpl,
+    })
+
+    const single = await extractor.extractWithReport(samplePng, 'image/png', 'tops', { single: true })
+    expect(single.items).toHaveLength(1)
+    expect(calls).toEqual(['https://api.vilao.ai/v1/images/edits'])
+
+    calls.length = 0
+    const outfit = await extractor.extractWithReport(samplePng, 'image/png', 'tops', { extractOutfit: false, extractAccessories: false })
+    expect(outfit.items).toHaveLength(1)
+    expect(calls.every((url) => url.includes('openrouter.ai/api/v1/images'))).toBe(true)
+  })
+
   it('FLUX lỗi thì bỏ món đó (không lưu ảnh cắt thô) và báo trong danh sách failed', async () => {
     const storage = createMockStorage()
     const fetchImpl = vi.fn(async () => {
