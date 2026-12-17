@@ -169,6 +169,18 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     return persistPhotos(latestDraft.current)
   }, [persistPhotos])
 
+  // Ảnh và kết quả tách ghi ngay: nếu chờ, đóng form rồi tải lại trang (hoặc đóng tab) ngay sau đó
+  // sẽ huỷ lần ghi đang dở và mất ảnh chờ. Bản ghi mang theo cả tên/loại hiện tại nên huỷ hẹn giờ đang chờ.
+  useEffect(() => {
+    if (!draftLoaded || !draftKey) return
+    if (saveTimer.current !== null) {
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+    void persistPhotos(latestDraft.current)
+  }, [draftLoaded, draftKey, persistPhotos, frontFile, backFile, queuedPhotos, frontProcessed, backProcessed, isFluxRegenerated, aiAttributes, aiNames, extractedItems])
+
+  // Tên và loại đổi theo từng phím/lần bấm: gộp lại, ghi sau 300ms (đóng form thì flushDraft ghi ngay).
   useEffect(() => {
     if (!draftLoaded || !draftKey) return
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
@@ -176,7 +188,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       saveTimer.current = null
       void persistPhotos(latestDraft.current)
     }, 300)
-  }, [draftLoaded, draftKey, persistPhotos, frontFile, backFile, queuedPhotos, name, category, frontProcessed, backProcessed, isFluxRegenerated, aiAttributes, aiNames, extractedItems])
+  }, [draftLoaded, draftKey, persistPhotos, name, category])
 
   const flushDraftRef = useRef(flushDraft)
   flushDraftRef.current = flushDraft
