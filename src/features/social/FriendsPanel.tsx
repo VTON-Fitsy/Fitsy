@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, UserPlus, Users, Link2, QrCode, Loader2, Check, X } from 'lucide-react'
+import { Search, Users, Link2, QrCode, Loader2, Check, X } from 'lucide-react'
 import type { SocialSnapshot, SocialPerson } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import { Avatar } from '../../shared/components/Avatar'
@@ -93,30 +93,8 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
     void runSearch(query, version)
   }
 
-  const resultAction = (person: SocialPerson) => <span className="flex flex-wrap justify-end gap-1.5">
-    <button onClick={() => onProfile(person.id)} className={btnGhost}>{t('Xem hồ sơ')}</button>
-    {relationAction(person)}
-  </span>
-
-  const relationAction = (person: SocialPerson) => {
-    if (data.friends.some(friend => friend.id === person.id)) return null
-    const incoming = !koc && !person.koc && data.incoming.find(request => request.from.id === person.id)
-    if (incoming) {
-      return (
-        <FriendRequestButton className={btnPrimary} confirmLabel={t('Chấp nhận')} onConfirm={sharePast15d => void act('request-response', { id: incoming.id, decision: 'accept', sharePast15d })}>
-          <Check size={12} />{' '}{t('Chấp nhận')}</FriendRequestButton>
-      )
-    }
-    if (data.outgoing.some(request => request.to.id === person.id)) {
-      return <span className={btnBase + ' bg-sage-50 text-sage-800'}><Check size={12} />{' '}{t('Đã gửi')}</span>
-    }
-    // KOC không kết bạn và không nhận lời mời kết bạn.
-    if (koc || person.koc) return null
-    return (
-      <FriendRequestButton className={btnPrimary} confirmLabel={t('Gửi lời mời')} onConfirm={sharePast15d => void act('request', { sharePast15d, targetId: person.id })}>
-        <UserPlus size={12} />{' '}{t('Kết bạn')}</FriendRequestButton>
-    )
-  }
+  // Ô tìm chỉ trả về bạn đã kết bạn (máy chủ lọc), nên mỗi kết quả chỉ cần nút xem hồ sơ.
+  const resultAction = (person: SocialPerson) => <button onClick={() => onProfile(person.id)} className={btnGhost}>{t('Xem hồ sơ')}</button>
 
   const invite = async () => {
     try {
@@ -152,14 +130,15 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
       {/* FRIENDS tab */}
       {tab === 'friends' && (
         <>
-          <Card>
+          {/* KOL/KOC không kết bạn nên không có ai để tìm (trừ bạn cũ còn giữ). */}
+          {(!koc || data.friends.length > 0) && <Card>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
               <Search size={15} className="text-ink/40" />{' '}{t('Tìm bạn bè')}</h2>
             <form className="flex gap-2" onSubmit={e => { e.preventDefault(); submitSearch() }}>
               <div className="relative min-w-0 flex-1">
                 <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/30" />
                 <input
-                  aria-label={t('Tìm bạn theo tên hoặc username')}
+                  aria-label={t('Tìm trong bạn bè theo tên hoặc username')}
                   placeholder={t('Ví dụ: Nguyễn Nam hoặc @nam')}
                   value={query}
                   maxLength={50}
@@ -184,12 +163,12 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
             <div className="mt-3" aria-live="polite" aria-busy={searching}>
               {searching && results.length === 0 && (
                 <div className="flex items-center justify-center gap-2 rounded-xl bg-sage-50 px-4 py-5 text-xs text-ink/45">
-                  <Loader2 size={14} className="animate-spin" />{' '}{t('Đang tìm trong cộng đồng…')}</div>
+                  <Loader2 size={14} className="animate-spin" />{' '}{t('Đang tìm trong bạn bè…')}</div>
               )}
               {!searching && searched && results.length === 0 && (
                 <div className="rounded-xl border border-dashed border-black/10 px-4 py-5 text-center">
-                  <p className="text-sm font-semibold text-ink/65">{t('Không tìm thấy tài khoản phù hợp')}</p>
-                  <p className="mt-1 text-xs leading-5 text-ink/40">{t('Kiểm tra lại tên, thử nhập @username hoặc dùng link mời.')}</p>
+                  <p className="text-sm font-semibold text-ink/65">{t('Không có bạn bè nào khớp')}</p>
+                  <p className="mt-1 text-xs leading-5 text-ink/40">{t('Ô này chỉ tìm trong những người đã kết bạn. Muốn kết bạn mới, dùng mã mời hoặc QR ở tab Lời mời.')}</p>
                 </div>
               )}
               {results.length > 0 && (
@@ -202,7 +181,7 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
                 </>
               )}
             </div>
-          </Card>
+          </Card>}
 
           <Card>
             <h2 className="mb-1 flex items-center gap-2 text-sm font-bold text-ink">

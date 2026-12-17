@@ -180,13 +180,14 @@ export class SocialStore {
         following:s.follows.filter(([follower,creator])=>follower===user&&!this.blocked(s,user,creator)&&s.profiles.some(p=>p.id===creator)).map(([,creator])=>this.person(s,creator)) }
     })
   }
+  /** Chỉ tìm trong bạn bè đã kết bạn (không tìm hồ sơ công khai của người lạ). */
   search(user: string, query: string) {
     const search = prepareSocialSearch(query)
     if (!search) return []
     return this.change(s => {
       this.seed(s)
       return s.profiles
-        .filter(p => p.id !== user && !this.blocked(s,user,p.id))
+        .filter(p => p.id !== user && this.friend(s,user,p.id))
         .map(p => {
           const person = this.person(s,p.id)
           return { person, score: socialSearchScore(person.username, person.name, search) }

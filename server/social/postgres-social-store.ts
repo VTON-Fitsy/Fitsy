@@ -564,6 +564,7 @@ export class PostgresSocialStore implements SocialService {
     }
   }
 
+  /** Chỉ tìm trong bạn bè đã kết bạn (không tìm hồ sơ công khai của người lạ). */
   async search(user: string, query: string): Promise<SocialPerson[]> {
     const search = prepareSocialSearch(query)
     if (!search || !isUuid(user)) return []
@@ -580,6 +581,7 @@ export class PostgresSocialStore implements SocialService {
        SELECT h.id FROM hits h
        WHERE h.id <> $1
          AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = h.id) OR (b.blocker_id = h.id AND b.blocked_id = $1))
+         AND EXISTS (SELECT 1 FROM friendships f WHERE (f.user_a = $1 AND f.user_b = h.id) OR (f.user_a = h.id AND f.user_b = $1))
        LIMIT 200`, [user, pattern, search.usernameOnly, defaultNames])
     const escaped = search.value.replace(/[\\%_]/g, char => `\\${char}`)
     const candidates = new Set((await run(`${escaped}%`)).rows.map(row => row.id))

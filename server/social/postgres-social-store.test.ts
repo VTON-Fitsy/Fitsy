@@ -131,6 +131,9 @@ it('requires invite codes for unknown ages and protects private profile data', a
     await test.createUser(U.viet, 'viet@test.local', 'Nguyễn Nam')
     await social.act(U.alice, 'settings', { username: 'alice_style', invitePolicy: 'known' })
     await social.act(U.carol, 'settings', { username: 'alice_style_daily', invitePolicy: 'known' })
+    // Chỉ tìm trong bạn bè: người lạ không hiện.
+    expect(await social.search(U.bob, '@ALICE_STYLE')).toEqual([])
+    await connect('bob', 'alice'); await connect('bob', 'carol'); await connect('bob', 'viet'); await connect('alice', 'carol')
     expect((await social.search(U.bob, '@ALICE_STYLE')).map(person => person.id)).toEqual([U.alice, U.carol])
     expect((await social.search(U.bob, 'ice')).map(person => person.id)).toContain(U.alice)
     expect((await social.search(U.bob, 'nguyen nam')).map(person => person.id)).toContain(U.viet)

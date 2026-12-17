@@ -148,26 +148,6 @@ function FriendsPane({ header }: { header: ReactElement }) {
 
   const openProfile = (person: SocialPerson) => router.push({ pathname: '/user/[id]', params: { id: person.id } });
 
-  const searchAction = (person: SocialPerson) => {
-    if (data.friends.some((item) => item.id === person.id)) {
-      return <StatusPill label={t('Đã là bạn bè')} />;
-    }
-    const incoming = data.incoming.find((item) => item.from.id === person.id);
-    if (incoming) {
-      return (isKoc || person.koc)
-        ? <SmallAction label={t('Từ chối')} secondary {...respond(incoming.id, 'decline')}/>
-        : <SmallAction label={t('Chấp nhận')} {...respond(incoming.id, 'accept', person)}/>;
-    }
-    const outgoing = data.outgoing.find((item) => item.to.id === person.id);
-    if (outgoing) {
-      return <SmallAction label={t('Huỷ lời mời')} secondary {...respond(outgoing.id, 'cancel')}/>;
-    }
-    // KOC không kết bạn và không nhận lời mời kết bạn.
-    if (isKoc || person.koc) return null;
-    const body = { targetId: person.id };
-    return <SmallAction label={t('Kết bạn')} busy={isBusy(body)} disabled={action.isPending} onPress={() => confirmFriendship(t('Gửi lời mời kết bạn tới {0}?', person.name), t('Gửi lời mời'), (sharePast15d) => act('request', { ...body, sharePast15d }))}/>;
-  };
-
   return (
     <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -180,10 +160,11 @@ function FriendsPane({ header }: { header: ReactElement }) {
       <View style={{ paddingHorizontal: spacing.md, gap: spacing.md }}>
       {/* T13: lỗi thao tác hiện ngay đầu danh sách, bấm để tắt (không còn nằm cuối trang). */}
       {action.error && <Notice tone="error" text={action.error instanceof Error ? action.error.message : t('Không thể thực hiện thao tác.')} onDismiss={() => action.reset()}/>}
-      <Section title={isKoc ? t('Tìm tài khoản') : t('Tìm bạn bè')}>
+      {/* Ô tìm chỉ trả về bạn đã kết bạn (máy chủ lọc). KOC không kết bạn nên ẩn khi chưa có bạn. */}
+      {(!isKoc || data.friends.length > 0) && <Section title={t('Tìm bạn bè')}>
         <View style={{ flexDirection: 'row', gap: spacing.sm }}>
           <TextInput
-            accessibilityLabel={isKoc ? t('Tìm tài khoản theo tên hoặc username') : t('Tìm bạn theo tên hoặc username')}
+            accessibilityLabel={t('Tìm trong bạn bè theo tên hoặc username')}
             value={search}
             onChangeText={setSearch}
             autoCapitalize="none"
@@ -218,16 +199,16 @@ function FriendsPane({ header }: { header: ReactElement }) {
         {searching && !searchQuery.data && <View style={{ padding: spacing.md, alignItems: 'center' }}><ActivityIndicator color={colors.label}/></View>}
         {showResults && searchQuery.error && <Notice tone="error" text={searchQuery.error instanceof Error ? searchQuery.error.message : t('Không thể tìm bạn lúc này.')} />}
         {showResults && !searching && searchQuery.data?.length === 0 && (
-          <Animated.View entering={FadeIn.duration(180)} style={{ paddingVertical: spacing.md, alignItems: 'center' }}><AppText variant="subhead">{t('Không tìm thấy tài khoản phù hợp.')}</AppText></Animated.View>
+          <Animated.View entering={FadeIn.duration(180)} style={{ paddingVertical: spacing.md, alignItems: 'center' }}><AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Không có bạn bè nào khớp. Muốn kết bạn mới, quét hoặc chia sẻ mã QR.')}</AppText></Animated.View>
         )}
         {showResults && <View style={{ opacity: searching && searchQuery.data ? 0.55 : 1 }}>
           {searchQuery.data?.map((person) => (
             <Animated.View key={person.id} entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
-              <PersonRow person={person} accessToken={session?.access_token} action={searchAction(person)} onPress={() => openProfile(person)}/>
+              <PersonRow person={person} accessToken={session?.access_token} onPress={() => openProfile(person)}/>
             </Animated.View>
           ))}
         </View>}
-      </Section>
+      </Section>}
 
       {data.incoming.length > 0 && (
         <Section title={t('Lời mời đã nhận · ') + data.incoming.length}>
@@ -269,7 +250,7 @@ function FriendsPane({ header }: { header: ReactElement }) {
               <AppIcon name="people" size={26} color={brand.accent}/>
             </View>
             <AppText variant="headline">{t('Chưa có bạn bè')}</AppText>
-            <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Tìm người dùng phía trên để gửi lời mời kết bạn.')}</AppText>
+            <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Quét hoặc chia sẻ mã QR để kết bạn.')}</AppText>
           </View>
           : data.friends.map((person) => <Animated.View key={person.id} entering={FadeIn.duration(200)} layout={LinearTransition.duration(200)}><PersonRow person={person} accessToken={session?.access_token} onPress={() => openProfile(person)}/></Animated.View>)}
       </Section>}
@@ -337,11 +318,4 @@ function SmallAction({ label, onPress, secondary = false, busy = false, disabled
       ? <ActivityIndicator size="small" color={secondary ? colors.label : colors.onBrand}/>
       : <AppText selectable={false} variant="caption" style={{ color: secondary ? colors.label : colors.onBrand, fontWeight: '800' }}>{label}</AppText>}
   </PressableScale>;
-}
-
-function StatusPill({ label }: { label: string }) {
-  const colors = useColors();
-  return <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.full, backgroundColor: colors.successBackground }}>
-    <AppText variant="caption" style={{ color: colors.success, fontWeight: '700' }}>{label}</AppText>
-  </View>;
 }
