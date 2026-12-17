@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import { GARMENT_CATEGORIES, parseGarmentNames, type GarmentCategory, type GarmentNames } from './garment.js'
 import { ALL_ATTRIBUTE_FIELDS, SUBTYPES_BY_CATEGORY, sanitizeGarmentAttributes, type AttributeField, type GarmentAttributes } from './garment-attributes.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import { AiQueueBusyError, aiImageSemaphore } from '../providers/ai-concurrency.js'
+import { AiQueueBusyError, outfitItemsSemaphore, singleItemSemaphore } from '../providers/ai-concurrency.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
 
 export type ExtractedGarment = {
@@ -57,6 +57,10 @@ export type GarmentExtractorOptions = {
   vilaoTaggingModel?: string
   /** Tên model nhận diện món bên Vilao (vd. gem/gemini-3.6-flash); có cùng `vilaoApiKey` thì bước nhận diện gọi Vilao. Thiếu thì đọc VILAO_VISION_MODEL. */
   vilaoVisionModel?: string
+  /** Model Vilao vẽ ảnh sản phẩm ở luồng "Thêm 1 món" (vd. dw/xai/grok-imagine-image); thiếu thì đọc VILAO_SINGLE_ITEM_IMAGE_MODEL, trống = FLUX. */
+  vilaoSingleItemImageModel?: string
+  /** Model Vilao vẽ ảnh sản phẩm khi tách món từ ảnh outfit; thiếu thì đọc VILAO_OUTFIT_ITEM_IMAGE_MODEL, trống = FLUX. */
+  vilaoOutfitItemImageModel?: string
   isMock?: boolean
   fetchImpl?: typeof fetch
 }
@@ -181,6 +185,8 @@ export function dedupeTargets(targets: GarmentTarget[]): GarmentTarget[] {
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const OPENROUTER_CHAT_API_URL = 'https://openrouter.ai/api/v1/chat/completions'
 const VILAO_CHAT_API_URL = 'https://api.vilao.ai/v1/chat/completions'
+const VILAO_IMAGE_EDIT_URL = 'https://api.vilao.ai/v1/images/edits'
+const VILAO_IMAGE_GENERATION_URL = 'https://api.vilao.ai/v1/images/generations'
 /** Trần kỹ thuật số món tách từ một ảnh (gói Max). Hạn mức từng gói nằm ở entitlements.extractItemsPerPhoto. */
 export const MAX_DETECTED_TARGETS = 20
 /** Số món FLUX chạy cùng lúc trong một lần tách; vẫn đi qua semaphore chung của máy chủ. */
@@ -510,9 +516,12 @@ export class GarmentExtractorService {
 
     targets = targets.slice(0, targetLimit)
 
-    // 3. Gọi FLUX song song tối đa EXTRACT_CONCURRENCY món, mỗi món vẫn qua semaphore dùng chung để
-    // bảo vệ RAM instance. Kết quả giữ đúng thứ tự model vision trả về.
+    // 3. Gọi FLUX song song tối đa EXTRACT_CONCURRENCY món, mỗi món vẫn qua hàng đợi của luồng này
+    // (dùng chung giữa các người dùng) để bảo vệ RAM instance. Kết quả giữ đúng thứ tự model vision trả về.
     const outcomes: Array<{ generated?: ExtractedGarment; failure?: FailedExtraction }> = new Array(targets.length)
+    const single = Boolean(extractOptions?.single)
+    // Mỗi luồng một hàng đợi riêng (xem ai-concurrency.ts).
+    const imageQueue = single ? singleItemSemaphore : outfitItemsSemaphore
     let nextIndex = 0
     let fatalError: unknown = null
 
@@ -520,13 +529,13 @@ export class GarmentExtractorService {
       try {
         let generated: ExtractedGarment
         try {
-          generated = await aiImageSemaphore.run(() => this.generateWithFlux(item, imageBuffer, mimeType))
+          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, false, single))
         } catch (err) {
           // Ảnh cắt (thường lẫn cả người) bị kiểm duyệt chặn: vẽ lại flat-lay chỉ từ mô tả của
           // model vision (màu, chất liệu, dáng). Giống món gốc kém hơn nhưng vẫn đúng món.
           if (!(err instanceof FluxRequestError && err.moderated)) throw err
           console.warn(`[AI Extract] Reference for "${item.name}" was moderated; regenerating from description only.`)
-          generated = await aiImageSemaphore.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true))
+          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true, single))
         }
         return { generated }
       } catch (err) {
@@ -931,9 +940,18 @@ Return strictly one JSON object and nothing else:
     mimeType: string,
     /** Vẽ chỉ từ mô tả, không gửi ảnh tham chiếu (dùng khi ảnh cắt bị bộ lọc nội dung chặn). */
     textOnly = false,
+    /** Luồng "Thêm 1 món" (true) hay tách món từ ảnh outfit (false): mỗi luồng chọn model Vilao riêng. */
+    single = false,
   ): Promise<ExtractedGarment> {
-    const apiKey = this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
-    const model = this.options.fluxModel || process.env.OPENROUTER_IMAGE_MODEL
+    // Đặt VILAO_API_KEY + model Vilao của luồng này thì vẽ ảnh sản phẩm qua Vilao; không thì FLUX trên OpenRouter.
+    const vilaoKey = this.options.vilaoApiKey || process.env.VILAO_API_KEY
+    const vilaoModel = single
+      ? this.options.vilaoSingleItemImageModel || process.env.VILAO_SINGLE_ITEM_IMAGE_MODEL
+      : this.options.vilaoOutfitItemImageModel || process.env.VILAO_OUTFIT_ITEM_IMAGE_MODEL
+    const useVilao = Boolean(vilaoKey && vilaoModel)
+    const apiKey = useVilao ? vilaoKey : this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
+    const model = useVilao ? vilaoModel : this.options.fluxModel || process.env.OPENROUTER_IMAGE_MODEL
+    const provider = useVilao ? 'Vilao' : 'OpenRouter FLUX'
 
     if (!apiKey) {
       throw new Error('OPENROUTER_API_KEY is not configured in .env.')
@@ -975,12 +993,39 @@ Return strictly one JSON object and nothing else:
       n: 1,
     }
 
+    // Vilao dùng API ảnh kiểu OpenAI: có ảnh tham chiếu thì /images/edits (multipart), vẽ từ mô tả thì
+    // /images/generations (JSON). Cỡ ảnh: gpt-image nhận "1024x1024", Grok/Nano Banana nhận tỉ lệ "1:1".
+    const sendVilao = () => {
+      const size = /gpt-image/i.test(model) ? '1024x1024' : '1:1'
+      if (textOnly) {
+        return this.fetchImpl(VILAO_IMAGE_GENERATION_URL, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, prompt: fluxPrompt, n: 1, size }),
+          signal: AbortSignal.timeout(120_000),
+        })
+      }
+      const form = new FormData()
+      form.append('model', model)
+      form.append('prompt', fluxPrompt)
+      form.append('n', '1')
+      form.append('size', size)
+      const extension = referenceMimeType.split('/')[1] || 'png'
+      form.append('image', new Blob([new Uint8Array(referenceBuffer)], { type: referenceMimeType }), `garment.${extension}`)
+      return this.fetchImpl(VILAO_IMAGE_EDIT_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(120_000),
+      })
+    }
+
     // Lỗi tạm thời (429, 5xx, quá giờ, rớt mạng) thử lại một lần; lỗi 4xx khác (vd. 403 bị
     // kiểm duyệt chặn) thử lại cũng vô ích nên dừng ngay.
     let res: Response | null = null
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        res = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
+        res = useVilao ? await sendVilao() : await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${apiKey}`,
@@ -1001,14 +1046,15 @@ Return strictly one JSON object and nothing else:
       const retryable = res.status === 429 || res.status === 408 || res.status >= 500
       const detail = await readErrorDetail(res)
       if (retryable && attempt < 2) {
-        console.warn(`[AI Extract] OpenRouter FLUX HTTP ${res.status}; retrying once. ${detail}`)
+        console.warn(`[AI Extract] ${provider} HTTP ${res.status}; retrying once. ${detail}`)
         await this.retryDelay()
         continue
       }
       if (res.status === 402 || QUOTA_ERROR_PATTERN.test(detail)) throw quotaError('FLUX', res.status, detail)
-      // OpenRouter trả 403 khi bộ lọc kiểm duyệt gắn cờ ảnh/prompt đầu vào.
-      const moderated = res.status === 403 || /moderat|flagged|safety|content policy/i.test(detail)
-      throw new FluxRequestError(`OpenRouter FLUX returned HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status, retryable, moderated)
+      // OpenRouter trả 403 khi bộ lọc kiểm duyệt gắn cờ ảnh/prompt đầu vào. Vilao trả 403 cả khi key chưa
+      // thêm model này (không phải kiểm duyệt), nên với Vilao chỉ dựa vào nội dung lỗi.
+      const moderated = (!useVilao && res.status === 403) || /moderat|flagged|safety|content policy/i.test(detail)
+      throw new FluxRequestError(`${provider} returned HTTP ${res.status}${detail ? `: ${detail}` : ''}`, res.status, retryable, moderated)
     }
 
     if (!res || !res.ok) {

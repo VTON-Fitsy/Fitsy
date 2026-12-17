@@ -1,7 +1,7 @@
 import sharp from 'sharp'
 import { buildTryOnPrompt } from '../prompts/try-on-prompt.js'
 import type { ImageStorage } from '../storage/image-storage.js'
-import { AiQueueBusyError, aiImageSemaphore } from './ai-concurrency.js'
+import { AiQueueBusyError, tryOnSemaphore } from './ai-concurrency.js'
 import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 
@@ -149,7 +149,7 @@ export class BflImageProvider implements ImageProvider {
     }
 
     try {
-      return await aiImageSemaphore.run(async () => {
+      return await tryOnSemaphore.run(async () => {
         const deadline = Date.now() + this.timeoutMs
         const images = await Promise.all(referenceUrls.map((url) => this.referenceFor(url)))
         const submitted = await this.submit(input, images, deadline)

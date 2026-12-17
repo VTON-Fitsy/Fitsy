@@ -3,7 +3,7 @@ import type { ImageStorage } from '../storage/image-storage.js'
 import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 import { ReferenceImageEncoder } from '../services/reference-image-encoder.js'
-import { AiQueueBusyError, aiImageSemaphore } from './ai-concurrency.js'
+import { AiQueueBusyError, tryOnSemaphore } from './ai-concurrency.js'
 
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -195,7 +195,7 @@ export class OpenRouterImageProvider implements ImageProvider {
     }
 
     try {
-      return await aiImageSemaphore.run(async () => {
+      return await tryOnSemaphore.run(async () => {
         // Read and re-encode the reference images together; the order is preserved.
         const images: LoadedImage[] = await Promise.all(referenceUrls.map((url) => this.loadImage(url)))
         const response = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
