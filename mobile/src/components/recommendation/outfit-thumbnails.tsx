@@ -24,7 +24,6 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
   const brand = useBrandColors();
   const { session } = useAuth();
 
-  // Ẩn khi chỉ có 1 bộ
   if (outfits.length <= 1) return null;
 
   return (
@@ -77,7 +76,6 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                 borderColor: isSelected ? brand.accent : colors.separator,
                 maxWidth: 210,
               }}>
-              {/* Ảnh thu nhỏ xếp chồng */}
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                 {previewGarments.map((item, gIdx) => (
                   <View
@@ -107,7 +105,6 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                 )}
               </View>
 
-              {/* Tiêu đề ngắn / tên bộ */}
               <View style={{ flex: 1, gap: 1 }}>
                 <AppText
                   variant="caption"

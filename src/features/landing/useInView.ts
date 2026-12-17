@@ -6,9 +6,6 @@ export interface UseInViewOptions {
   triggerOnce?: boolean
 }
 
-/**
- * Hook useInView using standard IntersectionObserver with JSDOM / SSR safety.
- */
 export function useInView<T extends HTMLElement = HTMLDivElement>(options: UseInViewOptions = {}) {
   const { threshold = 0.15, rootMargin = '0px 0px -40px 0px', triggerOnce = true } = options
   const [inView, setInView] = useState(() => {

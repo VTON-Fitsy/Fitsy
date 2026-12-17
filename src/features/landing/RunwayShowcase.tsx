@@ -429,7 +429,6 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
         </div>
 
         <div className="flex h-[420px] sm:h-[470px] lg:h-[520px]">
-          {/* Sidebar món đồ */}
           <aside className="relative hidden w-[150px] shrink-0 overflow-hidden border-r border-black/[0.05] bg-[#FBFAF8] sm:block lg:w-[176px]" aria-label={`${copy.piecesIn} ${current.title}`}>
             <ul
               className="flex flex-col"
@@ -464,7 +463,6 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
             </ul>
           </aside>
 
-          {/* Sân khấu */}
           <div
             ref={stageRef}
             role="group"
@@ -494,7 +492,6 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
             className={`relative flex-1 touch-pan-y select-none overflow-hidden outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black/40 ${finePointer ? 'cursor-none' : 'cursor-pointer'}`}
             style={{ background: 'radial-gradient(120% 90% at 35% 80%, #F3EEE7 0%, #ECE6DD 55%, #E4DDD2 100%)' }}
           >
-            {/* Sàn: vệt sáng mờ dưới chân hàng người mẫu */}
             <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[38%] bg-gradient-to-t from-[#E7E0D5] to-transparent" />
 
             {stage.w > 0 && looks.map((look, index) => {
@@ -528,7 +525,6 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
                     willChange: 'transform, filter, opacity',
                   }}
                 >
-                  {/* Bóng đổ dưới chân */}
                   <div className="absolute -bottom-1 left-1/2 h-5 w-[55%] -translate-x-1/2 rounded-[50%] bg-[#5A4632]/25 blur-lg" />
                   <img
                     src={look.image}

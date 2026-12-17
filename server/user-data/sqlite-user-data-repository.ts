@@ -256,7 +256,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     }
     this.database.exec('CREATE INDEX IF NOT EXISTS idx_saved_outfits_user_created ON saved_outfits(user_id, created_at DESC)')
     if (!refreshedSavedColumns.some(c => c.name === 'title')) this.database.exec('ALTER TABLE saved_outfits ADD COLUMN title TEXT')
-    // Bước 3 KOC (migration 030): món tạm từ bài KOC và nguồn cảm hứng của bộ đồ.
+    // Tương đương migration 030 (KOC): món tạm từ bài KOC và nguồn cảm hứng của bộ đồ.
     if (!refreshedSavedColumns.some(c => c.name === 'koc_items_json')) {
       this.database.exec("ALTER TABLE saved_outfits ADD COLUMN koc_items_json TEXT NOT NULL DEFAULT '[]'")
     }

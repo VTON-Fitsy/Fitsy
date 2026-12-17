@@ -14,7 +14,7 @@ type OutfitExtractModalProps = {
   onClose: () => void
   /** Số món tối đa còn lưu được trong tủ theo gói. */
   remainingSlots: number
-  /** Số món tối đa AI tách từ một ảnh theo gói (Plus 5, Pro 10, Max 20); 0 = gói không có. */
+  /** Số món tối đa AI tách từ một ảnh theo gói; 0 = gói không có. */
   planLimit: number
 }
 

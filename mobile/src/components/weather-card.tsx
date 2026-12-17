@@ -140,7 +140,6 @@ export function WeatherCard({
   // Mỗi lần bấm "Vị trí hiện tại" hoặc chọn thành phố tăng số này; kết quả GPS về muộn của lần cũ bị bỏ qua.
   const locateSeqRef = useRef(0);
 
-  // Trạng thái vị trí & thành phố
   const [cityId, setCityId] = useState<string | null>(null);
   const [firstUse, setFirstUse] = useState(false);
   const [place, setPlace] = useState<SavedPlace | null>(null);
@@ -319,7 +318,6 @@ export function WeatherCard({
         // Lần đầu dùng (chưa lưu thành phố nào trong device-store)
         setFirstUse(true);
 
-        // 1. Tự gọi locateForWeather({ prompt: false })
         const silentResult = await locateForWeather({ prompt: false });
         if (!active || superseded()) return;
 
@@ -333,7 +331,7 @@ export function WeatherCard({
           return;
         }
 
-        // 2. Chưa có quyền và chưa hỏi: tự xin quyền MỘT lần ngay trong ngữ cảnh thẻ.
+        // Chưa có quyền và chưa hỏi: tự xin quyền MỘT lần ngay trong ngữ cảnh thẻ.
         // Chỉ hỏi khi lý do là chưa có quyền; GPS treo hay định vị tắt thì hỏi quyền cũng vô ích.
         if (!asked && silentResult.reason === 'denied') {
           void writeWeatherLocationAsked(true);
@@ -761,7 +759,6 @@ export function WeatherCard({
         borderCurve: 'continuous',
         backgroundColor: brand.secondary,
       }}>
-      {/* 1. Đầu thẻ: Thời tiết + Đổi thành phố (lệch nhịp 0ms) */}
       <Animated.View
         entering={skipEntering ? undefined : FadeInDown.duration(260).delay(0)}
         style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -790,7 +787,6 @@ export function WeatherCard({
           )}
         </View>
 
-        {/* Nút đổi thành phố: dùng AppIcon location */}
         <PressableScale
           accessibilityRole="button"
           accessibilityLabel={resolvingPlace ? t('Đổi nơi xem thời tiết, đang định vị') : t('Đổi nơi xem thời tiết, đang chọn {0}', city.name)}
@@ -824,7 +820,6 @@ export function WeatherCard({
         <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{t('Dùng vị trí để xem thời tiết nơi bạn ở')}</AppText>
       )}
 
-      {/* Dải chọn thành phố khi bấm mở */}
       {picking && (
         <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(160)}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
@@ -873,7 +868,6 @@ export function WeatherCard({
         </AppText>
       )}
 
-      {/* 2. Hàng chọn tính chất (lệch nhịp 70ms) */}
       <Animated.View entering={skipEntering ? undefined : FadeInDown.duration(260).delay(70)}>
         <VibeChips
           value={occasion}
@@ -881,7 +875,6 @@ export function WeatherCard({
         />
       </Animated.View>
 
-      {/* 3. Vùng nội dung chính: Đang tải / Trống / Bộ tốt nhất (lệch nhịp 140ms) */}
       <Animated.View
         entering={skipEntering ? undefined : FadeInDown.duration(260).delay(140)}
         layout={reduceMotion ? undefined : LinearTransition.duration(200)}>
@@ -939,7 +932,6 @@ export function WeatherCard({
             </View>
           </View>
         ) : activeOutfit ? (
-          // Hiển thị bộ outfit gợi ý tốt nhất
           <View style={{ gap: spacing.sm }}>
             {/* Không tải được bản mới: đang hiện kết quả đã lưu. */}
             {outfitsStale && (
@@ -975,7 +967,6 @@ export function WeatherCard({
               skipInitialAnimation={skipEntering}
             />
 
-            {/* 4. Hai nút hành động: Thử ngay (chính) & Bộ khác (phụ) (lệch nhịp 210ms) */}
             <Animated.View
               entering={skipEntering ? undefined : FadeInDown.duration(260).delay(210)}
               style={{ flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xs }}>
@@ -1017,7 +1008,6 @@ export function WeatherCard({
               </PressableScale>
             </Animated.View>
 
-            {/* Ghi nhận đã mặc và lưu bộ (không cần tạo ảnh AI) */}
             <View style={{ flexDirection: 'row', gap: spacing.sm }}>
               <PressableScale
                 accessibilityRole="button"
@@ -1053,7 +1043,6 @@ export function WeatherCard({
 
             {savedLooksStrip}
 
-            {/* 5. Gợi ý khác: dải thẻ nhỏ cuộn ngang (chỉ hiện khi có từ 2 bộ trở lên) */}
             <OutfitThumbnails
               outfits={outfits}
               selectedIndex={selectedIndex}

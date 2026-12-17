@@ -32,7 +32,7 @@ export class SharedPollStore {
     const first = rows.find(row => row.id === a)
     const second = rows.find(row => row.id === b)
     if (a === b || !first || !second || !photo(first.key, first.url) || !photo(second.key, second.url)) return null
-    // Dọn link đã hết hạn quá 90 ngày của chính người này (kèm phiếu, xoá theo cascade).
+    // Dọn link đã hết hạn lâu của chính người này (kèm phiếu, xoá theo cascade).
     await this.db.change('DELETE FROM public_poll_links WHERE owner=? AND expires<?', [owner, Date.now() - PRUNE_AFTER_MS])
     const slug = randomUUID()
     const expires = Date.now() + hours * 3600000

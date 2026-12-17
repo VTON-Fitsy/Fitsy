@@ -105,7 +105,6 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
 
   return (
     <div ref={ref} className="relative">
-      {/* Connecting animated warm-gold line (Desktop: horizontal, Mobile: vertical) */}
       <div className={`hidden lg:block pointer-events-none absolute top-12 left-12 right-12 h-0.5 -z-0 ${night ? 'bg-white/[0.08]' : 'bg-black/[0.06]'}`}>
         <div
           className="h-full bg-gradient-to-r from-[#8C6239] via-[#D4A86A] to-[#8C6239] transition-transform duration-1000 ease-out origin-left motion-reduce:!scale-x-100"
@@ -124,7 +123,6 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
         />
       </div>
 
-      {/* 4 Steps Grid (Horizontal on desktop, vertical on mobile) */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 items-stretch relative z-10">
         {STEPS.map((step, idx) => {
           const Icon = step.icon
@@ -148,7 +146,6 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
               }}
             >
               <div>
-                {/* Step number badge & icon */}
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <span className={`font-mono text-sm font-black ${night ? 'text-[#D4A86A]' : 'text-[#8C6239]'}`}>
@@ -168,12 +165,10 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
                   </div>
                 </div>
 
-                {/* Step Title */}
                 <h3 className={`mt-5 font-display text-lg font-bold ${night ? 'text-[#F3ECE3]' : 'text-[#241F1B]'}`}>
                   {step.title}
                 </h3>
 
-                {/* Detailed Description */}
                 <p
                   className={`mt-2 text-[13px] font-light leading-[1.7] ${night ? 'text-[#F3ECE3]/75' : 'text-[#241F1B]/70'}`}
                   style={{ textWrap: 'pretty' }}
@@ -182,7 +177,6 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
                 </p>
               </div>
 
-              {/* Feature Tags */}
               <div className={`mt-6 flex flex-wrap gap-1.5 border-t pt-3 ${night ? 'border-white/[0.08]' : 'border-black/[0.05]'}`}>
                 {step.highlightBadges.map((badge, bIdx) => (
                   <span

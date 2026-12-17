@@ -77,7 +77,6 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Outfit grid */}
           <div>
             <label className="block text-xs font-medium text-ink/50 mb-2">{t('1. Chọn 2–3 outfit')}</label>
             {outfits.length === 0 ? (
@@ -183,7 +182,6 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
 
   return (
     <article id={`poll-${poll.id}`} className="social-poll mb-6 overflow-hidden rounded-[26px] border border-black/[0.07] bg-white/85 shadow-[0_14px_36px_rgba(40,54,47,0.06)] backdrop-blur-sm">
-      {/* Header */}
       <header className="flex items-center gap-3 border-b border-black/[0.055] px-5 py-4 sm:px-6">
         <button type="button" disabled={!onProfile} onClick={() => onProfile?.(poll.owner.id)} className="shrink-0 rounded-full disabled:cursor-default" aria-label={t('Xem trang cá nhân {0}', poll.owner.name)}>
           <Avatar name={poll.owner.name} src={poll.owner.avatar} className="size-11 text-xs" />
@@ -208,7 +206,6 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
       <div className="px-5 pb-6 pt-5 sm:px-6">
         <h2 className="mb-4 font-display text-lg font-bold leading-snug text-ink sm:text-xl">{poll.title}</h2>
 
-        {/* Vote strip */}
         <div className="social-vote-strip">
           {poll.outfits.map((o, i) => {
           const voters = poll.votes.filter(v => v.outfitId === o.id)
@@ -218,7 +215,6 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
 
             return (
               <section key={o.id} className={`social-vote-option min-w-0 rounded-[20px] border p-3 transition ${isSelected ? 'border-sage-500 bg-sage-50/60 ring-2 ring-sage-200/60' : 'border-black/[0.07] bg-[#fafaf7]'}`}>
-              {/* Images */}
               <div className="social-image-pair mb-3 rounded-xl overflow-hidden">
                 <button className="flex-1 border-0 bg-transparent p-0" onClick={() => onZoom(o.frontImageUrl)}>
                   <img {...thumbnailProps(o.frontImageUrl)} alt={t('Outfit {0} mặt trước', i + 1)} loading="lazy" decoding="async" className="h-52 w-full object-contain bg-[#f1f0eb] rounded-xl hover:opacity-90 transition" />

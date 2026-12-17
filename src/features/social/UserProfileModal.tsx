@@ -172,7 +172,6 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
         )}
       </section>
 
-      {/* Modal xác nhận huỷ kết bạn */}
       {showUnfriendConfirm && view && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"
@@ -211,7 +210,6 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
         </div>
       )}
 
-      {/* Modal xác nhận bỏ theo dõi */}
       {showUnfollowConfirm && view && (
         <div
           className="fixed inset-0 z-[100] flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs animate-in fade-in duration-150"

@@ -147,12 +147,10 @@ function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: Stage
         animationDelay: `${slotIndex * 120}ms`,
       }}
     >
-      {/* Category tag */}
       <span className="pointer-events-none absolute top-1.5 left-2.5 z-10 text-[9px] font-bold text-ink/50 uppercase tracking-wider select-none">
         {label}
       </span>
 
-      {/* Exiting previous image */}
       {prevItem && (
         <div
           key={`prev-${prevItem.id}`}
@@ -167,7 +165,6 @@ function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: Stage
         </div>
       )}
 
-      {/* Entering current image */}
       <div
         key={`curr-${displayItem.id}`}
         className={`flex h-full w-full items-center justify-center p-2 ${
@@ -193,14 +190,12 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
   const [isAiGenerated, setIsAiGenerated] = useState(false)
   const [shuffleKey, setShuffleKey] = useState(0)
 
-  // New Occasion Features: Occasion preset, purple sweep, typewriter reason, stage gradient
   const [selectedOccasionId, setSelectedOccasionId] = useState<string | null>(null)
   const [activeReason, setActiveReason] = useState<string>('')
   const [displayedReason, setDisplayedReason] = useState<string>('')
   const [sweepKey, setSweepKey] = useState(0)
   const [changedSlotKey, setChangedSlotKey] = useState('')
 
-  // Typewriter effect for reason text
   useEffect(() => {
     if (!activeReason) {
       setDisplayedReason('')
@@ -291,12 +286,10 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-5">
-      {/* Screen reader live region */}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {tx('Bản phối hiện tại: {0}, {1}, {2}', selectedTop.name, selectedBottom.name, selectedShoe.name)}
       </div>
 
-      {/* HÀNG CHIP DỊP: Đi làm, Đi chơi, Dạo phố, Dự tiệc */}
       <div
         className="flex items-center justify-center gap-2 sm:gap-3 overflow-x-auto pb-1 scrollbar-none"
         role="group"
@@ -325,19 +318,14 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 lg:gap-8 items-stretch">
-        {/* ====================================================================
-            LEFT COLUMN: SÂN KHẤU (Stage nền gradient đổi nhẹ theo dịp)
-            ==================================================================== */}
         <div
           className={`relative flex flex-col justify-between rounded-3xl border border-white/15 bg-gradient-to-b ${stageGradientClass} p-4 sm:p-6 lg:p-7 overflow-hidden max-h-[360px] md:max-h-none shadow-xl transition-all duration-500`}
         >
-          {/* Vệt quét tím chạy qua sân khấu khi đổi dịp / ngẫu nhiên */}
           <div
             key={`stage-sweep-${sweepKey}`}
             className="pointer-events-none absolute inset-0 z-30 bg-gradient-to-r from-transparent via-[#6E4BF2]/40 to-transparent -translate-x-full animate-stage-sweep motion-reduce:!hidden"
           />
 
-          {/* AI-Generated Badge */}
           {isAiGenerated && (
             <div className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 rounded-full bg-[#FFF1F3] border border-[#FF5A6E]/30 px-3 py-1 shadow-2xs">
               <span className="size-1.5 rounded-full bg-[#FF5A6E] motion-safe:animate-pulse" />
@@ -345,7 +333,6 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
             </div>
           )}
 
-          {/* Dòng chữ gõ dần ngắn giải thích lý do */}
           {displayedReason && (
             <div className="relative z-20 mb-2 mt-6 sm:mt-8 min-h-[22px] text-center">
               <p className="text-xs sm:text-[13px] text-white/90 italic font-medium drop-shadow-xs">
@@ -355,7 +342,6 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
             </div>
           )}
 
-          {/* Three Garment Slots */}
           <div className="flex flex-row md:flex-col gap-2.5 sm:gap-3.5 flex-1 justify-center items-center md:items-stretch my-1 sm:my-2 relative z-10">
             <StageSlot
               item={selectedTop}
@@ -380,7 +366,6 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
             />
           </div>
 
-          {/* Outfit Name Label */}
           <div className="mt-2 sm:mt-3 pt-2.5 sm:pt-3 border-t border-white/10 text-center relative z-10">
             <p className="text-xs sm:text-sm font-semibold text-white/90 line-clamp-1">
               {outfitDescription}
@@ -388,12 +373,8 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
           </div>
         </div>
 
-        {/* ====================================================================
-            RIGHT COLUMN: TỦ ĐỒ (Wardrobe trên nền tối với thẻ trắng dễ nhìn)
-            ==================================================================== */}
         <div className="flex flex-col justify-between rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-4 sm:p-6 lg:p-7 shadow-lg">
           <div className="space-y-4 sm:space-y-5">
-            {/* Row 1: Áo (Tops) */}
             <div>
               <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">{tx('Áo')}</span>
               <div
@@ -433,7 +414,6 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
               </div>
             </div>
 
-            {/* Row 2: Quần và váy (Bottoms) */}
             <div>
               <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">{tx('Quần và váy')}</span>
               <div
@@ -473,7 +453,6 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
               </div>
             </div>
 
-            {/* Row 3: Giày (Shoes) */}
             <div>
               <span className="block text-[11px] font-bold tracking-wider text-white/70 uppercase mb-2">{tx('Giày')}</span>
               <div
@@ -514,7 +493,6 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
             </div>
           </div>
 
-          {/* Action Buttons: "Phối ngẫu nhiên" & "Thử ngay" */}
           <div className="mt-6 pt-4 border-t border-white/10 flex flex-wrap items-center gap-3">
             <button
               type="button"

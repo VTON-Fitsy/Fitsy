@@ -50,7 +50,6 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
           : 'border-black/[0.08] bg-white hover:border-black/25 dark:border-white/10 dark:bg-panel')
       }
     >
-      {/* Clickable Image & Title Area to select garment */}
       <div className="relative">
         <button
           type="button"
@@ -69,13 +68,11 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
               className="h-full w-full object-contain p-3 transition-transform duration-300 ease-out group-hover:scale-105"
             />
 
-            {/* Viewfinder corner brackets on hover */}
             <span className="viewfinder-corner-tl opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
             <span className="viewfinder-corner-tr opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
             <span className="viewfinder-corner-bl opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
             <span className="viewfinder-corner-br opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
 
-            {/* Quick zoom button on hover */}
             <span
               role="button"
               tabIndex={0}
@@ -114,13 +111,11 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
           </div>
         </button>
 
-        {/* Top-right corner 2-goc badge (non-nested) */}
         <span className="pointer-events-none absolute right-2.5 top-2.5 rounded-full border border-black/5 bg-white/90 px-2 py-0.5 text-[9px] font-bold text-ink/60 shadow-sm backdrop-blur-md">
           {hasBack ? t('2 góc') : t('1 góc')}
         </span>
       </div>
 
-      {/* Bottom control row: [ Trước | Sau ] swap toggle and Delete button */}
       <div className="flex items-center justify-between px-3 pb-2.5 pt-0.5">
         {hasBack ? (
           <div

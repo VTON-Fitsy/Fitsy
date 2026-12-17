@@ -120,16 +120,13 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error(t('Không thể khởi tạo Canvas 2D'))
 
-  // 1. Nền canvas phong cách poster tạp chí thời trang
   ctx.fillStyle = '#faf9f6'
   ctx.fillRect(0, 0, width, height)
 
-  // Khung viền tinh tế
   ctx.strokeStyle = '#e7e5e4'
   ctx.lineWidth = 2
   ctx.strokeRect(30, 30, width - 60, height - 60)
 
-  // 2. Header Lookbook
   ctx.fillStyle = '#1c1917'
   ctx.font = 'bold 32px sans-serif'
   ctx.textAlign = 'center'
@@ -145,7 +142,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
   })
   ctx.fillText(dateStr.toUpperCase(), width / 2, 115)
 
-  // Đường kẻ ngang trang trí
   ctx.strokeStyle = '#d6d3d1'
   ctx.lineWidth = 1
   ctx.beginPath()
@@ -160,7 +156,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
   if (outfit.slots.bottoms) slotsToDraw.push({ item: outfit.slots.bottoms, label: t('Quần / Váy') })
   if (outfit.slots.shoes) slotsToDraw.push({ item: outfit.slots.shoes, label: t('Giày dép') })
 
-  // Tọa độ lưới cân đối
   const count = slotsToDraw.length
   let gridPositions: { x: number; y: number; w: number; h: number }[] = []
 
@@ -189,7 +184,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
     const pos = gridPositions[i]!
     const imgUrl = item.frontProcessedUrl || item.frontOriginalUrl
 
-    // Card viền trắng sang trọng
     ctx.fillStyle = '#ffffff'
     ctx.shadowColor = 'rgba(0, 0, 0, 0.05)'
     ctx.shadowBlur = 14
@@ -202,7 +196,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
     ctx.lineWidth = 1
     ctx.stroke()
 
-    // Nhãn danh mục
     ctx.fillStyle = '#a8a29e'
     ctx.font = 'bold 11px sans-serif'
     ctx.textAlign = 'left'
@@ -221,12 +214,10 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
 
       ctx.drawImage(img, drawX, drawY, drawW, drawH)
     } catch {
-      // Fallback khi ảnh không tải được
       ctx.fillStyle = '#f5f5f4'
       ctx.fillRect(pos.x + 20, pos.y + 35, pos.w - 40, pos.h - 80)
     }
 
-    // Tên món đồ bên dưới
     ctx.fillStyle = '#292524'
     ctx.font = '600 12px sans-serif'
     ctx.textAlign = 'center'
@@ -235,7 +226,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
     ctx.fillText(cleanName, pos.x + pos.w / 2, pos.y + pos.h - 14)
   }
 
-  // 4. Footer & Giải thích outfit
   ctx.fillStyle = '#ffffff'
   drawRoundRect(ctx, 80, 845, width - 160, 100, 16)
   ctx.fill()
@@ -243,7 +233,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
   ctx.strokeStyle = '#e7e5e4'
   ctx.strokeRect(80, 845, width - 160, 100)
 
-  // Điểm số & Tags
   ctx.fillStyle = '#15803d'
   ctx.font = 'bold 14px sans-serif'
   ctx.textAlign = 'left'
@@ -254,7 +243,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
   const tagsText = (outfit.tags || []).join(' • ')
   ctx.fillText(tagsText, 250, 878)
 
-  // Câu giải thích
   ctx.fillStyle = '#78716c'
   ctx.font = 'italic 12px sans-serif'
   const explanation = outfit.explanation || ''
@@ -262,7 +250,6 @@ export async function generateLookbookImageBlob(outfit: LookbookOutfit): Promise
     explanation.length > 85 ? `"${explanation.slice(0, 82)}…"` : `"${explanation}"`
   ctx.fillText(quoteText, 105, 915)
 
-  // Trả về Blob PNG
   return new Promise((resolve, reject) => {
     if (typeof canvas.toBlob === 'function') {
       canvas.toBlob((blob) => {

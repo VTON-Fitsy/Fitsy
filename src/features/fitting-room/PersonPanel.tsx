@@ -185,7 +185,6 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
           <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(event) => void uploadPersonImage(event)} />
           {personImage ? (
             <div className="group relative overflow-hidden rounded-[24px] border border-black/[0.08] bg-[#eae7de]/80 shadow-xs dark:bg-[#191d1b]">
-              {/* Studio viewfinder marks */}
               <span className="viewfinder-corner-tl" />
               <span className="viewfinder-corner-tr" />
               <span className="viewfinder-corner-bl" />

@@ -90,12 +90,10 @@ export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
             )
           })}
 
-          {/* Điểm sáng dẫn đầu trên vòng tròn */}
           <circle cx={headX} cy={headY} r={16} fill="url(#cairn-head-glow)" />
           <circle cx={headX} cy={headY} r={4.2} fill="#FFFFFF" filter="url(#cairn-dot-glow)" />
         </svg>
 
-        {/* Lưới ma trận điểm phần trăm ở chính giữa */}
         <div
           className="pointer-events-none absolute grid gap-[3px]"
           style={{ gridTemplateColumns: `repeat(${MATRIX_COLS}, minmax(0, 1fr))` }}

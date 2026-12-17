@@ -138,7 +138,6 @@ export default function PollCreateRoute() {
           paddingBottom: spacing.xxl * 2,
         }}
       >
-        {/* BƯỚC 1: CHỌN OUTFIT */}
         <View
           style={{
             backgroundColor: colors.surface,
@@ -282,7 +281,6 @@ export default function PollCreateRoute() {
           )}
         </View>
 
-        {/* BƯỚC 2: CÂU HỎI */}
         <View
           style={{
             backgroundColor: colors.surface,
@@ -364,7 +362,6 @@ export default function PollCreateRoute() {
           </View>
         </View>
 
-        {/* BƯỚC 3: THỜI HẠN (tối đa 1 ngày; bỏ trống = 1 ngày) */}
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md, gap: spacing.md, borderWidth: 1, borderColor: colors.separator }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
             <StepBadge n={3}/>
@@ -405,7 +402,6 @@ export default function PollCreateRoute() {
           </View>
         </View>
 
-        {/* BƯỚC 4: AI NHẬN BÌNH CHỌN */}
         <View style={{ backgroundColor: colors.surface, borderRadius: radius.xl, padding: spacing.md, gap: spacing.md, borderWidth: 1, borderColor: colors.separator }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs }}>
             <StepBadge n={4}/>
@@ -432,7 +428,6 @@ export default function PollCreateRoute() {
           />
         )}
 
-        {/* NÚT SUBMIT */}
         <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
           <AppButton
             title={t('Đăng bình chọn')}

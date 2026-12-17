@@ -79,7 +79,6 @@ export const parseKocPostInput = (raw: unknown, imageCount: number): KocPostInpu
 
 const REASON_MESSAGE = `Hãy ghi lý do từ chối (5–${KOC_LIMITS.reason} ký tự).`
 
-/** Lý do từ chối bắt buộc, 5–500 ký tự. */
 export const parseReason = (value: unknown): string => {
   const reason = typeof value === 'string' ? value.trim() : ''
   if (reason.length < 5 || reason.length > KOC_LIMITS.reason) throw invalid(REASON_MESSAGE)
@@ -102,8 +101,6 @@ export const parseProductReview = (raw: unknown): KocProductReview => {
     : undefined
   return { decision: raw.decision, note: typeof raw.note === 'string' ? raw.note : undefined, ...(expected ? { expected } : {}) }
 }
-
-/* ---------- Bước 3: bảng tin "Cảm hứng", báo sản phẩm, phối lại ---------- */
 
 export const FEED_LIMIT_DEFAULT = 20
 export const FEED_LIMIT_MAX = 30
@@ -154,7 +151,7 @@ export const parseItemPosition = (value: unknown): number | null => {
   return position < KOC_LIMITS.items ? position : null
 }
 
-/** Báo "sản phẩm không đúng" (KocReportInput): lý do trong danh sách, ghi chú không bắt buộc (tối đa 300 ký tự, trống = null). */
+/** Báo "sản phẩm không đúng" (KocReportInput): lý do trong danh sách, ghi chú không bắt buộc (trống = null). */
 export const parseReportInput = (raw: unknown): { reason: KocReportReason; note: string | null } => {
   if (!isRecord(raw) || typeof raw.reason !== 'string' || !REPORT_REASON_IDS.has(raw.reason)) throw invalid('Hãy chọn lý do báo.')
   if (raw.note !== undefined && raw.note !== null && typeof raw.note !== 'string') throw invalid('Ghi chú không hợp lệ.')

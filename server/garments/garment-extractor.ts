@@ -35,7 +35,7 @@ export type ExtractionReport = {
   failed: FailedExtraction[]
 }
 
-/** Lỗi HTTP từ OpenRouter khi tạo ảnh; `retryable` cho lỗi tạm thời, `moderated` khi bị kiểm duyệt chặn. */
+/** Lỗi HTTP khi vẽ ảnh sản phẩm (OpenRouter hoặc Vilao); `retryable` cho lỗi tạm thời, `moderated` khi bị kiểm duyệt chặn. */
 export class FluxRequestError extends Error {
   constructor(message: string, readonly status: number, readonly retryable: boolean, readonly moderated: boolean) {
     super(message)
@@ -189,7 +189,7 @@ const VILAO_IMAGE_EDIT_URL = 'https://api.vilao.ai/v1/images/edits'
 const VILAO_IMAGE_GENERATION_URL = 'https://api.vilao.ai/v1/images/generations'
 /** Trần kỹ thuật số món tách từ một ảnh (gói Max). Hạn mức từng gói nằm ở entitlements.extractItemsPerPhoto. */
 export const MAX_DETECTED_TARGETS = 20
-/** Số món FLUX chạy cùng lúc trong một lần tách; vẫn đi qua semaphore chung của máy chủ. */
+/** Số món vẽ ảnh cùng lúc trong một lần tách; vẫn đi qua semaphore chung của máy chủ. */
 const parsedExtractConcurrency = Number(process.env.AI_EXTRACT_CONCURRENCY ?? 2)
 const EXTRACT_CONCURRENCY = Number.isInteger(parsedExtractConcurrency) && parsedExtractConcurrency > 0 ? parsedExtractConcurrency : 2
 const MAX_GENERATED_IMAGE_BYTES = 20 * 1024 * 1024
@@ -292,7 +292,7 @@ export async function cropGarmentBox(
   let cropW = Math.max(30, right - left)
   let cropH = Math.max(30, bottom - top)
 
-  // Đảm bảo kích thước tối thiểu 256px để FLUX không từ chối vì ảnh quá nhỏ
+  // Tối thiểu 256px để model vẽ ảnh không từ chối vì ảnh tham chiếu quá nhỏ
   const MIN_DIM = 256
   if (cropW < MIN_DIM && width >= MIN_DIM) {
     const diff = MIN_DIM - cropW
@@ -345,7 +345,7 @@ const visionUnavailableError = () => new ImageProviderError(
 )
 
 const quotaError = (source: string, status: number, detail: string) => {
-  console.error(`[AI Extract] ${source} quota exhausted (HTTP ${status}): ${detail}. Raise the OpenRouter key limit or add credits.`)
+  console.error(`[AI Extract] ${source} quota exhausted (HTTP ${status}): ${detail}. Raise the provider key limit or add credits.`)
   return new ImageProviderError(
     'provider_unavailable',
     503,
@@ -405,7 +405,7 @@ const readBodyCapped = async (response: Response, maxBytes: number): Promise<Buf
   return Buffer.concat(chunks)
 }
 
-/** Tên tiếng Anh cho FLUX: FLUX hiểu tiếng Việt kém, tên tiếng Việt có thể khiến nó vẽ sai món. */
+/** Tên tiếng Anh cho prompt vẽ ảnh: model vẽ hiểu tiếng Việt kém, tên tiếng Việt có thể khiến nó vẽ sai món. */
 const englishSubject = (item: GarmentTarget) => {
   const en = item.names?.en?.trim()
   if (en) return en
@@ -413,7 +413,7 @@ const englishSubject = (item: GarmentTarget) => {
 }
 
 /**
- * Prompt FLUX tạo ảnh flat-lay của một món: mô tả hình ảnh cụ thể, khẳng định (FLUX không có
+ * Prompt vẽ ảnh flat-lay của một món: mô tả hình ảnh cụ thể, khẳng định (FLUX không có
  * negative prompt, liệt kê dài "no …" dễ phản tác dụng), giữ đúng chi tiết món theo ảnh tham chiếu.
  * `textOnly`: không có ảnh tham chiếu (bị kiểm duyệt chặn) nên không nhắc tới ảnh tham chiếu.
  */
@@ -461,7 +461,7 @@ export class GarmentExtractorService {
   }
 
   /**
-   * Như extractAndGenerate, kèm danh sách món nhận ra được nhưng FLUX không tạo được ảnh.
+   * Như extractAndGenerate, kèm danh sách món nhận ra được nhưng không vẽ được ảnh sản phẩm.
    * Món lỗi bị bỏ hẳn (không lưu ảnh cắt thô) để máy chủ hoàn lượt và app báo cho người dùng.
    */
   async extractWithReport(
@@ -470,13 +470,10 @@ export class GarmentExtractorService {
     defaultCategory: GarmentCategory = 'tops',
     extractOptions?: ExtractTargetsOptions,
   ): Promise<ExtractionReport> {
-    // 1. Chế độ mock: trả về dữ liệu mẫu không tốn quota
     if (this.options.isMock) {
       return { items: await this.generateMockExtraction(imageBuffer, mimeType, defaultCategory, extractOptions?.language), failed: [] }
     }
 
-    // 2. Tự động nhận diện chính xác các món đồ có trong ảnh (Quần, Áo, Vòng cổ, Đồng hồ...)
-    // Nếu có chỉ định tùy chọn thủ công (legacy/tests), sử dụng getTargetGarments.
     // Người dùng chọn số món (trong hạn mức gói): model vision chỉ nhận diện chừng ấy món nổi bật nhất.
     const requestedLimit = extractOptions?.maxItems
     const language = extractOptions?.language ?? 'vi'
@@ -491,8 +488,8 @@ export class GarmentExtractorService {
       const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, MAX_DETECTED_TARGETS, language)
       const seen = detected.filter((target) => !target.isFallback)
       // Model đã xem ảnh: chỉ nhận món đúng loại (hoặc loại gần, vd. áo ↔ áo khoác), giữ loại người dùng chọn.
-      // Không thấy món nào phù hợp thì báo lại, không lấy cả ảnh để FLUX tự vẽ ra một món không có thật.
-      // Model vision lỗi lúc chạy: dừng và hoàn lượt (người dùng thử lại), không lấy cả ảnh cho FLUX tự vẽ.
+      // Không thấy món nào phù hợp thì báo lại, không lấy cả ảnh để model tự vẽ ra một món không có thật.
+      // Model vision lỗi lúc chạy: dừng và hoàn lượt (người dùng thử lại), không lấy cả ảnh cho model tự vẽ.
       // Chỉ khi máy chủ không cấu hình model vision (môi trường dev) mới dùng cả ảnh như trước.
       if (seen.length === 0 && detected.some((target) => target.visionFailed)) throw visionUnavailableError()
       const match = seen.find((target) => target.category === defaultCategory)
@@ -505,7 +502,7 @@ export class GarmentExtractorService {
       targets = this.getTargetGarments(defaultCategory, extractOptions)
     } else {
       targets = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, targetLimit, language)
-      // Tách cả bộ mà AI không nhận ra món nào: đừng bịa một "Áo trong" từ cả ảnh (FLUX gần như
+      // Tách cả bộ mà AI không nhận ra món nào: đừng bịa một "Áo trong" từ cả ảnh (model vẽ gần như
       // chắc chắn hỏng hoặc bị chặn vì ảnh có người). Báo lại để người dùng thử ảnh khác.
       if (targets.every((target) => target.isFallback)) {
         // Model vision lỗi lúc chạy: báo "thử lại sau" (lượt được hoàn), không nói nhầm là ảnh không có đồ.
@@ -516,7 +513,7 @@ export class GarmentExtractorService {
 
     targets = targets.slice(0, targetLimit)
 
-    // 3. Gọi FLUX song song tối đa EXTRACT_CONCURRENCY món, mỗi món vẫn qua hàng đợi của luồng này
+    // Vẽ ảnh song song tối đa EXTRACT_CONCURRENCY món, mỗi món vẫn qua hàng đợi của luồng này
     // (dùng chung giữa các người dùng) để bảo vệ RAM instance. Kết quả giữ đúng thứ tự model vision trả về.
     const outcomes: Array<{ generated?: ExtractedGarment; failure?: FailedExtraction }> = new Array(targets.length)
     const single = Boolean(extractOptions?.single)
@@ -548,7 +545,7 @@ export class GarmentExtractorService {
         // Phân biệt rõ lỗi có tốn phí (HTTP 200 nhưng payload hỏng) vs không tốn phí (HTTP 4xx/5xx/timeout)
         const chargedLikely = reason.includes('invalid image payload') || reason.includes('empty image payload')
         console.warn(
-          `[AI Extract] FLUX item generation failed for "${item.name}"; skipped.` +
+          `[AI Extract] Item image generation failed for "${item.name}"; skipped.` +
           ` Reason: ${reason}` +
           (chargedLikely ? ' [WARNING: API may have charged for this request]' : ' [No charge expected]'),
         )
@@ -860,7 +857,6 @@ Return strictly one JSON object and nothing else:
         return []
       }
 
-      // Reorder so that the target matching defaultCategory is placed at index 0 (primary item)
       const primaryIdx = validTargets.findIndex((t) => t.category === defaultCategory)
       if (primaryIdx > 0) {
         const [primary] = validTargets.splice(primaryIdx, 1)
@@ -898,7 +894,6 @@ Return strictly one JSON object and nothing else:
 
     const targets: GarmentTarget[] = [primaryTarget]
 
-    // 1. Nếu chọn tách cả set đồ phối: Chỉ tách thêm đúng 1 món đồ phối tương ứng (Quần hoặc Áo)
     if (options.extractOutfit) {
       if (defaultCategory === 'tops') {
         targets.push({
@@ -921,8 +916,7 @@ Return strictly one JSON object and nothing else:
       }
     }
 
-    // 2. Nếu chọn tách phụ kiện: Bóc tách riêng trang sức/phụ kiện (Vòng cổ, Đồng hồ, Túi xách...)
-    // Sử dụng prompt chuyên biệt về trang sức để FLUX không bao giờ sinh lại áo
+    // Prompt riêng về trang sức để model vẽ không sinh lại áo
     if (options.extractAccessories && defaultCategory !== 'accessories') {
       targets.push({
         category: 'accessories',
@@ -964,7 +958,7 @@ Return strictly one JSON object and nothing else:
     let referenceBuffer = imageBuffer
     let referenceMimeType = mimeType
 
-    // Nếu đối tượng có bounding box phát hiện bởi Vision AI, crop riêng phần đó để FLUX không bị lẫn các món khác
+    // Cắt riêng vùng của món để model vẽ không lẫn các món khác trong ảnh
     if (item.box_2d) {
       try {
         referenceBuffer = await cropGarmentBox(imageBuffer, item.box_2d)
@@ -1036,7 +1030,7 @@ Return strictly one JSON object and nothing else:
         })
       } catch (error) {
         if (attempt < 2) {
-          console.warn(`[AI Extract] FLUX request failed (${error instanceof Error ? error.name : 'error'}); retrying once`)
+          console.warn(`[AI Extract] ${provider} request failed (${error instanceof Error ? error.name : 'error'}); retrying once`)
           await this.retryDelay()
           continue
         }
@@ -1050,7 +1044,7 @@ Return strictly one JSON object and nothing else:
         await this.retryDelay()
         continue
       }
-      if (res.status === 402 || QUOTA_ERROR_PATTERN.test(detail)) throw quotaError('FLUX', res.status, detail)
+      if (res.status === 402 || QUOTA_ERROR_PATTERN.test(detail)) throw quotaError(provider, res.status, detail)
       // OpenRouter trả 403 khi bộ lọc kiểm duyệt gắn cờ ảnh/prompt đầu vào. Vilao trả 403 cả khi key chưa
       // thêm model này (không phải kiểm duyệt), nên với Vilao chỉ dựa vào nội dung lỗi.
       const moderated = (!useVilao && res.status === 403) || /moderat|flagged|safety|content policy/i.test(detail)
@@ -1058,7 +1052,7 @@ Return strictly one JSON object and nothing else:
     }
 
     if (!res || !res.ok) {
-      throw new Error(`OpenRouter FLUX returned HTTP ${res?.status ?? 'unknown'}`)
+      throw new Error(`${provider} returned HTTP ${res?.status ?? 'unknown'}`)
     }
 
     const rawBody = await res.text()
@@ -1066,17 +1060,15 @@ Return strictly one JSON object and nothing else:
     try {
       data = JSON.parse(rawBody) as typeof data
     } catch {
-      throw new Error(`OpenRouter FLUX returned non-JSON response (HTTP ${res.status}).`)
+      throw new Error(`${provider} returned non-JSON response (HTTP ${res.status}).`)
     }
 
-    // Log chi phí thực tế nếu có để debug billing
     if (data.usage?.cost !== undefined) {
-      console.info(`[AI Extract] FLUX garment item cost=$${data.usage.cost.toFixed(6)}`)
+      console.info(`[AI Extract] ${provider} garment item cost=$${data.usage.cost.toFixed(6)}`)
     }
 
-    // Nếu API trả về lỗi trong body (HTTP 200 nhưng có error field) thì throw ngay — không mất phí thực sự
     if (data.error?.message) {
-      throw new Error(`OpenRouter FLUX error: ${data.error.message}`)
+      throw new Error(`${provider} error: ${data.error.message}`)
     }
 
     const firstItem = data.data?.[0] as { b64_json?: string; b64Json?: string; url?: string } | undefined
@@ -1092,16 +1084,15 @@ Return strictly one JSON object and nothing else:
           outputBuffer = await readBodyCapped(imgRes, MAX_GENERATED_IMAGE_BYTES)
         }
       } catch (err) {
-        console.warn(`[AI Extract] Failed to download image from OpenRouter URL: ${String(err)}`)
+        console.warn(`[AI Extract] Failed to download image from ${provider} URL: ${String(err)}`)
       }
     }
 
     if (!outputBuffer || outputBuffer.length === 0 || outputBuffer.length > MAX_GENERATED_IMAGE_BYTES) {
-      throw new Error('OpenRouter FLUX returned empty or invalid image payload.')
+      throw new Error(`${provider} returned empty or invalid image payload.`)
     }
 
-    // Dùng Sharp để validate và chuyển đổi bất kỳ định dạng nào (PNG/JPEG/WebP/AVIF) về PNG chuẩn
-    // Tránh trường hợp FLUX trả về WebP hoặc định dạng khác làm code cũ ném lỗi dù ảnh hợp lệ
+    // Model có thể trả WebP/JPEG/AVIF thay vì PNG: chuẩn hoá về PNG
     let pngBuffer: Buffer
     try {
       const meta = await sharp(outputBuffer).metadata()
@@ -1109,9 +1100,9 @@ Return strictly one JSON object and nothing else:
         throw new Error(`Image dimensions too small: ${meta.width}x${meta.height}`)
       }
       pngBuffer = await sharp(outputBuffer).png().toBuffer()
-      console.info(`[AI Extract] FLUX image OK format=${meta.format} size=${outputBuffer.length} -> png`)
+      console.info(`[AI Extract] ${provider} image OK format=${meta.format} size=${outputBuffer.length} -> png`)
     } catch (sharpErr) {
-      throw new Error(`OpenRouter FLUX returned an image Sharp cannot decode: ${sharpErr instanceof Error ? sharpErr.message : String(sharpErr)}`)
+      throw new Error(`${provider} returned an image Sharp cannot decode: ${sharpErr instanceof Error ? sharpErr.message : String(sharpErr)}`)
     }
 
     const key = await this.images.save(pngBuffer, 'image/png')

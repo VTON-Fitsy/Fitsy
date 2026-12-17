@@ -103,7 +103,6 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
           </header>
 
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-            {/* Preview image */}
             <div className="flex flex-col items-center">
               <div className="relative aspect-square w-36 overflow-hidden rounded-2xl border border-black/[0.08] bg-[radial-gradient(circle_at_center,#ffffff_0%,#f1efe9_100%)] p-2 shadow-xs">
                 <img
@@ -143,7 +142,6 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               )}
             </div>
 
-            {/* Input Name */}
             <div>
               <label htmlFor="edit-name" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">{t('Tên món đồ')}</label>
               <input
@@ -158,7 +156,6 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               />
             </div>
 
-            {/* Select Category */}
             <div>
               <label htmlFor="edit-category" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">{t('Phân loại tủ đồ')}</label>
               <select

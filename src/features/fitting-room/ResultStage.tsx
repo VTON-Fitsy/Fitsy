@@ -70,13 +70,11 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                 key={angle.key}
                 className="group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] border border-white/85 bg-gradient-to-b from-white/80 to-[#f3f0ea]/70 shadow-xs dark:border-white/10 dark:from-[#1d2220] dark:to-[#161a18] lg:min-h-0"
               >
-                {/* Viewfinder corner crop marks */}
                 <span className="viewfinder-corner-tl" />
                 <span className="viewfinder-corner-tr" />
                 <span className="viewfinder-corner-bl" />
                 <span className="viewfinder-corner-br" />
 
-                {/* Top Angle Badge */}
                 <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white/85 px-3 py-1 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-[#232826]/90">
                   <span className="font-mono text-[9px] font-bold text-ink/40">{angle.number}</span>
                   <span className="h-2.5 w-px bg-black/[0.1] dark:bg-white/15" />
@@ -92,7 +90,6 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                       className="h-full min-h-0 w-full cursor-zoom-in object-contain transition-transform duration-500 group-hover:scale-[1.015]"
                     />
 
-                    {/* Bottom floating action bar */}
                     <div className="absolute bottom-3 inset-x-3.5 z-10 flex items-center justify-between gap-2">
                       <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-white shadow-xs backdrop-blur-md">
                         {t('ẢNH DỌC · 4:5')}
@@ -173,7 +170,6 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
         </div>
       </div>
 
-      {/* Lookbook ribbon */}
       <div className="shrink-0 border-t border-black/[0.05] bg-white/40 px-6 py-3.5 backdrop-blur-sm dark:border-white/10 dark:bg-[#171b1a]/85">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-bold text-ink/55">{t('Bộ đồ đã chọn ·')}{' '}{selectedTotal}/{selectionLimit}{' '}{t('món')}</p>

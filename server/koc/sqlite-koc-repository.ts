@@ -145,7 +145,7 @@ export class SqliteKocRepository implements KocRepository {
       PRIMARY KEY (post_id, position)
     );
     CREATE INDEX IF NOT EXISTS koc_post_items_product_idx ON koc_post_items(product_id);`)
-    // Bước 3 (tương đương migration 030): cột mới thêm có kiểm tra để chạy lại được trên file cũ.
+    // Tương đương migration 030: cột mới thêm có kiểm tra để chạy lại được trên file cũ.
     this.addColumn('koc_post_items', 'category', 'TEXT')
     this.addColumn('koc_posts', 'report_hidden_at', 'TEXT')
     this.database.exec(`CREATE INDEX IF NOT EXISTS koc_posts_published_feed_idx ON koc_posts(status, published_at, id);
@@ -178,7 +178,7 @@ export class SqliteKocRepository implements KocRepository {
     );
     CREATE INDEX IF NOT EXISTS koc_item_reports_open_idx ON koc_item_reports(post_id, status);
     CREATE INDEX IF NOT EXISTS koc_item_reports_reporter_idx ON koc_item_reports(reporter_id);`)
-    // Bước 4 (tương đương migration 032): số liệu tương tác ẩn danh.
+    // Tương đương migration 032: số liệu tương tác ẩn danh.
     this.database.exec(`CREATE TABLE IF NOT EXISTS koc_post_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       post_id TEXT NOT NULL REFERENCES koc_posts(id) ON DELETE CASCADE,

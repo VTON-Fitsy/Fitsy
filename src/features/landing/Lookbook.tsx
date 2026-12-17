@@ -114,7 +114,6 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
         </div>
 
         <div className="relative grid gap-4 px-5 pb-8 pt-6 sm:px-10 sm:pb-10 md:grid-cols-[210px_1fr] md:gap-8">
-          {/* Danh sách món trong bộ đang chọn */}
           <ul key={mode + index} className="order-2 grid grid-cols-3 gap-2.5 md:order-1 md:grid-cols-1 md:content-start motion-safe:animate-fade-in">
             {current.items.map((item) => (
               <li
@@ -128,7 +127,6 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
             ))}
           </ul>
 
-          {/* Sân khấu: bộ đang chọn ở trước, các bộ sau lùi dần và mờ đi */}
           <div className="order-1 md:order-2">
             <div
               role="group"

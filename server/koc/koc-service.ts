@@ -34,7 +34,7 @@ export type KocAdminHooks = {
   isKocTrusted(userId: string): Promise<boolean>
 }
 export type KocServiceOptions = {
-  /** Tỉ lệ bài tự đăng của KOC tin cậy được đưa vào hàng "Duyệt mẫu" (0–1). Mặc định 0.25. */
+  /** Tỉ lệ (0–1) bài tự đăng của KOC tin cậy được đưa vào hàng "Duyệt mẫu". */
   sampleRate?: number
   /**
    * Số người khác nhau báo sai sản phẩm (còn mở) để bài tự tạm ẩn. Không truyền thì đọc
