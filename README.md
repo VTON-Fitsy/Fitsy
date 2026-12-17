@@ -88,6 +88,8 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `OPENROUTER_IMAGE_MODEL` | `black-forest-labs/flux-3-image-klein` | Model tạo/chỉnh ảnh |
 | `OPENROUTER_VISION_MODEL` | trống | Model nhận diện món đồ cho AI Extract |
 | `OPENROUTER_TAGGING_MODEL`, `OPENROUTER_TAGGING_REASONING` | trống (dùng model vision) | Model rẻ hơn chấm thuộc tính món đồ cũ cho gợi ý outfit, và mức suy luận của nó |
+| `VILAO_API_KEY`, `VILAO_TAGGING_MODEL` | trống (dùng OpenRouter) | Đặt đủ cả hai thì việc chấm thuộc tính gọi Vilao (`api.vilao.ai`) với model bên đó, vd. `ktv/gpt-5.6-terra` |
+| `VILAO_VISION_MODEL` | trống (dùng `OPENROUTER_VISION_MODEL`) | Cùng `VILAO_API_KEY`: bước nhận diện món trong ảnh outfit gọi Vilao, vd. `gem/gemini-3.6-flash` (nên dùng model Gemini vì prompt đòi `box_2d`) |
 | `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
 | `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |

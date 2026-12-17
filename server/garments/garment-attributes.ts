@@ -29,7 +29,7 @@ export type AttributeSource = (typeof ATTRIBUTE_SOURCES)[number]
 export const GARMENT_SUBTYPES = [
   'dress', 'jumpsuit', 'romper', 'ao_dai', 'slip_dress', 'overalls', 'kimono', 'hanbok', 'swimsuit', 'bodysuit',
   'shirt', 'polo', 't_shirt', 'tank_top', 'sweater', 'hoodie', 'turtleneck',
-  'blazer', 'suit_jacket', 'puffer', 'leather_jacket', 'coat', 'trench', 'windbreaker', 'cardigan', 'denim_jacket',
+  'blazer', 'suit_jacket', 'puffer', 'leather_jacket', 'coat', 'trench', 'windbreaker', 'cardigan', 'denim_jacket', 'vest',
   'jeans', 'trousers', 'shorts', 'sport_shorts', 'skirt', 'joggers', 'leggings', 'hakama',
   'sneakers', 'running_shoes', 'loafers', 'oxfords', 'derby', 'heels', 'boots', 'sandals', 'flip_flops', 'slippers',
   'suede_shoes', 'canvas_shoes', 'geta',
@@ -40,8 +40,9 @@ export type GarmentSubType = (typeof GARMENT_SUBTYPES)[number]
 
 /** Kiểu món nhóm theo loại, để prompt chấm thuộc tính chỉ cho model chọn kiểu khớp với món trong ảnh. */
 export const SUBTYPES_BY_CATEGORY = {
-  tops: ['shirt', 'polo', 't_shirt', 'tank_top', 'sweater', 'hoodie', 'turtleneck', 'bodysuit'],
-  outerwear: ['blazer', 'suit_jacket', 'puffer', 'leather_jacket', 'coat', 'trench', 'windbreaker', 'cardigan', 'denim_jacket', 'hoodie'],
+  // 'vest' = áo không tay mặc ngoài (gile len, gile vest): ở áo là gile len/gile bộ vest, ở áo khoác là gile phao/gile dù.
+  tops: ['shirt', 'polo', 't_shirt', 'tank_top', 'sweater', 'hoodie', 'turtleneck', 'bodysuit', 'vest'],
+  outerwear: ['blazer', 'suit_jacket', 'puffer', 'leather_jacket', 'coat', 'trench', 'windbreaker', 'cardigan', 'denim_jacket', 'hoodie', 'vest'],
   bottoms: ['jeans', 'trousers', 'shorts', 'sport_shorts', 'skirt', 'joggers', 'leggings', 'hakama'],
   onepiece: ['dress', 'jumpsuit', 'romper', 'ao_dai', 'slip_dress', 'overalls', 'kimono', 'hanbok', 'swimsuit', 'bodysuit'],
   shoes: ['sneakers', 'running_shoes', 'loafers', 'oxfords', 'derby', 'heels', 'boots', 'sandals', 'flip_flops', 'slippers', 'suede_shoes', 'canvas_shoes', 'geta'],

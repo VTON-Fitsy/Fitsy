@@ -96,6 +96,9 @@ export function createGarmentRouter(
     visionModel: process.env.OPENROUTER_VISION_MODEL,
     taggingModel: process.env.OPENROUTER_TAGGING_MODEL,
       taggingReasoning: process.env.OPENROUTER_TAGGING_REASONING,
+    vilaoApiKey: process.env.VILAO_API_KEY,
+    vilaoTaggingModel: process.env.VILAO_TAGGING_MODEL,
+    vilaoVisionModel: process.env.VILAO_VISION_MODEL,
   }))
   const colorCache = new GarmentColorCache(images)
   const singleUpload = upload.single('file')

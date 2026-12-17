@@ -51,6 +51,12 @@ export type GarmentExtractorOptions = {
   taggingModel?: string
   /** Mức suy luận khi chấm thuộc tính (none|minimal|low|medium|high); thiếu thì đọc OPENROUTER_TAGGING_REASONING, trống = không gửi. */
   taggingReasoning?: string
+  /** Khoá Vilao; có cùng `vilaoTaggingModel` thì việc chấm thuộc tính gọi Vilao thay OpenRouter. Thiếu thì đọc VILAO_API_KEY. */
+  vilaoApiKey?: string
+  /** Tên model chấm thuộc tính bên Vilao (vd. ktv/gpt-5.6-terra); thiếu thì đọc VILAO_TAGGING_MODEL. */
+  vilaoTaggingModel?: string
+  /** Tên model nhận diện món bên Vilao (vd. gem/gemini-3.6-flash); có cùng `vilaoApiKey` thì bước nhận diện gọi Vilao. Thiếu thì đọc VILAO_VISION_MODEL. */
+  vilaoVisionModel?: string
   isMock?: boolean
   fetchImpl?: typeof fetch
 }
@@ -174,6 +180,7 @@ export function dedupeTargets(targets: GarmentTarget[]): GarmentTarget[] {
 
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const OPENROUTER_CHAT_API_URL = 'https://openrouter.ai/api/v1/chat/completions'
+const VILAO_CHAT_API_URL = 'https://api.vilao.ai/v1/chat/completions'
 /** Trần kỹ thuật số món tách từ một ảnh (gói Max). Hạn mức từng gói nằm ở entitlements.extractItemsPerPhoto. */
 export const MAX_DETECTED_TARGETS = 20
 /** Số món FLUX chạy cùng lúc trong một lần tách; vẫn đi qua semaphore chung của máy chủ. */
@@ -208,10 +215,11 @@ const ATTRIBUTE_FIELD_INSTRUCTIONS: Record<AttributeField, string> = {
   layer: `- "layer": for items covering the torso only: "base" (worn against the body: shirt, t-shirt, dress), "mid" (sweater, vest, cardigan worn over a base), "outer" (jacket, coat, haori). Use null for bottoms, shoes and accessories.`,
   subType: `- "subType": the single closest value from the group that matches the kind of product shown:
 ${Object.entries(SUBTYPES_BY_CATEGORY).map(([group, values]) => `  ${group}: ${values.map((value) => `"${value}"`).join(',')}`).join('\n')}
+  Tell apart: "vest" is any sleeveless layer worn over a top (sweater vest, suit waistcoat, puffer or utility gilet), never "tank_top" or "other"; a "coat" or "trench" has a collar/lapels, a structured shoulder and buttons or a belt and reaches the hip or longer, while a "cardigan" is soft knitwear, even when oversized; "trousers" have a waistband, pockets or a front crease and drape away from the leg, while "leggings" are skin-tight stretch fabric with no fly or pockets; "flip_flops" have only a thong strap between the toes, "sandals" have straps across the foot or ankle; "heels" (including block heels) are low-cut shoes that leave the ankle bare, "boots" cover the ankle or higher.
   Use "other" only when nothing in the matching group fits.`,
   fit: `- "fit": "tight","regular" or "loose" (how close it sits to the body).`,
   length: `- "length": for tops/outerwear/onepieces: "crop" (above the waist), "regular" (hip), "long" (past the hips/knees); for bottoms: "long" only when the hem reaches or drags on the floor, otherwise "regular" ("crop" for cropped/short legs).`,
-  material: `- "material": the main outer material (for shoes the upper), one of "linen","cotton","denim","wool","leather","silk","synthetic","knit","fleece","other". Cotton twill, canvas and gabardine (chinos, trench coats) are "cotton"; nylon, polyester, satin-look and puffer shells are "synthetic"; use "silk" only for a clearly silky dress fabric with a liquid sheen; faux leather and suede count as "leather"; sweaters and knitwear are "knit".`,
+  material: `- "material": the main outer material (for shoes the upper), one of "linen","cotton","denim","wool","leather","silk","synthetic","knit","fleece","other". Cotton twill, canvas and gabardine (chinos, trench coats) are "cotton"; nylon, polyester, satin-look and puffer shells are "synthetic"; use "silk" only for a clearly silky dress fabric with a liquid sheen; faux leather and suede count as "leather"; sweaters and knitwear are "knit". Use "silk" also for a smooth, lustrous drape (silk caftans, blouses, scarves, slip dresses), and "linen" for a dry, matte, slightly slubby weave with visible creases; do not default these to "synthetic" or "cotton".`,
   waterproof: `- "waterproof": true only when the item is clearly water-resistant (rain jacket, rubber boots); otherwise false.`,
   patternScale: `- "patternScale": "solid", "small" (fine stripes, small dots) or "large" (big florals, bold graphics).`,
 }
@@ -587,10 +595,17 @@ export class GarmentExtractorService {
     if (!inputs.length) return []
     // Mock đánh dấu 'vision' như kết quả thật, để bộ chấm không chọn lại món này mãi (món 'inferred' là món chờ chấm).
     if (this.options.isMock) return inputs.map((input) => sanitizeGarmentAttributes(null, input.category, 'vision'))
-    const apiKey = this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
-    const model = this.options.taggingModel || process.env.OPENROUTER_TAGGING_MODEL || this.options.visionModel || process.env.OPENROUTER_VISION_MODEL
+    // Đặt đủ VILAO_API_KEY + VILAO_TAGGING_MODEL thì chấm qua Vilao (API kiểu OpenAI, rẻ hơn); không thì OpenRouter.
+    const vilaoKey = this.options.vilaoApiKey || process.env.VILAO_API_KEY
+    const vilaoModel = this.options.vilaoTaggingModel || process.env.VILAO_TAGGING_MODEL
+    const useVilao = Boolean(vilaoKey && vilaoModel)
+    const apiKey = useVilao ? vilaoKey : this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
+    const model = useVilao
+      ? vilaoModel
+      : this.options.taggingModel || process.env.OPENROUTER_TAGGING_MODEL || this.options.visionModel || process.env.OPENROUTER_VISION_MODEL
     if (!apiKey || !model) return inputs.map(() => null)
-    const reasoning = reasoningParam(this.options.taggingReasoning ?? process.env.OPENROUTER_TAGGING_REASONING)
+    // Tham số `reasoning` là riêng của OpenRouter; với Vilao để model dùng mặc định.
+    const reasoning = useVilao ? undefined : reasoningParam(this.options.taggingReasoning ?? process.env.OPENROUTER_TAGGING_REASONING)
 
     // Cả lượt hỏi chung một danh sách trường (hợp của các món); khi gộp chỉ lấy trường từng món cần.
     const wanted = new Set(inputs.flatMap((input) => input.fields))
@@ -611,13 +626,12 @@ Return strictly one JSON object and nothing else, with exactly one entry per ima
       content.push({ type: 'image_url', image_url: { url: `data:${input.mimeType};base64,${input.buffer.toString('base64')}` } })
     })
 
-    const res = await this.fetchImpl(OPENROUTER_CHAT_API_URL, {
+    const res = await this.fetchImpl(useVilao ? VILAO_CHAT_API_URL : OPENROUTER_CHAT_API_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
-        'HTTP-Referer': 'https://fitting-room.local',
-        'X-Title': 'Fitting Room Garment Tagger',
+        ...(useVilao ? {} : { 'HTTP-Referer': 'https://fitting-room.local', 'X-Title': 'Fitting Room Garment Tagger' }),
       },
       body: JSON.stringify({
         model,
@@ -672,8 +686,12 @@ Return strictly one JSON object and nothing else, with exactly one entry per ima
     language: NameLanguage = 'vi',
   ): Promise<GarmentTarget[]> {
     const limit = Math.max(1, Math.min(MAX_DETECTED_TARGETS, maxItems))
-    const apiKey = this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
-    const model = this.options.visionModel || process.env.OPENROUTER_VISION_MODEL
+    // Đặt đủ VILAO_API_KEY + VILAO_VISION_MODEL thì nhận diện qua Vilao; không thì OpenRouter như cũ.
+    const vilaoKey = this.options.vilaoApiKey || process.env.VILAO_API_KEY
+    const vilaoModel = this.options.vilaoVisionModel || process.env.VILAO_VISION_MODEL
+    const useVilao = Boolean(vilaoKey && vilaoModel)
+    const apiKey = useVilao ? vilaoKey : this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
+    const model = useVilao ? vilaoModel : this.options.visionModel || process.env.OPENROUTER_VISION_MODEL
 
     if (!apiKey) {
       return [this.createFallbackTarget(defaultCategory, false, language)]
@@ -733,13 +751,12 @@ Return strictly one JSON object and nothing else:
     const userPrompt = `Find and locate up to ${limit} distinct clothing items, shoe pairs and fashion accessories in this photo, most prominent first, following the rules. The user opened the "${defaultCategory}" section; use that only to decide which item to list first when several are equally prominent, never to change an item's category or to add an item that is not there. If there is no real clothing or accessory for people, return {"items": []}.`
 
     try {
-      const res = await this.fetchImpl(OPENROUTER_CHAT_API_URL, {
+      const res = await this.fetchImpl(useVilao ? VILAO_CHAT_API_URL : OPENROUTER_CHAT_API_URL, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${apiKey}`,
           'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://fitting-room.local',
-          'X-Title': 'Fitting Room Garment Extractor',
+          ...(useVilao ? {} : { 'HTTP-Referer': 'https://fitting-room.local', 'X-Title': 'Fitting Room Garment Extractor' }),
         },
         body: JSON.stringify({
           model,
