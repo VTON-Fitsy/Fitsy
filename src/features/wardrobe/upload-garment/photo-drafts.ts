@@ -1,6 +1,23 @@
 import { wardrobePhotoDraftLifetime } from '../../../shared/wardrobe/photo-intake'
+import type { GarmentAttributes, GarmentCategory } from '../../../types/fitting-room'
+import type { ExtractedGarmentCard } from './types'
 
-export type PhotoDraft = { front: File | null; back: File | null; pending: File[] }
+/** Món tách được từ ảnh, lưu lại không kèm URL xem trước (URL tạo lại khi mở form). */
+export type DraftExtractedItem = Omit<ExtractedGarmentCard, 'previewUrl'>
+
+/** Phần đang làm dở của form thêm 1 món: giữ tới khi người dùng bấm lưu hoặc xoá. */
+export type FormDraft = {
+  name: string
+  category: GarmentCategory
+  frontProcessed: Blob | null
+  backProcessed: Blob | null
+  isFluxRegenerated: boolean
+  aiAttributes: GarmentAttributes | null
+  aiNames: { vi: string; en: string } | null
+  extracted: DraftExtractedItem[]
+}
+
+export type PhotoDraft = { front: File | null; back: File | null; pending: File[]; form?: FormDraft }
 type StoredDraft = PhotoDraft & { expiresAt: number }
 
 const storeName = 'photos'
@@ -44,7 +61,9 @@ export async function readPhotoDraft(key: string): Promise<PhotoDraft | null> {
 }
 
 export async function writePhotoDraft(key: string, draft: PhotoDraft): Promise<void> {
-  if (draft.front || draft.back || draft.pending.length) {
+  const form = draft.form
+  const hasForm = Boolean(form && (form.name.trim() || form.frontProcessed || form.backProcessed || form.extracted.length))
+  if (draft.front || draft.back || draft.pending.length || hasForm) {
     await draftTransaction(store => store.put({ ...draft, expiresAt: Date.now() + wardrobePhotoDraftLifetime }, key))
   } else {
     await draftTransaction(store => store.delete(key))

@@ -65,7 +65,8 @@ const fetchStudioImage = async (url: string): Promise<Blob> => {
 export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onSaved }: UploadGarmentModalProps) {
   const [language] = useState(readWebWardrobeLanguage)
   const photoCopy = intakeCopy[language]
-  const draftKey = userId && typeof indexedDB !== 'undefined' ? JSON.stringify([userId, defaultCategory]) : null
+  // Một bản nháp cho mỗi người dùng (loại đồ chọn trong form), để mở lại từ tab nào cũng thấy món đang làm dở.
+  const draftKey = userId && typeof indexedDB !== 'undefined' ? JSON.stringify([userId, 'upload-form']) : null
   const [draftLoaded, setDraftLoaded] = useState(!draftKey)
   const [storageFailed, setStorageFailed] = useState(false)
   const lastWrite = useRef<Promise<void>>(Promise.resolve())
@@ -99,33 +100,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const backInput = useRef<HTMLInputElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (!open || !draftKey) return
-    let active = true
-    void readPhotoDraft(draftKey).then(draft => {
-      if (!active || !draft) return
-      setFrontFile(draft.front)
-      setBackFile(draft.back)
-      setQueuedPhotos(draft.pending)
-      setQueueNotice(photoCopy.restored)
-    }).catch(() => {
-      if (active) setStorageFailed(true)
-    }).finally(() => { if (active) setDraftLoaded(true) })
-    return () => { active = false }
-  }, [draftKey, open, photoCopy.restored])
-
-  const persistPhotos = (draft: PhotoDraft) => {
-    if (!draftKey) return Promise.resolve()
-    lastWrite.current = lastWrite.current.then(() => writePhotoDraft(draftKey, draft))
-      .catch(() => setStorageFailed(true))
-    return lastWrite.current
-  }
-
-  const frontOriginalUrl = useObjectUrl(frontFile)
-  const backOriginalUrl = useObjectUrl(backFile)
-  const frontProcessedUrl = useObjectUrl(frontProcessed)
-  const backProcessedUrl = useObjectUrl(backProcessed)
-
   const replaceExtractedItems = useCallback((nextItems: ExtractedGarmentCard[]) => {
     setExtractedItems((currentItems) => {
       const retainedUrls = new Set(nextItems.map((item) => item.previewUrl))
@@ -135,6 +109,83 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       return nextItems
     })
   }, [])
+
+  useEffect(() => {
+    if (!open || !draftKey) return
+    let active = true
+    void readPhotoDraft(draftKey).then(draft => {
+      if (!active || !draft) return
+      setFrontFile(draft.front)
+      setBackFile(draft.back)
+      setQueuedPhotos(draft.pending)
+      setQueueNotice(photoCopy.restored)
+      const form = draft.form
+      if (form) {
+        setName(form.name)
+        setCategory(form.category)
+        setFrontProcessed(form.frontProcessed)
+        setBackProcessed(form.backProcessed)
+        setIsFluxRegenerated(form.isFluxRegenerated)
+        setAiAttributes(form.aiAttributes)
+        setAiNames(form.aiNames)
+        replaceExtractedItems(form.extracted.map((item) => ({ ...item, previewUrl: URL.createObjectURL(item.blob) })))
+      }
+    }).catch(() => {
+      if (active) setStorageFailed(true)
+    }).finally(() => { if (active) setDraftLoaded(true) })
+    return () => { active = false }
+  }, [draftKey, open, photoCopy.restored, replaceExtractedItems])
+
+  const persistPhotos = useCallback((draft: PhotoDraft) => {
+    if (!draftKey) return Promise.resolve()
+    lastWrite.current = lastWrite.current.then(() => writePhotoDraft(draftKey, draft))
+      .catch(() => setStorageFailed(true))
+    return lastWrite.current
+  }, [draftKey])
+
+  // Toàn bộ form (ảnh gốc, ảnh đã tách, tên, loại, các món AI tách) được giữ trong bản nháp
+  // tới khi người dùng bấm lưu hoặc xoá, kể cả khi đóng form hay tải lại trang.
+  const latestDraft = useRef<PhotoDraft>({ front: null, back: null, pending: [] })
+  latestDraft.current = {
+    front: frontFile,
+    back: backFile,
+    pending: queuedPhotos,
+    form: {
+      name,
+      category,
+      frontProcessed,
+      backProcessed,
+      isFluxRegenerated,
+      aiAttributes,
+      aiNames,
+      extracted: extractedItems.map(({ previewUrl: _previewUrl, ...item }) => item),
+    },
+  }
+  const saveTimer = useRef<number | null>(null)
+  const flushDraft = useCallback(() => {
+    if (saveTimer.current === null) return lastWrite.current
+    window.clearTimeout(saveTimer.current)
+    saveTimer.current = null
+    return persistPhotos(latestDraft.current)
+  }, [persistPhotos])
+
+  useEffect(() => {
+    if (!draftLoaded || !draftKey) return
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(() => {
+      saveTimer.current = null
+      void persistPhotos(latestDraft.current)
+    }, 300)
+  }, [draftLoaded, draftKey, persistPhotos, frontFile, backFile, queuedPhotos, name, category, frontProcessed, backProcessed, isFluxRegenerated, aiAttributes, aiNames, extractedItems])
+
+  const flushDraftRef = useRef(flushDraft)
+  flushDraftRef.current = flushDraft
+  useEffect(() => () => { void flushDraftRef.current() }, [])
+
+  const frontOriginalUrl = useObjectUrl(frontFile)
+  const backOriginalUrl = useObjectUrl(backFile)
+  const frontProcessedUrl = useObjectUrl(frontProcessed)
+  const backProcessedUrl = useObjectUrl(backProcessed)
 
   const reset = useCallback(() => {
     setName('')
@@ -152,15 +203,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setError(null)
   }, [replaceExtractedItems])
 
+  // Đóng form không xoá gì: món đang làm dở được giữ lại tới khi bấm lưu hoặc xoá.
   const close = useCallback(() => {
     if (isRemoving || isSaving) return
-    void lastWrite.current.then(() => {
-      reset()
-      setQueuedPhotos([])
-      setQueueNotice('')
-      onClose()
-    })
-  }, [isRemoving, isSaving, onClose, reset])
+    void flushDraft().then(() => onClose())
+  }, [flushDraft, isRemoving, isSaving, onClose])
 
   useEffect(() => {
     extractedItemsRef.current = extractedItems
@@ -213,7 +260,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         setError(null)
       }
       setQueuedPhotos(pending)
-      void persistPhotos({ front: next, back: backFile, pending })
     }
     setQueueNotice([
       accepted.length ? photoCopy.added(accepted.length) : '',
@@ -243,9 +289,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       setBackFile(file)
       setBackProcessed(null)
     }
-    void persistPhotos({
-      front: side === 'front' ? file : frontFile, back: side === 'back' ? file : backFile, pending: queuedPhotos,
-    })
   }
 
   const removeBackgrounds = async () => {
