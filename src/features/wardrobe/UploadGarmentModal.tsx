@@ -22,7 +22,7 @@ import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtra
 import { readPhotoDraft, writePhotoDraft, type PhotoDraft } from './upload-garment/photo-drafts'
 import { PreviewCard } from './upload-garment/PreviewCard'
 import type { ExtractedGarmentCard, GarmentZoomImage } from './upload-garment/types'
-import { appLocale, t } from '../../i18n'
+import { t } from '../../i18n'
 
 type UploadGarmentModalProps = {
   open: boolean
@@ -70,6 +70,8 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const [storageFailed, setStorageFailed] = useState(false)
   const lastWrite = useRef<Promise<void>>(Promise.resolve())
   const [name, setName] = useState('')
+  // Loại món chọn ngay trong form; mặc định theo tab tủ đồ đang mở.
+  const [category, setCategory] = useState<GarmentCategory>(defaultCategory)
   // Tên đang gõ hiện tại: tách đồ bằng AI mất 10–30 giây, không được ghi đè tên người dùng gõ trong lúc chờ.
   const nameRef = useRef(name)
   nameRef.current = name
@@ -274,7 +276,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       try {
         // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
         if (noCredits) throw new Error(extractPhotoCopy[language].noCredits)
-        const aiResponse = await garmentApi.aiExtract(frontFile, defaultCategory, { single: true, expectedUserId: userId })
+        const aiResponse = await garmentApi.aiExtract(frontFile, category, { single: true, expectedUserId: userId })
         aiItems = aiResponse.items
         const skipped = aiResponse.failed ?? []
         if (aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
@@ -332,7 +334,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
 
         if (multiCards.length > 0) {
           replaceExtractedItems(multiCards)
-          const matched = multiCards.find((c) => c.category === defaultCategory) ?? multiCards[0]
+          const matched = multiCards.find((c) => c.category === category) ?? multiCards[0]
           setFrontProcessed(matched.blob)
           if (!nameRef.current.trim()) {
             setName(matched.name)
@@ -350,7 +352,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           const rawBlob = await fetchStudioImage(single.studioImageUrl)
           try {
             const norm = await normalizeBlob(rawBlob, {
-              category: normalizerCategoryMap[defaultCategory] ?? 'top',
+              category: normalizerCategoryMap[category] ?? 'top',
               scaleMode: 'fit',
             })
             setFrontProcessed(norm.item)
@@ -363,7 +365,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           // Fallback to base foreground
           try {
             const norm = await normalizeBlob(baseForeground, {
-              category: normalizerCategoryMap[defaultCategory] ?? 'top',
+              category: normalizerCategoryMap[category] ?? 'top',
               scaleMode: 'fit',
             })
             setFrontProcessed(norm.item)
@@ -375,7 +377,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         // Fallback thuần nếu AI endpoint không trả về item
         try {
           const normFront = await normalizeBlob(baseForeground, {
-            category: normalizerCategoryMap[defaultCategory] ?? 'top',
+            category: normalizerCategoryMap[category] ?? 'top',
             scaleMode: 'fit',
           })
           setFrontProcessed(normFront.item)
@@ -391,7 +393,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         )
         try {
           const normBack = await normalizeBlob(rawBack, {
-            category: normalizerCategoryMap[defaultCategory] ?? 'top',
+            category: normalizerCategoryMap[category] ?? 'top',
             scaleMode: 'fit',
           })
           setBackProcessed(normBack.item)
@@ -433,7 +435,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     try {
       const garment = await garmentApi.create({
         name: name.trim(),
-        category: defaultCategory,
+        category: category,
         frontOriginal: frontFile,
         frontProcessed,
         backOriginal: backFile,
@@ -518,8 +520,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setFrontProcessed(item.blob)
   }
 
-  const categoryLabel = garmentCategoryLabels[defaultCategory]
-  const categoryLabelLower = categoryLabel.toLocaleLowerCase(appLocale())
+  const categoryLabel = garmentCategoryLabels[category]
 
   return (
     <div
@@ -544,7 +545,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sage-800">{t('Tủ đồ ·')}{' '}{categoryLabel}
                   </span>
                 </div>
-                <h2 id="upload-title" className="font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{t('Thêm')}{' '}{categoryLabelLower}
+                <h2 id="upload-title" className="font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{t('Thêm món đồ')}
                 </h2>
                 <p className="mt-1 hidden text-xs text-ink/45 sm:block">{t('Ảnh rõ nét, phẳng và đủ sáng sẽ cho kết quả thử đồ studio chân thực nhất.')}</p>
               </div>
@@ -566,7 +567,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               <div className="space-y-3">
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
-                    <label htmlFor="garment-name" className="text-xs font-bold text-ink/75">{t('Tên')}{' '}{categoryLabelLower}
+                    <label htmlFor="garment-name" className="text-xs font-bold text-ink/75">{t('Tên món đồ')}
                     </label>
                     <span className="text-[10px] text-ink/35">{name.length}/80</span>
                   </div>
@@ -576,7 +577,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     maxLength={80}
-                    placeholder={categoryExamples[defaultCategory]}
+                    placeholder={categoryExamples[category]}
                     className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs outline-none transition placeholder:text-ink/25 focus:border-sage-500 focus:ring-4 focus:ring-sage-100"
                   />
                 </div>
@@ -596,7 +597,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     className="sr-only"
                     onChange={(event) => pickFile('back', event)}
                   />
-                  <p className="text-xs font-bold text-ink/75">{t('Ảnh sản phẩm hoặc ảnh phối đồ')}</p>
+                  <p className="text-xs font-bold text-ink/75">{t('Ảnh món đồ')}</p>
                   <ExtractCreditsLine credits={credits} />
                   <button
                     type="button"
@@ -645,6 +646,30 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                       {backFile ? t('Đổi ảnh') : t('Chọn ảnh')}
                     </span>
                   </button>
+                </div>
+
+                <div role="radiogroup" aria-labelledby="garment-category-label">
+                  <p id="garment-category-label" className="mb-1.5 text-xs font-bold text-ink/75">{t('Loại đồ')}</p>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(Object.keys(garmentCategoryLabels) as GarmentCategory[]).map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={category === value}
+                        disabled={isRemoving || isSaving}
+                        onClick={() => setCategory(value)}
+                        className={
+                          'truncate rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-100 disabled:opacity-50 ' +
+                          (category === value
+                            ? 'border-sage-500 bg-sage-100 text-sage-800'
+                            : 'border-black/10 bg-white text-ink/65 hover:border-black/25')
+                        }
+                      >
+                        {garmentCategoryLabels[value]}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -728,7 +753,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               <ExtractedGarmentGrid
                 items={extractedItems}
                 primaryBlob={frontProcessed}
-                defaultCategory={defaultCategory}
+                defaultCategory={category}
                 isSaving={isSaving}
                 onSaveAll={() => void saveAllExtracted()}
                 onToggle={toggleSelectCard}
@@ -757,7 +782,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                 className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-xs font-bold text-white shadow-[0_10px_24px_rgba(23,33,29,0.18)] transition hover:-translate-y-0.5 hover:bg-sage-800 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 sm:min-w-36 sm:flex-none sm:px-6"
               >
                 {isSaving && <LoaderCircle size={15} className="animate-spin" />}
-                <span>{isSaving ? t('Đang lưu') : t('Lưu {0}', categoryLabelLower)}</span>
+                <span>{isSaving ? t('Đang lưu') : t('Lưu món đồ')}</span>
               </button>
             </div>
           </footer>

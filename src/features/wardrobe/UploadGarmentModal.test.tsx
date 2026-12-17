@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { UploadGarmentModal } from './UploadGarmentModal'
 
 describe('UploadGarmentModal', () => {
-  it('uses the selected wardrobe tab as the category without asking again', () => {
+  it('preselects the wardrobe tab as the category and lets the user change it in the form', () => {
     render(
       <UploadGarmentModal
         open
@@ -13,22 +13,24 @@ describe('UploadGarmentModal', () => {
       />,
     )
 
-    expect(screen.getByRole('heading', { name: 'Thêm quần' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Tên quần')).toHaveAttribute('placeholder', 'Ví dụ: Quần jeans xanh')
-    expect(screen.getByRole('button', { name: 'Lưu quần' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Thêm món đồ' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Tên món đồ')).toHaveAttribute('placeholder', 'Ví dụ: Quần jeans xanh')
+    expect(screen.getByText('Ảnh món đồ')).toBeInTheDocument()
+    expect(screen.queryByText(/hoặc ảnh phối đồ/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lưu món đồ' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Tách nền' })).toBeInTheDocument()
     expect(screen.queryByText(/AI & FLUX/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Kiểm tra hình ảnh/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Xem trước & Tái tạo/i)).not.toBeInTheDocument()
     expect(screen.getByText('Trước · Gốc')).toBeInTheDocument()
-    expect(screen.getByText('Trước · Đã tách')).toBeInTheDocument()
-    expect(screen.getByText('Sau · Gốc')).toBeInTheDocument()
     expect(screen.getByText('Sau · Đã tách')).toBeInTheDocument()
-    expect(screen.queryByText('Loại đồ')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Áo' })).not.toBeInTheDocument()
-    // Không còn các checkbox tách set thủ công
+
+    const picker = screen.getByRole('radiogroup', { name: 'Loại đồ' })
+    expect(picker).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Quần' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Áo khoác' }))
+    expect(screen.getByRole('radio', { name: 'Áo khoác' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('radio', { name: 'Quần' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByLabelText('Tên món đồ')).toHaveAttribute('placeholder', 'Ví dụ: Áo khoác denim')
     expect(screen.queryByLabelText(/Tách cả set/i)).not.toBeInTheDocument()
-    expect(screen.queryByLabelText(/Tách phụ kiện/i)).not.toBeInTheDocument()
   })
 
   it('dùng một vùng cuộn trên mobile và tách vùng cuộn trên desktop', () => {
