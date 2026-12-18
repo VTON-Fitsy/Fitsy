@@ -872,6 +872,7 @@ export function WeatherCard({
         <VibeChips
           value={occasion}
           onChange={handleOccasionChange}
+          fadeColor={brand.secondary}
         />
       </Animated.View>
 
@@ -1015,7 +1016,7 @@ export function WeatherCard({
                 accessibilityLabel={wornToday ? t('Đã mặc hôm nay, chạm để bỏ ghi nhận') : t('Ghi nhận đã mặc bộ này hôm nay')}
                 scaleTo={0.97}
                 onPress={handleWornToday}
-                style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: wornToday ? brand.primary : 'transparent', borderWidth: 1, borderColor: wornToday ? brand.primary : colors.separator }}>
+                style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: wornToday ? brand.primary : 'transparent' }}>
                 <AppIcon name="check" size={15} color={wornToday ? colors.onBrand : brand.primary} />
                 <AppText variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: '700', color: wornToday ? colors.onBrand : brand.primary }}>
                   {wornToday ? t('Đã mặc hôm nay') : t('Mặc hôm nay')}
@@ -1028,7 +1029,7 @@ export function WeatherCard({
                 disabled={savedAlready}
                 scaleTo={0.97}
                 onPress={handleSaveLook}
-                style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator, opacity: savedAlready ? 0.6 : 1 }}>
+                style={{ flex: 1, flexDirection: 'row', gap: 6, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, opacity: savedAlready ? 0.6 : 1 }}>
                 <AppIcon name={savedAlready ? 'check' : 'plus'} size={15} color={brand.primary} />
                 <AppText variant="caption" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontWeight: '700', color: brand.primary }}>
                   {savedAlready ? t('Đã lưu') : t('Lưu bộ')}

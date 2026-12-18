@@ -1,3 +1,4 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import { ScrollView, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
@@ -11,9 +12,11 @@ type VibeChipsProps = {
   value: Vibe;
   onChange: (vibe: Vibe) => void;
   disabled?: boolean;
+  /** Màu nền của thẻ chứa hàng chip, để vệt mờ ở mép phải khớp nền. */
+  fadeColor?: string;
 };
 
-export function VibeChips({ value, onChange, disabled = false }: VibeChipsProps) {
+export function VibeChips({ value, onChange, disabled = false, fadeColor }: VibeChipsProps) {
   const colors = useColors();
   const brand = useBrandColors();
   const language = appLanguage();
@@ -68,6 +71,13 @@ export function VibeChips({ value, onChange, disabled = false }: VibeChipsProps)
           );
         })}
       </ScrollView>
+      {fadeColor && <LinearGradient
+        pointerEvents="none"
+        colors={[fadeColor + '00', fadeColor]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 0 }}
+        style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 28 }}
+      />}
     </View>
   );
 }

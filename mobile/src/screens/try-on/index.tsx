@@ -630,6 +630,34 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
             </Pressable>}
       </View>
     </View>
+    {latestFront && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+      {personItem && <AppButton title={t('Trước / Sau')} variant="secondary" compact style={{ flex: 1 }}
+        onPress={() => router.push({ pathname: '/compare', params: { before: personItem.imageUrl, after: latestFront.imageUrl } })}/>}
+      <AppButton title={t('Chia sẻ')} icon="link" variant="secondary" compact style={{ flex: 1 }}
+        onPress={() => router.push({ pathname: '/share-card', params: { uri: latestFront.imageUrl } })}/>
+      {/* Góc sau chỉ tạo sau khi góc trước của lần này thành công: góc trước vừa lỗi thì ẩn,
+          không tạo góc sau dựa trên ảnh góc trước của bộ cũ. */}
+      {!(generate.isError && generate.variables === 'front') && <AppButton title={t('Góc sau')} variant="secondary" compact style={{ flex: 1 }} loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || tryOnPaused || totalSelected === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
+    </View>}
+    {features.recommendations && <WeatherCard
+      garments={garmentItems}
+      garmentsComplete={!hasNextPage}
+      onNeedGarments={requestAllGarments}
+      maxItems={maxSelected}
+      occasion={occasion}
+      onOccasionChange={setOccasion}
+      onWeatherChange={setCurrentWeather}
+      onOpenWardrobe={onOpenWardrobe}
+      onApply={(ids) => {
+        // Có món từ bài KOC: giữ khay, chỉ thay phần món trong tủ cho vừa bộ.
+        const fitted = fitAroundKoc(ids, maxSelected);
+        if (kocCount > 0 && fitted.length === 0) {
+          setNotice({ tone: 'info', text: t('Bộ đã đủ món từ bài KOC. Bỏ bớt một món KOC để dùng bộ gợi ý.') });
+          return;
+        }
+        setSelected(fitted);
+        setNotice({ tone: 'success', text: kocCount > 0 ? t('Đã chọn bộ gợi ý thời tiết, giữ món từ bài KOC.') : t('Đã chọn bộ gợi ý thời tiết.') });
+      }}/>}
     {/* Luôn có chỗ đổi/tải ảnh toàn thân, kể cả khi ô bên trên đang hiện ảnh kết quả cũ. */}
     <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -652,6 +680,23 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           ],
         )} style={{ flex: 1 }}/>}
       </View>
+      {livePreviewOn && livePreview.data && <AppButton
+        title={t('Thử trực tiếp {0} giây bằng camera', livePreview.data.sessionSeconds)}
+        icon="camera"
+        variant="secondary"
+        onPress={() => router.push({ pathname: '/live-preview', params: selectedGarmentIds[0] ? { garmentId: selectedGarmentIds[0] } : {} })}/>}
+      {personItem && <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: privacyConsent }}
+        accessibilityLabel={t('Đồng ý dùng ảnh để tạo outfit AI')}
+        hitSlop={{ top: 6, bottom: 6 }}
+        onPress={() => { haptic.select(); setPrivacyConsent((value) => !value); }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 36 }}>
+        <Animated.View key={privacyConsent ? 'on' : 'off'} entering={privacyConsent ? ZoomIn.duration(180) : FadeIn.duration(120)}>
+          <AppIcon name={privacyConsent ? 'checkboxOn' : 'checkboxOff'} size={22} color={privacyConsent ? brand.primary : colors.secondaryLabel}/>
+        </Animated.View>
+        <AppText variant="caption" style={{ flex: 1, color: colors.label }}>{t('Đồng ý dùng ảnh để tạo outfit AI')}</AppText>
+      </Pressable>}
       {personHistory.data && <PersonImageHistoryStrip
         items={personHistory.data.items}
         max={personHistory.data.max}
@@ -660,22 +705,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         onSelect={(item) => startHistoryAction(() => activatePerson.mutate(item))}
         onDelete={(item) => startHistoryAction(() => deleteHistory.mutate(item))}/>}
     </View>
-    {(latestFront || livePreviewOn) && <View style={{ gap: spacing.sm }}>
-      {livePreviewOn && livePreview.data && <AppButton
-        title={t('Thử trực tiếp {0} giây bằng camera', livePreview.data.sessionSeconds)}
-        icon="camera"
-        variant="secondary"
-        onPress={() => router.push({ pathname: '/live-preview', params: selectedGarmentIds[0] ? { garmentId: selectedGarmentIds[0] } : {} })}/>}
-      {latestFront && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-        {personItem && <AppButton title={t('Trước / Sau')} variant="secondary" style={{ flex: 1 }}
-          onPress={() => router.push({ pathname: '/compare', params: { before: personItem.imageUrl, after: latestFront.imageUrl } })}/>}
-        <AppButton title={t('Chia sẻ')} icon="link" variant="secondary" style={{ flex: 1 }}
-          onPress={() => router.push({ pathname: '/share-card', params: { uri: latestFront.imageUrl } })}/>
-      </View>}
-      {/* Góc sau chỉ tạo sau khi góc trước của lần này thành công: góc trước vừa lỗi thì ẩn,
-          không tạo góc sau dựa trên ảnh góc trước của bộ cũ. */}
-      {latestFront && !(generate.isError && generate.variables === 'front') && <AppButton title={t('Thêm góc sau')} variant="secondary" loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || tryOnPaused || totalSelected === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
-    </View>}
     {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? t('Hãy đăng ký thêm để tiếp tục tạo ảnh.') : mutationError instanceof Error ? mutationError.message : t('Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.')}/>}
     {exhausted && <AppButton title={t('Xem các gói đăng ký')} variant="secondary" onPress={() => router.push('/plans')}/>}
     {notice && <Notice key={notice.text} tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} autoHideMs={notice.tone === 'success' ? 4000 : 7000}/>}
@@ -693,25 +722,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       onDismiss={dismissKocTray}
       onRetry={() => void kocPost.refetch()}
       onOpenPost={() => router.push(kocPostHref(kocTrayId))}/>}
-    {features.recommendations && <WeatherCard
-      garments={garmentItems}
-      garmentsComplete={!hasNextPage}
-      onNeedGarments={requestAllGarments}
-      maxItems={maxSelected}
-      occasion={occasion}
-      onOccasionChange={setOccasion}
-      onWeatherChange={setCurrentWeather}
-      onOpenWardrobe={onOpenWardrobe}
-      onApply={(ids) => {
-        // Có món từ bài KOC: giữ khay, chỉ thay phần món trong tủ cho vừa bộ.
-        const fitted = fitAroundKoc(ids, maxSelected);
-        if (kocCount > 0 && fitted.length === 0) {
-          setNotice({ tone: 'info', text: t('Bộ đã đủ món từ bài KOC. Bỏ bớt một món KOC để dùng bộ gợi ý.') });
-          return;
-        }
-        setSelected(fitted);
-        setNotice({ tone: 'success', text: kocCount > 0 ? t('Đã chọn bộ gợi ý thời tiết, giữ món từ bài KOC.') : t('Đã chọn bộ gợi ý thời tiết.') });
-      }}/>}
     <View style={{ gap: spacing.sm }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <View style={{ flex: 1 }}>
@@ -799,19 +809,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       </View>
     </View>
   </ScrollView>
-  <View style={{ gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.separator }}>
-    {personItem && <Pressable
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: privacyConsent }}
-      accessibilityLabel={t('Đồng ý dùng ảnh để tạo outfit AI')}
-      hitSlop={{ top: 6, bottom: 6 }}
-      onPress={() => { haptic.select(); setPrivacyConsent((value) => !value); }}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 36 }}>
-      <Animated.View key={privacyConsent ? 'on' : 'off'} entering={privacyConsent ? ZoomIn.duration(180) : FadeIn.duration(120)}>
-        <AppIcon name={privacyConsent ? 'checkboxOn' : 'checkboxOff'} size={22} color={privacyConsent ? brand.primary : colors.secondaryLabel}/>
-      </Animated.View>
-      <AppText variant="caption" style={{ flex: 1, color: colors.label }}>{t('Đồng ý dùng ảnh để tạo outfit AI')}</AppText>
-    </Pressable>}
+  <View style={{ gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.md, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.separator }}>
+      {generateHint && <AppText variant="caption" style={{ textAlign: 'center' }}>{generateHint}</AppText>}
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={t('Tạo outfit ngay')}
@@ -823,7 +822,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           ? <><ActivityIndicator color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand }}>{t('Đang tạo outfit…')}</AppText></>
           : <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>{t('Tạo outfit ngay')}</AppText>}
       </PressableScale>
-      {generateHint && <AppText variant="caption" style={{ textAlign: 'center' }}>{generateHint}</AppText>}
       {outfitsFull && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.lg }}>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.navigate('/(tabs)/favorites')}>
           <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Mở mục Outfit')}</AppText>
