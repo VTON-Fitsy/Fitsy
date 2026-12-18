@@ -116,6 +116,13 @@ img { display: block; }
 ::selection { color: #17211d; background: #dfe9dc; }
 .scrollbar-none { scrollbar-width: none; }
 .scrollbar-none::-webkit-scrollbar { display: none; }
+/* Thanh cuộn ngang mảnh, chỉ hiện rõ khi rê chuột: dùng cho dải món đã chọn. */
+.scrollbar-thin-x { scrollbar-width: thin; scrollbar-color: rgb(0 0 0 / 0.18) transparent; }
+.scrollbar-thin-x::-webkit-scrollbar { height: 6px; }
+.scrollbar-thin-x::-webkit-scrollbar-thumb { border-radius: 9999px; background: rgb(0 0 0 / 0.18); }
+.scrollbar-thin-x::-webkit-scrollbar-track { background: transparent; }
+.dark .scrollbar-thin-x { scrollbar-color: rgb(255 255 255 / 0.22) transparent; }
+.dark .scrollbar-thin-x::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.22); }
 
 @media (max-width: 639px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
