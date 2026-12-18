@@ -44,9 +44,9 @@ const compact = (value: number) => value >= 10_000
   ? (value / 1000).toFixed(value >= 100_000 ? 0 : 1).replace('.0', '') + 'K'
   : value.toLocaleString(appLocale());
 
-export function ProfileStat({ value, label, onPress }: { value: number; label: string; onPress?: () => void }) {
+export function ProfileStat({ value, label, onPress, align = 'start' }: { value: number; label: string; onPress?: () => void; align?: 'start' | 'center' }) {
   const shown = useCountUp(value);
-  const content = <View style={{ alignItems: 'flex-start', gap: 1 }}>
+  const content = <View style={{ alignItems: align === 'center' ? 'center' : 'flex-start', gap: 1 }}>
     <AppText variant="headline" style={{ fontSize: 18 }}>{compact(shown)}</AppText>
     <AppText variant="subhead" style={{ fontSize: 13 }}>{label}</AppText>
   </View>;

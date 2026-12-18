@@ -2929,4 +2929,9 @@ export const en: Record<string, string> = {
   "Cho bạn mới xem bài dành cho bạn bè trong 15 ngày trước khi kết bạn": "Let new friends see your friends-only posts from the 15 days before you connected",
   "Chấp nhận lời mời của {0}?": "Accept {0}'s friend request?",
   "Gửi lời mời kết bạn tới {0}?": "Send a friend request to {0}?",
+  "Thu gọn các lựa chọn": "Collapse options",
+  "Mở các lựa chọn thêm ảnh": "Show photo options",
+  "Tạo lại góc sau": "Regenerate back view",
+  "Xem outfit": "View outfit",
+  "Chưa có ảnh outfit.": "No outfit image yet.",
 }

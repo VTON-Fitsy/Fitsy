@@ -105,7 +105,7 @@ function RootNavigator() {
           <Stack.Screen name="settings/data" options={{ title: t('Dữ liệu của bạn'), headerBackTitle: t('Cài đặt') }} />
           <Stack.Screen name="settings/about" options={{ title: t('Giới thiệu và hỗ trợ'), headerBackTitle: t('Cài đặt') }} />
           <Stack.Screen name="live-preview" options={{ title: t('Thử trực tiếp'), headerBackTitle: t('Phòng thử') }} />
-          <Stack.Screen name="compare" options={{ title: t('Trước / Sau'), presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
+          <Stack.Screen name="compare" options={{ title: t('Xem outfit'), headerBackTitle: t('Phòng thử'), gestureEnabled: false }} />
           <Stack.Screen name="share-card" options={{ title: t('Chia sẻ outfit'), headerBackTitle: t('Quay lại') }} />
           <Stack.Screen name="starter-closet" options={{ title: t('Tủ đồ mẫu'), headerBackTitle: t('Tủ đồ') }} />
           <Stack.Screen name="wardrobe-insights" options={{ title: t('Thống kê tủ đồ'), headerBackTitle: t('Tủ đồ') }} />
