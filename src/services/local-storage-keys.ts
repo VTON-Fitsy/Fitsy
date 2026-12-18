@@ -7,6 +7,7 @@ export const storageKeys = {
   onboarding: (userId: string) => `${PREFIX}onboarding:${userId}:v1`,
   stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
   notificationPrefs: `${PREFIX}notification-prefs:v1`,
+  fittingSelection: (userId: string) => `${PREFIX}fitting-selection:${userId}:v1`,
 }
 
 export function readStoredValue(key: string): string | null {

@@ -31,6 +31,7 @@ import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
+import { readTryOnSelection, writeTryOnSelection, type TryOnSelection } from '@/services/device-store';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 import { featureFlagsKey, useFeatureFlags } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
@@ -95,6 +96,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   // Lựa chọn mới nhất cho lần lắc máy đang chờ máy chủ (không ghi đè nếu người dùng đã chọn lại).
   const selectedRef = useRef(selected);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
+  const kocTrayIdRef = useRef(kocTrayId);
+  useEffect(() => { kocTrayIdRef.current = kocTrayId; }, [kocTrayId]);
   const [notice, setNotice] = useState<TryOnNotice | null>(null);
   // Nâng state dịp và thời tiết để lắc máy dùng đúng dữ liệu hiển thị trên thẻ
   const [occasion, setOccasion] = useState<Vibe>(getDefaultVibe);
@@ -263,25 +266,51 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       setNotice({ tone: 'success', text: chosen.hasResults ? t('Đã dùng lại ảnh này, kèm kết quả thử đồ trước đó.') : t('Đã dùng lại ảnh này.') });
     },
   });
-  // Mở lại màn (khởi động lại app): góc trước hiện lại thì chọn lại các món của bộ đó, chỉ khi chưa chọn món nào.
+  // Mở lại màn (khởi động lại app): chọn lại các món đang chọn lần trước (nhớ trên máy theo tài khoản);
+  // chưa nhớ gì mà góc trước hiện lại thì chọn các món của bộ đó. Chỉ khi người dùng chưa chọn món nào.
+  const userId = session?.user.id ?? null;
+  const [selectionReady, setSelectionReady] = useState(false);
   const selectionRestoredRef = useRef(false);
   const restoredFront = results.data?.items.find((result) => result.angle === 'front')?.imageUrl ?? null;
   useEffect(() => {
-    if (selectionRestoredRef.current || !results.data || !garments.data) return;
+    if (selectionRestoredRef.current || !userId || !results.data || !garments.data) return;
     selectionRestoredRef.current = true;
-    if (!restoredFront || selectedRef.current.length > 0 || kocTrayId) return;
-    void apiRequest<{ items: SavedOutfit[] }>('/api/generations/outfits').then((outfits) => {
-      const outfit = outfits.items.find((entry) => entry.frontImageUrl === restoredFront);
-      if (!outfit || selectedRef.current.length > 0) return;
-      setSelected(outfit.garmentIds);
-      const kocPost = outfit.kocItems?.[0]?.postId ?? null;
-      if (kocPost) {
-        setKocTrayId(kocPost);
-        setKocSelected((outfit.kocItems ?? []).map((entry) => entry.position));
-        setCreditInspiration(outfit.inspiration?.credit ?? true);
+    const untouched = () => selectedRef.current.length === 0 && !kocTrayIdRef.current;
+    const apply = (garmentIds: string[], koc: TryOnSelection['koc']) => {
+      setSelected(garmentIds);
+      if (koc?.positions.length) {
+        setKocTrayId(koc.postId);
+        setKocSelected(koc.positions);
+        setCreditInspiration(koc.credit);
       }
-    }).catch(() => undefined);
-  }, [results.data, garments.data, restoredFront, kocTrayId]);
+    };
+    void (async () => {
+      try {
+        const stored = await readTryOnSelection(userId);
+        if (!untouched()) return;
+        if (stored) { apply(stored.garmentIds, stored.koc); return; }
+        if (!restoredFront) return;
+        const outfits = await apiRequest<{ items: SavedOutfit[] }>('/api/generations/outfits');
+        const outfit = outfits.items.find((entry) => entry.frontImageUrl === restoredFront);
+        const kocPost = outfit?.kocItems?.[0]?.postId;
+        if (outfit && untouched()) {
+          apply(outfit.garmentIds, kocPost ? { postId: kocPost, positions: (outfit.kocItems ?? []).map((entry) => entry.position), credit: outfit.inspiration?.credit ?? true } : null);
+        }
+      } catch {
+        // Không đọc được: để người dùng chọn lại.
+      } finally {
+        setSelectionReady(true);
+      }
+    })();
+  }, [userId, results.data, garments.data, restoredFront]);
+  // Nhớ lựa chọn mỗi khi đổi (sau khi đã chọn lại lần đầu, để không ghi đè bằng lựa chọn trống).
+  useEffect(() => {
+    if (!selectionReady || !userId) return;
+    void writeTryOnSelection(userId, {
+      garmentIds: selected,
+      koc: kocTrayId && kocSelected?.length ? { postId: kocTrayId, positions: kocSelected, credit: creditInspiration } : null,
+    });
+  }, [selectionReady, userId, selected, kocTrayId, kocSelected, creditInspiration]);
   const deleteHistory = useMutation({
     mutationFn: (item: PersonImageHistoryItem) => apiRequest<PersonImageHistory>(`/api/person-images/${item.id}`, { method: 'DELETE' }),
     onSuccess: (history, removed) => {
