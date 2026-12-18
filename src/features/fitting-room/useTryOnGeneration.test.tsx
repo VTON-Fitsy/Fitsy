@@ -25,6 +25,7 @@ describe('useTryOnGeneration', () => {
       kocTray: null,
       kocSelected: [],
       inspirationCredit: true,
+      isLoadingGarments: false,
     })
     vi.mocked(tryOnApi.listResults).mockResolvedValue([])
     vi.mocked(tryOnApi.listOutfits).mockResolvedValue([])
@@ -127,5 +128,56 @@ describe('useTryOnGeneration', () => {
     rerender({ enabled: true })
     await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
     expect(tryOnApi.listResults).toHaveBeenCalledOnce()
+  })
+
+  it('chọn lại ảnh toàn thân cũ thì chọn lại đúng các món của bộ góc trước để tạo góc sau ngay', async () => {
+    useFittingRoomStore.setState({
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
+      garments: [
+        { id: 'kimono-1', category: 'onepiece' },
+        { id: 'sandal-1', category: 'shoes' },
+      ] as never,
+    })
+    const { result } = renderHook(() => useTryOnGeneration())
+    await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+
+    vi.mocked(tryOnApi.listResults).mockResolvedValue([{ angle: 'front', imageUrl: '/old-front.png', createdAt: '2026-01-01T00:00:00.000Z' }])
+    vi.mocked(tryOnApi.listOutfits).mockResolvedValue([
+      { id: 'o-1', frontImageUrl: '/old-front.png', backImageUrl: null, garmentIds: ['kimono-1', 'sandal-1'], createdAt: '2026-01-01T00:00:00.000Z' },
+    ] as never)
+    await act(async () => result.current.reloadResults())
+
+    expect(useFittingRoomStore.getState().outfit).toMatchObject({ onepiece: 'kimono-1', shoes: 'sandal-1' })
+    await act(async () => result.current.regenerate('back'))
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['kimono-1', 'sandal-1'], true, true)
+  })
+
+  it('tải lại trang thì chọn lại các món của bộ góc trước sau khi tủ đồ tải xong, nếu chưa chọn món nào', async () => {
+    useFittingRoomStore.setState({
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
+      garments: [],
+      isLoadingGarments: true,
+    })
+    vi.mocked(tryOnApi.listResults).mockResolvedValue([{ angle: 'front', imageUrl: '/old-front.png', createdAt: '2026-01-01T00:00:00.000Z' }])
+    vi.mocked(tryOnApi.listOutfits).mockResolvedValue([
+      { id: 'o-1', frontImageUrl: '/old-front.png', backImageUrl: null, garmentIds: ['kimono-1'], createdAt: '2026-01-01T00:00:00.000Z' },
+    ] as never)
+    renderHook(() => useTryOnGeneration())
+    await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+
+    act(() => useFittingRoomStore.setState({ garments: [{ id: 'kimono-1', category: 'onepiece' }] as never, isLoadingGarments: false }))
+    await waitFor(() => expect(useFittingRoomStore.getState().outfit.onepiece).toBe('kimono-1'))
+  })
+
+  it('tải lại trang không ghi đè các món người dùng đã chọn', async () => {
+    useFittingRoomStore.setState({ garments: [{ id: 'shirt-1', category: 'tops' }, { id: 'kimono-1', category: 'onepiece' }] as never })
+    vi.mocked(tryOnApi.listResults).mockResolvedValue([{ angle: 'front', imageUrl: '/old-front.png', createdAt: '2026-01-01T00:00:00.000Z' }])
+    vi.mocked(tryOnApi.listOutfits).mockResolvedValue([
+      { id: 'o-1', frontImageUrl: '/old-front.png', backImageUrl: null, garmentIds: ['kimono-1'], createdAt: '2026-01-01T00:00:00.000Z' },
+    ] as never)
+    renderHook(() => useTryOnGeneration())
+    await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(useFittingRoomStore.getState().outfit).toMatchObject({ tops: 'shirt-1', onepiece: null })
   })
 })
