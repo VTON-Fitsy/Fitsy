@@ -1,5 +1,5 @@
 import { Camera, Maximize2, RefreshCw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { type AngleGenerationState, type Garment, type TryOnAngle } from '../../types/fitting-room'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
@@ -25,6 +25,67 @@ function GenerationPlaceholder({ label }: { label: string }) {
 }
 
 export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason = null }: ResultStageProps) {
+  // Dải món đã chọn: lăn chuột dọc thì cuộn ngang (chuột thường không có cuộn ngang), hết chỗ cuộn thì để trang cuộn.
+  const wheelCleanup = useRef<(() => void) | null>(null)
+  const horizontalWheelRef = useCallback((node: HTMLDivElement | null) => {
+    wheelCleanup.current?.()
+    wheelCleanup.current = null
+    if (!node) return
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return
+      const max = node.scrollWidth - node.clientWidth
+      if (max <= 0) return
+      const next = Math.min(max, Math.max(0, node.scrollLeft + event.deltaY))
+      if (next === node.scrollLeft) return
+      event.preventDefault()
+      node.scrollLeft = next
+    }
+    // Giữ chuột rồi rê để kéo ngang; kéo quá vài px thì bỏ cú bấm (không vô tình bỏ món).
+    let drag: { x: number; left: number; moved: boolean } | null = null
+    const onDown = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse' || event.button !== 0 || node.scrollWidth <= node.clientWidth) return
+      drag = { x: event.clientX, left: node.scrollLeft, moved: false }
+    }
+    const onMove = (event: PointerEvent) => {
+      if (!drag) return
+      const dx = event.clientX - drag.x
+      if (!drag.moved && Math.abs(dx) < 4) return
+      if (!drag.moved) {
+        drag.moved = true
+        node.setPointerCapture(event.pointerId)
+        node.style.cursor = 'grabbing'
+        node.style.userSelect = 'none'
+      }
+      node.scrollLeft = drag.left - dx
+    }
+    const onUp = (event: PointerEvent) => {
+      if (!drag) return
+      if (drag.moved) {
+        if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId)
+        node.style.cursor = ''
+        node.style.userSelect = ''
+        const swallow = (click: MouseEvent) => { click.stopPropagation(); click.preventDefault() }
+        node.addEventListener('click', swallow, { capture: true, once: true })
+        setTimeout(() => node.removeEventListener('click', swallow, { capture: true }), 0)
+      }
+      drag = null
+    }
+    const onDragStart = (event: DragEvent) => event.preventDefault()
+    node.addEventListener('wheel', onWheel, { passive: false })
+    node.addEventListener('pointerdown', onDown)
+    node.addEventListener('pointermove', onMove)
+    node.addEventListener('pointerup', onUp)
+    node.addEventListener('pointercancel', onUp)
+    node.addEventListener('dragstart', onDragStart)
+    wheelCleanup.current = () => {
+      node.removeEventListener('wheel', onWheel)
+      node.removeEventListener('pointerdown', onDown)
+      node.removeEventListener('pointermove', onMove)
+      node.removeEventListener('pointerup', onUp)
+      node.removeEventListener('pointercancel', onUp)
+      node.removeEventListener('dragstart', onDragStart)
+    }
+  }, [])
   const blocked = Boolean(blockedReason)
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null)
   const garments = useFittingRoomStore((state) => state.garments)
@@ -176,7 +237,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
           <span className="text-[10px] font-medium text-ink/40">{t('Theo thứ tự phối')}</span>
         </div>
         {selectedTotal ? (
-          <div className="flex gap-2.5 overflow-x-auto pb-1 scrollbar-none">
+          <div ref={horizontalWheelRef} className="flex cursor-grab gap-2.5 overflow-x-auto pb-1.5 scrollbar-thin-x">
             {selected.map((garment, idx) => (
               <div
                 key={garment.id}
