@@ -1,10 +1,13 @@
 import { Image } from 'expo-image';
-import { ActivityIndicator, ScrollView, View, useWindowDimensions } from 'react-native';
-import Animated, { FadeIn } from 'react-native-reanimated';
+import { useState, type ReactNode } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
+import { haptic } from '@/services/haptics';
 import { protectedImageSource } from '@/services/api-client';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
@@ -32,26 +35,47 @@ type OutfitExtractCardProps = {
 export function OutfitExtractCard({ extracting, full, maxItems, onCapture, onPick, onPaste, language, sourceBusy }: OutfitExtractCardProps) {
   const colors = useColors();
   const copy = extractPhotoCopy[language];
-  const { width, fontScale } = useWindowDimensions();
-  const wide = width >= 390 && fontScale <= 1.2;
   // Gói không có tách cả bộ (Free): vẫn cho "Thêm một món mỗi ảnh".
   const locked = !full && maxItems <= 0;
-  return <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
-    <AppText variant="headline">{copy.heading}</AppText>
-
+  const disabled = full || locked || sourceBusy;
+  return <CollapsibleAddCard title={copy.heading} busy={extracting} note={full
+    ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText>
+    : locked ? <AppText variant="caption">{copy.notInPlan}</AppText> : null}>
     {extracting
       ? <ExtractProgress language={language}/>
-      : <View style={{ flexDirection: wide ? 'row' : 'column', gap: spacing.sm }}>
-          <AppButton title={copy.camera} icon="camera" disabled={full || locked || sourceBusy} onPress={onCapture} style={wide ? { flex: 1 } : undefined}/>
-          <AppButton title={copy.choosePhoto} icon="photo" variant="secondary" disabled={full || locked || sourceBusy} onPress={onPick} style={wide ? { flex: 1 } : undefined}/>
-        </View>}
-    {!extracting && <AppButton title={intakeCopy[language].paste} variant="secondary" disabled={full || locked || sourceBusy} onPress={onPaste}/>}
+      : <>
+          <AppButton title={copy.camera} icon="camera" disabled={disabled} onPress={onCapture}/>
+          <AppButton title={copy.choosePhoto} icon="photo" variant="secondary" disabled={disabled} onPress={onPick}/>
+          <AppButton title={intakeCopy[language].paste} variant="secondary" disabled={disabled} onPress={onPaste}/>
+        </>}
+  </CollapsibleAddCard>;
+}
 
-    {!extracting && (full
-      ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText>
-      : locked && <AppText variant="caption">{copy.notInPlan}</AppText>)}
-
-
+/**
+ * Thẻ thêm đồ thu gọn được: mặc định chỉ hiện tên và tam giác ngược, bấm để mở 3 lựa chọn xếp dọc.
+ * Đang tách món thì luôn mở để thấy tiến trình.
+ */
+function CollapsibleAddCard({ title, busy, note, children }: { title: string; busy?: boolean; note?: ReactNode; children: ReactNode }) {
+  const colors = useColors();
+  const [open, setOpen] = useState(false);
+  const expanded = open || Boolean(busy);
+  return <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ expanded }}
+      accessibilityHint={expanded ? t('Thu gọn các lựa chọn') : t('Mở các lựa chọn thêm ảnh')}
+      disabled={busy}
+      hitSlop={{ top: 8, bottom: 8 }}
+      onPress={() => { haptic.select(); setOpen((value) => !value); }}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 32, opacity: pressed ? 0.7 : 1 })}>
+      <AppText variant="headline" style={{ flex: 1 }}>{title}</AppText>
+      <View style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}>
+        <AppIcon name="triangleDown" size={18} color={colors.label}/>
+      </View>
+    </Pressable>
+    {expanded && <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ gap: spacing.sm }}>{children}</Animated.View>}
+    {note}
   </View>;
 }
 
@@ -90,20 +114,16 @@ type SingleItemCardProps = {
 export function SingleItemCard({ full, maxPhotos, language, extracting, sourceBusy, onCapture, onPick, onPaste }: SingleItemCardProps) {
   const colors = useColors();
   const copy = extractPhotoCopy[language];
-  const { width, fontScale } = useWindowDimensions();
-  const wide = width >= 390 && fontScale <= 1.2;
   const disabled = full || sourceBusy || maxPhotos <= 0;
-  return <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
-    <AppText variant="headline">{copy.single}</AppText>
-    {extracting ? <ExtractProgress language={language}/> : <>
-    <View style={{ flexDirection: wide ? 'row' : 'column', gap: spacing.sm }}>
-      <AppButton title={copy.camera} icon="camera" variant="secondary" disabled={disabled} onPress={onCapture} style={wide ? { flex: 1 } : undefined}/>
-      <AppButton title={copy.chooseUpTo(Math.max(maxPhotos, 1))} icon="photo" variant="secondary" disabled={disabled} onPress={onPick} style={wide ? { flex: 1 } : undefined}/>
-    </View>
-    <AppButton title={intakeCopy[language].paste} variant="secondary" disabled={disabled} onPress={onPaste}/>
-    </>}
-    {full && <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText>}
-  </View>;
+  return <CollapsibleAddCard title={copy.single} busy={extracting} note={full ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText> : null}>
+    {extracting
+      ? <ExtractProgress language={language}/>
+      : <>
+          <AppButton title={copy.camera} icon="camera" variant="secondary" disabled={disabled} onPress={onCapture}/>
+          <AppButton title={copy.chooseUpTo(Math.max(maxPhotos, 1))} icon="photo" variant="secondary" disabled={disabled} onPress={onPick}/>
+          <AppButton title={intakeCopy[language].paste} variant="secondary" disabled={disabled} onPress={onPaste}/>
+        </>}
+  </CollapsibleAddCard>;
 }
 
 /** Món vừa thêm từ cả hai luồng (tách nhiều món / một món mỗi ảnh): khối riêng dưới hai thẻ, bấm để sửa nhanh. */

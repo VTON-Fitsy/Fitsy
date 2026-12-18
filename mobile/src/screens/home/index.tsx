@@ -2,8 +2,6 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useCallback } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppHeader } from '@/components/app-header';
-import { CollapsingHeader } from '@/components/collapsing-header';
 import { TryOnScreen } from '@/screens/try-on';
 import { useColors } from '@/theme';
 
@@ -18,7 +16,6 @@ export function HomeScreen() {
   const clearKocPost = useCallback(() => router.setParams({ kocPostId: undefined }), []);
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <CollapsingHeader><AppHeader/></CollapsingHeader>
       <TryOnScreen
         onOpenWardrobe={() => router.navigate('/(tabs)/wardrobe' as Href)}
         kocPostId={typeof kocPostId === 'string' && kocPostId ? kocPostId : undefined}

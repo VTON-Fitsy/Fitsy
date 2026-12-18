@@ -9,12 +9,12 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { AvatarViewer } from '@/components/avatar-viewer';
 import { AppIcon } from '@/components/icon';
+import { NotificationBell } from '@/components/notification-bell';
 import { KocWishlist } from '@/components/koc-wishlist';
 import { ProfileFeed } from '@/components/profile-feed';
 import { GridEmpty, ImageGrid, PersonName, ProfileAvatar, ProfileStat, UnderlineTabs } from '@/components/profile-ui';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
-import { useIsKoc } from '@/hooks/use-account-role';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-client';
 import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
@@ -22,8 +22,7 @@ import { kocKeys } from '@/services/koc-api';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
-import { usernameHandle } from '../../../../src/shared/social/username';
-import { FOLLOW_ENABLED, useFeature } from '@/hooks/use-feature-flags';
+import { useFeature } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
 import { showDialog } from '@/components/app-dialog';
@@ -50,7 +49,6 @@ export function ProfileScreen() {
   // Cuộn xuống thu thanh tab, cuộn lên thì hiện lại.
   const onChromeScroll = useChromeScroll();
   const auth = useAuth();
-  const isKoc = useIsKoc();
   // "Muốn mua" là sản phẩm lưu từ bài KOC: ẩn khi cờ KOC tắt.
   const kocEnabled = useFeature('koc');
   // Admin tắt "Mạng xã hội": trang Cá nhân chỉ còn ảnh, tên và gói (không bài đăng, bạn bè, theo dõi).
@@ -100,7 +98,11 @@ export function ProfileScreen() {
   });
 
   const loadError = (plans.data === undefined ? plans.error : null) ?? (social.data === undefined ? social.error : null);
-  if (loadError) return <ScreenError message={loadError instanceof Error ? loadError.message : t('Không thể tải hồ sơ.')} onRetry={() => { void plans.refetch(); void social.refetch(); }}/>;
+  // Lỗi tải hồ sơ vẫn giữ nút cài đặt (đăng xuất, đổi tài khoản) như khi còn thanh tiêu đề.
+  if (loadError) return <View style={{ flex: 1 }}>
+    <ProfileTopBar/>
+    <ScreenError message={loadError instanceof Error ? loadError.message : t('Không thể tải hồ sơ.')} onRetry={() => { void plans.refetch(); void social.refetch(); }}/>
+  </View>;
   if (plans.data === undefined || social.data === undefined) return <ScreenLoading variant="cards" label={t('Đang tải hồ sơ…')}/>;
 
   const me = social.data.me;
@@ -111,7 +113,6 @@ export function ProfileScreen() {
   const profileLink = me.inviteCode ? webBaseUrl + '/ban-be?invite=' + encodeURIComponent(me.inviteCode) : null;
   const busy = uploadAvatar.isPending || deleteAvatar.isPending;
   const avatarError = uploadAvatar.error ?? deleteAvatar.error;
-  const following = social.data.following ?? [];
   // Outfit chỉ lên trang cá nhân khi đã chia sẻ (bạn bè / nhóm); outfit riêng tư vẫn ở tab Outfit.
   const policies = social.data.policies ?? [];
   const sharedOutfits = outfitItems.filter((item) => (policies.find((policy) => policy.outfitId === item.id)?.visibility ?? me.defaultVisibility) !== 'private');
@@ -139,33 +140,24 @@ export function ProfileScreen() {
     scrollEventThrottle={16}
     onScroll={(event) => { onChromeScroll(event); loadMoreOnScroll(event); }}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh}/>}>
-    <Animated.View entering={FadeIn.duration(220)} style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, gap: spacing.md }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.lg }}>
-        <PressableScale
-          accessibilityRole="imagebutton"
-          accessibilityLabel={t('Ảnh đại diện')}
-          accessibilityHint={t('Mở để xem, đổi ảnh đại diện hoặc lấy mã QR')}
-          scaleTo={0.92}
-          onPress={() => setViewerOpen(true)}>
-          <ProfileAvatar path={me.avatar} size={AVATAR_SIZE}/>
-          <View pointerEvents="none" style={{ position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary, borderWidth: 2, borderColor: colors.background }}>
-            <AppIcon name="edit" size={12} color={colors.onBrand}/>
-          </View>
-        </PressableScale>
-        {socialOn && <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around' }}>
-          <ProfileStat value={postCount} label={t('Bài đăng')} onPress={() => setTab('posts')}/>
-          {/* KOL/KOC chỉ thấy tổng số người theo dõi, không có danh sách. */}
-          {isCreator
-            ? FOLLOW_ENABLED && <ProfileStat value={social.data.followerCount ?? 0} label={t('Người theo dõi')}/>
-            : <ProfileStat value={social.data.friends.length} label={t('Bạn bè')} onPress={() => router.navigate({ pathname: '/(tabs)/friends', params: { mode: 'friends' } })}/>}
-          {FOLLOW_ENABLED && (!isKoc || following.length > 0) && <ProfileStat value={following.length} label={t('Đang theo dõi')} onPress={() => router.push('/follows')}/>}
-        </View>}
-      </View>
+    <ProfileTopBar/>
+    {/* Ảnh đại diện, tên và số bài đăng căn giữa (theo bản vẽ Figma). */}
+    <Animated.View entering={FadeIn.duration(220)} style={{ paddingHorizontal: spacing.md, gap: spacing.sm, alignItems: 'center' }}>
+      <PressableScale
+        accessibilityRole="imagebutton"
+        accessibilityLabel={t('Ảnh đại diện')}
+        accessibilityHint={t('Mở để xem, đổi ảnh đại diện hoặc lấy mã QR')}
+        scaleTo={0.92}
+        onPress={() => setViewerOpen(true)}>
+        <ProfileAvatar path={me.avatar} size={AVATAR_SIZE}/>
+        <View pointerEvents="none" style={{ position: 'absolute', right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary, borderWidth: 2, borderColor: colors.background }}>
+          <AppIcon name="edit" size={12} color={colors.onBrand}/>
+        </View>
+      </PressableScale>
 
-      <View style={{ gap: 2 }}>
-        <PersonName person={{ name, creator: isCreator }}/>
-        {usernameHandle(me.username) && <AppText variant="subhead" numberOfLines={1}>{usernameHandle(me.username)}</AppText>}
-      </View>
+      <PersonName person={{ name, creator: isCreator }}/>
+
+      {socialOn && <ProfileStat align="center" value={postCount} label={t('Bài đăng')} onPress={() => setTab('posts')}/>}
 
       {/* Không hiện chip vai trò/gói (giống web); gói đăng ký vào từ Cài đặt. */}
 
@@ -229,4 +221,21 @@ export function ProfileScreen() {
       ])}
     />
   </ScrollView>;
+}
+
+/** Đầu trang Cá nhân: chuông thông báo và nút cài đặt ở góc phải (không còn thanh tiêu đề). */
+function ProfileTopBar() {
+  const brand = useBrandColors();
+  const router = useRouter();
+  return <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.sm }}>
+    <NotificationBell/>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('Cài đặt tài khoản')}
+      hitSlop={8}
+      onPress={() => router.push('/settings')}
+      style={({ pressed }) => ({ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+      <AppIcon name="gear" size={24} color={brand.primary}/>
+    </Pressable>
+  </View>;
 }

@@ -5,18 +5,17 @@ import { View } from 'react-native';
 
 import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
-import { FitsyWordmark } from '@/components/fitsy-mark';
 import { NotificationsSheet } from '@/components/notifications-sheet';
 import { filterNotifications, useNotificationPrefs } from '@/hooks/use-notification-prefs';
 import { PressableScale } from '@/components/pressable-scale';
 import { apiRequest } from '@/services/api-client';
-import { spacing, useBrandColors, useColors } from '@/theme';
+import { useBrandColors, useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
 import { useFeature } from '@/hooks/use-feature-flags';
 
-/** Header của các tab chính: chữ Fitsy và chuông thông báo. */
-export function AppHeader() {
+/** Chuông thông báo (kèm số chưa đọc và bảng thông báo). Nằm ở đầu tab Cá nhân, cạnh nút cài đặt. */
+export function NotificationBell() {
   const colors = useColors();
   const brand = useBrandColors();
   const router = useRouter();
@@ -41,23 +40,21 @@ export function AppHeader() {
     else router.push('/polls');
   };
 
+  if (!socialOn) return null;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.md }}>
-      <FitsyWordmark size={32} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
-        {socialOn && <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={unread ? t('Thông báo, {0} chưa đọc', unread) : t('Thông báo')}
-          hitSlop={8}
-          scaleTo={0.88}
-          style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
-          onPress={() => { setNotificationsOpen(true); void social.refetch(); }}>
-          <AppIcon name="bell" size={26} color={brand.primary} />
-          {unread > 0 && <View style={{ position: 'absolute', top: 2, right: 2, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.sparkle, borderWidth: 2, borderColor: colors.background }}>
-            <AppText selectable={false} style={{ fontSize: 10, lineHeight: 12, fontWeight: '800', color: colors.onBrand }}>{unread > 9 ? '9+' : unread}</AppText>
-          </View>}
-        </PressableScale>}
-      </View>
+    <>
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={unread ? t('Thông báo, {0} chưa đọc', unread) : t('Thông báo')}
+        hitSlop={8}
+        scaleTo={0.88}
+        style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+        onPress={() => { setNotificationsOpen(true); void social.refetch(); }}>
+        <AppIcon name="bell" size={26} color={brand.primary} />
+        {unread > 0 && <View style={{ position: 'absolute', top: 2, right: 2, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.sparkle, borderWidth: 2, borderColor: colors.background }}>
+          <AppText selectable={false} style={{ fontSize: 10, lineHeight: 12, fontWeight: '800', color: colors.onBrand }}>{unread > 9 ? '9+' : unread}</AppText>
+        </View>}
+      </PressableScale>
       <NotificationsSheet
         visible={notificationsOpen}
         notifications={notifications}
@@ -65,6 +62,6 @@ export function AppHeader() {
         onOpenFriends={openFriends}
         onOpenPolls={openPolls}
       />
-    </View>
+    </>
   );
 }

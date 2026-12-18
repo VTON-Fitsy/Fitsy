@@ -594,8 +594,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         ? t('Tích ô đồng ý ở trên để tạo outfit.')
         : null;
 
-  // Thứ tự theo đúng các bước: ảnh + món đã chọn, (có kết quả thì) thao tác với kết quả, chọn đồ, tạo.
-  // Nút Tạo được ghim ở đáy màn, luôn thấy được; ô đồng ý dùng ảnh nằm ngay trên nút.
+  // Thứ tự theo bản vẽ Figma: ảnh + món đã chọn (có kết quả thì nút tạo góc sau), tùy chọn ảnh, ô đồng ý,
+  // thẻ ảnh của bạn, gợi ý thời tiết, chọn đồ. Nút Tạo được ghim ở đáy màn, luôn thấy được.
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
   <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEventThrottle={16} onScroll={onChromeScroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -618,7 +618,15 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           ? <OutfitAngles
               front={preview}
               back={latestFront ? latestBack?.imageUrl : null}
-              onPressImage={(uri, angle) => router.push({ pathname: '/image-viewer', params: { uri, title: !latestFront ? t('Ảnh toàn thân') : angle === 'back' ? t('Outfit · góc sau') : t('Outfit · góc trước') } })}
+              onPressImage={(uri, angle) => latestFront
+                // Đã có kết quả: mở màn xem outfit (so sánh trước/sau của góc trước, góc sau, nút chia sẻ).
+                ? router.push({ pathname: '/compare', params: {
+                    after: latestFront.imageUrl,
+                    ...(personItem ? { before: personItem.imageUrl } : {}),
+                    ...(latestBack ? { back: latestBack.imageUrl } : {}),
+                    angle,
+                  } })
+                : router.push({ pathname: '/image-viewer', params: { uri, title: t('Ảnh toàn thân') } })}
               overlay={generate.isPending
                 ? <DotMatrixRingLoader key={generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? t('Đang tạo góc sau') : t('Đang tạo outfit')}/>
                 : revealFrom ? <RevealOverlay key={revealFrom} from={revealFrom} onDone={clearReveal}/> : null}
@@ -630,34 +638,41 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
             </Pressable>}
       </View>
     </View>
-    {latestFront && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-      {personItem && <AppButton title={t('Trước / Sau')} variant="secondary" compact style={{ flex: 1 }}
-        onPress={() => router.push({ pathname: '/compare', params: { before: personItem.imageUrl, after: latestFront.imageUrl } })}/>}
-      <AppButton title={t('Chia sẻ')} icon="link" variant="secondary" compact style={{ flex: 1 }}
-        onPress={() => router.push({ pathname: '/share-card', params: { uri: latestFront.imageUrl } })}/>
-      {/* Góc sau chỉ tạo sau khi góc trước của lần này thành công: góc trước vừa lỗi thì ẩn,
-          không tạo góc sau dựa trên ảnh góc trước của bộ cũ. */}
-      {!(generate.isError && generate.variables === 'front') && <AppButton title={t('Góc sau')} variant="secondary" compact style={{ flex: 1 }} loading={generate.isPending && generate.variables === 'back'} disabled={generate.isPending || tryOnPaused || totalSelected === 0 || !privacyConsent} onPress={() => startGenerate('back')}/>}
-    </View>}
-    {features.recommendations && <WeatherCard
-      garments={garmentItems}
-      garmentsComplete={!hasNextPage}
-      onNeedGarments={requestAllGarments}
-      maxItems={maxSelected}
-      occasion={occasion}
-      onOccasionChange={setOccasion}
-      onWeatherChange={setCurrentWeather}
-      onOpenWardrobe={onOpenWardrobe}
-      onApply={(ids) => {
-        // Có món từ bài KOC: giữ khay, chỉ thay phần món trong tủ cho vừa bộ.
-        const fitted = fitAroundKoc(ids, maxSelected);
-        if (kocCount > 0 && fitted.length === 0) {
-          setNotice({ tone: 'info', text: t('Bộ đã đủ món từ bài KOC. Bỏ bớt một món KOC để dùng bộ gợi ý.') });
-          return;
-        }
-        setSelected(fitted);
-        setNotice({ tone: 'success', text: kocCount > 0 ? t('Đã chọn bộ gợi ý thời tiết, giữ món từ bài KOC.') : t('Đã chọn bộ gợi ý thời tiết.') });
-      }}/>}
+    {/* Có góc trước: nút tạo góc sau ngay dưới ảnh. So sánh trước/sau và chia sẻ nằm trong màn xem ảnh (bấm vào ảnh).
+        Góc trước vừa lỗi thì ẩn, không tạo góc sau dựa trên ảnh góc trước của bộ cũ. */}
+    {latestFront && !(generate.isError && generate.variables === 'front') && <AppButton
+      title={latestBack ? t('Tạo lại góc sau') : t('Tạo góc sau')}
+      variant="secondary"
+      loading={generate.isPending && generate.variables === 'back'}
+      disabled={generate.isPending || tryOnPaused || totalSelected === 0 || !privacyConsent}
+      onPress={() => startGenerate('back')}/>}
+    {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? t('Hãy đăng ký thêm để tiếp tục tạo ảnh.') : mutationError instanceof Error ? mutationError.message : t('Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.')}/>}
+    {exhausted && <AppButton title={t('Xem các gói đăng ký')} variant="secondary" onPress={() => router.push('/plans')}/>}
+    {notice && <Notice key={notice.text} tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} autoHideMs={notice.tone === 'success' ? 4000 : 7000}/>}
+    {/* Tùy chọn ảnh, giống web: giữ dáng riêng cho góc trước/sau. */}
+    <View style={{ gap: spacing.xs }}>
+      <AppText variant="caption" style={{ fontWeight: '700', letterSpacing: 0.6, color: colors.secondaryLabel }}>{t('TÙY CHỌN ẢNH')}</AppText>
+      <View style={{ borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row' }}>
+          <OptionToggle label={t('Giữ dáng trước')} checked={preservePoseFront} onToggle={() => setPreservePoseFront((value) => !value)} style={{ flex: 1 }}/>
+          <View style={{ width: 1, marginVertical: spacing.sm, backgroundColor: colors.separator }}/>
+          <OptionToggle label={t('Giữ dáng sau')} checked={preservePoseBack} onToggle={() => setPreservePoseBack((value) => !value)} style={{ flex: 1 }}/>
+        </View>
+      </View>
+    </View>
+    {/* Ô đồng ý dùng ảnh: ngay dưới tùy chọn ảnh, tách khỏi thẻ "Ảnh của bạn". */}
+    {personItem && <Pressable
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: privacyConsent }}
+      accessibilityLabel={t('Đồng ý dùng ảnh để tạo outfit AI')}
+      hitSlop={{ top: 6, bottom: 6 }}
+      onPress={() => { haptic.select(); setPrivacyConsent((value) => !value); }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 44, paddingHorizontal: spacing.md }}>
+      <Animated.View key={privacyConsent ? 'on' : 'off'} entering={privacyConsent ? ZoomIn.duration(180) : FadeIn.duration(120)}>
+        <AppIcon name={privacyConsent ? 'checkboxOn' : 'checkboxOff'} size={22} color={privacyConsent ? brand.primary : colors.secondaryLabel}/>
+      </Animated.View>
+      <AppText variant="caption" style={{ flex: 1, color: colors.label }}>{t('Đồng ý dùng ảnh để tạo outfit AI')}</AppText>
+    </Pressable>}
     {/* Luôn có chỗ đổi/tải ảnh toàn thân, kể cả khi ô bên trên đang hiện ảnh kết quả cũ. */}
     <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -685,18 +700,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         icon="camera"
         variant="secondary"
         onPress={() => router.push({ pathname: '/live-preview', params: selectedGarmentIds[0] ? { garmentId: selectedGarmentIds[0] } : {} })}/>}
-      {personItem && <Pressable
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: privacyConsent }}
-        accessibilityLabel={t('Đồng ý dùng ảnh để tạo outfit AI')}
-        hitSlop={{ top: 6, bottom: 6 }}
-        onPress={() => { haptic.select(); setPrivacyConsent((value) => !value); }}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 36 }}>
-        <Animated.View key={privacyConsent ? 'on' : 'off'} entering={privacyConsent ? ZoomIn.duration(180) : FadeIn.duration(120)}>
-          <AppIcon name={privacyConsent ? 'checkboxOn' : 'checkboxOff'} size={22} color={privacyConsent ? brand.primary : colors.secondaryLabel}/>
-        </Animated.View>
-        <AppText variant="caption" style={{ flex: 1, color: colors.label }}>{t('Đồng ý dùng ảnh để tạo outfit AI')}</AppText>
-      </Pressable>}
       {personHistory.data && <PersonImageHistoryStrip
         items={personHistory.data.items}
         max={personHistory.data.max}
@@ -705,9 +708,25 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         onSelect={(item) => startHistoryAction(() => activatePerson.mutate(item))}
         onDelete={(item) => startHistoryAction(() => deleteHistory.mutate(item))}/>}
     </View>
-    {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? t('Hãy đăng ký thêm để tiếp tục tạo ảnh.') : mutationError instanceof Error ? mutationError.message : t('Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.')}/>}
-    {exhausted && <AppButton title={t('Xem các gói đăng ký')} variant="secondary" onPress={() => router.push('/plans')}/>}
-    {notice && <Notice key={notice.text} tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} autoHideMs={notice.tone === 'success' ? 4000 : 7000}/>}
+    {features.recommendations && <WeatherCard
+      garments={garmentItems}
+      garmentsComplete={!hasNextPage}
+      onNeedGarments={requestAllGarments}
+      maxItems={maxSelected}
+      occasion={occasion}
+      onOccasionChange={setOccasion}
+      onWeatherChange={setCurrentWeather}
+      onOpenWardrobe={onOpenWardrobe}
+      onApply={(ids) => {
+        // Có món từ bài KOC: giữ khay, chỉ thay phần món trong tủ cho vừa bộ.
+        const fitted = fitAroundKoc(ids, maxSelected);
+        if (kocCount > 0 && fitted.length === 0) {
+          setNotice({ tone: 'info', text: t('Bộ đã đủ món từ bài KOC. Bỏ bớt một món KOC để dùng bộ gợi ý.') });
+          return;
+        }
+        setSelected(fitted);
+        setNotice({ tone: 'success', text: kocCount > 0 ? t('Đã chọn bộ gợi ý thời tiết, giữ món từ bài KOC.') : t('Đã chọn bộ gợi ý thời tiết.') });
+      }}/>}
     {kocTrayId && <KocTray
       kocName={kocTrayPost?.owner.name ?? null}
       loading={kocPost.isPending}
@@ -796,17 +815,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
             }}
             ListFooterComponent={!searchTerm && garments.hasNextPage ? <Pressable accessibilityRole="button" onPress={() => void garments.fetchNextPage()} disabled={garments.isFetchingNextPage} style={{ width: GARMENT_CARD_WIDTH, height: '100%', alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}><AppText variant="headline" style={{ textAlign: 'center', color: brand.primary }}>{garments.isFetchingNextPage ? t('Đang tải…') : t('Tải thêm')}</AppText></Pressable> : undefined}
           />}
-    </View>
-    {/* Tùy chọn ảnh, giống web: giữ dáng riêng cho góc trước/sau. */}
-    <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption" style={{ fontWeight: '700', letterSpacing: 0.6, color: colors.secondaryLabel }}>{t('TÙY CHỌN ẢNH')}</AppText>
-      <View style={{ borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, overflow: 'hidden' }}>
-        <View style={{ flexDirection: 'row' }}>
-          <OptionToggle label={t('Giữ dáng trước')} checked={preservePoseFront} onToggle={() => setPreservePoseFront((value) => !value)} style={{ flex: 1 }}/>
-          <View style={{ width: 1, marginVertical: spacing.sm, backgroundColor: colors.separator }}/>
-          <OptionToggle label={t('Giữ dáng sau')} checked={preservePoseBack} onToggle={() => setPreservePoseBack((value) => !value)} style={{ flex: 1 }}/>
-        </View>
-      </View>
     </View>
   </ScrollView>
   <View style={{ gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.md, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.separator }}>

@@ -32,6 +32,7 @@ const icons = {
   cloudOff: { ios: 'wifi.exclamationmark', android: 'cloud_off', web: 'cloud_off' },
   chevronLeft: { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  triangleDown: { ios: 'arrowtriangle.down.fill', android: 'arrow_drop_down', web: 'arrow_drop_down' },
   moon: { ios: 'moon.fill', android: 'dark_mode', web: 'dark_mode' },
   download: { ios: 'square.and.arrow.down', android: 'download', web: 'download' },
   info: { ios: 'info.circle', android: 'info', web: 'info' },
