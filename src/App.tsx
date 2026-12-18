@@ -8,6 +8,7 @@ import { ServerWakeNotice } from './shared/components/ServerWakeNotice'
 import { MobileNavigation, QuickActionSheet } from './shared/layout/MobileNavigation'
 import type { PersonPanelHandle } from './features/fitting-room/PersonPanel'
 import { useTryOnGeneration } from './features/fitting-room/useTryOnGeneration'
+import { useSelectionPersistence } from './features/fitting-room/useSelectionPersistence'
 import { usePlanStatus } from './features/plans/usePlanStatus'
 import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailable, type AppView } from './navigation'
 import { authApi } from './services/auth-api'
@@ -113,6 +114,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [livePreviewEnabled, setLivePreviewEnabled] = useState(false)
   const entitlements = plan.snapshot?.current.entitlements ?? FREE_ENTITLEMENTS
   const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits', entitlements.savedOutfits)
+  useSelectionPersistence(user.id)
   // Đồ trong tủ cộng món tạm từ bài KOC (khay "Từ bài KOC").
   const selectedCount = selectedItemCount({ outfit, kocSelected })
   const selectionLimit = useFittingRoomStore((state) => state.selectionLimit)

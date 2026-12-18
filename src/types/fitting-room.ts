@@ -108,7 +108,7 @@ export type SavedOutfit = {
 /** Một món trong khay "Từ bài KOC": luôn có sản phẩm đang bán và có ảnh. */
 export type KocTrayItem = KocFeedItem & { product: KocFeedProduct & { imageUrl: string } }
 
-/** Khay món tạm từ bài KOC trong phòng thử. Không ghi vào tủ đồ, mất khi tải lại trang. */
+/** Khay món tạm từ bài KOC trong phòng thử. Không ghi vào tủ đồ; món đang chọn được nhớ trên trình duyệt (useSelectionPersistence). */
 export type KocTray = {
   postId: string
   kocName: string

@@ -49,6 +49,37 @@ export async function clearPendingExtract(userId: string) {
   await authStorage.removeItem(pendingExtractKey(userId)).catch(() => undefined);
 }
 
+/** Món đang chọn ở phòng thử (đồ trong tủ và món từ bài KOC), nhớ theo tài khoản để mở lại app không mất. */
+export type TryOnSelection = {
+  garmentIds: string[];
+  koc: { postId: string; positions: number[]; credit: boolean } | null;
+};
+const tryOnSelectionKey = (userId: string) => 'fitsy.try-on-selection.' + userId;
+
+export async function readTryOnSelection(userId: string): Promise<TryOnSelection | null> {
+  const raw = await authStorage.getItem(tryOnSelectionKey(userId)).catch(() => null);
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<TryOnSelection>;
+    if (!Array.isArray(value.garmentIds)) return null;
+    const garmentIds = value.garmentIds.filter((id): id is string => typeof id === 'string');
+    const koc = value.koc && typeof value.koc.postId === 'string' && Array.isArray(value.koc.positions)
+      ? { postId: value.koc.postId, positions: value.koc.positions.filter((p): p is number => Number.isInteger(p)), credit: value.koc.credit !== false }
+      : null;
+    return garmentIds.length || koc?.positions.length ? { garmentIds, koc } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeTryOnSelection(userId: string, value: TryOnSelection) {
+  await authStorage.setItem(tryOnSelectionKey(userId), JSON.stringify(value)).catch(() => undefined);
+}
+
+export async function clearTryOnSelection(userId: string) {
+  await authStorage.removeItem(tryOnSelectionKey(userId)).catch(() => undefined);
+}
+
 const WEATHER_CITY_KEY = 'fitsy.weather-city';
 
 export async function readWeatherCity(): Promise<string | null> {
