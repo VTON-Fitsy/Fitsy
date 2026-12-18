@@ -263,6 +263,25 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       setNotice({ tone: 'success', text: chosen.hasResults ? t('Đã dùng lại ảnh này, kèm kết quả thử đồ trước đó.') : t('Đã dùng lại ảnh này.') });
     },
   });
+  // Mở lại màn (khởi động lại app): góc trước hiện lại thì chọn lại các món của bộ đó, chỉ khi chưa chọn món nào.
+  const selectionRestoredRef = useRef(false);
+  const restoredFront = results.data?.items.find((result) => result.angle === 'front')?.imageUrl ?? null;
+  useEffect(() => {
+    if (selectionRestoredRef.current || !results.data || !garments.data) return;
+    selectionRestoredRef.current = true;
+    if (!restoredFront || selectedRef.current.length > 0 || kocTrayId) return;
+    void apiRequest<{ items: SavedOutfit[] }>('/api/generations/outfits').then((outfits) => {
+      const outfit = outfits.items.find((entry) => entry.frontImageUrl === restoredFront);
+      if (!outfit || selectedRef.current.length > 0) return;
+      setSelected(outfit.garmentIds);
+      const kocPost = outfit.kocItems?.[0]?.postId ?? null;
+      if (kocPost) {
+        setKocTrayId(kocPost);
+        setKocSelected((outfit.kocItems ?? []).map((entry) => entry.position));
+        setCreditInspiration(outfit.inspiration?.credit ?? true);
+      }
+    }).catch(() => undefined);
+  }, [results.data, garments.data, restoredFront, kocTrayId]);
   const deleteHistory = useMutation({
     mutationFn: (item: PersonImageHistoryItem) => apiRequest<PersonImageHistory>(`/api/person-images/${item.id}`, { method: 'DELETE' }),
     onSuccess: (history, removed) => {

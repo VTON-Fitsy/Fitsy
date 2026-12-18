@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyOutfitCustomizations, removeOutfitCustomization } from '../../services/outfit-customizations'
 import { SelectionLimitError, tryOnApi, type GenerationRemix } from '../../services/try-on-api'
 import { PLAN_CHANGED_EVENT } from '../plans/usePlanStatus'
-import { useFittingRoomStore } from '../../store/useFittingRoomStore'
+import { selectedItemCount, useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { MAX_SAVED_OUTFITS, type AngleGenerationState, type CreditStatus, type SavedOutfit, type TryOnAngle, type TryOnResult } from '../../types/fitting-room'
 import { t } from '../../i18n'
 
@@ -11,6 +11,14 @@ const FULL_RELOAD_AFTER_MS = 60_000
 const createInitialState = (): Record<TryOnAngle, AngleGenerationState> => ({
   front: { status: 'idle', result: null, error: null },
   back: { status: 'idle', result: null, error: null },
+})
+
+/** Chờ tủ đồ tải xong (tối đa 30 giây); tủ đồ đã có sẵn thì xong ngay. */
+const waitForGarments = () => new Promise<void>((resolve) => {
+  if (!useFittingRoomStore.getState().isLoadingGarments) { resolve(); return }
+  const done = () => { clearTimeout(timer); unsubscribe(); resolve() }
+  const timer = setTimeout(done, 30_000)
+  const unsubscribe = useFittingRoomStore.subscribe((state) => { if (!state.isLoadingGarments) done() })
 })
 
 export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_OUTFITS) {
@@ -39,6 +47,29 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       ),
     [outfit],
   )
+
+  /**
+   * Chọn lại các món của một bộ đồ đã lưu (đồ trong tủ và món từ bài KOC nếu bài còn hiển thị).
+   * `onlyIfEmpty`: chỉ chọn khi người dùng chưa chọn món nào (mở lại trang sau khi tải lại).
+   */
+  const restoreSelection = useCallback(async (saved: SavedOutfit, onlyIfEmpty = false) => {
+    // Cần danh sách tủ đồ để biết loại của từng món: tải lại trang thì chờ tủ đồ tải xong.
+    await waitForGarments()
+    const store = useFittingRoomStore.getState()
+    if (onlyIfEmpty && selectedItemCount(store) > 0) return
+    store.clearKocTray()
+    store.loadOutfitGarments(saved.garmentIds)
+    const postId = saved.kocItems?.[0]?.postId
+    if (!postId) return
+    try {
+      const post = await tryOnApi.getKocPost(postId)
+      if (onlyIfEmpty && useFittingRoomStore.getState().kocTray) return
+      store.startRemix(post, (saved.kocItems ?? []).map((item) => item.position))
+      store.setInspirationCredit(saved.inspiration?.credit ?? true)
+    } catch {
+      // Bài KOC đã ẩn: giữ các món trong tủ đồ đã chọn lại.
+    }
+  }, [])
 
   const lastFullLoad = useRef(0)
   const refreshHistory = useCallback(async () => {
@@ -88,6 +119,10 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
         setHistory(applyOutfitCustomizations(outfits))
         setCreditStatus(credits)
         lastFullLoad.current = Date.now()
+        // Tải lại trang: góc trước hiện lại thì chọn lại luôn các món của bộ đó để tạo góc sau ngay.
+        const front = results.find((result) => result.angle === 'front')
+        const saved = front ? outfits.find((outfit) => outfit.frontImageUrl === front.imageUrl) : undefined
+        if (saved) void restoreSelection(saved, true)
       })
       .catch((error: unknown) => {
         if (active) setHistoryError(error instanceof Error ? error.message : t('Không thể tải dữ liệu kết quả.'))
@@ -98,7 +133,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       window.removeEventListener('focus', syncHistory)
       document.removeEventListener('visibilitychange', syncHistory)
     }
-  }, [enabled])
+  }, [enabled, restoreSelection])
 
   const runAngle = useCallback(async (angle: TryOnAngle, ids: string[], remixItems: GenerationRemix | null) => {
     setStates((current) => ({
@@ -204,22 +239,6 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     setHistory((current) =>
       current.map((outfit) => (outfit.id === id ? { ...outfit, ...updates } : outfit)),
     )
-  }, [])
-
-  /** Chọn lại các món của một bộ đồ đã lưu (đồ trong tủ và món từ bài KOC nếu bài còn hiển thị). */
-  const restoreSelection = useCallback(async (saved: SavedOutfit) => {
-    const store = useFittingRoomStore.getState()
-    store.clearKocTray()
-    store.loadOutfitGarments(saved.garmentIds)
-    const postId = saved.kocItems?.[0]?.postId
-    if (!postId) return
-    try {
-      const post = await tryOnApi.getKocPost(postId)
-      store.startRemix(post, (saved.kocItems ?? []).map((item) => item.position))
-      store.setInspirationCredit(saved.inspiration?.credit ?? true)
-    } catch {
-      // Bài KOC đã ẩn: giữ các món trong tủ đồ đã chọn lại.
-    }
   }, [])
 
   return {
