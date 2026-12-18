@@ -14,6 +14,7 @@ export function AppButton({
   disabled = false,
   variant = 'primary',
   icon,
+  compact = false,
   style,
 }: {
   title: string;
@@ -24,6 +25,8 @@ export function AppButton({
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'destructive';
   icon?: AppIconName;
+  /** Nút thấp, chữ nhỏ hơn, dùng khi nhiều nút nằm chung một hàng. */
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const colors = useColors();
@@ -40,10 +43,10 @@ export function AppButton({
       onPress={onPress ? () => { haptic.light(); onPress(); } : undefined}
       scaleTo={0.96}
       style={[{
-        minHeight: 52,
+        minHeight: compact ? 44 : 52,
         alignItems: 'center',
         justifyContent: 'center',
-        paddingHorizontal: spacing.md,
+        paddingHorizontal: compact ? spacing.xs : spacing.md,
         backgroundColor,
         borderRadius: radius.full,
         borderCurve: 'continuous',
@@ -56,7 +59,7 @@ export function AppButton({
         {loading
           ? <ActivityIndicator color={textColor as string}/>
           : icon && <AppIcon name={icon} size={20} color={textColor}/>}
-        {(!loading || loadingTitle) && <AppText selectable={false} variant="headline" numberOfLines={1} style={{ color: textColor, flexShrink: 1 }}>{loading && loadingTitle ? loadingTitle : title}</AppText>}
+        {(!loading || loadingTitle) && <AppText selectable={false} variant={compact ? 'subhead' : 'headline'} numberOfLines={1} style={{ color: textColor, flexShrink: 1, ...(compact ? { fontWeight: '700', fontSize: 15 } : null) }}>{loading && loadingTitle ? loadingTitle : title}</AppText>}
       </View>
     </PressableScale>
   );

@@ -36,7 +36,7 @@ export function SavedLooks({ looks, garments, complete = true, onApply, onRemove
 
   return (
     <View style={{ gap: spacing.xs }}>
-      <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700', fontSize: 11, letterSpacing: 0.3 }}>{t('BỘ ĐÃ LƯU')}</AppText>
+      <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700', fontSize: 11, letterSpacing: 0.3 }}>{t('BỘ ĐÃ LƯU')} · {usable.length}</AppText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}>
         {usable.map(({ look, items }) => {
           const names = items.map((item) => item.name).join(', ');
