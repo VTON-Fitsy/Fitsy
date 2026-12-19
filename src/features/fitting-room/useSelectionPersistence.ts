@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { readStoredValue, storageKeys, writeStoredValue } from '../../services/local-storage-keys'
 import { tryOnApi } from '../../services/try-on-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
+import { isSampleLookId } from '../../shared/sample-closet/catalog'
 import type { OutfitSelection } from '../../types/fitting-room'
 
 /** Món đang chọn ở phòng thử, lưu trên trình duyệt theo tài khoản để tải lại trang không mất. */
 type StoredSelection = {
   garmentIds: string[]
   koc: { postId: string; positions: number[]; credit: boolean } | null
+  /** Bộ phối sẵn của Tủ đồ mẫu (mặc riêng, không kèm món khác). */
+  look?: string | null
 }
 
 const garmentIdsOf = (outfit: OutfitSelection) =>
@@ -23,7 +26,8 @@ export const readStoredSelection = (userId: string): StoredSelection | null => {
     const koc = value.koc && typeof value.koc.postId === 'string' && Array.isArray(value.koc.positions)
       ? { postId: value.koc.postId, positions: value.koc.positions.filter((p): p is number => Number.isInteger(p)), credit: value.koc.credit !== false }
       : null
-    return garmentIds.length || koc?.positions.length ? { garmentIds, koc } : null
+    const look = isSampleLookId(value.look) ? value.look : null
+    return garmentIds.length || koc?.positions.length || look ? { garmentIds, koc, look } : null
   } catch {
     return null
   }
@@ -36,6 +40,7 @@ const writeSelection = (userId: string) => {
     koc: state.kocTray && state.kocSelected.length
       ? { postId: state.kocTray.postId, positions: state.kocSelected, credit: state.inspirationCredit }
       : null,
+    look: state.sampleLook,
   }
   writeStoredValue(storageKeys.fittingSelection(userId), JSON.stringify(value))
 }
@@ -56,6 +61,7 @@ export function useSelectionPersistence(userId: string) {
     if (!stored) { setSavingFor(userId); return }
     const store = useFittingRoomStore.getState()
     store.clearKocTray()
+    if (stored.look) { store.setSampleLook(stored.look); setSavingFor(userId); return }
     store.loadOutfitGarments(stored.garmentIds)
     if (!stored.koc?.positions.length) { setSavingFor(userId); return }
     const koc = stored.koc
@@ -74,7 +80,8 @@ export function useSelectionPersistence(userId: string) {
     writeSelection(userId)
     return useFittingRoomStore.subscribe((state, previous) => {
       if (state.outfit !== previous.outfit || state.kocTray !== previous.kocTray
-        || state.kocSelected !== previous.kocSelected || state.inspirationCredit !== previous.inspirationCredit) {
+        || state.kocSelected !== previous.kocSelected || state.inspirationCredit !== previous.inspirationCredit
+        || state.sampleLook !== previous.sampleLook) {
         writeSelection(userId)
       }
     })

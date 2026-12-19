@@ -1,5 +1,4 @@
 import type { SharedPollStore } from '../social/shared-poll-store.js'
-import type { Closet } from '../starter/closet.js'
 import type { PersonImageHistoryRecord, PersonImageRecord } from './person-image.js'
 import type { OutfitInspirationSource, SavedOutfitRecord } from './saved-outfit.js'
 import type { SavedLookRecord, WornDayRecord } from './saved-look.js'
@@ -24,8 +23,6 @@ export type RecommendationImpression = { vibe: string; shown: number; outfitIds:
 
 export interface UserDataRepository {
   readonly publicPolls: SharedPollStore
-  getStarterCloset(userId: string): MaybePromise<Closet>
-  saveStarterCloset(userId: string, ids: string[], revision: number): MaybePromise<boolean>
   getPersonImage(userId: string): MaybePromise<PersonImageRecord | null>
   /**
    * Đặt ảnh toàn thân mới làm ảnh đang dùng. Kết quả thử đồ của ảnh cũ được chụp lại vào

@@ -4,6 +4,7 @@ import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { type AngleGenerationState, type Garment, type TryOnAngle } from '../../types/fitting-room'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { thumbnailUrl } from '../../services/image-url'
+import { sampleLookImagePath } from '../../shared/sample-closet/catalog'
 import { DotMatrixRingLoader } from './DotMatrixRingLoader'
 import { t } from '../../i18n'
 
@@ -107,7 +108,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
     .map((id) => garments.find((garment) => garment.id === id))
     .filter((garment): garment is Garment => garment !== undefined)
   const kocItems = kocTray ? kocTray.items.filter((item) => kocSelected.includes(item.position)) : []
-  const selectedTotal = selected.length + kocItems.length
+  const sampleLook = useFittingRoomStore((state) => state.sampleLook)
+  const setSampleLook = useFittingRoomStore((state) => state.setSampleLook)
+  const selectedTotal = selected.length + kocItems.length + (sampleLook ? 1 : 0)
 
   return (
     <section className="flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] border border-black/[0.06] bg-[#eae7de]/70 shadow-[0_20px_50px_rgba(23,33,29,0.06)] backdrop-blur-md dark:border-white/10 dark:bg-panel/95 lg:h-full lg:min-h-0">
@@ -289,6 +292,26 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                 </button>
               </div>
             ))}
+            {sampleLook && (
+              <div className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-sage-300 bg-white/85 p-1.5 pr-3 text-xs font-bold text-ink shadow-2xs backdrop-blur-sm dark:border-white/15 dark:bg-white/[0.06]">
+                <div className="size-9 overflow-hidden rounded-xl bg-[#f4f2ec] p-0.5 dark:bg-white/[0.08]">
+                  <img src={sampleLookImagePath(sampleLook)} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate max-w-32 text-[11px] font-bold text-ink">{t('Bộ phối sẵn')}</p>
+                  <p className="text-[9px] font-bold text-ink/50">{t('Từ Tủ đồ mẫu')}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSampleLook(null)}
+                  className="grid size-6 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600"
+                  aria-label={t('Bỏ {0} khỏi bộ đồ', t('Bộ phối sẵn'))}
+                  title={t('Bỏ món này')}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-xs text-ink/40 py-1">{t('Chưa có món nào được chọn. Hãy chuẩn bị đồ trong tủ đồ.')}</p>

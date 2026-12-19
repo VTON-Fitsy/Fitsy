@@ -65,9 +65,9 @@ const toTrayItems = (post: KocFeedPost): KocTrayItem[] =>
 
 const sortPositions = (positions: number[]) => [...positions].sort((a, b) => a - b)
 
-/** Tổng số món sẽ gửi đi: đồ trong tủ cộng món từ bài KOC. */
-export const selectedItemCount = (state: Pick<FittingRoomState, 'outfit' | 'kocSelected'>) =>
-  selectedGarmentCount(state.outfit) + state.kocSelected.length
+/** Tổng số món sẽ gửi đi: đồ trong tủ cộng món từ bài KOC (bộ phối sẵn tính một món). */
+export const selectedItemCount = (state: Pick<FittingRoomState, 'outfit' | 'kocSelected'> & { sampleLook?: string | null }) =>
+  selectedGarmentCount(state.outfit) + state.kocSelected.length + (state.sampleLook ? 1 : 0)
 
 type FittingRoomState = {
   activeCategory: GarmentCategory
@@ -87,6 +87,12 @@ type FittingRoomState = {
   inspirationCredit: boolean
   /** Số món tối đa mỗi lần tạo theo gói hiện tại (không vượt MAX_SELECTED_GARMENTS). */
   selectionLimit: number
+  /**
+   * "Bộ phối sẵn" của Tủ đồ mẫu đang chọn (ảnh cả bộ). Mặc riêng: chọn bộ thì bỏ các món đang chọn,
+   * chọn món trong tủ hoặc từ bài KOC thì bỏ bộ.
+   */
+  sampleLook: string | null
+  setSampleLook: (lookId: string | null) => void
   setActiveCategory: (category: GarmentCategory) => void
   setGarments: (garments: Garment[]) => void
   addGarment: (garment: Garment) => void
@@ -129,6 +135,10 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
   kocSelected: [],
   inspirationCredit: true,
   selectionLimit: MAX_SELECTED_GARMENTS,
+  sampleLook: null,
+  setSampleLook: (sampleLook) => set(sampleLook
+    ? { sampleLook, outfit: emptyOutfit, kocTray: null, kocSelected: [], inspirationCredit: true }
+    : { sampleLook: null }),
   setActiveCategory: (activeCategory) => set({ activeCategory }),
   setGarments: (garments) => set({ garments }),
   addGarment: (garment) =>
@@ -154,8 +164,9 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
     set((state) => {
       if (category === 'accessories') {
         const isSelected = state.outfit.accessories.includes(garmentId)
-        if (!isSelected && selectedItemCount(state) >= state.selectionLimit) return state
+        if (!isSelected && selectedItemCount({ ...state, sampleLook: null }) >= state.selectionLimit) return state
         return {
+          sampleLook: isSelected ? state.sampleLook : null,
           outfit: {
             ...state.outfit,
             accessories: isSelected
@@ -169,7 +180,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
       const cleared = clearConflicts(state.outfit, category)
       const kocSelected = withoutKocConflicts(state.kocTray, state.kocSelected, category)
       if (!cleared[category] && selectedGarmentCount(cleared) + kocSelected.length >= state.selectionLimit) return state
-      return { outfit: { ...cleared, [category]: garmentId }, kocSelected }
+      return { outfit: { ...cleared, [category]: garmentId }, kocSelected, sampleLook: null }
     }),
   clearSelection: (category) =>
     set((state) => ({
@@ -204,7 +215,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
         if (isLoaded) kocSelected = withoutKocConflicts(state.kocTray, kocSelected, garment.category)
       }
       const room = Math.max(0, state.selectionLimit - selectedGarmentCount(nextOutfit))
-      return { outfit: nextOutfit, kocSelected: kocSelected.slice(0, room) }
+      return { outfit: nextOutfit, kocSelected: kocSelected.slice(0, room), sampleLook: null }
     }),
   setLoadingGarments: (isLoadingGarments) => set({ isLoadingGarments }),
   setWardrobeError: (wardrobeError) => set({ wardrobeError }),
@@ -236,7 +247,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
         outfit = nextOutfit
         kocSelected = [...kocSelected, item.position]
       }
-      return { kocTray: tray, kocSelected: sortPositions(kocSelected), outfit, inspirationCredit: true }
+      return { kocTray: tray, kocSelected: sortPositions(kocSelected), outfit, inspirationCredit: true, sampleLook: null }
     }),
   toggleKocItem: (position) => {
     let accepted = true
@@ -252,7 +263,7 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
         accepted = false
         return state
       }
-      return { outfit, kocSelected: sortPositions([...kocSelected, position]) }
+      return { outfit, kocSelected: sortPositions([...kocSelected, position]), sampleLook: null }
     })
     return accepted
   },
@@ -272,5 +283,6 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
     kocTray: null,
     kocSelected: [],
     inspirationCredit: true,
+    sampleLook: null,
   }),
 }))

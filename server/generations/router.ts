@@ -20,6 +20,7 @@ import type { GarmentImageSource, GarmentPromptInfo } from '../providers/image-p
 import { namesMatching } from '../garments/garment.js'
 import { describeGarmentAttributes } from '../prompts/try-on-prompt.js'
 import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
+import { isSampleLookId, readSampleLook } from '../sample-closet/looks.js'
 
 const MAX_GARMENTS_PER_GENERATION = 8
 const MAX_SAVED_OUTFITS_PER_USER = 10
@@ -332,13 +333,20 @@ export function createGenerationRouter(
         response.status(400).json({ message: 'Lựa chọn ghi nguồn cảm hứng không hợp lệ.' })
         return
       }
-      if (garmentIds.length + kocRefs.length === 0) {
+      // "Bộ phối sẵn" của Tủ đồ mẫu: một ảnh cả bộ, tính là một món.
+      const sampleLookId = request.body.sampleLookId
+      if (sampleLookId !== undefined && sampleLookId !== null && !isSampleLookId(sampleLookId)) {
+        response.status(400).json({ message: 'Bộ phối sẵn không hợp lệ.' })
+        return
+      }
+      const lookCount = sampleLookId ? 1 : 0
+      if (garmentIds.length + kocRefs.length + lookCount === 0) {
         response.status(400).json({ message: 'Cần chọn ít nhất một món đồ.' })
         return
       }
       // Món KOC tạm thời không vào tủ đồ nhưng vẫn tính chung giới hạn món mỗi lần tạo ảnh của gói.
       const maxGarments = plans ? (await plans.status(request.authUser)).entitlements.selectedGarments : MAX_GARMENTS_PER_GENERATION
-      if (garmentIds.length + kocRefs.length > maxGarments) {
+      if (garmentIds.length + kocRefs.length + lookCount > maxGarments) {
         // Kèm giới hạn hiện tại của gói để client cập nhật lại khi đang giữ thông tin gói cũ.
         response.status(400).json({ message: `Chỉ được chọn tối đa ${maxGarments} món đồ.`, code: 'selection_limit', limit: maxGarments })
         return
@@ -396,7 +404,16 @@ export function createGenerationRouter(
           return
         }
       }
-      const garmentImageUrls: GarmentImageSource[] = [...wardrobeImageUrls, ...kocImages]
+      const lookImage = sampleLookId ? await readSampleLook(sampleLookId) : null
+      if (sampleLookId && !lookImage) {
+        response.status(400).json({ message: 'Bộ phối sẵn không hợp lệ.' })
+        return
+      }
+      const garmentImageUrls: GarmentImageSource[] = [
+        ...wardrobeImageUrls,
+        ...kocImages,
+        ...(lookImage ? [{ buffer: lookImage, mimeType: 'image/webp' }] : []),
+      ]
       const garmentInfo: GarmentPromptInfo[] = [
         ...wardrobeInfo,
         ...kocItems.map((item) => ({
@@ -404,6 +421,7 @@ export function createGenerationRouter(
           category: item.category ?? 'unknown',
           shopPhoto: true,
         })),
+        ...(lookImage ? [{ name: 'complete outfit set laid flat (every piece shown is worn together)', category: 'outfit_set' }] : []),
       ]
       const kocSnapshotItems = kocItems.map(kocSnapshot)
       const inspirationPostId = kocItems[0]?.postId ?? null

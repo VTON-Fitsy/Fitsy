@@ -12,6 +12,10 @@ const angleDescriptions: Record<TryOnAngle, string> = {
  * and what it looks like.
  */
 function getPlacementHint(name: string, category: string): string {
+  if (category === 'outfit_set') {
+    // Ảnh "Bộ phối sẵn": nhiều món chụp chung trong một ảnh.
+    return 'the whole body: this one reference shows a full outfit; dress the person in every piece it shows (tops, outerwear, bottoms, footwear, accessories), each in its natural place, replacing their own outfit'
+  }
   const lower = name.toLowerCase()
 
   // Name-specific placement is useful for accessories because many of them may

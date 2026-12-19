@@ -18,9 +18,6 @@ const DEFAULT_FLAGS: FeatureFlags = {
   billing: true,
 };
 
-/** Tủ đồ mẫu đang tạm ẩn (lối vào ở Tủ đồ và Cài đặt). Bật lại: EXPO_PUBLIC_FEATURE_STARTER_CLOSET=true rồi build lại. */
-export const STARTER_CLOSET_ENABLED = process.env.EXPO_PUBLIC_FEATURE_STARTER_CLOSET === 'true';
-
 /** Theo dõi KOL/KOC (nút Theo dõi, số người theo dõi/đang theo dõi, màn Theo dõi, lọc "Đang theo dõi") đang tạm ẩn, chỉ còn kết bạn.
  * Máy chủ và dữ liệu giữ nguyên. Bật lại: EXPO_PUBLIC_FEATURE_FOLLOW=true rồi build lại. */
 export const FOLLOW_ENABLED = process.env.EXPO_PUBLIC_FEATURE_FOLLOW === 'true';

@@ -12,14 +12,17 @@ import { useColors } from '@/theme';
  */
 export function HomeScreen() {
   const colors = useColors();
-  const { kocPostId } = useLocalSearchParams<{ kocPostId?: string }>();
+  const { kocPostId, sampleLook } = useLocalSearchParams<{ kocPostId?: string; sampleLook?: string }>();
   const clearKocPost = useCallback(() => router.setParams({ kocPostId: undefined }), []);
+  const clearSampleLook = useCallback(() => router.setParams({ sampleLook: undefined }), []);
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
       <TryOnScreen
         onOpenWardrobe={() => router.navigate('/(tabs)/wardrobe' as Href)}
         kocPostId={typeof kocPostId === 'string' && kocPostId ? kocPostId : undefined}
-        onKocPostConsumed={clearKocPost}/>
+        onKocPostConsumed={clearKocPost}
+        sampleLookId={typeof sampleLook === 'string' && sampleLook ? sampleLook : undefined}
+        onSampleLookConsumed={clearSampleLook}/>
     </SafeAreaView>
   );
 }

@@ -34,12 +34,17 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const kocTray = useFittingRoomStore((state) => state.kocTray)
   const kocSelected = useFittingRoomStore((state) => state.kocSelected)
   const inspirationCredit = useFittingRoomStore((state) => state.inspirationCredit)
-  /** Món từ bài KOC gửi kèm (sắp theo position để khoá chống trùng ổn định); null khi không phối lại. */
+  const sampleLook = useFittingRoomStore((state) => state.sampleLook)
+  /**
+   * Món tạm gửi kèm: món từ bài KOC (sắp theo position để khoá chống trùng ổn định) hoặc bộ phối sẵn
+   * của Tủ đồ mẫu; null khi không có.
+   */
   const remix = useMemo<GenerationRemix | null>(() => {
+    if (sampleLook) return { kocItems: [], creditInspiration: false, sampleLookId: sampleLook }
     if (!kocTray || !kocSelected.length) return null
     const positions = [...new Set(kocSelected)].sort((a, b) => a - b)
     return { kocItems: positions.map((position) => ({ postId: kocTray.postId, position })), creditInspiration: inspirationCredit }
-  }, [kocTray, kocSelected, inspirationCredit])
+  }, [kocTray, kocSelected, inspirationCredit, sampleLook])
   const garmentIds = useMemo(
     () =>
       [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes, ...outfit.accessories].filter(

@@ -107,7 +107,6 @@ function RootNavigator() {
           <Stack.Screen name="live-preview" options={{ title: t('Thử trực tiếp'), headerBackTitle: t('Phòng thử') }} />
           <Stack.Screen name="compare" options={{ title: t('Xem outfit'), headerBackTitle: t('Phòng thử'), gestureEnabled: false }} />
           <Stack.Screen name="share-card" options={{ title: t('Chia sẻ outfit'), headerBackTitle: t('Quay lại') }} />
-          <Stack.Screen name="starter-closet" options={{ title: t('Tủ đồ mẫu'), headerBackTitle: t('Tủ đồ') }} />
           <Stack.Screen name="wardrobe-insights" options={{ title: t('Thống kê tủ đồ'), headerBackTitle: t('Tủ đồ') }} />
           <Stack.Screen name="polls" options={{ title: t('Bình chọn'), headerBackTitle: t('Quay lại') }} />
           <Stack.Screen name="poll-create" options={{ title: t('Tạo bình chọn'), presentation: 'modal', headerRight: () => <ModalCloseButton label={t('Huỷ')}/> }} />

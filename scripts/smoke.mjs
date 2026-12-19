@@ -101,28 +101,6 @@ try {
   assert.equal((await appLogin.json()).user.id, registered.user.id)
   const tokenCookie = appLogin.headers.getSetCookie()[0].split(';')[0]
   const appHeaders = { Cookie: '', Authorization: 'Bearer ' + decodeURIComponent(tokenCookie.slice(tokenCookie.indexOf('=') + 1)) }
-  const closet = await (await request('/api/starter-closet')).json()
-  const tops = closet.catalog.filter(item => item.category === 'top')
-  const bottoms = closet.catalog.filter(item => item.category === 'bottom')
-  const initialIds = [tops[0].id, tops[1].id, bottoms[0].id, bottoms[1].id]
-  const webWrite = await request('/api/starter-closet', json('PUT', { itemIds: initialIds, revision: closet.revision }))
-  assert.equal(webWrite.status, 200)
-  const appRead = await (await request('/api/starter-closet', { headers: appHeaders })).json()
-  assert.deepEqual(appRead.itemIds, initialIds)
-  const appIds = [...initialIds.slice(0, 3), bottoms[2].id]
-  const staleWrite = await request('/api/starter-closet', json('PUT', { itemIds: appIds, revision: closet.revision }, appHeaders))
-  assert.equal(staleWrite.status, 409)
-  const appWrite = await request('/api/starter-closet', json('PUT', { itemIds: appIds, revision: appRead.revision }, appHeaders))
-  assert.equal(appWrite.status, 200)
-  assert.deepEqual((await (await request('/api/starter-closet')).json()).itemIds, appIds)
-  const previewInput = { itemIds: [tops[0].id, bottoms[0].id], lockedIds: [tops[0].id], mode: 'creative', suggest: true }
-  const appPreview = await request('/api/starter-closet/preview', json('POST', previewInput, appHeaders))
-  assert.equal(appPreview.status, 200)
-  const proposed = await appPreview.json()
-  assert.equal(proposed.changed, true)
-  assert(proposed.itemIds.includes(tops[0].id))
-  assert.deepEqual(await (await request('/api/starter-closet/preview', json('POST', previewInput))).json(), proposed)
-
   const titlePath = '/api/generations/outfits/' + outfits.items[0].id + '/title'
   assert.deepEqual(await (await request(titlePath, json('PUT', { title: 'Bộ đi làm' }, appHeaders))).json(), { updated: true })
   assert.equal((await (await request('/api/generations/outfits')).json()).items[0].title, 'Bộ đi làm')
@@ -152,7 +130,6 @@ try {
   assert.equal(other.status, 201)
   const otherHeaders = { Cookie: other.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') }
   const otherUserId = (await other.json()).user.id
-  assert.deepEqual((await (await request('/api/starter-closet', { headers: otherHeaders })).json()).itemIds, [])
   assert.deepEqual((await (await request('/api/generations/outfits', { headers: otherHeaders })).json()).items, [])
   assert.equal((await request(titlePath, json('PUT', { title: 'Tên của người khác' }, otherHeaders))).status, 404)
   assert.deepEqual((await (await request(searchClothes, { headers: otherHeaders })).json()).items, [])

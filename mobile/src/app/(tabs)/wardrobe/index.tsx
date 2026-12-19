@@ -1,14 +1,44 @@
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppText } from '@/components/app-text';
+import { SampleClosetScreen } from '@/screens/sample-closet';
 import { WardrobeScreen } from '@/screens/wardrobe';
-import { useColors } from '@/theme';
+import { haptic } from '@/services/haptics';
+import { radius, spacing, useBrandColors, useColors } from '@/theme';
+import { t } from '@/i18n';
 
-/** Tab "Tủ đồ": các món đồ đã thêm. Không có header riêng (chuông thông báo nằm ở tab Cá nhân). */
+type WardrobeView = 'mine' | 'samples';
+
+/**
+ * Tab "Tủ đồ": các món đồ đã thêm, và "Tủ đồ mẫu" (bộ phối sẵn mặc thử ngay, món mẫu thêm vào tủ).
+ * Không có header riêng (chuông thông báo nằm ở tab Cá nhân).
+ */
 export default function WardrobeTab() {
   const colors = useColors();
+  const brand = useBrandColors();
+  const [view, setView] = useState<WardrobeView>('mine');
+  const options: { value: WardrobeView; label: string }[] = [
+    { value: 'mine', label: t('Tủ của tôi') },
+    { value: 'samples', label: t('Tủ đồ mẫu') },
+  ];
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.background }}>
-      <WardrobeScreen fixedMode="garments"/>
+      <View accessibilityRole="tablist" style={{ flexDirection: 'row', minHeight: 44, marginHorizontal: spacing.md, marginTop: spacing.sm, marginBottom: spacing.sm, padding: 2, borderWidth: 1, borderColor: colors.separator, borderRadius: radius.full, backgroundColor: colors.surface }}>
+        {options.map((option) => {
+          const selected = view === option.value;
+          return <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => { if (!selected) haptic.select(); setView(option.value); }}
+            style={{ flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderRadius: radius.full, backgroundColor: selected ? brand.primary : 'transparent' }}>
+            <AppText variant="body" style={{ color: selected ? colors.onBrand : colors.label, fontWeight: selected ? '700' : '500' }}>{option.label}</AppText>
+          </Pressable>;
+        })}
+      </View>
+      {view === 'mine' ? <WardrobeScreen fixedMode="garments"/> : <SampleClosetScreen/>}
     </SafeAreaView>
   );
 }

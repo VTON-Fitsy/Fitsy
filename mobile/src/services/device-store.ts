@@ -2,6 +2,7 @@ import { authStorage } from '@/services/auth-storage';
 import { cacheStorage } from '@/services/cache-storage';
 import type { RecommendationResponse } from '@/types/api';
 import { parseWardrobePageSize, type WardrobePageSize } from '../../../src/shared/wardrobe/pagination';
+import { isSampleLookId } from '../../../src/shared/sample-closet/catalog';
 import { t } from '@/i18n';
 
 /** Lưu nhỏ trên máy (SecureStore trên native, localStorage trên web). */
@@ -53,6 +54,8 @@ export async function clearPendingExtract(userId: string) {
 export type TryOnSelection = {
   garmentIds: string[];
   koc: { postId: string; positions: number[]; credit: boolean } | null;
+  /** Bộ phối sẵn của Tủ đồ mẫu (mặc riêng, không kèm món khác). */
+  look?: string | null;
 };
 const tryOnSelectionKey = (userId: string) => 'fitsy.try-on-selection.' + userId;
 
@@ -66,7 +69,8 @@ export async function readTryOnSelection(userId: string): Promise<TryOnSelection
     const koc = value.koc && typeof value.koc.postId === 'string' && Array.isArray(value.koc.positions)
       ? { postId: value.koc.postId, positions: value.koc.positions.filter((p): p is number => Number.isInteger(p)), credit: value.koc.credit !== false }
       : null;
-    return garmentIds.length || koc?.positions.length ? { garmentIds, koc } : null;
+    const look = isSampleLookId(value.look) ? value.look : null;
+    return garmentIds.length || koc?.positions.length || look ? { garmentIds, koc, look } : null;
   } catch {
     return null;
   }
