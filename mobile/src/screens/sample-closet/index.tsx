@@ -122,7 +122,7 @@ export function SampleClosetScreen() {
           language={language}
           onPageChange={(next) => { setPage(clampWardrobePage(next, allEntries.length, pageSize)); listRef.current?.scrollToOffset({ offset: 0, animated: true }); }}
           onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
-        /> : null}
+        /> : undefined}
         data={entries}
         numColumns={columns}
         keyExtractor={(entry) => entry.kind === 'look' ? entry.id : entry.item.id}
