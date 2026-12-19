@@ -2,7 +2,6 @@ import {
   ArrowRight,
   Calendar,
   Check,
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
   CloudRain,
@@ -13,7 +12,6 @@ import {
   RefreshCw,
   Search,
   Shirt,
-  ShoppingBag,
   Sun,
   Thermometer,
   X,
@@ -29,10 +27,8 @@ import { defaultVibe, localizeOutfitExplanation, outfitTitle, SCORE_TIER_LABELS,
 import { readWebWardrobeLanguage } from '../../../shared/wardrobe/ui-language'
 import type { Garment } from '../../../types/fitting-room'
 import type { OutfitSuggestion, SwapSlot } from '../../../types/recommendation-api'
-import { analyzeClosetGaps } from './closet-gap-analyzer'
 import { downloadLookbookImage } from './lookbook-exporter'
 import { EVENT_PRESETS, inferVibeFromEventText, type EventInferenceResult } from './schedule-assistant'
-import { generateSmartShoppingList, type ShoppingItem } from './shopping-assistant'
 import type { RecommendationWeatherInput, WeatherCondition } from './types'
 import { fetchCurrentWeather, hasGeolocationPermission, readCachedWeather, writeCachedWeather } from './weather-service'
 import { t as tx } from '../../../i18n'
@@ -46,7 +42,6 @@ type OutfitRecommendationModalProps = {
   onAddGarment?: () => void
 }
 
-type ModalTab = 'outfits' | 'shopping'
 
 const WEATHER_PRESETS = [
   { temp: 16, cond: 'cold' as WeatherCondition, label: tx('Lạnh 16°C'), icon: '❄️' },
@@ -81,7 +76,6 @@ export function OutfitRecommendationModal({
   onApplyOutfit,
   onAddGarment,
 }: OutfitRecommendationModalProps) {
-  const [activeTab, setActiveTab] = useState<ModalTab>('outfits')
 
   // Trạng thái sự kiện / ngữ cảnh
   const [activeEvent, setActiveEvent] = useState<EventInferenceResult | null>(null)
@@ -106,7 +100,6 @@ export function OutfitRecommendationModal({
   // Thông báo mỗi sáng
 
   // Danh sách mua sắm
-  const [purchasedItemIds, setPurchasedItemIds] = useState<string[]>([])
 
   const modalRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
@@ -178,14 +171,6 @@ export function OutfitRecommendationModal({
   const onepieceCount = garments.filter((g) => g && g.category === 'onepiece').length
   // Đồ một mảnh tự là một bộ, không cần cặp áo + quần. Tủ đồ mẫu luôn đủ.
   const hasEnoughGarments = useSampleWardrobe || (topsCount > 0 && bottomsCount > 0) || onepieceCount > 0
-
-  const closetGaps = useMemo(() => {
-    return analyzeClosetGaps(garments, weatherInput)
-  }, [garments, weatherInput])
-
-  const shoppingList = useMemo(() => {
-    return generateSmartShoppingList(garments, weatherInput)
-  }, [garments, weatherInput])
 
   // Gợi ý do máy chủ chấm theo bộ luật; mất mạng thì hiện kết quả gần nhất đã lưu.
   const [outfitList, setOutfitList] = useState<OutfitView[]>([])
@@ -387,50 +372,6 @@ export function OutfitRecommendationModal({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <div
-          className="flex border-b border-black/[0.06] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 px-4 sm:px-6"
-          role="tablist"
-          aria-label={tx('Chế độ xem gợi ý phối đồ')}
-        >
-          <button
-            id="tab-outfits"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'outfits'}
-            aria-controls="panel-outfits"
-            onClick={() => setActiveTab('outfits')}
-            className={`flex items-center gap-2 border-b-2 py-3 px-3 min-h-[44px] text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ${
-              activeTab === 'outfits'
-                ? 'border-ink dark:border-stone-100 text-ink dark:text-stone-100'
-                : 'border-transparent text-ink/45 dark:text-stone-400 hover:text-ink/80 dark:hover:text-stone-200'
-            }`}
-          >
-            <span>{tx('Gợi ý trang phục')}</span>
-          </button>
-          <button
-            id="tab-shopping"
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'shopping'}
-            aria-controls="panel-shopping"
-            onClick={() => setActiveTab('shopping')}
-            className={`flex items-center gap-2 border-b-2 py-3 px-3 min-h-[44px] text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ${
-              activeTab === 'shopping'
-                ? 'border-ink dark:border-stone-100 text-ink dark:text-stone-100'
-                : 'border-transparent text-ink/45 dark:text-stone-400 hover:text-ink/80 dark:hover:text-stone-200'
-            }`}
-          >
-            <ShoppingBag size={14} />
-            <span>{tx('Món nên mua')}</span>
-            {shoppingList.length > 0 && (
-              <span className="rounded-full bg-amber-500/15 dark:bg-amber-500/25 text-amber-900 dark:text-amber-300 px-1.5 py-0.2 text-[10px]">
-                {shoppingList.length}
-              </span>
-            )}
-          </button>
-        </div>
-
         {/* Content Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 space-y-4 sm:space-y-5">
           {exportError && (
@@ -450,9 +391,7 @@ export function OutfitRecommendationModal({
             </div>
           )}
 
-          {/* TAB 1: GỢI Ý TRANG PHỤC */}
-          {activeTab === 'outfits' && (
-            <div id="panel-outfits" role="tabpanel" aria-labelledby="tab-outfits" className="space-y-4">
+          <div className="space-y-4">
               {/* Xin phép phân tích tủ đồ (chỉ khi máy chủ báo chưa chọn, không áp dụng cho tủ đồ mẫu) */}
               {!useSampleWardrobe && analysisConsent === null && (
                 <div className="rounded-2xl border border-black/[0.08] bg-[#faf9f6] p-4 dark:border-white/10 dark:bg-stone-950">
@@ -899,76 +838,7 @@ export function OutfitRecommendationModal({
                   )}
                 </div>
               )}
-            </div>
-          )}
-
-          {/* TAB 2: DANH SÁCH MÓN ĐỒ NÊN BỔ SUNG (SHOPPING) */}
-          {activeTab === 'shopping' && (
-            <div id="panel-shopping" role="tabpanel" aria-labelledby="tab-shopping" className="space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-ink dark:text-stone-100">{tx('Danh sách gợi ý bổ sung cho tủ đồ')}</h3>
-                <p className="text-xs text-ink/50 dark:text-stone-400 mt-1">{tx('Món đồ nên sắm thêm để phối đồ.')}</p>
-              </div>
-
-              {shoppingList.length === 0 ? (
-                <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50/50 dark:bg-emerald-950/20 p-6 text-center text-xs text-emerald-800 dark:text-emerald-300">{tx('🎉 Tủ đồ đã đầy đủ các món cơ bản.')}</div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {shoppingList.map((item) => {
-                    const isDone = purchasedItemIds.includes(item.id)
-                    return (
-                      <div
-                        key={item.id}
-                        className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
-                          isDone
-                            ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/40 dark:bg-emerald-950/30 opacity-75'
-                            : 'border-black/[0.08] dark:border-white/10 bg-white dark:bg-stone-900 shadow-xs'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center justify-between gap-2 mb-1.5">
-                            <span
-                              className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                                item.priority === 'high'
-                                  ? 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300'
-                                  : 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300'
-                              }`}
-                            >
-                              {item.priority === 'high' ? tx('Nên ưu tiên') : tx('Gợi ý thêm')}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPurchasedItemIds((prev) =>
-                                  prev.includes(item.id) ? prev.filter((id) => id !== item.id) : [...prev, item.id]
-                                )
-                              }
-                              className={`inline-flex min-h-[44px] items-center gap-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#111114] rounded px-1 ${
-                                isDone ? 'text-emerald-700 dark:text-emerald-300' : 'text-ink/40 dark:text-stone-400 hover:text-ink dark:hover:text-stone-200'
-                              }`}
-                            >
-                              <CheckCircle2 size={14} className={isDone ? 'fill-emerald-600 text-white dark:fill-emerald-500' : ''} />
-                              <span>{isDone ? tx('Đã có món này') : tx('Đánh dấu đã mua')}</span>
-                            </button>
-                          </div>
-
-                          <h4 className={`text-sm font-bold text-ink dark:text-stone-100 ${isDone ? 'line-through text-ink/50 dark:text-stone-500' : ''}`}>
-                            {item.name}
-                          </h4>
-                          <p className="text-xs text-ink/60 dark:text-stone-400 mt-1 leading-relaxed">{item.reason}</p>
-                        </div>
-
-                        <div className="mt-3 pt-2.5 border-t border-black/[0.05] dark:border-white/10 flex items-center justify-between text-[11px]">
-                          <span className="text-ink/40 dark:text-stone-400">{tx('Gợi ý màu:')}</span>
-                          <span className="font-semibold text-ink/80 dark:text-stone-200">{item.colorRecommendation}</span>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+          </div>
         </div>
 
         {/* Footer */}
