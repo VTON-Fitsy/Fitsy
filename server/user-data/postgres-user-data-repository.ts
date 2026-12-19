@@ -472,18 +472,6 @@ export class PostgresUserDataRepository implements UserDataRepository {
     return (result.rowCount ?? 0) > 0
   }
 
-  async getStarterCloset(userId: string) {
-    const { rows } = await this.pool.query<{ item_ids: string[]; revision: number }>('SELECT item_ids, revision FROM starter_closets WHERE user_id=$1', [userId])
-    return rows[0] ? { itemIds: rows[0].item_ids, revision: rows[0].revision } : { itemIds: [], revision: 0 }
-  }
-
-  async saveStarterCloset(userId: string, ids: string[], revision: number) {
-    const result = revision === 0
-      ? await this.pool.query('INSERT INTO starter_closets(user_id,item_ids,revision) VALUES($1,$2,1) ON CONFLICT DO NOTHING', [userId, ids])
-      : await this.pool.query('UPDATE starter_closets SET item_ids=$2, revision=revision+1 WHERE user_id=$1 AND revision=$3', [userId, ids, revision])
-    return result.rowCount === 1
-  }
-
   async getStyleProfile(userId: string): Promise<StyleProfile | null> {
     const result = await this.pool.query<{ profile: unknown }>('SELECT profile FROM style_profiles WHERE user_id=$1', [userId])
     return result.rows[0] ? parseStoredStyleProfile(result.rows[0].profile) : null

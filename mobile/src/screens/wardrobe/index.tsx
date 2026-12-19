@@ -36,7 +36,7 @@ import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/in
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
-import { STARTER_CLOSET_ENABLED, useFeature } from '@/hooks/use-feature-flags';
+import { useFeature } from '@/hooks/use-feature-flags';
 import { appLanguage, appLocale, t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
 import { showDialog } from '@/components/app-dialog';
@@ -581,7 +581,6 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
             {!!photoNotice && <AppText accessibilityLiveRegion="polite" variant="caption">{photoNotice}</AppText>}
             {photoStorageUnavailable && <AppText accessibilityLiveRegion="polite" variant="caption">{photoCopy.cacheFailed}</AppText>}
           </View>}
-          {STARTER_CLOSET_ENABLED && !searchActive && mode === 'garments' && <InsightTeaser icon="wardrobe" title={t('Tủ đồ mẫu')} text={t('Thử phối và lưu các món vào tài khoản')} onPress={() => router.push('/starter-closet')}/>}
           {!searchActive && mode === 'garments' && currentCount >= 3 && <InsightTeaser icon="grid" title={t('Thống kê tủ đồ')} text={t('Màu sắc và tần suất sử dụng')} onPress={() => router.push('/wardrobe-insights')}/>}
           {!searchActive && mode === 'outfits' && currentCount >= 2 && socialOn && <InsightTeaser icon="people" title={t('Tạo bình chọn')} onPress={() => router.push('/poll-create')}/>}
 

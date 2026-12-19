@@ -116,7 +116,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits', entitlements.savedOutfits)
   useSelectionPersistence(user.id)
   // Đồ trong tủ cộng món tạm từ bài KOC (khay "Từ bài KOC").
-  const selectedCount = selectedItemCount({ outfit, kocSelected })
+  const sampleLook = useFittingRoomStore((state) => state.sampleLook)
+  const selectedCount = selectedItemCount({ outfit, kocSelected, sampleLook })
   const selectionLimit = useFittingRoomStore((state) => state.selectionLimit)
 
   useEffect(() => {

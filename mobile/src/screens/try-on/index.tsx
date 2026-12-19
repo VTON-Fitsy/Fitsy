@@ -32,6 +32,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
 import { readTryOnSelection, writeTryOnSelection, type TryOnSelection } from '@/services/device-store';
+import { isSampleLookId, sampleLookImagePath } from '../../../../src/shared/sample-closet/catalog';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 import { featureFlagsKey, useFeatureFlags } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
@@ -65,11 +66,14 @@ const conflictNotice = (category: GarmentCategory | null | undefined) =>
  * `kocPostId`: id bài KOC từ nút "Phối lại" (tham số của tab). Màn mở khay "Từ bài KOC" rồi gọi
  * `onKocPostConsumed` để xoá tham số, quay lại tab sau không thêm lại món.
  */
-export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPostConsumed }: {
+export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPostConsumed, sampleLookId, onSampleLookConsumed }: {
   onOpenWardrobe?: () => void;
   active?: boolean;
   kocPostId?: string;
   onKocPostConsumed?: () => void;
+  /** "Bộ phối sẵn" chọn ở Tủ đồ mẫu (tham số của tab): mặc riêng cả bộ, bỏ các món đang chọn. */
+  sampleLookId?: string;
+  onSampleLookConsumed?: () => void;
 } = {}) {
   const colors = useColors();
   const brand = useBrandColors();
@@ -93,6 +97,22 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     }
   }
   useEffect(() => { if (kocPostId) onKocPostConsumed?.(); }, [kocPostId, onKocPostConsumed]);
+  const [sampleLook, setSampleLook] = useState<string | null>(null);
+  const [lookParamSeen, setLookParamSeen] = useState<string | undefined>(undefined);
+  if (sampleLookId !== lookParamSeen) {
+    setLookParamSeen(sampleLookId);
+    if (sampleLookId && isSampleLookId(sampleLookId)) {
+      setSampleLook(sampleLookId);
+      setSelected([]);
+      setKocTrayId(null);
+      setKocSelected(null);
+    }
+  }
+  useEffect(() => { if (sampleLookId) onSampleLookConsumed?.(); }, [sampleLookId, onSampleLookConsumed]);
+  // Chọn món trong tủ hoặc từ bài KOC thì bỏ bộ phối sẵn (bộ mặc riêng).
+  if (sampleLook && (selected.length > 0 || kocTrayId)) setSampleLook(null);
+  const sampleLookRef = useRef(sampleLook);
+  useEffect(() => { sampleLookRef.current = sampleLook; }, [sampleLook]);
   // Lựa chọn mới nhất cho lần lắc máy đang chờ máy chủ (không ghi đè nếu người dùng đã chọn lại).
   const selectedRef = useRef(selected);
   useEffect(() => { selectedRef.current = selected; }, [selected]);
@@ -156,7 +176,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   const categoryOfGarment = (id: string) => garmentItems.find((item) => item.id === id)?.category;
   const kocCount = kocSelectedItems.length;
   // Món KOC tính chung vào giới hạn món mỗi lần phối của gói (không tính vào giới hạn tủ đồ).
-  const totalSelected = selectedGarmentIds.length + kocCount;
+  const totalSelected = selectedGarmentIds.length + kocCount + (sampleLook ? 1 : 0);
   // Bộ từ lắc máy hoặc gợi ý thời tiết: giữ nguyên món KOC đang chọn, chỉ lấy món trong tủ khác loại và còn chỗ.
   const fitAroundKoc = (ids: readonly string[], cap: number) => {
     if (kocCount === 0) return ids.slice(0, cap);
@@ -275,7 +295,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   useEffect(() => {
     if (selectionRestoredRef.current || !userId || !results.data || !garments.data) return;
     selectionRestoredRef.current = true;
-    const untouched = () => selectedRef.current.length === 0 && !kocTrayIdRef.current;
+    const untouched = () => selectedRef.current.length === 0 && !kocTrayIdRef.current && !sampleLookRef.current;
     const apply = (garmentIds: string[], koc: TryOnSelection['koc']) => {
       setSelected(garmentIds);
       if (koc?.positions.length) {
@@ -288,6 +308,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       try {
         const stored = await readTryOnSelection(userId);
         if (!untouched()) return;
+        if (stored?.look) { setSampleLook(stored.look); return; }
         if (stored) { apply(stored.garmentIds, stored.koc); return; }
         if (!restoredFront) return;
         const outfits = await apiRequest<{ items: SavedOutfit[] }>('/api/generations/outfits');
@@ -309,8 +330,9 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     void writeTryOnSelection(userId, {
       garmentIds: selected,
       koc: kocTrayId && kocSelected?.length ? { postId: kocTrayId, positions: kocSelected, credit: creditInspiration } : null,
+      look: sampleLook,
     });
-  }, [selectionReady, userId, selected, kocTrayId, kocSelected, creditInspiration]);
+  }, [selectionReady, userId, selected, kocTrayId, kocSelected, creditInspiration, sampleLook]);
   const deleteHistory = useMutation({
     mutationFn: (item: PersonImageHistoryItem) => apiRequest<PersonImageHistory>(`/api/person-images/${item.id}`, { method: 'DELETE' }),
     onSuccess: (history, removed) => {
@@ -335,6 +357,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           kocItems: kocSelectedItems.map((item) => ({ postId: kocTrayId, position: item.position })).sort((a, b) => a.position - b.position),
           creditInspiration,
         } : {}),
+        ...(sampleLook ? { sampleLookId: sampleLook } : {}),
       },
       {
         // Khóa theo người dùng + ảnh gốc + ảnh góc trước: đổi một trong số đó thì là yêu cầu mới.
@@ -576,6 +599,13 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       koc: true,
       onRemove: () => toggleKoc(item),
     })),
+    ...(sampleLook ? [{
+      key: 'sample-look',
+      name: t('Bộ phối sẵn'),
+      imageUrl: sampleLookImagePath(sampleLook),
+      koc: false,
+      onRemove: () => { haptic.select(); setNotice(null); setSampleLook(null); },
+    }] : []),
   ];
   const visibleSelected = previewEntries.slice(0, 3);
   const hiddenCount = previewEntries.length - visibleSelected.length;

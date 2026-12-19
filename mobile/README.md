@@ -14,7 +14,7 @@ npm start
 
 Đặt `EXPO_PUBLIC_BILLING_MODE=external` cho APK phân phối trực tiếp dùng VietQR/MoMo. Với bản gửi Google Play hoặc App Store, bỏ biến này: app ẩn nút thanh toán và gửi header `X-Client-Channel: store`, backend cũng từ chối tạo đơn thanh toán ngoài cho bản đó. Cần tích hợp sản phẩm in-app trước khi bán gói trên cửa hàng.
 
-Biến tuỳ chọn khác (xem `.env.example`): `EXPO_PUBLIC_WEB_URL` (domain web cho liên kết trang cá nhân), `EXPO_PUBLIC_SENTRY_DSN` (để trống thì không bật Sentry), `EXPO_PUBLIC_FEATURE_KOC` (mặc định cờ KOC khi chưa tải được `/api/config`), `EXPO_PUBLIC_FEATURE_STARTER_CLOSET` và `EXPO_PUBLIC_FEATURE_FOLLOW` (đặt `true` để hiện lại tủ đồ mẫu / theo dõi KOL, KOC), `EXPO_PUBLIC_PRIVACY_URL`, `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_SUPPORT_EMAIL`. Các biến bị gói vào bundle nên không đặt bí mật vào đây.
+Biến tuỳ chọn khác (xem `.env.example`): `EXPO_PUBLIC_WEB_URL` (domain web cho liên kết trang cá nhân), `EXPO_PUBLIC_SENTRY_DSN` (để trống thì không bật Sentry), `EXPO_PUBLIC_FEATURE_KOC` (mặc định cờ KOC khi chưa tải được `/api/config`), `EXPO_PUBLIC_FEATURE_FOLLOW` (đặt `true` để hiện lại theo dõi KOL, KOC), `EXPO_PUBLIC_PRIVACY_URL`, `EXPO_PUBLIC_TERMS_URL`, `EXPO_PUBLIC_SUPPORT_EMAIL`. Các biến bị gói vào bundle nên không đặt bí mật vào đây.
 
 Người dùng xoá tài khoản trong **Cài đặt → Dữ liệu → Xóa tài khoản** (`src/app/settings/data.tsx`); app gọi `DELETE /api/auth/account` rồi đăng xuất. Tài khoản có mật khẩu phải nhập lại mật khẩu; tài khoản chỉ dùng Google phải đăng nhập Google lại và xoá trong vòng 10 phút.
 

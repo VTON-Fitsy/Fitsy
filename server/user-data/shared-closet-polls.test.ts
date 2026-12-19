@@ -8,15 +8,6 @@ const other='10000000-0000-4000-8000-000000000002'
 const ids=['20000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000002'] as const
 beforeEach(async()=>{db=await createTestDatabase();await db.createUser(owner,'owner@test.local');await db.createUser(other,'other@test.local')})
 afterEach(async()=>db.close())
-it('applies one concurrent update and reads it through a second repository',async()=>{
-  const web=new PostgresUserDataRepository(db.pool), mobile=new PostgresUserDataRepository(db.pool)
-  const updates=await Promise.all([web.saveStarterCloset(owner,['one'],0),mobile.saveStarterCloset(owner,['two'],0)])
-  expect(updates.filter(Boolean)).toHaveLength(1)
-  const selected=await mobile.getStarterCloset(owner)
-  expect(selected.revision).toBe(1)
-  expect(await web.getStarterCloset(owner)).toEqual(selected)
-  expect((await mobile.getStarterCloset(other)).revision).toBe(0)
-})
 it('retains a saved title across devices and imports an old device label only once', async () => {
   const web = new PostgresUserDataRepository(db.pool)
   const phone = new PostgresUserDataRepository(db.pool)

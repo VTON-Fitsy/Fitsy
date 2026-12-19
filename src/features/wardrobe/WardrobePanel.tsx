@@ -1,6 +1,4 @@
 import { featureEnabled } from '../../lib/features'
-import { AccountStarterCloset } from './AccountStarterCloset'
-import { starterClosetEnabled } from '../../lib/features'
 import { ArrowRight, Check, ImagePlus, LayoutGrid, LoaderCircle, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
@@ -17,6 +15,7 @@ import { readStoredValue, storageKeys, writeStoredValue } from '../../services/l
 import { thumbnailProps } from '../../services/image-url'
 import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
 import { OutfitExtractModal } from './OutfitExtractModal'
+import { SampleCloset } from './SampleCloset'
 import { LEGACY_EXTRACT_ITEMS_PER_PHOTO } from '../../types/plans'
 import { t } from '../../i18n'
 
@@ -212,6 +211,8 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const gridTopRef = useRef<HTMLDivElement>(null)
   const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
   const [isOutfitExtractOpen, setIsOutfitExtractOpen] = useState(false)
+  const [view, setView] = useState<'mine' | 'samples'>('mine')
+  const showSamples = mode === 'page' && view === 'samples'
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
@@ -286,7 +287,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
     resizeObserver.observe(tabList)
     resizeObserver.observe(activeTab)
     return () => resizeObserver.disconnect()
-  }, [currentTab])
+  }, [currentTab, showSamples])
 
   const deleteGarment = async (id: string) => {
     setIsDeleting(true)
@@ -375,7 +376,27 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         </div>
       </div>
 
-      {mode === 'page' && starterClosetEnabled && <AccountStarterCloset />}
+      {mode === 'page' && (
+        <div className="px-4 pb-3">
+          <div className="inline-flex rounded-full border border-black/[0.06] bg-black/[0.03] p-1" role="tablist" aria-label={t('Chế độ tủ đồ')}>
+            {([['mine', t('Tủ của tôi')], ['samples', t('Tủ đồ mẫu')]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={view === value}
+                onClick={() => setView(value)}
+                className={'min-h-[40px] rounded-full px-4 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:min-h-8 ' + (
+                  view === value ? 'bg-white text-ink shadow-xs dark:bg-white/15' : 'text-ink/55 hover:text-ink'
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {showSamples ? <SampleCloset onGoToFitting={onGoToFitting} isWardrobeFull={isWardrobeFull} /> : <>
       <div className="px-4 pb-3">
         <div className="mb-3">
           <SearchField label={t('Tìm trong tủ đồ')} placeholder={t('Tìm trang phục hoặc phụ kiện…')} value={query} onChange={value => {
@@ -442,14 +463,25 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <p className="text-xs font-bold text-ink">{searching ? t('Không tìm thấy món phù hợp') : t('Chưa có {0}', garmentCategoryLabels[activeCategory].toLowerCase())}</p>
                 <p className="mt-0.5 text-xs text-ink/45">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : t('Tải ảnh trang phục lên.')}</p>
                 {!searching && (
-                <button
-                  type="button"
-                  onClick={onAddGarment}
-                  className="mt-3 inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 focus-visible:outline-none"
-                >
-                  <Plus size={13} />
-                  <span>{t('Thêm món đầu tiên')}</span>
-                </button>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onAddGarment}
+                    className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full bg-[#111114] px-4 py-2 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 focus-visible:outline-none"
+                  >
+                    <Plus size={13} />
+                    <span>{t('Thêm món đầu tiên')}</span>
+                  </button>
+                  {mode === 'page' && garments.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setView('samples')}
+                      className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-bold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none dark:bg-white/[0.06]"
+                    >
+                      <span>{t('Xem tủ đồ mẫu')}</span>
+                    </button>
+                  )}
+                </div>
                 )}
               </div>
             </div>
@@ -479,6 +511,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           )}
         </div>
       </div>
+      </>}
 
       <ConfirmDialog
         open={pendingDelete !== null}

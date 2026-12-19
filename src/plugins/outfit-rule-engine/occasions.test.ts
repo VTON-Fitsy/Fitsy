@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STARTER_CLOSET_ITEMS } from '../../features/wardrobe/starterClosetData'
+import { STARTER_CLOSET_ITEMS } from '../../../server/starter/catalog'
 import { evaluateOutfit } from './engine'
 import { nextStarterOutfit } from './nextStarterOutfit'
 import { occasionAdjustment, occasionGroups, occasionTree } from './occasions'

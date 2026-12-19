@@ -19,8 +19,11 @@ let outfitsRequest: Promise<SavedOutfit[]> | null = null
 let outfitsEpoch = 0
 const generationKeys = new Map<string, string>()
 const generationRequests = new Map<string, Promise<GeneratedTryOnResult>>()
-/** Món tạm từ bài KOC gửi kèm yêu cầu tạo ảnh (một bài, sắp theo position). */
-export type GenerationRemix = { kocItems: KocRemixRef[]; creditInspiration: boolean }
+/**
+ * Món tạm không nằm trong tủ đồ gửi kèm yêu cầu tạo ảnh: món từ bài KOC (một bài, sắp theo position)
+ * hoặc một "Bộ phối sẵn" của Tủ đồ mẫu.
+ */
+export type GenerationRemix = { kocItems: KocRemixRef[]; creditInspiration: boolean; sampleLookId?: string }
 type GenerationReceipt = { status: number | null; body?: GeneratedTryOnResult & { message?: string } }
 
 async function readGenerationReceipt(key: string): Promise<GenerationReceipt | null> {
@@ -72,7 +75,8 @@ export const tryOnApi = {
   },
 
   async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, remix?: GenerationRemix): Promise<GeneratedTryOnResult> {
-    const remixBody = remix?.kocItems.length ? { kocItems: remix.kocItems, creditInspiration: remix.creditInspiration } : null
+    const kocBody = remix?.kocItems.length ? { kocItems: remix.kocItems, creditInspiration: remix.creditInspiration } : null
+    const remixBody = remix?.sampleLookId ? { ...kocBody, sampleLookId: remix.sampleLookId } : kocBody
     const fingerprint = JSON.stringify([angle, garmentIds, preservePose, privacyConfirmed, remixBody])
     const pending = generationRequests.get(fingerprint)
     if (pending) return pending

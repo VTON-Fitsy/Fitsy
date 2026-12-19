@@ -59,6 +59,7 @@ export class SqliteUserDataRepository implements UserDataRepository {
     this.database = new Database(databasePath)
     this.database.pragma('journal_mode = WAL')
     this.database.exec(`
+      -- Tủ mẫu cũ (đã gỡ): giữ bảng để xoá tài khoản vẫn dọn dữ liệu cũ.
       CREATE TABLE IF NOT EXISTS starter_closets (
         user_id TEXT PRIMARY KEY, item_ids TEXT NOT NULL, revision INTEGER NOT NULL
       );
@@ -712,19 +713,6 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
 
   clearWornDay(userId: string, date: string): boolean {
     return this.database.prepare('DELETE FROM outfit_worn_log WHERE user_id = ? AND worn_on = ?').run(userId, date).changes > 0
-  }
-
-  getStarterCloset(userId: string) {
-    const row = this.database.prepare('SELECT item_ids, revision FROM starter_closets WHERE user_id=?').get(userId) as { item_ids: string; revision: number } | undefined
-    return row ? { itemIds: JSON.parse(row.item_ids) as string[], revision: row.revision } : { itemIds: [], revision: 0 }
-  }
-
-  saveStarterCloset(userId: string, ids: string[], revision: number) {
-    const values = JSON.stringify(ids)
-    const result = revision === 0
-      ? this.database.prepare('INSERT OR IGNORE INTO starter_closets VALUES (?, ?, 1)').run(userId, values)
-      : this.database.prepare('UPDATE starter_closets SET item_ids=?, revision=revision+1 WHERE user_id=? AND revision=?').run(values, userId, revision)
-    return result.changes === 1
   }
 
   getStyleProfile(userId: string): StyleProfile | null {

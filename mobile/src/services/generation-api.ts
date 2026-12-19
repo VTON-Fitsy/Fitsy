@@ -12,6 +12,8 @@ export type GenerationBody = {
   preservePose: boolean;
   kocItems?: KocRemixRef[];
   creditInspiration?: boolean;
+  /** "Bộ phối sẵn" của Tủ đồ mẫu (ảnh cả bộ), mặc riêng không kèm món khác. */
+  sampleLookId?: string;
 };
 type GenerationResult = TryOnResult & { credits: CreditStatus; outfitSaved?: boolean };
 const receipts = new Map<string, { key: string; request?: Promise<GenerationResult> }>();
