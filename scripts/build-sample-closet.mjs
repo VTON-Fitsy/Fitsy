@@ -1,7 +1,6 @@
 // Đóng gói Tủ đồ mẫu vào app từ bộ ảnh flatlay đã xếp loại (thư mục có manifest.json):
 // ảnh webp thu nhỏ vào public/sample-closet và danh mục src/shared/sample-closet/catalog.generated.ts.
 // Dùng: node scripts/build-sample-closet.mjs <thư mục flatlay-sorted>
-// Đổi danh sách bộ phối sẵn thì sửa cả LOOK_IDS trong server/sample-closet/looks.ts.
 import fs from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -30,9 +29,11 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 
 const packs = manifest.packs.map(({ id, label }) => ({ id, label }))
 const items = manifest.items.map(({ id, pack, category, featured, dominantHex }) => ({ id, pack, category, ...(featured ? { featured: true } : {}), hex: dominantHex }))
-const looks = manifest.lookbooks.map(({ id }) => id)
+const collections = manifest.lookCollections.map(({ id, label }) => ({ id, label }))
+const looks = manifest.lookbooks.map(({ id, collection }) => ({ id, collection }))
+const lookIds = JSON.stringify(looks.map(({ id }) => id))
 fs.writeFileSync('src/shared/sample-closet/catalog.generated.ts', `// Tự sinh từ bộ ảnh flatlay đã xếp loại (manifest.json) bằng scripts/build-sample-closet.mjs. Không sửa tay.
-import type { SampleClosetItem, SampleClosetPack } from './types'
+import type { SampleClosetItem, SampleClosetPack, SampleLookCollection } from './types'
 
 export const SAMPLE_CLOSET_PACKS: SampleClosetPack[] = ${JSON.stringify(packs)}
 
@@ -40,6 +41,16 @@ export const SAMPLE_CLOSET_ITEMS: SampleClosetItem[] = [
 ${items.map((item) => '  ' + JSON.stringify(item)).join(',\n')},
 ]
 
-export const SAMPLE_CLOSET_LOOK_IDS = ${JSON.stringify(looks)} as const
+export const SAMPLE_LOOK_COLLECTIONS: SampleLookCollection[] = ${JSON.stringify(collections)}
+
+export const SAMPLE_CLOSET_LOOKS: { id: string; collection: string }[] = [
+${looks.map((look) => '  ' + JSON.stringify(look)).join(',\n')},
+]
+
+export const SAMPLE_CLOSET_LOOK_IDS = ${lookIds} as const
+`)
+// Máy chủ không import được src/ nên có danh sách id riêng.
+fs.writeFileSync('server/sample-closet/look-ids.generated.ts', `// Tự sinh bằng scripts/build-sample-closet.mjs. Không sửa tay.
+export const SAMPLE_LOOK_IDS: readonly string[] = ${lookIds}
 `)
 console.log(`Đã đóng gói ${items.length} món và ${looks.length} bộ phối sẵn.`)

@@ -23,8 +23,8 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment, GarmentCategory } from '@/types/api';
 import { t } from '@/i18n';
 import {
-  SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_PACKS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
-  sampleLookImagePath, type SampleClosetItem,
+  ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
+  sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem,
 } from '../../../../src/shared/sample-closet/catalog';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 
@@ -32,7 +32,7 @@ const LOOKS = 'looks';
 const CATEGORY_ORDER: GarmentCategory[] = ['tops', 'outerwear', 'bottoms', 'onepiece', 'shoes', 'accessories'];
 const sampleUri = (path: string) => apiBaseUrl + path;
 
-type Entry = { kind: 'look'; id: string; index: number } | { kind: 'item'; item: SampleClosetItem };
+type Entry = { kind: 'look'; id: string } | { kind: 'item'; item: SampleClosetItem };
 
 /** Ảnh món mẫu gửi lên như ảnh người dùng chọn (trên máy: cùng dạng tệp multipart của expo/fetch). */
 async function sampleUploadFile(item: SampleClosetItem) {
@@ -57,6 +57,7 @@ export function SampleClosetScreen() {
   const { language } = useWardrobeLanguage();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<string>(LOOKS);
+  const [lookCollection, setLookCollection] = useState<string>(ALL_LOOK_COLLECTIONS);
   const [adding, setAdding] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
@@ -65,10 +66,10 @@ export function SampleClosetScreen() {
   const itemWidth = Math.floor((width - spacing.md * 2 - spacing.md * (columns - 1)) / columns);
 
   const allEntries = useMemo<Entry[]>(() => tab === LOOKS
-    ? SAMPLE_CLOSET_LOOK_IDS.map((id, index) => ({ kind: 'look', id, index: index + 1 }))
+    ? sampleLooksOf(lookCollection).map((id) => ({ kind: 'look', id }))
     : [...sampleItemsOfPack(tab)]
       .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)) || CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category))
-      .map((item) => ({ kind: 'item', item })), [tab]);
+      .map((item) => ({ kind: 'item', item })), [tab, lookCollection]);
   // Phân trang riêng từng mục (10/20/50/Tất cả); đổi mục thì về trang 1.
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<WardrobePageSize>(DEFAULT_WARDROBE_PAGE_SIZE);
@@ -108,7 +109,7 @@ export function SampleClosetScreen() {
   };
 
   const tabs = [{ id: LOOKS, label: t('Bộ phối sẵn') }, ...SAMPLE_CLOSET_PACKS.map((pack) => ({ id: pack.id, label: pack.label[language] }))];
-  const openIndex = lookSheet.item ? SAMPLE_CLOSET_LOOK_IDS.indexOf(lookSheet.item as (typeof SAMPLE_CLOSET_LOOK_IDS)[number]) + 1 : 0;
+  const collections = [{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả') }, ...SAMPLE_LOOK_COLLECTIONS.map((collection) => ({ id: collection.id, label: collection.label[language] }))];
 
   return (
     <View style={{ flex: 1 }}>
@@ -146,6 +147,20 @@ export function SampleClosetScreen() {
               </PressableScale>;
             })}
           </ScrollView>
+          {tab === LOOKS && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
+            {collections.map((entry) => {
+              const active = lookCollection === entry.id;
+              return <PressableScale
+                key={entry.id}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => { if (!active) haptic.select(); setLookCollection(entry.id); setPage(1); }}
+                scaleTo={0.94}
+                style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.full, backgroundColor: active ? colors.groupedBackground : 'transparent' }}>
+                <AppText selectable={false} variant="caption" style={{ color: active ? brand.primary : colors.secondaryLabel, fontWeight: active ? '700' : '600' }}>{entry.label}</AppText>
+              </PressableScale>;
+            })}
+          </ScrollView>}
           {tab === LOOKS && <AppText variant="subhead" style={{ color: colors.secondaryLabel }}>
             {t('Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.')}
           </AppText>}
@@ -154,11 +169,11 @@ export function SampleClosetScreen() {
         renderItem={({ item: entry }) => entry.kind === 'look'
           ? <PressableScale
               accessibilityRole="button"
-              accessibilityLabel={t('Xem bộ phối sẵn {0}', entry.index)}
+              accessibilityLabel={t('Xem bộ phối sẵn {0}', sampleLookName(entry.id, language))}
               onPress={() => { haptic.select(); lookSheet.show(entry.id); }}
               style={{ width: itemWidth, padding: spacing.sm, gap: spacing.xs, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
               <Image source={{ uri: sampleUri(sampleLookImagePath(entry.id)) }} recyclingKey={entry.id} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={200}/>
-              <AppText variant="headline" style={{ paddingHorizontal: spacing.xs }}>{t('Bộ {0}', entry.index)}</AppText>
+              <AppText variant="headline" numberOfLines={1} style={{ paddingHorizontal: spacing.xs }}>{sampleLookName(entry.id, language)}</AppText>
             </PressableScale>
           : <SampleItemCard
               item={entry.item}
@@ -172,7 +187,7 @@ export function SampleClosetScreen() {
             />}
       />
 
-      <BottomSheet visible={lookSheet.visible} title={t('Bộ {0}', openIndex)} onClose={lookSheet.hide} onClosed={lookSheet.clear}>
+      <BottomSheet visible={lookSheet.visible} title={lookSheet.item ? sampleLookName(lookSheet.item, language) : ''} onClose={lookSheet.hide} onClosed={lookSheet.clear}>
         {lookSheet.item && <Image source={{ uri: sampleUri(sampleLookImagePath(lookSheet.item)) }} style={{ width: '100%', height: 380, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }} contentFit="contain"/>}
         <AppText variant="subhead" style={{ color: colors.secondaryLabel }}>
           {t('Mặc thử cả bộ (áo, quần/váy, giày, phụ kiện) lên ảnh của bạn. Tạo ảnh trừ 1 lượt như bình thường.')}

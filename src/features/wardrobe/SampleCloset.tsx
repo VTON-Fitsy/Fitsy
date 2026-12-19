@@ -7,8 +7,8 @@ import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, type GarmentCategory } from '../../types/fitting-room'
 import {
-  SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_PACKS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
-  sampleLookImagePath, type SampleClosetItem,
+  ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
+  sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem,
 } from '../../shared/sample-closet/catalog'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
 import { t } from '../../i18n'
@@ -29,6 +29,7 @@ type SampleClosetProps = {
 export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProps) {
   const language = readWebWardrobeLanguage()
   const [tab, setTab] = useState<string>(LOOKS)
+  const [lookCollection, setLookCollection] = useState<string>(ALL_LOOK_COLLECTIONS)
   const [openLook, setOpenLook] = useState<string | null>(null)
   const [adding, setAdding] = useState<string | null>(null)
   const [added, setAdded] = useState<Set<string>>(() => new Set())
@@ -42,9 +43,10 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<WardrobePageSize>(DEFAULT_WARDROBE_PAGE_SIZE)
   const gridTopRef = useRef<HTMLDivElement>(null)
-  const total = tab === LOOKS ? SAMPLE_CLOSET_LOOK_IDS.length : items.length
+  const looks = useMemo(() => sampleLooksOf(lookCollection), [lookCollection])
+  const total = tab === LOOKS ? looks.length : items.length
   const currentPage = clampWardrobePage(page, total, pageSize)
-  const visibleLooks = wardrobePageSlice(SAMPLE_CLOSET_LOOK_IDS, currentPage, pageSize)
+  const visibleLooks = wardrobePageSlice(looks, currentPage, pageSize)
   const visibleItems = wardrobePageSlice(items, currentPage, pageSize)
   const pagination = total > WARDROBE_PAGE_SIZES[0] && (
     <WardrobePagination
@@ -116,20 +118,38 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
 
       {tab === LOOKS ? (
         <>
+          <div className="scrollbar-thin-x -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-2" role="tablist" aria-label={t('Phong cách bộ phối')}>
+            {[{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả') }, ...SAMPLE_LOOK_COLLECTIONS.map((collection) => ({ id: collection.id, label: collection.label[language] }))].map((entry) => (
+              <button
+                key={entry.id}
+                type="button"
+                role="tab"
+                aria-selected={lookCollection === entry.id}
+                onClick={() => { setLookCollection(entry.id); setPage(1) }}
+                className={'inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:min-h-7 ' + (
+                  lookCollection === entry.id
+                    ? 'bg-sage-100 text-sage-800 dark:bg-white/15 dark:text-white'
+                    : 'text-ink/60 hover:bg-black/[0.04] hover:text-ink dark:hover:bg-white/[0.06]'
+                )}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
           <p className="mb-3 text-xs leading-5 text-ink/55">{t('Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.')}</p>
           <div ref={gridTopRef} className="grid scroll-mt-24 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {visibleLooks.map((id) => {
-              const index = SAMPLE_CLOSET_LOOK_IDS.indexOf(id) + 1
+              const name = sampleLookName(id, language)
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setOpenLook(id)}
                   className="group overflow-hidden rounded-2xl border border-black/[0.08] bg-[#f4f2ec] text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 dark:bg-white/[0.05]"
-                  aria-label={t('Xem bộ phối sẵn {0}', index)}
+                  aria-label={t('Xem bộ phối sẵn {0}', name)}
                 >
                   <img src={sampleLookImagePath(id)} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]" />
-                  <span className="block border-t border-black/[0.05] bg-white px-3 py-2 text-[11px] font-bold text-ink dark:bg-white/[0.04]">{t('Bộ {0}', index)}</span>
+                  <span className="block truncate border-t border-black/[0.05] bg-white px-3 py-2 text-[11px] font-bold text-ink dark:bg-white/[0.04]">{name}</span>
                 </button>
               )
             })}
@@ -171,25 +191,24 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
         </>
       )}
 
-      {openLook && <SampleLookDialog id={openLook} onClose={() => setOpenLook(null)} onWear={() => wearLook(openLook)} />}
+      {openLook && <SampleLookDialog id={openLook} name={sampleLookName(openLook, language)} onClose={() => setOpenLook(null)} onWear={() => wearLook(openLook)} />}
     </div>
   )
 }
 
-function SampleLookDialog({ id, onClose, onWear }: { id: string; onClose: () => void; onWear: () => void }) {
+function SampleLookDialog({ id, name, onClose, onWear }: { id: string; name: string; onClose: () => void; onWear: () => void }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose() }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  const index = SAMPLE_CLOSET_LOOK_IDS.indexOf(id as (typeof SAMPLE_CLOSET_LOOK_IDS)[number]) + 1
 
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t('Bộ {0}', index)}
+        aria-label={name}
         className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-white shadow-2xl dark:bg-panel"
         onClick={(event) => event.stopPropagation()}
       >
@@ -202,11 +221,11 @@ function SampleLookDialog({ id, onClose, onWear }: { id: string; onClose: () => 
           <X size={16} />
         </button>
         <div className="min-h-0 flex-1 bg-[#f4f2ec] p-4 dark:bg-white/[0.05]">
-          <img src={sampleLookImagePath(id)} alt={t('Bộ {0}', index)} className="mx-auto max-h-[62vh] w-full object-contain" />
+          <img src={sampleLookImagePath(id)} alt={name} className="mx-auto max-h-[62vh] w-full object-contain" />
         </div>
         <div className="space-y-3 p-5">
           <div>
-            <p className="font-display text-lg font-bold text-ink">{t('Bộ {0}', index)}</p>
+            <p className="font-display text-lg font-bold text-ink">{name}</p>
             <p className="mt-0.5 text-xs leading-5 text-ink/55">{t('Mặc thử cả bộ (áo, quần/váy, giày, phụ kiện) lên ảnh của bạn. Tạo ảnh trừ 1 lượt như bình thường.')}</p>
           </div>
           <button
