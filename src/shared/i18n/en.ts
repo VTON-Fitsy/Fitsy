@@ -2897,7 +2897,7 @@ export const en: Record<string, string> = {
   "Gói đồ mẫu": "Sample packs",
   "Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.": "Tap a look to preview it, then try the whole outfit on in the Fitting room.",
   "Xem bộ phối sẵn {0}": "View look {0}",
-  "Bộ {0}": "Look {0}",
+  "Phong cách bộ phối": "Look styles",
   "Tủ đồ đã đầy. Xoá bớt món để thêm món mẫu.": "Your wardrobe is full. Remove some items to add sample items.",
   "Đã thêm vào tủ": "Added to wardrobe",
   "Thêm {0} vào tủ": "Add {0} to wardrobe",

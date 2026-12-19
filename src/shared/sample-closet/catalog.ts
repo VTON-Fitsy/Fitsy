@@ -1,9 +1,9 @@
 import type { GarmentCategory } from '../../types/fitting-room'
-import { SAMPLE_CLOSET_ITEMS, SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_PACKS } from './catalog.generated'
+import { SAMPLE_CLOSET_ITEMS, SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_LOOKS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS } from './catalog.generated'
 import type { SampleClosetItem } from './types'
 
-export { SAMPLE_CLOSET_ITEMS, SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_PACKS }
-export type { SampleClosetItem, SampleClosetPack } from './types'
+export { SAMPLE_CLOSET_ITEMS, SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS }
+export type { SampleClosetItem, SampleClosetPack, SampleLookCollection } from './types'
 export type SampleLookId = (typeof SAMPLE_CLOSET_LOOK_IDS)[number]
 
 type Language = 'vi' | 'en'
@@ -38,3 +38,18 @@ export const sampleItemNames = (item: SampleClosetItem): Record<Language, string
 }
 
 export const sampleItemsOfPack = (packId: string) => SAMPLE_CLOSET_ITEMS.filter((item) => item.pack === packId)
+
+/** Giá trị lọc nhóm "Tất cả" của Bộ phối sẵn. */
+export const ALL_LOOK_COLLECTIONS = 'all'
+
+export const sampleLooksOf = (collectionId: string): string[] =>
+  SAMPLE_CLOSET_LOOKS.filter((look) => collectionId === ALL_LOOK_COLLECTIONS || look.collection === collectionId).map((look) => look.id)
+
+/** Tên hiển thị của bộ phối sẵn theo nhóm và thứ tự trong nhóm, vd. "Thu Đông 4". */
+export const sampleLookName = (id: string, language: Language) => {
+  const look = SAMPLE_CLOSET_LOOKS.find((entry) => entry.id === id)
+  if (!look) return id
+  const collection = SAMPLE_LOOK_COLLECTIONS.find((entry) => entry.id === look.collection)
+  const index = sampleLooksOf(look.collection).indexOf(id) + 1
+  return `${collection?.label[language] ?? look.collection} ${index}`
+}

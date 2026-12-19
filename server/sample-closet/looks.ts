@@ -1,12 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
+import { SAMPLE_LOOK_IDS } from './look-ids.generated.js'
 
 /**
  * "Bộ phối sẵn" của Tủ đồ mẫu: ảnh cả bộ (áo, quần/váy, giày, phụ kiện chụp chung) đóng gói trong
- * public/sample-closet/looks, khi build được Vite chép sang dist/. Danh sách khớp với
- * src/shared/sample-closet/catalog.generated.ts (máy chủ không import được src/).
+ * public/sample-closet/looks, khi build được Vite chép sang dist/.
  */
-const LOOK_IDS = new Set(Array.from({ length: 10 }, (_, index) => `kja-look-${index + 1}`))
+const LOOK_IDS = new Set(SAMPLE_LOOK_IDS)
 
 export const isSampleLookId = (value: unknown): value is string => typeof value === 'string' && LOOK_IDS.has(value)
 

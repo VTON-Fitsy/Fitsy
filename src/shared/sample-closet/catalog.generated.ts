@@ -1,5 +1,5 @@
 // Tự sinh từ bộ ảnh flatlay đã xếp loại (manifest.json) bằng scripts/build-sample-closet.mjs. Không sửa tay.
-import type { SampleClosetItem, SampleClosetPack } from './types'
+import type { SampleClosetItem, SampleClosetPack, SampleLookCollection } from './types'
 
 export const SAMPLE_CLOSET_PACKS: SampleClosetPack[] = [{"id":"basic","label":{"vi":"Cơ bản","en":"Basics"}},{"id":"shared","label":{"vi":"Giày & phụ kiện","en":"Shoes & accessories"}},{"id":"minimal","label":{"vi":"Tối giản / Hàn Quốc","en":"Minimal / Korean"}},{"id":"business","label":{"vi":"Công sở","en":"Business casual"}},{"id":"sporty","label":{"vi":"Thể thao","en":"Sporty"}},{"id":"old-money","label":{"vi":"Old Money","en":"Old Money"}},{"id":"preppy","label":{"vi":"Preppy","en":"Preppy"}},{"id":"dark-academia","label":{"vi":"Dark Academia","en":"Dark Academia"}},{"id":"coquette","label":{"vi":"Coquette","en":"Coquette"}},{"id":"streetwear","label":{"vi":"Đường phố","en":"Streetwear"}},{"id":"vintage","label":{"vi":"Vintage / Retro","en":"Vintage / Retro"}},{"id":"boho","label":{"vi":"Boho & nghệ thuật","en":"Boho & artsy"}},{"id":"techwear","label":{"vi":"Techwear","en":"Techwear"}}]
 
@@ -428,4 +428,76 @@ export const SAMPLE_CLOSET_ITEMS: SampleClosetItem[] = [
   {"id":"techwear-outerwear-04","pack":"techwear","category":"outerwear","hex":"#474439"},
 ]
 
-export const SAMPLE_CLOSET_LOOK_IDS = ["kja-look-1","kja-look-2","kja-look-3","kja-look-4","kja-look-5","kja-look-6","kja-look-7","kja-look-8","kja-look-9","kja-look-10"] as const
+export const SAMPLE_LOOK_COLLECTIONS: SampleLookCollection[] = [{"id":"korean-japanese-academia","label":{"vi":"Học đường Hàn Nhật","en":"Korean & Japanese Academia"}},{"id":"korean","label":{"vi":"Hàn Quốc","en":"Korean"}},{"id":"vintage-elegant","label":{"vi":"Cổ điển thanh lịch","en":"Vintage & Elegant"}},{"id":"feminine-romantic","label":{"vi":"Nữ tính lãng mạn","en":"Feminine & Romantic"}},{"id":"lolita-victorian","label":{"vi":"Lolita & Victorian","en":"Lolita & Victorian"}},{"id":"autumn-winter","label":{"vi":"Thu Đông","en":"Autumn & Winter"}}]
+
+export const SAMPLE_CLOSET_LOOKS: { id: string; collection: string }[] = [
+  {"id":"kja-look-1","collection":"korean-japanese-academia"},
+  {"id":"kja-look-2","collection":"korean-japanese-academia"},
+  {"id":"kja-look-3","collection":"korean-japanese-academia"},
+  {"id":"kja-look-4","collection":"korean-japanese-academia"},
+  {"id":"kja-look-5","collection":"korean-japanese-academia"},
+  {"id":"kja-look-6","collection":"korean-japanese-academia"},
+  {"id":"kja-look-7","collection":"korean-japanese-academia"},
+  {"id":"kja-look-8","collection":"korean-japanese-academia"},
+  {"id":"kja-look-9","collection":"korean-japanese-academia"},
+  {"id":"kja-look-10","collection":"korean-japanese-academia"},
+  {"id":"kr-look-1","collection":"korean"},
+  {"id":"kr-look-2","collection":"korean"},
+  {"id":"kr-look-3","collection":"korean"},
+  {"id":"kr-look-4","collection":"korean"},
+  {"id":"kr-look-5","collection":"korean"},
+  {"id":"kr-look-6","collection":"korean"},
+  {"id":"kr-look-7","collection":"korean"},
+  {"id":"kr-look-8","collection":"korean"},
+  {"id":"kr-look-9","collection":"korean"},
+  {"id":"kr-look-10","collection":"korean"},
+  {"id":"ve-look-1","collection":"vintage-elegant"},
+  {"id":"ve-look-2","collection":"vintage-elegant"},
+  {"id":"ve-look-3","collection":"vintage-elegant"},
+  {"id":"ve-look-4","collection":"vintage-elegant"},
+  {"id":"ve-look-5","collection":"vintage-elegant"},
+  {"id":"ve-look-6","collection":"vintage-elegant"},
+  {"id":"ve-look-7","collection":"vintage-elegant"},
+  {"id":"ve-look-8","collection":"vintage-elegant"},
+  {"id":"ve-look-9","collection":"vintage-elegant"},
+  {"id":"ve-look-10","collection":"vintage-elegant"},
+  {"id":"fr-look-1","collection":"feminine-romantic"},
+  {"id":"fr-look-2","collection":"feminine-romantic"},
+  {"id":"fr-look-3","collection":"feminine-romantic"},
+  {"id":"fr-look-4","collection":"feminine-romantic"},
+  {"id":"fr-look-5","collection":"feminine-romantic"},
+  {"id":"fr-look-6","collection":"feminine-romantic"},
+  {"id":"fr-look-7","collection":"feminine-romantic"},
+  {"id":"fr-look-8","collection":"feminine-romantic"},
+  {"id":"fr-look-9","collection":"feminine-romantic"},
+  {"id":"fr-look-10","collection":"feminine-romantic"},
+  {"id":"lv-look-1","collection":"lolita-victorian"},
+  {"id":"lv-look-2","collection":"lolita-victorian"},
+  {"id":"lv-look-3","collection":"lolita-victorian"},
+  {"id":"lv-look-4","collection":"lolita-victorian"},
+  {"id":"lv-look-5","collection":"lolita-victorian"},
+  {"id":"lv-look-6","collection":"lolita-victorian"},
+  {"id":"lv-look-7","collection":"lolita-victorian"},
+  {"id":"aw-look-1","collection":"autumn-winter"},
+  {"id":"aw-look-2","collection":"autumn-winter"},
+  {"id":"aw-look-3","collection":"autumn-winter"},
+  {"id":"aw-look-4","collection":"autumn-winter"},
+  {"id":"aw-look-5","collection":"autumn-winter"},
+  {"id":"aw-look-6","collection":"autumn-winter"},
+  {"id":"aw-look-7","collection":"autumn-winter"},
+  {"id":"aw-look-8","collection":"autumn-winter"},
+  {"id":"aw-look-9","collection":"autumn-winter"},
+  {"id":"aw-look-10","collection":"autumn-winter"},
+  {"id":"aw-look-11","collection":"autumn-winter"},
+  {"id":"aw-look-12","collection":"autumn-winter"},
+  {"id":"aw-look-13","collection":"autumn-winter"},
+  {"id":"aw-look-14","collection":"autumn-winter"},
+  {"id":"aw-look-15","collection":"autumn-winter"},
+  {"id":"aw-look-16","collection":"autumn-winter"},
+  {"id":"aw-look-17","collection":"autumn-winter"},
+  {"id":"aw-look-18","collection":"autumn-winter"},
+  {"id":"aw-look-19","collection":"autumn-winter"},
+  {"id":"aw-look-20","collection":"autumn-winter"},
+]
+
+export const SAMPLE_CLOSET_LOOK_IDS = ["kja-look-1","kja-look-2","kja-look-3","kja-look-4","kja-look-5","kja-look-6","kja-look-7","kja-look-8","kja-look-9","kja-look-10","kr-look-1","kr-look-2","kr-look-3","kr-look-4","kr-look-5","kr-look-6","kr-look-7","kr-look-8","kr-look-9","kr-look-10","ve-look-1","ve-look-2","ve-look-3","ve-look-4","ve-look-5","ve-look-6","ve-look-7","ve-look-8","ve-look-9","ve-look-10","fr-look-1","fr-look-2","fr-look-3","fr-look-4","fr-look-5","fr-look-6","fr-look-7","fr-look-8","fr-look-9","fr-look-10","lv-look-1","lv-look-2","lv-look-3","lv-look-4","lv-look-5","lv-look-6","lv-look-7","aw-look-1","aw-look-2","aw-look-3","aw-look-4","aw-look-5","aw-look-6","aw-look-7","aw-look-8","aw-look-9","aw-look-10","aw-look-11","aw-look-12","aw-look-13","aw-look-14","aw-look-15","aw-look-16","aw-look-17","aw-look-18","aw-look-19","aw-look-20"] as const
