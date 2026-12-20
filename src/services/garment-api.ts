@@ -32,6 +32,13 @@ export type CreateGarmentInput = {
 
 export type GarmentNames = { vi: string; en: string }
 
+const abortableDelay = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason); return }
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve() }, ms)
+  const onAbort = () => { clearTimeout(timer); reject(signal?.reason) }
+  signal?.addEventListener('abort', onAbort, { once: true })
+})
+
 const parseError = async (response: Response) => {
   try {
     const data = await response.json() as { message?: string }
@@ -110,6 +117,45 @@ export const garmentApi = {
     const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })
     if (!response.ok) throw new Error(await parseError(response))
     return (await response.json()) as AiExtractResponse
+  },
+
+  /**
+   * Bắt đầu tách đồ chạy nền ở máy chủ, trả mã lượt ngay. Lưu mã lượt rồi gọi `waitAiExtract`:
+   * đóng cửa sổ hay tải lại trang vẫn lấy lại được kết quả bằng mã này.
+   */
+  async startAiExtract(
+    file: File,
+    defaultCategory: GarmentCategory,
+    options?: { single?: boolean; maxItems?: number; expectedUserId?: string },
+  ): Promise<string> {
+    const form = new FormData()
+    form.set('file', file)
+    form.set('category', defaultCategory)
+    form.set('language', appLanguage())
+    form.set('background', 'true')
+    if (options?.single) form.set('mode', 'single')
+    if (!options?.single && options?.maxItems !== undefined) form.set('maxItems', String(options.maxItems))
+    const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
+    const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })
+    if (!response.ok) throw new Error(await parseError(response))
+    return ((await response.json()) as { jobId: string }).jobId
+  },
+
+  /** Chờ lượt tách chạy nền xong. `signal` huỷ việc chờ (đóng cửa sổ), lượt ở máy chủ vẫn chạy tiếp. */
+  async waitAiExtract(jobId: string, options?: { signal?: AbortSignal; expectedUserId?: string }): Promise<AiExtractResponse> {
+    const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
+    for (let attempt = 0; ; attempt += 1) {
+      // Hỏi dồn lúc đầu (món đơn giản xong nhanh), sau đó thưa dần.
+      if (attempt > 0) await abortableDelay(attempt < 5 ? 1_500 : 3_000, options?.signal)
+      const response = await apiFetch(`/api/garments/ai-extract/jobs/${encodeURIComponent(jobId)}`, { headers, signal: options?.signal })
+      if (!response.ok) throw new Error(await parseError(response))
+      const job = await response.json() as
+        | { status: 'running' }
+        | { status: 'done'; result: AiExtractResponse }
+        | { status: 'failed'; message: string }
+      if (job.status === 'done') return job.result
+      if (job.status === 'failed') throw new Error(tServer(job.message) ?? t('Yêu cầu không thành công.'))
+    }
   },
 
   /** Bổ sung thuộc tính AI cho đồ cũ, từng lô; gọi lại tới khi remaining = 0. Không tốn lượt. */

@@ -15,6 +15,8 @@ export type FormDraft = {
   aiAttributes: GarmentAttributes | null
   aiNames: { vi: string; en: string } | null
   extracted: DraftExtractedItem[]
+  /** Lượt tách đang chạy ở máy chủ: mở lại form (kể cả sau khi tải lại trang) thì chờ tiếp lượt này. */
+  pendingJob?: { id: string; category: GarmentCategory } | null
 }
 
 export type PhotoDraft = { front: File | null; back: File | null; pending: File[]; form?: FormDraft }
@@ -62,10 +64,22 @@ export async function readPhotoDraft(key: string): Promise<PhotoDraft | null> {
 
 export async function writePhotoDraft(key: string, draft: PhotoDraft): Promise<void> {
   const form = draft.form
-  const hasForm = Boolean(form && (form.name.trim() || form.frontProcessed || form.backProcessed || form.extracted.length))
+  const hasForm = Boolean(form && (form.name.trim() || form.frontProcessed || form.backProcessed || form.extracted.length || form.pendingJob))
   if (draft.front || draft.back || draft.pending.length || hasForm) {
     await draftTransaction(store => store.put({ ...draft, expiresAt: Date.now() + wardrobePhotoDraftLifetime }, key))
   } else {
     await draftTransaction(store => store.delete(key))
   }
+}
+
+/** Bản nháp tuỳ ý (vd. hộp "Thêm nhiều món từ 1 ảnh") trong cùng kho, cùng thời hạn với bản nháp ảnh. */
+export async function readDraft<T>(key: string): Promise<T | null> {
+  const draft: (T & { expiresAt: number }) | undefined = await draftTransaction(store => store.get(key))
+  return draft && draft.expiresAt > Date.now() ? draft : null
+}
+
+/** `null` xoá bản nháp. */
+export async function writeDraft<T extends object>(key: string, value: T | null): Promise<void> {
+  if (value) await draftTransaction(store => store.put({ ...value, expiresAt: Date.now() + wardrobePhotoDraftLifetime }, key))
+  else await draftTransaction(store => store.delete(key))
 }

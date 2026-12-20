@@ -1127,6 +1127,9 @@ Return strictly one JSON object and nothing else:
     defaultCategory: GarmentCategory,
     language: NameLanguage = 'vi',
   ): Promise<ExtractedGarment[]> {
+    // Cùng độ trễ giả lập với ảnh thử đồ giả, để thử được đóng cửa sổ/tải lại trang giữa lúc đang tách.
+    const delay = Number(process.env.MOCK_DELAY_MS ?? 0)
+    if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay))
     const key = await this.images.save(imageBuffer, mimeType)
     const url = this.images.publicUrl(key)
 
