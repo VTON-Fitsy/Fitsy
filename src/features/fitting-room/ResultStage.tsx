@@ -118,8 +118,8 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
   const selectedTotal = selected.length + kocItems.length + (sampleLook ? 1 : 0)
 
   return (
-    <section className="fitting-stage dark flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] lg:h-full lg:min-h-0">
-      <div className="flex flex-col gap-2 px-6 pb-1 pt-5 sm:flex-row sm:items-center sm:justify-between">
+    <section className="flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] border border-black/[0.06] bg-[#eae7de]/70 shadow-[0_20px_50px_rgba(23,33,29,0.06)] backdrop-blur-md dark:border-white/10 dark:bg-panel/95 lg:h-full lg:min-h-0">
+      <div className="flex flex-col gap-2 border-b border-black/[0.05] px-6 pb-3.5 pt-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-base font-bold text-ink">{t('Kết quả thử đồ')}</h2>
           <p className="mt-0.5 text-[11px] text-ink/45">{t('Góc trước và góc sau')}</p>
@@ -127,7 +127,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
       </div>
 
       <div className="flex-1 p-4 sm:p-5">
-        <div className="grid min-h-[460px] grid-cols-1 gap-4 sm:grid-cols-2 lg:h-full lg:min-h-[520px]">
+        <div className="grid min-h-[460px] grid-cols-1 gap-4 rounded-[28px] border border-white/80 bg-white/40 p-3 dark:border-white/10 dark:bg-[#141716]/85 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:h-full lg:min-h-[520px]">
           {angles.map((angle) => {
             // Góc sau chỉ hiện kết quả/lỗi của chính nó khi góc trước đã xong; trước đó chỉ "Chờ tạo góc trước".
             const waitingForFront = angle.key === 'back' && states.front.status !== 'success'
@@ -137,7 +137,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
             return (
               <div
                 key={angle.key}
-                className="stage-slot group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] lg:min-h-0"
+                className="group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] border border-white/85 bg-gradient-to-b from-white/80 to-[#f3f0ea]/70 shadow-xs dark:border-white/10 dark:from-[#1d2220] dark:to-[#161a18] lg:min-h-0"
               >
                 <span className="viewfinder-corner-tl" />
                 <span className="viewfinder-corner-tr" />
@@ -281,7 +281,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-white/[0.06] bg-black/20 px-6 py-3.5">
+      <div className="shrink-0 border-t border-black/[0.05] bg-white/40 px-6 py-3.5 backdrop-blur-sm dark:border-white/10 dark:bg-[#171b1a]/85">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-bold text-ink/55">{t('Bộ đồ đã chọn ·')}{' '}{selectedTotal}/{selectionLimit}{' '}{t('món')}</p>
           <span className="text-[10px] font-medium text-ink/40">{t('Theo thứ tự phối')}</span>

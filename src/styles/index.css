@@ -931,28 +931,6 @@ a,
 
 /* ===== Bản nháp giao diện 20/12: sân khấu phòng thử, kéo rèm, khung tải ===== */
 
-/* Phòng thử là vùng tối duy nhất của app: ảnh kết quả là điểm sáng, khung quanh lùi lại.
-   Đổi biến màu trong vùng này để text-ink / bg-panel và các lớp dark: tự sang tông tối. */
-.fitting-stage {
-  --color-ink: 236 240 236;
-  --color-panel: 30 36 32;
-  --color-canvas: 21 25 22;
-  color: rgb(var(--color-ink));
-  background:
-    radial-gradient(ellipse 70% 55% at 50% -8%, rgba(255, 246, 226, 0.13), transparent 70%),
-    radial-gradient(ellipse 60% 40% at 50% 108%, rgba(83, 112, 77, 0.22), transparent 70%),
-    #161b18;
-  box-shadow: 0 30px 70px -30px rgba(10, 14, 12, 0.55);
-}
-.fitting-stage .stage-slot {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.015));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
-}
-.fitting-stage .viewfinder-corner-tl,
-.fitting-stage .viewfinder-corner-tr,
-.fitting-stage .viewfinder-corner-bl,
-.fitting-stage .viewfinder-corner-br { opacity: 0.35; }
-
 /* Nút công cụ trên ảnh kết quả: tròn, mờ kính, hiện dần khi rê chuột. */
 .stage-tool {
   display: grid;
