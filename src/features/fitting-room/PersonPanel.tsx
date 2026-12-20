@@ -15,6 +15,7 @@ import { personApi } from '../../services/person-api'
 import { PersonImageHistory } from './PersonImageHistory'
 import { processPersonImage, validatePersonImage } from '../../services/person-image-processing'
 import { selectedItemCount, useFittingRoomStore } from '../../store/useFittingRoomStore'
+import { sampleLookImagePath } from '../../shared/sample-closet/catalog'
 import { garmentCategoryLabels, type GarmentCategory, type PersonImageHistoryItem } from '../../types/fitting-room'
 import type { CreditStatus } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
@@ -68,7 +69,8 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
   const kocTray = useFittingRoomStore((state) => state.kocTray)
   const kocSelected = useFittingRoomStore((state) => state.kocSelected)
   const kocItems = kocTray ? kocTray.items.filter((item) => kocSelected.includes(item.position)) : []
-  const selectedCount = selectedItemCount({ outfit, kocSelected })
+  const sampleLook = useFittingRoomStore((state) => state.sampleLook)
+  const selectedCount = selectedItemCount({ outfit, kocSelected, sampleLook })
   const hasCredits = creditStatus === null || creditStatus.unlimited || (creditStatus.remaining ?? 0) > 0
   const canGenerate = Boolean(personImage && privacyConsent && selectedCount > 0 && hasCredits)
 
@@ -239,7 +241,14 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             </span>
           </summary>
           <div className="space-y-1.5">
-            {categories.map((category) => {
+            {sampleLook && (
+              <div className="flex h-11 items-center gap-2.5 rounded-2xl border border-sage-200 bg-white/70 px-2.5 transition-all dark:border-sage-400/25">
+                <img src={sampleLookImagePath(sampleLook)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5 dark:bg-white/[0.08]" />
+                <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{t('Bộ phối sẵn')}</span>
+                <span className="shrink-0 rounded-full bg-sage-100 px-1.5 py-0.5 text-[9px] font-bold text-sage-800">{t('Từ Tủ đồ mẫu')}</span>
+              </div>
+            )}
+            {!sampleLook && categories.map((category) => {
               if (category === 'accessories') {
                 if (outfit.accessories.length === 0) {
                   return (

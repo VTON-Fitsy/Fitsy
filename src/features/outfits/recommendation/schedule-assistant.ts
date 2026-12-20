@@ -95,16 +95,16 @@ export function inferVibeFromEventText(text: string): EventInferenceResult {
 
   // 1. Đi biển, đi bơi, resort nhiệt đới
   if (
-    t.includes(tx('bơi')) ||
-    t.includes(tx('biển')) ||
+    t.includes('bơi') ||
+    t.includes('biển') ||
     t.includes('beach') ||
     t.includes('swim') ||
     t.includes('nha trang') ||
-    t.includes(tx('vũng tàu')) ||
-    t.includes(tx('phú quốc')) ||
-    t.includes(tx('đà nẵng')) ||
-    t.includes(tx('quy nhơn')) ||
-    t.includes(tx('hè'))
+    t.includes('vũng tàu') ||
+    t.includes('phú quốc') ||
+    t.includes('đà nẵng') ||
+    t.includes('quy nhơn') ||
+    t.includes('hè')
   ) {
     return {
       eventName: safeText,
@@ -119,12 +119,12 @@ export function inferVibeFromEventText(text: string): EventInferenceResult {
 
   // 2. Đi Đà Lạt, Sa Pa, vùng lạnh, mùa đông
   if (
-    t.includes(tx('đà lạt')) ||
+    t.includes('đà lạt') ||
     t.includes('sapa') ||
-    t.includes(tx('mùa đông')) ||
-    t.includes(tx('lạnh')) ||
-    t.includes(tx('núi')) ||
-    t.includes(tx('tuyết'))
+    t.includes('mùa đông') ||
+    t.includes('lạnh') ||
+    t.includes('núi') ||
+    t.includes('tuyết')
   ) {
     return {
       eventName: safeText,
@@ -138,14 +138,14 @@ export function inferVibeFromEventText(text: string): EventInferenceResult {
 
   // 3. Công việc, họp, phỏng vấn
   if (
-    t.includes(tx('họp')) ||
-    t.includes(tx('công ty')) ||
-    t.includes(tx('phỏng vấn')) ||
-    t.includes(tx('gặp khách')) ||
-    t.includes(tx('thuyết trình')) ||
-    t.includes(tx('đi làm')) ||
-    t.includes(tx('văn phòng')) ||
-    t.includes(tx('hội thảo'))
+    t.includes('họp') ||
+    t.includes('công ty') ||
+    t.includes('phỏng vấn') ||
+    t.includes('gặp khách') ||
+    t.includes('thuyết trình') ||
+    t.includes('đi làm') ||
+    t.includes('văn phòng') ||
+    t.includes('hội thảo')
   ) {
     return {
       eventName: safeText,
@@ -158,12 +158,12 @@ export function inferVibeFromEventText(text: string): EventInferenceResult {
 
   // 4. Tiệc tùng, hẹn hò, sinh nhật, bar
   if (
-    t.includes(tx('tiệc')) ||
-    t.includes(tx('hẹn hò')) ||
-    t.includes(tx('sinh nhật')) ||
+    t.includes('tiệc') ||
+    t.includes('hẹn hò') ||
+    t.includes('sinh nhật') ||
     t.includes('bar') ||
-    t.includes(tx('ăn tối')) ||
-    t.includes(tx('cưới')) ||
+    t.includes('ăn tối') ||
+    t.includes('cưới') ||
     t.includes('gala')
   ) {
     return {
@@ -177,13 +177,13 @@ export function inferVibeFromEventText(text: string): EventInferenceResult {
 
   // 5. Thể thao, gym, chạy bộ
   if (
-    t.includes(tx('chạy')) ||
+    t.includes('chạy') ||
     t.includes('gym') ||
-    t.includes(tx('thể thao')) ||
-    t.includes(tx('bóng')) ||
-    t.includes(tx('cầu lông')) ||
+    t.includes('thể thao') ||
+    t.includes('bóng') ||
+    t.includes('cầu lông') ||
     t.includes('yoga') ||
-    t.includes(tx('vận động'))
+    t.includes('vận động')
   ) {
     return {
       eventName: safeText,

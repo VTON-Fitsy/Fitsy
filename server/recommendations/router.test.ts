@@ -160,6 +160,22 @@ describe('outfit recommendation routes', () => {
     expect(body.outfits.length).toBeGreaterThan(0)
   })
 
+  it('tủ mẫu dùng ảnh tĩnh, không qua kho ảnh (R2 từ chối khoá không có tiền tố môi trường)', async () => {
+    const publicUrl = vi.spyOn(images, 'publicUrl')
+    const response = await fetch(baseUrl, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-App-Language': 'en' },
+      body: JSON.stringify({ vibe: 'everyday', weather, sample: true }),
+    })
+    expect(response.status).toBe(200)
+    const body = await response.json() as { outfits: Array<{ slots: { tops?: { name: string; frontProcessedUrl: string } } }> }
+    const top = body.outfits.find((outfit) => outfit.slots.tops)?.slots.tops
+    expect(top?.frontProcessedUrl).toMatch(/^\/sample-closet\/recommend\/sample-top-\d\.webp$/)
+    expect(top?.name).not.toMatch(/[ăâđêôơư]/i)
+    expect(publicUrl).not.toHaveBeenCalled()
+    publicUrl.mockRestore()
+  })
+
   it('bỏ màu người dùng đã cấm', async () => {
     seed()
     userData.saveStyleProfile('user-1', { favoriteStyles: [], favoriteColors: [], bannedStyles: [], bannedColors: ['black'], comfortPriority: 3 })

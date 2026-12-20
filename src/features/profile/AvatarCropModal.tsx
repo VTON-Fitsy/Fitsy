@@ -348,7 +348,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-semibold text-ink shadow-2xs hover:bg-black/[0.02] transition"
           >
             <RotateCw size={13} className="text-sage-700" />
-            <span>Xoay 90°</span>
+            <span>{t('Xoay 90°')}</span>
           </button>
 
           <button
