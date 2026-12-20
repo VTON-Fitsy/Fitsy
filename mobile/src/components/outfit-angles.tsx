@@ -18,6 +18,8 @@ import { t } from '@/i18n';
 type Angle = 'front' | 'back';
 /** Tỉ lệ ảnh máy chủ tạo mặc định (4:5); ảnh thật tự đo lại khi tải xong. */
 const DEFAULT_RATIO = 4 / 5;
+/** Lưới (compact) dùng khung cố định để các thẻ cùng hàng cao bằng nhau; ảnh vẫn contain nên đủ người. */
+const COMPACT_RATIO = 2 / 3;
 
 /**
  * Ảnh outfit hiện trọn (không cắt) theo đúng tỉ lệ ảnh, căn giữa.
@@ -51,7 +53,7 @@ export function OutfitAngles({
   const hasBack = Boolean(back);
   const showing: Angle = angleIndex === 1 && back ? 'back' : 'front';
   const uri = showing === 'back' && back ? back : front;
-  const ratio = ratios[uri] ?? DEFAULT_RATIO;
+  const ratio = compact ? COMPACT_RATIO : ratios[uri] ?? DEFAULT_RATIO;
 
   const fallbackWidth = compact ? Math.round(winWidth * 0.42) : Math.min(winWidth - 32, 380);
   const cardWidth = containerWidth > 0 ? containerWidth : fallbackWidth;
