@@ -1,4 +1,4 @@
-import { Camera, CheckCircle2, Download, Eye, Maximize2, RefreshCw, X } from 'lucide-react'
+import { Camera, Download, Eye, Maximize2, RefreshCw, X } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { type AngleGenerationState, type Garment, type TryOnAngle } from '../../types/fitting-room'
@@ -164,18 +164,6 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                       <span className="curtain-panel curtain-panel-right" aria-hidden="true" />
                     </div>
 
-                    {angle.key === 'front' && (
-                      <button
-                        type="button"
-                        onClick={onOpenOutfits}
-                        disabled={!onOpenOutfits}
-                        className="select-pop absolute right-3.5 top-3.5 z-10 grid size-8 place-items-center rounded-full bg-emerald-600 text-white shadow-[0_6px_18px_rgba(5,150,105,0.45)] transition hover:bg-emerald-500 disabled:cursor-default"
-                        title={t('Đã lưu vào Bộ đồ')}
-                        aria-label={t('Đã lưu vào Bộ đồ')}
-                      >
-                        <CheckCircle2 size={16} aria-hidden="true" />
-                      </button>
-                    )}
 
                     {/* Công cụ ảnh: cột nút tròn chỉ có biểu tượng, hiện khi rê chuột (luôn hiện trên màn cảm ứng). */}
                     <div className="stage-tools absolute bottom-3.5 right-3.5 z-10 flex flex-col gap-2">
