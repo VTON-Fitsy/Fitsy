@@ -40,6 +40,8 @@ export default function ShareCardRoute() {
   const [caption, setCaption] = useState(t('Outfit hôm nay ✨'));
   const [sharing, setSharing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Khung ảnh theo đúng tỉ lệ ảnh thật để không cắt mất đầu/chân; giới hạn 9:16–5:4 cho thẻ cân đối.
+  const [photoRatio, setPhotoRatio] = useState(3 / 4);
   const cardRef = useRef<ComponentRef<typeof View>>(null);
   const me = social.data?.me;
   // L29: chỉ dựng mã QR khi đã có mã mời; chưa tải xong /api/social thì chưa cho chia sẻ,
@@ -78,7 +80,8 @@ export default function ShareCardRoute() {
             {me && usernameHandle(me.username) && <AppText style={{ color: theme.ink, fontWeight: '700' }}>{usernameHandle(me.username)}</AppText>}
           </View>
           {uri
-            ? <Image source={protectedImageSource(uri, session?.access_token)} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: radius.lg, backgroundColor: 'rgba(255,255,255,0.4)' }} contentFit="cover"/>
+            ? <Image source={protectedImageSource(uri, session?.access_token)} style={{ width: '100%', aspectRatio: photoRatio, borderRadius: radius.lg, backgroundColor: 'rgba(255,255,255,0.4)' }} contentFit="contain" transition={180}
+                onLoad={({ source }) => { if (source.width > 0 && source.height > 0) setPhotoRatio(Math.min(5 / 4, Math.max(9 / 16, source.width / source.height))); }}/>
             : <AppText style={{ color: theme.ink }}>{t('Không tìm thấy ảnh.')}</AppText>}
           <AppText style={{ color: theme.ink, fontSize: 22, fontWeight: '800' }}>{caption || ' '}</AppText>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
