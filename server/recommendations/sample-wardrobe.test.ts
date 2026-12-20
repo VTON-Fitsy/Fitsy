@@ -1,12 +1,16 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { isSampleImageKey, SAMPLE_GARMENT_RECORDS } from './sample-wardrobe.js'
+import { SAMPLE_GARMENT_RECORDS, sampleGarmentResponse } from './sample-wardrobe.js'
 
-describe('isSampleImageKey', () => {
-  it('cho phép mọi ảnh của tủ đồ mẫu, không cho ảnh khác', () => {
+describe('sampleGarmentResponse', () => {
+  it('trả ảnh tĩnh có sẵn trong public/ và tên theo ngôn ngữ, không đi qua kho ảnh', () => {
     for (const record of SAMPLE_GARMENT_RECORDS) {
-      expect(isSampleImageKey(record.frontOriginalKey)).toBe(true)
-      expect(isSampleImageKey(record.frontProcessedKey)).toBe(true)
+      const response = sampleGarmentResponse(record, 'en')
+      expect(response.frontProcessedUrl).toBe(`/sample-closet/recommend/${record.id}.webp`)
+      expect(existsSync(path.resolve('public', response.frontProcessedUrl.slice(1)))).toBe(true)
+      expect(response.name).toBe(record.names?.en)
+      expect(sampleGarmentResponse(record, 'vi').name).toBe(record.names?.vi)
     }
-    expect(isSampleImageKey('someone-else.png')).toBe(false)
   })
 })

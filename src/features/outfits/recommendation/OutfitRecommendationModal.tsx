@@ -56,6 +56,8 @@ type OutfitView = OutfitSuggestion & { title: string }
 const toView = (outfit: OutfitSuggestion): OutfitView => ({
   ...outfit,
   title: outfitTitle(outfit.slots),
+  // Máy chủ trả nhãn tiếng Việt (tính chất, cảm giác nhiệt độ); dịch ở đây như các câu khác.
+  tags: outfit.tags.map((tag) => tx(tag)),
   explanation: localizeOutfitExplanation(outfit.explanation, readWebWardrobeLanguage()),
 })
 
@@ -480,7 +482,7 @@ export function OutfitRecommendationModal({
               {/* Banner tủ đồ mẫu nếu đang bật */}
               {useSampleWardrobe && (
                 <div className="flex items-center justify-between rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-700/50 px-3.5 py-2 text-xs">
-                  <span className="text-amber-900 dark:text-amber-200">{tx('Đang dùng')}{' '}<strong>{tx('Tủ đồ mẫu')}</strong>.</span>
+                  <span className="text-amber-900 dark:text-amber-200">{tx('Đang dùng')}{' '}<strong>{tx('Tủ đồ mẫu')}</strong>. {tx('Chỉ để xem cách phối, thêm đồ vào tủ để mặc thử.')}</span>
                   <button
                     type="button"
                     onClick={() => setUseSampleWardrobe(false)}
@@ -756,14 +758,15 @@ export function OutfitRecommendationModal({
                           <span>{tx('Lưu ảnh')}</span>
                         </button>
 
-                        <button
+                        {/* Món tủ mẫu không có trong tủ người dùng nên Phòng thử không chọn được: chỉ để xem cách phối. */}
+                        {!useSampleWardrobe && <button
                           type="button"
                           onClick={() => handleApply(outfitList[0])}
                           className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#111114] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-black active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] shadow-sm dark:bg-white dark:text-black dark:hover:bg-stone-200 dark:focus-visible:ring-white"
                         >
                           <span>{tx('Thử ngay')}</span>
                           <ArrowRight size={14} />
-                        </button>
+                        </button>}
                       </div>
                     </div>
                   )}
@@ -822,13 +825,15 @@ export function OutfitRecommendationModal({
                                   </div>
                                 </div>
 
-                                <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/[0.04]">
-                                  <button
-                                    type="button"
-                                    onClick={() => handleApply(rec)}
-                                    className="inline-flex min-h-[44px] items-center rounded-full border border-black/15 bg-white dark:bg-stone-800 px-3.5 py-1 text-[11px] font-bold text-ink dark:text-stone-200 hover:bg-black/[0.03] transition focus-visible:outline-none"
-                                  >{tx('Thử bộ này')}</button>
-                                </div>
+                                {!useSampleWardrobe && (
+                                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-black/[0.04]">
+                                    <button
+                                      type="button"
+                                      onClick={() => handleApply(rec)}
+                                      className="inline-flex min-h-[44px] items-center rounded-full border border-black/15 bg-white dark:bg-stone-800 px-3.5 py-1 text-[11px] font-bold text-ink dark:text-stone-200 hover:bg-black/[0.03] transition focus-visible:outline-none"
+                                    >{tx('Thử bộ này')}</button>
+                                  </div>
+                                )}
                               </div>
                             ))}
                           </div>

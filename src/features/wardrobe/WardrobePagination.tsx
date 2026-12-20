@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { wardrobePagingCopy } from '../../shared/wardrobe/intake-copy'
 import { WARDROBE_PAGE_SIZES, wardrobePageButtons, wardrobePageCount, type WardrobePageSize } from '../../shared/wardrobe/pagination'
+import { appLanguage } from '../../i18n'
 
 type WardrobePaginationProps = {
   total: number
@@ -10,10 +11,9 @@ type WardrobePaginationProps = {
   onPageSizeChange: (size: WardrobePageSize) => void
 }
 
-const copy = wardrobePagingCopy.vi
-
 /** Thanh phân trang của Tủ đồ: chọn 10/20/50/Tất cả món mỗi trang và chuyển trang. */
 export function WardrobePagination({ total, page, pageSize, onPageChange, onPageSizeChange }: WardrobePaginationProps) {
+  const copy = wardrobePagingCopy[appLanguage()]
   const count = wardrobePageCount(total, pageSize)
   const chip = (active: boolean) =>
     'min-h-[36px] min-w-[36px] rounded-xl px-2.5 text-xs font-semibold tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' +

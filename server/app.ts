@@ -26,7 +26,6 @@ import { GarmentExtractorService } from './garments/garment-extractor.js'
 import { AiQueueBusyError } from './providers/ai-concurrency.js'
 import { ImmediateStorageCleanup, type StorageCleanup } from './storage/storage-cleanup.js'
 import { createRecommendationRouter } from './recommendations/router.js'
-import { isSampleImageKey } from './recommendations/sample-wardrobe.js'
 import { isThumbnailKey, isThumbnailWidth, ThumbnailService } from './storage/thumbnails.js'
 import type { SocialService } from './social/social-service.js'
 import { createSocialRouter } from './social/router.js'
@@ -293,7 +292,7 @@ export function createApp(
   // lượt chuyển hướng đó (Cache-Control ở dưới), nên không mở thêm quyền nào; kết quả "không được xem" không nhớ.
   const imageGrantTtlMs = Math.min(60_000, Math.max(0, (signedImageTtlSeconds - 30) * 1000))
   const imageGrants = new Map<string, number>()
-  const canReadImageUncached = async (user: Express.Request['authUser'], key: string): Promise<boolean> => isSampleImageKey(key) || (social
+  const canReadImageUncached = async (user: Express.Request['authUser'], key: string): Promise<boolean> => (social
     ? await social.canReadImage(user.id, key)
     : (await getOwnImageKeys(user.id)).has(key)) || Boolean(await kocService?.canReadImage(user, key))
     // Admin/moderator duyệt báo cáo: xem được ảnh nội dung của người đang bị báo cáo, kể cả bài đã ẩn, bình chọn đã kết thúc.

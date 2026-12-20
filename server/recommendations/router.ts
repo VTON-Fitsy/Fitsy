@@ -12,7 +12,7 @@ import type { UserDataRepository } from '../user-data/user-data-repository.js'
 import { backfillPalettes } from '../garments/garment-enrichment.js'
 import type { LocalAttributeModel } from '../garments/local-attribute-model.js'
 import { recommendOutfits, swapOutfitSlot } from './engine.js'
-import { SAMPLE_GARMENT_RECORDS } from './sample-wardrobe.js'
+import { SAMPLE_GARMENT_RECORDS, sampleGarmentResponse } from './sample-wardrobe.js'
 import {
   DEFAULT_STYLE_PROFILE,
   isVibe,
@@ -154,8 +154,10 @@ export function createRecommendationRouter(
     return { ctx, garments: records.map(toEngineGarment), byId }
   }
 
-  const respond = (outfit: ScoredOutfit, byId: Map<string, GarmentRecord>, language?: GarmentNameLanguage): OutfitResponse => {
-    const show = (item: EngineGarment) => toResponse(byId.get(item.id)!, images, language)
+  const respond = (outfit: ScoredOutfit, byId: Map<string, GarmentRecord>, language: GarmentNameLanguage | undefined, sample: boolean): OutfitResponse => {
+    const show = (item: EngineGarment) => sample
+      ? sampleGarmentResponse(byId.get(item.id)!, language)
+      : toResponse(byId.get(item.id)!, images, language)
     const slots: OutfitResponse['slots'] = { accessories: outfit.slots.accessories.map(show) }
     for (const slot of SLOTS) {
       const item = outfit.slots[slot]
@@ -209,7 +211,7 @@ export function createRecommendationRouter(
       }
       response.setHeader('Cache-Control', 'private, no-store')
       response.json({
-        outfits: result.outfits.map((outfit) => respond(outfit, byId, nameLanguage(request))),
+        outfits: result.outfits.map((outfit) => respond(outfit, byId, nameLanguage(request), parsed.sample)),
         gaps: result.gaps,
         missingShoes: result.missingShoes,
         ...(parsed.sample ? {} : { analysisConsent }),
@@ -245,7 +247,7 @@ export function createRecommendationRouter(
       }
       const swapped = swapOutfitSlot(wardrobe, current, body.slot as SlotName, ctx)
       response.setHeader('Cache-Control', 'private, no-store')
-      response.json({ outfit: swapped ? respond(swapped, byId, nameLanguage(request)) : null })
+      response.json({ outfit: swapped ? respond(swapped, byId, nameLanguage(request), parsed.sample) : null })
     } catch (error) {
       next(error)
     }
