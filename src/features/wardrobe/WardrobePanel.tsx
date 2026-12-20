@@ -195,9 +195,11 @@ type WardrobePanelProps = {
   maxGarments?: number
   /** Số món tối đa AI tách từ một ảnh theo gói; 0 = gói không có tính năng thêm nhiều món từ 1 ảnh. */
   extractLimit?: number
+  /** Khoá bản nháp của hộp "Thêm nhiều món từ 1 ảnh" (giữ trạng thái khi đóng hay tải lại trang). */
+  userId?: string
 }
 
-export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO }: WardrobePanelProps) {
+export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO, userId }: WardrobePanelProps) {
   const [query, setQuery] = useState('')
   const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
   const [editingGarment, setEditingGarment] = useState<Garment | null>(null)
@@ -554,6 +556,8 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
 
       {isOutfitExtractOpen && (
         <OutfitExtractModal
+          key={userId}
+          userId={userId}
           remainingSlots={Math.max(0, maxGarments - garments.length)}
           planLimit={extractLimit}
           onClose={() => setIsOutfitExtractOpen(false)}

@@ -317,6 +317,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               onGoToFitting={() => navigate('fitting')}
               maxGarments={entitlements.wardrobeItems}
               extractLimit={entitlements.extractItemsPerPhoto ?? LEGACY_EXTRACT_ITEMS_PER_PHOTO}
+              userId={user.id}
             />
           </main>
         )}

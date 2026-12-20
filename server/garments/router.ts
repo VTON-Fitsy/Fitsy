@@ -24,6 +24,7 @@ import { withPalette } from './garment-enrichment.js'
 import type { LocalAttributeModel } from './local-attribute-model.js'
 import { attributesAfterCategoryChange, sanitizeGarmentAttributes } from './garment-attributes.js'
 import { GarmentAttributeAnalyzer } from './attribute-analyzer.js'
+import { ExtractJobRegistry } from './extract-jobs.js'
 
 const upload = createImageUpload(4)
 const MAX_GARMENTS_PER_USER = 20
@@ -103,6 +104,7 @@ export function createGarmentRouter(
     vilaoOutfitItemImageModel: process.env.VILAO_OUTFIT_ITEM_IMAGE_MODEL,
   }))
   const colorCache = new GarmentColorCache(images)
+  const extractJobs = new ExtractJobRegistry<object>()
   const singleUpload = upload.single('file')
   const aiRateLimit = createFixedWindowRateLimit({
     max: runtimeConfig.aiRequestsPerWindow,
@@ -156,6 +158,17 @@ export function createGarmentRouter(
     } catch (error) {
       next(error)
     }
+  })
+
+  // Trạng thái lượt tách chạy nền; 404 khi lượt lạ, của người khác hoặc đã hết hạn (máy chủ khởi động lại).
+  router.get('/ai-extract/jobs/:jobId', (request, response) => {
+    const job = extractJobs.get(request.authUser.id, String(request.params.jobId))
+    response.setHeader('Cache-Control', 'private, no-store')
+    if (!job) {
+      response.status(404).json({ message: 'Lượt tách đồ đã hết hạn. Vui lòng tách lại.' })
+      return
+    }
+    response.json(job)
   })
 
   router.post('/ai-extract', requireUploadAccount, aiRateLimit, singleUpload, async (request, response, next) => {
@@ -236,68 +249,96 @@ export function createGarmentRouter(
         visionModel: process.env.OPENROUTER_VISION_MODEL,
       })
 
-      // Món không vẽ được ảnh sản phẩm bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
-      const { items, failed } = await activeExtractor.extractWithReport(
-        optimizedInput,
-        'image/webp',
-        defaultCategory,
-        // Tên món theo ngôn ngữ giao diện người dùng đang dùng (bản app cũ không gửi: tiếng Việt).
-        { ...extractOptions, maxItems: maxGeneratedItems, language: parseNameLanguage(request.body.language) },
-      )
-
-      if (credits && reservation) {
-        const unused = Math.max(0, reservation.amount - items.length)
-        if (unused > 0) await credits.refund(request.authUser, { ...reservation, amount: unused })
-        outstandingCredits = Math.min(reservation.amount, items.length)
-      }
-
-      console.info(`[AI Extract] Completed items=${items.length} failed=${failed.length}`)
+      const user = request.authUser
+      const language = nameLanguage(request)
       const persist = request.body.persist === 'true' || request.body.persist === true
-      if (persist) {
-        const garments: GarmentResponse[] = []
-        // L21: món AI chỉ được tên mặc định theo loại ("Áo trong") thì đánh số "Áo trong 2", "Áo trong 3"… để dễ phân biệt.
-        const usedNames = new Set((await repository.list(request.authUser.id)).map(garment => garment.name))
-        const numbered = (name: string, names: ReturnType<typeof parseGarmentNames>, category: typeof items[number]['category']) => {
-          if (!isDefaultGarmentName(category, name) || !usedNames.has(name)) { usedNames.add(name); return { name, names } }
-          let index = 2
-          while (usedNames.has(`${name} ${index}`)) index += 1
-          usedNames.add(`${name} ${index}`)
-          return { name: `${name} ${index}`, names: names ? Object.fromEntries(Object.entries(names).map(([language, value]) => [language, `${value} ${index}`])) as typeof names : names }
-        }
-        for (const item of items) {
-          if (!item.studioImageUrl.startsWith('/uploads/')) continue
-          const key = decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length))
-          const label = numbered(item.name.slice(0, 80) || 'Món đồ mới', parseGarmentNames(item.names), item.category)
-          const record: GarmentRecord = {
-            id: randomUUID(),
-            userId: request.authUser.id,
-            name: label.name,
-            names: label.names,
-            category: item.category,
-            frontOriginalKey: key,
-            frontProcessedKey: key,
-            backOriginalKey: null,
-            backProcessedKey: null,
-            createdAt: new Date().toISOString(),
-            attributes: item.attributes,
+      // Chạy AI và hoàn lượt: hàm này tự hoàn phần lượt còn giữ khi lỗi, nên dùng được cả khi chạy nền
+      // (request đã trả về trước khi AI xong).
+      const runExtraction = async () => {
+        let held = reservation?.amount ?? 0
+        try {
+          // Món không vẽ được ảnh sản phẩm bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
+          const { items, failed } = await activeExtractor.extractWithReport(
+            optimizedInput,
+            'image/webp',
+            defaultCategory,
+            // Tên món theo ngôn ngữ giao diện người dùng đang dùng (bản app cũ không gửi: tiếng Việt).
+            { ...extractOptions, maxItems: maxGeneratedItems, language: parseNameLanguage(request.body.language) },
+          )
+
+          if (credits && reservation) {
+            const unused = Math.max(0, reservation.amount - items.length)
+            if (unused > 0) await credits.refund(user, { ...reservation, amount: unused })
+            held = Math.min(reservation.amount, items.length)
           }
-          const created = await repository.createIfBelowLimit(record, maxItems)
-          if (!created) {
-            await discardImages(cleanup, [key], 'wardrobe_limit_reached')
-            continue
+
+          console.info(`[AI Extract] Completed items=${items.length} failed=${failed.length}`)
+          if (persist) {
+            const garments: GarmentResponse[] = []
+            // L21: món AI chỉ được tên mặc định theo loại ("Áo trong") thì đánh số "Áo trong 2", "Áo trong 3"… để dễ phân biệt.
+            const usedNames = new Set((await repository.list(user.id)).map(garment => garment.name))
+            const numbered = (name: string, names: ReturnType<typeof parseGarmentNames>, category: typeof items[number]['category']) => {
+              if (!isDefaultGarmentName(category, name) || !usedNames.has(name)) { usedNames.add(name); return { name, names } }
+              let index = 2
+              while (usedNames.has(`${name} ${index}`)) index += 1
+              usedNames.add(`${name} ${index}`)
+              return { name: `${name} ${index}`, names: names ? Object.fromEntries(Object.entries(names).map(([nameLang, value]) => [nameLang, `${value} ${index}`])) as typeof names : names }
+            }
+            for (const item of items) {
+              if (!item.studioImageUrl.startsWith('/uploads/')) continue
+              const key = decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length))
+              const label = numbered(item.name.slice(0, 80) || 'Món đồ mới', parseGarmentNames(item.names), item.category)
+              const record: GarmentRecord = {
+                id: randomUUID(),
+                userId: user.id,
+                name: label.name,
+                names: label.names,
+                category: item.category,
+                frontOriginalKey: key,
+                frontProcessedKey: key,
+                backOriginalKey: null,
+                backProcessedKey: null,
+                createdAt: new Date().toISOString(),
+                attributes: item.attributes,
+              }
+              const created = await repository.createIfBelowLimit(record, maxItems)
+              if (!created) {
+                await discardImages(cleanup, [key], 'wardrobe_limit_reached')
+                continue
+              }
+              garments.push(toResponse(created, images, language))
+            }
+            held = 0
+            return { items, garments, failed }
           }
-          garments.push(toResponse(created, images, nameLanguage(request)))
+          for (const item of items) if (item.studioImageUrl.startsWith('/uploads/')) {
+            await social?.trackTemporaryImage(user.id, decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length)))
+          }
+          held = 0
+          return { items, failed }
+        } catch (error) {
+          if (credits && reservation && held > 0) {
+            try {
+              await credits.refund(user, { ...reservation, amount: held })
+            } catch (refundError) {
+              console.error('[AI Extract] Could not refund reserved credits:', refundError instanceof Error ? refundError.message : 'Unknown error')
+            }
+          }
+          console.warn('[AI Extract] Failed safely')
+          throw error
         }
-        outstandingCredits = 0
-        response.json({ items, garments, failed })
+      }
+      // Từ đây runExtraction giữ phần lượt đã đặt và tự hoàn khi lỗi.
+      outstandingCredits = 0
+
+      // background: trả mã lượt ngay (202), AI chạy tiếp ở máy chủ. Client lưu mã lượt nên đóng cửa sổ hay
+      // tải lại trang vẫn lấy được kết quả qua GET /ai-extract/jobs/:id.
+      if (request.body.background === 'true' || request.body.background === true) {
+        const jobId = extractJobs.start(user.id, runExtraction)
+        response.status(202).json({ jobId })
         return
       }
-      for (const item of items) if (item.studioImageUrl.startsWith('/uploads/')) {
-        await social?.trackTemporaryImage(request.authUser.id, decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length)))
-      }
-
-      outstandingCredits = 0
-      response.json({ items, failed })
+      response.json(await runExtraction())
     } catch (error) {
       if (credits && reservation && outstandingCredits > 0) {
         try {

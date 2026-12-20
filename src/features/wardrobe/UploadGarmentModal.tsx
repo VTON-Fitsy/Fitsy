@@ -9,7 +9,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { normalizeBlob, type Category } from '../../lib/garment-normalizer'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
 import { removeImageBackground, validateGarmentImage } from '../../services/background-removal'
-import { garmentApi, type AiExtractedGarment } from '../../services/garment-api'
+import { garmentApi, type AiExtractedGarment, type AiExtractResponse } from '../../services/garment-api'
 import { extractPhotoCopy, intakeCopy } from '../../shared/wardrobe/intake-copy'
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../shared/wardrobe/photo-intake'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
@@ -20,6 +20,7 @@ import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
 import { MultiPhotoPicker } from './upload-garment/MultiPhotoPicker'
 import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtractCredits'
 import { readPhotoDraft, writePhotoDraft, type PhotoDraft } from './upload-garment/photo-drafts'
+import { saveExtractedItems } from './upload-garment/save-extracted'
 import { PreviewCard } from './upload-garment/PreviewCard'
 import type { ExtractedGarmentCard, GarmentZoomImage } from './upload-garment/types'
 import { t } from '../../i18n'
@@ -92,6 +93,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   // Cặp tên AI đặt (vi/en): máy chủ chỉ giữ khi tên lúc lưu vẫn là một trong hai.
   const [aiNames, setAiNames] = useState<{ vi: string; en: string } | null>(null)
   const [extractedItems, setExtractedItems] = useState<ExtractedGarmentCard[]>([])
+  // Lượt tách đang chạy ở máy chủ (lưu trong bản nháp): đóng form hay tải lại trang rồi mở lại vẫn chờ tiếp.
+  const [pendingJob, setPendingJob] = useState<{ id: string; category: GarmentCategory } | null>(null)
+  const waitingJobId = useRef<string | null>(null)
+  const waitAbort = useRef<AbortController | null>(null)
+  const awaitJobRef = useRef<((job: { id: string; category: GarmentCategory }) => Promise<void>) | null>(null)
   const { credits, noCredits, refresh: refreshCredits } = useExtractCredits()
   const [zoomImage, setZoomImage] = useState<GarmentZoomImage | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -129,6 +135,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
         setAiAttributes(form.aiAttributes)
         setAiNames(form.aiNames)
         replaceExtractedItems(form.extracted.map((item) => ({ ...item, previewUrl: URL.createObjectURL(item.blob) })))
+        setPendingJob(form.pendingJob ?? null)
       }
     }).catch(() => {
       if (active) setStorageFailed(true)
@@ -159,6 +166,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       aiAttributes,
       aiNames,
       extracted: extractedItems.map(({ previewUrl: _previewUrl, ...item }) => item),
+      pendingJob,
     },
   }
   const saveTimer = useRef<number | null>(null)
@@ -178,7 +186,15 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       saveTimer.current = null
     }
     void persistPhotos(latestDraft.current)
-  }, [draftLoaded, draftKey, persistPhotos, frontFile, backFile, queuedPhotos, frontProcessed, backProcessed, isFluxRegenerated, aiAttributes, aiNames, extractedItems])
+  }, [draftLoaded, draftKey, persistPhotos, frontFile, backFile, queuedPhotos, frontProcessed, backProcessed, isFluxRegenerated, aiAttributes, aiNames, extractedItems, pendingJob])
+
+  // Mở lại form khi bản nháp còn lượt tách đang chạy: chờ tiếp lượt đó. Đóng form thì chỉ dừng chờ,
+  // lượt ở máy chủ vẫn chạy và mã lượt vẫn nằm trong bản nháp.
+  useEffect(() => {
+    if (!draftLoaded || !pendingJob || waitingJobId.current === pendingJob.id) return
+    void awaitJobRef.current?.(pendingJob)
+  }, [draftLoaded, pendingJob])
+  useEffect(() => () => waitAbort.current?.abort(), [])
 
   // Tên và loại đổi theo từng phím/lần bấm: gộp lại, ghi sau 300ms (đóng form thì flushDraft ghi ngay).
   useEffect(() => {
@@ -215,11 +231,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setError(null)
   }, [replaceExtractedItems])
 
-  // Đóng form không xoá gì: món đang làm dở được giữ lại tới khi bấm lưu hoặc xoá.
+  // Đóng form không xoá gì: món đang làm dở (kể cả lượt tách đang chạy) được giữ lại tới khi bấm lưu hoặc xoá.
   const close = useCallback(() => {
-    if (isRemoving || isSaving) return
+    if (isSaving) return
     void flushDraft().then(() => onClose())
-  }, [flushDraft, isRemoving, isSaving, onClose])
+  }, [flushDraft, isSaving, onClose])
 
   useEffect(() => {
     extractedItemsRef.current = extractedItems
@@ -303,6 +319,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     }
   }
 
+  // Bấm "Tách nền": giữ lượt ở máy chủ và chạy nền, lưu mã lượt vào bản nháp rồi chờ kết quả.
   const removeBackgrounds = async () => {
     if (!frontFile) {
       setError(t('Tải ảnh mặt trước trước khi tách nền.'))
@@ -310,45 +327,80 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     }
     setError(null)
     setIsRemoving(true)
-    setProgress(5)
-
+    setProgress(10)
+    // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
+    if (noCredits) {
+      setError(extractPhotoCopy[language].noCredits)
+      await finishExtraction(null, category)
+      return
+    }
+    let jobId: string
     try {
-      let baseForeground = frontFile as Blob
-      try {
-        baseForeground = await removeImageBackground(frontFile, (value) => {
-          setProgress(Math.round(5 + value * 0.25)) // 5% - 30%
-        })
-      } catch (clientRemError) {
-        console.warn('Client background removal error, continuing with server extraction:', clientRemError)
+      jobId = await garmentApi.startAiExtract(frontFile, category, { single: true, expectedUserId: userId })
+    } catch (startError) {
+      setError(startError instanceof Error && startError.message ? startError.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
+      await finishExtraction(null, category)
+      return
+    }
+    const job = { id: jobId, category }
+    waitingJobId.current = jobId
+    setPendingJob(job)
+    await awaitJob(job)
+  }
+
+  const awaitJob = async (job: { id: string; category: GarmentCategory }) => {
+    waitingJobId.current = job.id
+    const controller = new AbortController()
+    waitAbort.current = controller
+    setError(null)
+    setIsRemoving(true)
+    setProgress((value) => Math.max(value, 35))
+    let aiResponse: AiExtractResponse | null = null
+    try {
+      aiResponse = await garmentApi.waitAiExtract(job.id, { signal: controller.signal, expectedUserId: userId })
+    } catch (aiErr) {
+      // Đóng form: chỉ dừng chờ, giữ mã lượt trong bản nháp để mở lại thì chờ tiếp.
+      if (controller.signal.aborted) return
+      console.warn('AI FLUX extraction failed:', aiErr)
+      // Thông báo máy chủ đã viết cho người dùng (vd. "Chưa nhận diện được ảnh lúc này…"), không gắn tên kỹ thuật.
+      setError(aiErr instanceof Error && aiErr.message ? aiErr.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
+    }
+    setPendingJob(null)
+    refreshCredits()
+    await finishExtraction(aiResponse, job.category)
+  }
+  awaitJobRef.current = awaitJob
+
+  /** Xử lý kết quả AI (null = không có: hết lượt hoặc lỗi), rồi tách nền mặt sau nếu có. */
+  const finishExtraction = async (aiResponse: AiExtractResponse | null, category: GarmentCategory) => {
+    if (!frontFile) {
+      setIsRemoving(false)
+      return
+    }
+    try {
+      // Tách nền trên trình duyệt (chậm, chạy WASM) chỉ cần khi AI không trả được ảnh sản phẩm.
+      const localForeground = async () => {
+        try {
+          return await removeImageBackground(frontFile, (value) => setProgress(Math.round(75 + value * 0.1)))
+        } catch (clientRemError) {
+          console.warn('Client background removal error:', clientRemError)
+          return frontFile as Blob
+        }
       }
 
-      setProgress(35)
-
-      let aiItems: AiExtractedGarment[] = []
-      let aiFailed = false
-      try {
-        // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
-        if (noCredits) throw new Error(extractPhotoCopy[language].noCredits)
-        const aiResponse = await garmentApi.aiExtract(frontFile, category, { single: true, expectedUserId: userId })
-        aiItems = aiResponse.items
-        const skipped = aiResponse.failed ?? []
-        if (aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
-          // Ảnh không có món đúng loại (vd. ảnh phòng, đồ của thú bông): báo rõ thay vì "chưa tạo được ảnh".
-          setError(t('AI chưa thấy món đồ thuộc loại này trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn hoặc chọn đúng loại món.'))
-        } else if (aiItems.length === 0 && skipped.some((item) => item.reason === 'moderated')) {
-          setError(t('Bộ lọc nội dung đã chặn ảnh này, lượt đã được hoàn lại. Thử ảnh chỉ có món đồ, không lộ người.'))
-        } else if (skipped.length > 0) {
-          setError(t('Chưa tạo được ảnh cho: {0}. Lượt của các món này đã được hoàn lại.', skipped.map((item) => item.name).join(', ')))
-        }
-      } catch (aiErr) {
-        aiFailed = true
-        console.warn('AI FLUX extraction failed:', aiErr)
-        // Thông báo máy chủ đã viết cho người dùng (vd. "Chưa nhận diện được ảnh lúc này…"), không gắn tên kỹ thuật.
-        setError(aiErr instanceof Error && aiErr.message ? aiErr.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
+      const aiItems: AiExtractedGarment[] = aiResponse?.items ?? []
+      const aiFailed = !aiResponse
+      const skipped = aiResponse?.failed ?? []
+      if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
+        // Ảnh không có món đúng loại (vd. ảnh phòng, đồ của thú bông): báo rõ thay vì "chưa tạo được ảnh".
+        setError(t('AI chưa thấy món đồ thuộc loại này trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn hoặc chọn đúng loại món.'))
+      } else if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'moderated')) {
+        setError(t('Bộ lọc nội dung đã chặn ảnh này, lượt đã được hoàn lại. Thử ảnh chỉ có món đồ, không lộ người.'))
+      } else if (skipped.length > 0) {
+        setError(t('Chưa tạo được ảnh cho: {0}. Lượt của các món này đã được hoàn lại.', skipped.map((item) => item.name).join(', ')))
       }
 
       setProgress(75)
-      refreshCredits()
 
       if (aiItems.length > 1) {
         const multiCards: ExtractedGarmentCard[] = []
@@ -414,7 +466,8 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           if (!nameRef.current.trim()) setName(single.name)
           setIsFluxRegenerated(true)
         } catch {
-          // Fallback to base foreground
+          // Không tải được ảnh studio: dùng ảnh tách nền trên trình duyệt.
+          const baseForeground = await localForeground()
           try {
             const norm = await normalizeBlob(baseForeground, {
               category: normalizerCategoryMap[category] ?? 'top',
@@ -426,7 +479,8 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           }
         }
       } else {
-        // Fallback thuần nếu AI endpoint không trả về item
+        // AI không trả món nào (hết lượt, lỗi, không nhận ra): tách nền trên trình duyệt để vẫn tự lưu được.
+        const baseForeground = await localForeground()
         try {
           const normFront = await normalizeBlob(baseForeground, {
             category: normalizerCategoryMap[category] ?? 'top',
@@ -519,29 +573,18 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
 
     setError(null)
     setIsSaving(true)
-    const savedIds = new Set<string>()
     try {
-      for (const item of selected) {
-        const garment = await garmentApi.create({
-          name: item.name.trim() || garmentCategoryLabels[item.category],
-          category: item.category,
-          frontOriginal: frontFile,
-          frontProcessed: item.blob,
-          backOriginal: null,
-          backProcessed: null,
-          expectedUserId: userId,
-          attributes: item.attributes ?? null,
-          names: item.names ?? null,
-        })
-        savedIds.add(item.id)
-        onSaved(garment)
+      const { saved, error: saveAllErr } = await saveExtractedItems(selected, userId)
+      saved.forEach((entry) => onSaved(entry.garment))
+      if (saveAllErr) {
+        const savedIds = new Set(saved.map((entry) => entry.id))
+        if (savedIds.size) replaceExtractedItems(extractedItems.filter(item => !savedIds.has(item.id)))
+        setError(saveAllErr instanceof Error ? saveAllErr.message : t('Không thể lưu các món đồ.'))
+        return
       }
       const next = nextPhoto()
       await next.written
       if (!next.photo) onClose()
-    } catch (saveAllErr) {
-      if (savedIds.size) replaceExtractedItems(extractedItems.filter(item => !savedIds.has(item.id)))
-      setError(saveAllErr instanceof Error ? saveAllErr.message : t('Không thể lưu các món đồ.'))
     } finally {
       setIsSaving(false)
     }
@@ -604,7 +647,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
             <button
               type="button"
               onClick={close}
-              disabled={isRemoving || isSaving}
+              disabled={isSaving}
               className="grid size-10 shrink-0 place-items-center rounded-full border border-black/[0.06] bg-black/[0.02] text-ink/45 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
               aria-label={t('Đóng')}
             >
@@ -751,6 +794,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     </>
                   )}
                 </button>
+                {isRemoving && <p className="mt-2 text-center text-[10.5px] leading-4 text-ink/50">{t('Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.')}</p>}
               </div>
             </div>
 
