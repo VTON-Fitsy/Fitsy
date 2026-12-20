@@ -1,4 +1,4 @@
-import { Camera, Maximize2, RefreshCw, X } from 'lucide-react'
+import { Camera, Download, Eye, Maximize2, RefreshCw, X } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { type AngleGenerationState, type Garment, type TryOnAngle } from '../../types/fitting-room'
@@ -19,13 +19,15 @@ type ResultStageProps = {
   onSelectImage: () => void
   /** Lý do chưa tạo được ảnh (thiếu ảnh, chưa đồng ý, chưa chọn đồ, hết lượt); null là tạo được (T14). */
   blockedReason?: string | null
+  /** Mở Bộ đồ của tôi (bộ vừa tạo đã được lưu ở đó, hoặc để xoá bớt khi đầy). */
+  onOpenOutfits?: () => void
 }
 
 function GenerationPlaceholder({ label }: { label: string }) {
   return <DotMatrixRingLoader label={label} />
 }
 
-export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason = null }: ResultStageProps) {
+export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason = null, onOpenOutfits }: ResultStageProps) {
   // Dải món đã chọn: lăn chuột dọc thì cuộn ngang (chuột thường không có cuộn ngang), hết chỗ cuộn thì để trang cuộn.
   const wheelCleanup = useRef<(() => void) | null>(null)
   const horizontalWheelRef = useCallback((node: HTMLDivElement | null) => {
@@ -88,6 +90,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
     }
   }, [])
   const blocked = Boolean(blockedReason)
+  // So sánh trước/sau: góc nào đang bật thì hiện ảnh gốc thay cho kết quả.
+  const [showOriginal, setShowOriginal] = useState<TryOnAngle | null>(null)
+  const personImage = useFittingRoomStore((state) => state.personImage)
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
@@ -122,7 +127,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
       </div>
 
       <div className="flex-1 p-4 sm:p-5">
-        <div className="grid min-h-[460px] grid-cols-1 gap-4 rounded-[28px] border border-white/80 bg-white/40 p-3 dark:border-white/10 dark:bg-[#141716]/85 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:min-h-[540px]">
+        <div className="grid min-h-[460px] grid-cols-1 gap-4 rounded-[28px] border border-white/80 bg-white/40 p-3 dark:border-white/10 dark:bg-[#141716]/85 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:h-full lg:min-h-[520px]">
           {angles.map((angle) => {
             // Góc sau chỉ hiện kết quả/lỗi của chính nó khi góc trước đã xong; trước đó chỉ "Chờ tạo góc trước".
             const waitingForFront = angle.key === 'back' && states.front.status !== 'success'
@@ -147,35 +152,52 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
 
                 {state.status === 'success' && state.result ? (
                   <>
-                    <img
-                      src={state.result.imageUrl}
-                      alt={t('Kết quả {0}', angle.label.toLowerCase())}
-                      onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
-                      className="h-full min-h-0 w-full cursor-zoom-in object-contain transition-transform duration-500 group-hover:scale-[1.015]"
-                    />
+                    <div className="absolute inset-0">
+                      <img
+                        src={showOriginal === angle.key && personImage ? personImage.imageUrl : state.result.imageUrl}
+                        alt={showOriginal === angle.key ? t('Ảnh gốc của bạn') : t('Kết quả {0}', angle.label.toLowerCase())}
+                        onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
+                        className={'h-full w-full cursor-zoom-in object-contain p-5 pt-12 transition-[transform,opacity] duration-500 group-hover:scale-[1.015] ' + (showOriginal === angle.key ? 'opacity-90' : '')}
+                      />
+                    </div>
 
-                    <div className="absolute bottom-3 inset-x-3.5 z-10 flex items-center justify-between gap-2">
-                      <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-white shadow-xs backdrop-blur-md">
-                        {t('ẢNH DỌC')}
-                      </span>
 
-                      <div className="flex items-center gap-2 ml-auto">
+                    {/* Công cụ ảnh: cột nút tròn chỉ có biểu tượng, hiện khi rê chuột (luôn hiện trên màn cảm ứng). */}
+                    <div className="stage-tools absolute bottom-3.5 right-3.5 z-10 flex flex-col gap-2">
+                      {personImage && (
                         <button
                           type="button"
-                          onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
-                          className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-[10px] font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md"
-                          title={t('Phóng to ảnh')}
+                          aria-pressed={showOriginal === angle.key}
+                          onClick={() => setShowOriginal((current) => (current === angle.key ? null : angle.key))}
+                          className={'stage-tool ' + (showOriginal === angle.key ? 'is-on' : '')}
+                          title={showOriginal === angle.key ? t('Xem kết quả') : t('So với ảnh gốc')}
+                          aria-label={showOriginal === angle.key ? t('Xem kết quả') : t('So với ảnh gốc')}
                         >
-                          <Maximize2 size={12} />{' '}{t('Phóng to')}</button>
-                        <button
-                          type="button"
-                          onClick={() => void onRegenerate(angle.key)}
-                          disabled={blocked}
-                          className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-[10px] font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md disabled:cursor-not-allowed disabled:opacity-45"
-                          title={blockedReason ?? t('Tạo lại góc này (trừ 1 lượt tạo ảnh)')}
-                        >
-                          <RefreshCw size={11} />{' '}{t('Tạo lại')}</button>
-                      </div>
+                          <Eye size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                      <a href={state.result.imageUrl} download target="_blank" rel="noreferrer" className="stage-tool" title={t('Tải về')} aria-label={t('Tải về')}>
+                        <Download size={15} aria-hidden="true" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
+                        className="stage-tool"
+                        title={t('Phóng to ảnh')}
+                        aria-label={t('Phóng to ảnh')}
+                      >
+                        <Maximize2 size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRegenerate(angle.key)}
+                        disabled={blocked}
+                        className="stage-tool disabled:cursor-not-allowed disabled:opacity-40"
+                        title={blockedReason ?? t('Tạo lại góc này (trừ 1 lượt tạo ảnh)')}
+                        aria-label={t('Tạo lại')}
+                      >
+                        <RefreshCw size={15} aria-hidden="true" />
+                      </button>
                     </div>
                   </>
                 ) : state.status === 'loading' ? (
@@ -186,6 +208,15 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                       <RefreshCw size={16} />
                     </div>
                     <p className="text-xs leading-5 text-red-700 font-medium">{state.error}</p>
+                    {state.limitReached ? (
+                      onOpenOutfits && (
+                        <button
+                          type="button"
+                          onClick={onOpenOutfits}
+                          className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#16171b] px-4 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-black"
+                        >{t('Mở Bộ đồ của tôi')}</button>
+                      )
+                    ) : (
                     <button
                       type="button"
                       onClick={() => void onRegenerate(angle.key)}
@@ -194,6 +225,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                       className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-4 py-1.5 text-xs font-bold text-red-700 shadow-xs transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <RefreshCw size={12} />{' '}{t('Thử lại')}</button>
+                    )}
                   </div>
                 ) : (
                   <div className="text-center px-6">

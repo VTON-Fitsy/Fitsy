@@ -1,6 +1,6 @@
 import { featureEnabled } from '../../lib/features'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ImageIcon, Loader2, AlertCircle, Upload } from 'lucide-react'
+import { ImageIcon, Loader2, AlertCircle, Shirt, Upload } from 'lucide-react'
 import type { KocFeedPost } from '../../../server/koc/types'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -46,7 +46,7 @@ const historyState = () => (history.state && typeof history.state === 'object' ?
  * Chi tiết bài KOC mở bằng ?koc=<id>; nút Back đóng hộp thoại.
  * onRemix: "Phối lại" một bài KOC (App đưa món vào phòng thử).
  */
-export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenKocStudio, onRemix, koc = false }: { mode: 'feed' | 'friends'; onCreateOutfit: () => void; composeSignal?: number; onOpenUserProfile?: (id: string) => void; onOpenKocStudio?: () => void; onRemix?: (post: KocFeedPost) => void; koc?: boolean }) {
+export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUserProfile, onOpenKocStudio, onRemix, koc = false }: { mode: 'feed' | 'friends'; onCreateOutfit: () => void; composeSignal?: number; onOpenUserProfile?: (id: string) => void; onOpenKocStudio?: () => void; onRemix?: (post: KocFeedPost) => void; koc?: boolean }) {
   const [data, setData] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -353,14 +353,22 @@ export function SocialPage({ mode, composeSignal = 0, onOpenUserProfile, onOpenK
                       <ImageIcon size={26} strokeWidth={1.5} />
                     </span>
                     <div>
-                      <h2 className="font-bold text-ink">{t('Chưa có outfit nào')}</h2>
-                      <p className="mt-1 text-xs leading-5 text-ink/45">{t('Tải ảnh để chia sẻ với bạn bè hoặc tạo bình chọn.')}</p>
+                      <h2 className="font-bold text-ink">{t('Bảng tin còn trống')}</h2>
+                      <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-ink/60">{t('Phối và thử một bộ trong Phòng thử, rồi đăng lên đây để bạn bè góp ý hoặc bình chọn.')}</p>
                     </div>
-                    <button
-                      onClick={() => openComposer()}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black"
-                    >
-                      <Upload size={15} />{' '}{t('Đăng bộ đồ đầu tiên')}</button>
+                    {/* Người mới chưa có bộ nào để đăng: nút chính dẫn tới Phòng thử, đăng ảnh có sẵn là lựa chọn phụ. */}
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        onClick={onCreateOutfit}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black"
+                      >
+                        <Shirt size={15} />{' '}{t('Vào phòng thử')}</button>
+                      <button
+                        onClick={() => openComposer()}
+                        className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-black/10 bg-white px-5 py-2.5 text-sm font-bold text-ink transition hover:border-black/25"
+                      >
+                        <Upload size={15} />{' '}{t('Đăng ảnh có sẵn')}</button>
+                    </div>
                   </div>
                 )}
 

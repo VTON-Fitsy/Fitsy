@@ -371,8 +371,14 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
           <span className="tracking-wide">
             {isGenerating ? t('Đang tạo ảnh…') : t('Tạo ảnh thử đồ')}
           </span>
+          {/* Lượt bị trừ hiện thành chip nhỏ trong nút, không thêm dòng chữ riêng. */}
+          {creditStatus && !creditStatus.unlimited && (creditStatus.remaining ?? 0) > 0 && !isGenerating && (
+            <span className="ml-1 inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-bold" title={t('Trừ 1 lượt · còn {0} lượt', creditStatus.remaining ?? 0)} aria-label={t('Trừ 1 lượt · còn {0} lượt', creditStatus.remaining ?? 0)}>
+              <Coins size={11} aria-hidden="true" />{creditStatus.remaining}
+            </span>
+          )}
         </button>
-        <p className="mt-2 text-center text-[10px] leading-4 text-ink/40 font-medium">
+        <p className="mt-2 text-center text-[11px] leading-4 text-ink/45 font-medium">
           {!hasCredits ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.') : !personImage ? t('Cần tải ảnh toàn thân trước.') : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.') : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.') : ''}
         </p>
       </div>

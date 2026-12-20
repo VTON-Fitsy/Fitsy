@@ -13,23 +13,26 @@ const RADIUS = 88
 /**
  * Khung loading vòng chấm phát sáng + ma trận điểm ở giữa, mô phỏng hiệu ứng Cairn.
  */
+/** Các bước hiện cho người dùng theo thời gian chờ (máy chủ chưa báo tiến độ thật, nên chỉ nói đang làm gì). */
+const STAGES = [
+  { from: 0, label: () => t('Đang đọc ảnh của bạn') },
+  { from: 8, label: () => t('Đang mặc đồ lên người') },
+  { from: 25, label: () => t('Đang hoàn thiện chi tiết') },
+]
+
 export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
-  const [progress, setProgress] = useState(1)
+  const [elapsed, setElapsed] = useState(0)
 
   useEffect(() => {
     const start = performance.now()
-    let raf = 0
-
-    const tick = (now: number) => {
-      const elapsedSec = (now - start) / 1000
-      const next = Math.min(95, Math.max(1, 1 + 94 * (1 - Math.exp(-elapsedSec / 16))))
-      setProgress(next)
-      raf = requestAnimationFrame(tick)
-    }
-
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
+    // 4 lần/giây là đủ mượt cho vòng chấm; trước đây cập nhật mỗi khung hình (60 lần/giây).
+    const timer = window.setInterval(() => setElapsed((performance.now() - start) / 1000), 250)
+    return () => window.clearInterval(timer)
   }, [])
+
+  const progress = Math.min(95, Math.max(1, 1 + 94 * (1 - Math.exp(-elapsed / 16))))
+  const stage = [...STAGES].reverse().find((item) => elapsed >= item.from) ?? STAGES[0]
+  const stageLabel = stage.label()
 
   const percent = Math.round(progress)
   const matrix = useMemo(() => buildDotMatrixGrid(percent, false), [percent])
@@ -54,10 +57,9 @@ export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
   return (
     <div
       className="absolute inset-0 grid place-items-center overflow-hidden bg-gradient-to-br from-[#8c95a3]/85 via-[#a6a4a0]/85 to-[#c9b6a4]/85 backdrop-blur-md dark:from-[#161922]/90 dark:via-[#1e222d]/90 dark:to-[#272320]/90"
-      role="status"
-      aria-live="polite"
-      aria-label={label ? t('Đang tạo ảnh {0}: {1}%', label, percent) : t('Đang tạo ảnh: {0}%', percent)}
     >
+      {/* Trình đọc màn hình chỉ đọc khi đổi bước, không đọc phần trăm thay đổi liên tục. */}
+      <span className="sr-only" role="status" aria-live="polite">{label ? t('Đang tạo ảnh {0}: {1}', label, stageLabel) : stageLabel}</span>
       <div className="relative flex size-48 items-center justify-center sm:size-52">
         <svg viewBox="0 0 220 220" className="h-full w-full overflow-visible" aria-hidden="true">
           <defs>

@@ -4,6 +4,8 @@ import type { AppView } from '../../navigation'
 import type { PlanSnapshot, SubscriptionPlan } from '../../types/plans'
 import type { PaymentProvider } from '../../types/billing'
 import { billingApi } from '../../services/billing-api'
+import { tryOnApi } from '../../services/try-on-api'
+import type { CreditStatus } from '../../types/fitting-room'
 import { appLocale, t } from '../../i18n'
 
 type PlansPageProps = {
@@ -20,6 +22,13 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null)
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null)
   const [paymentError, setPaymentError] = useState<string | null>(null)
+  // Lượt tạo ảnh còn lại (dùng chung cho thử đồ và tách đồ): hiện thành thanh để người dùng biết vì sao cần nâng gói.
+  const [credits, setCredits] = useState<CreditStatus | null>(null)
+  useEffect(() => {
+    let current = true
+    tryOnApi.getCredits().then((status) => { if (current) setCredits(status) }).catch(() => undefined)
+    return () => { current = false }
+  }, [snapshot])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -91,7 +100,17 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
           {(paymentMessage || paymentError) && <div role="status" className={'mt-6 rounded-2xl border px-4 py-3 text-sm ' + (paymentError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{paymentError ?? paymentMessage}</div>}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-panel px-4 py-3 shadow-sm">
             <p className="text-sm text-ink/55">{t('Gói hiện tại:')}{' '}<strong className="text-ink">{snapshot.current.planName}</strong>{snapshot.current.unlimited && t(' · Không giới hạn')}</p>
-            <span className="rounded-full bg-sage-100 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-sage-800">{t('Giá đề xuất')}</span>
+            {credits && !credits.unlimited && (
+              <div className="min-w-[220px] flex-1 sm:max-w-xs" data-testid="plan-credit-meter">
+                <p className="flex justify-between text-xs font-semibold text-ink/70">
+                  <span>{t('Lượt tạo ảnh còn lại')}</span>
+                  <span className="text-ink">{t('{0} lượt', credits.remaining ?? 0)}</span>
+                </p>
+                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-black/[0.07]" role="progressbar" aria-label={t('Lượt tạo ảnh còn lại')} aria-valuemin={0} aria-valuemax={Math.max(credits.limit, credits.remaining ?? 0)} aria-valuenow={credits.remaining ?? 0}>
+                  <div className={'h-full rounded-full ' + ((credits.remaining ?? 0) === 0 ? 'bg-red-500' : 'bg-ink')} style={{ width: `${credits.limit > 0 ? Math.min(100, Math.round(((credits.remaining ?? 0) / credits.limit) * 100)) : 0}%` }} />
+                </div>
+              </div>
+            )}
           </div>
           <section className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label={t('Các gói đăng ký')}>
             {snapshot.plans.map((plan) => <PlanCard key={plan.id} plan={plan} current={snapshot.current.planId === plan.id && !snapshot.current.unlimited} checkoutKey={checkoutKey} onCheckout={checkout}/>) }

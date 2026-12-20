@@ -121,6 +121,8 @@ export type AngleGenerationState = {
   status: 'idle' | 'loading' | 'success' | 'error'
   result: TryOnResult | null
   error: string | null
+  /** Lỗi do đã đầy số outfit được lưu: giao diện dẫn tới Bộ đồ của tôi thay vì nút Thử lại. */
+  limitReached?: boolean
 }
 
 export const garmentCategoryLabels: Record<GarmentCategory, string> = {

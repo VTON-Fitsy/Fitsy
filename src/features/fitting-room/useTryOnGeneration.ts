@@ -143,7 +143,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
   const runAngle = useCallback(async (angle: TryOnAngle, ids: string[], remixItems: GenerationRemix | null) => {
     setStates((current) => ({
       ...current,
-      [angle]: { ...current[angle], status: 'loading', error: null },
+      [angle]: { ...current[angle], status: 'loading', error: null, limitReached: false },
     }))
     try {
       const preservePose = angle === 'front' ? preservePoseFront : preservePoseBack
@@ -170,7 +170,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       const message = error instanceof Error ? error.message : t('Không thể tạo ảnh.')
       setStates((current) => ({
         ...current,
-        [angle]: { ...current[angle], status: 'error', error: message },
+        [angle]: { ...current[angle], status: 'error', error: message, limitReached: false },
       }))
       throw error
     }
@@ -186,7 +186,8 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
         front: {
           ...current.front,
           status: 'error',
-          error: t('Gói hiện tại lưu tối đa {0} outfit.', maxSavedOutfits),
+          error: t('Gói hiện tại lưu tối đa {0} outfit. Xoá bớt bộ cũ hoặc nâng gói để lưu thêm.', maxSavedOutfits),
+          limitReached: true,
         },
       }))
       return
@@ -210,7 +211,8 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
         front: {
           ...current.front,
           status: 'error',
-          error: t('Gói hiện tại lưu tối đa {0} outfit.', maxSavedOutfits),
+          error: t('Gói hiện tại lưu tối đa {0} outfit. Xoá bớt bộ cũ hoặc nâng gói để lưu thêm.', maxSavedOutfits),
+          limitReached: true,
         },
       }))
       return
