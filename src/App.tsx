@@ -376,13 +376,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               />
             )}
 
-            <nav className="mb-5 grid grid-cols-3 overflow-hidden rounded-[22px] border border-black/[0.07] bg-white/75 p-1.5 shadow-xs backdrop-blur-sm dark:border-white/10 dark:bg-[#191d1b]/95" aria-label={t('Các bước tạo ảnh')}>
+            <nav className="fitting-steps mb-4 grid grid-cols-3 gap-3" aria-label={t('Các bước tạo ảnh')}>
               <button
                 type="button"
                 onClick={() => document.getElementById('fitting-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] dark:hover:bg-white/[0.06] sm:px-4"
+                className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
               >
-                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent ? 'bg-sage-700 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200')}>
+                <span data-done={Boolean(personImage && privacyConsent)} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (personImage && privacyConsent ? 'bg-sage-700 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200')}>
                   {personImage && privacyConsent ? '✓' : '1'}
                 </span>
                 <span className="min-w-0">
@@ -395,9 +395,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <button
                 type="button"
                 onClick={() => navigate('wardrobe')}
-                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] dark:hover:bg-white/[0.06] sm:px-4"
+                className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
               >
-                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>
+                <span data-done={selectedCount > 0} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>
                   {selectedCount > 0 ? '✓' : '2'}
                 </span>
                 <span className="min-w-0">
@@ -408,9 +408,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <button
                 type="button"
                 onClick={() => document.getElementById('generate-try-on')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                className="flex min-w-0 items-center gap-2 rounded-2xl px-2 py-2.5 text-left transition hover:bg-black/[0.035] dark:hover:bg-white/[0.06] sm:px-4"
+                className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
               >
-                <span className={'grid size-7 shrink-0 place-items-center rounded-full text-xs font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>3</span>
+                <span data-done={Boolean(personImage && privacyConsent && selectedCount > 0)} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>3</span>
                 <span className="min-w-0">
                   <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Tạo ảnh')}</span>
                   <span className="hidden truncate text-[10px] text-ink/40 sm:block">{personImage && privacyConsent && selectedCount > 0 ? t('Sẵn sàng') : t('Chưa sẵn sàng')}</span>
@@ -420,7 +420,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
             {hasKocTray && <KocRemixTray />}
 
-            <div className="grid grid-cols-1 gap-5 lg:h-[calc(100dvh-250px)] lg:min-h-[620px] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid grid-cols-1 gap-5 lg:h-[calc(100dvh-230px)] lg:min-h-[640px] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
               <div className="order-2 min-h-0 lg:order-1">
                 <ResultStage
                   states={generation.states}

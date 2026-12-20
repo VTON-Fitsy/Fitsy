@@ -33,7 +33,6 @@ export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
   const progress = Math.min(95, Math.max(1, 1 + 94 * (1 - Math.exp(-elapsed / 16))))
   const stage = [...STAGES].reverse().find((item) => elapsed >= item.from) ?? STAGES[0]
   const stageLabel = stage.label()
-  const seconds = Math.floor(elapsed)
 
   const percent = Math.round(progress)
   const matrix = useMemo(() => buildDotMatrixGrid(percent, false), [percent])
@@ -116,10 +115,6 @@ export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
             )),
           )}
         </div>
-      </div>
-      <div className="pointer-events-none absolute bottom-5 left-1/2 w-max max-w-[calc(100%-2rem)] -translate-x-1/2 rounded-2xl bg-black/45 px-4 py-2 text-center text-white backdrop-blur-sm" aria-hidden="true">
-        <p className="text-sm font-bold">{stageLabel}</p>
-        <p className="mt-0.5 text-xs font-medium text-white/85">{t('Đã chờ {0} giây · ảnh tự lưu khi xong', seconds)}</p>
       </div>
     </div>
   )

@@ -118,8 +118,8 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
   const selectedTotal = selected.length + kocItems.length + (sampleLook ? 1 : 0)
 
   return (
-    <section className="flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] border border-black/[0.06] bg-[#eae7de]/70 shadow-[0_20px_50px_rgba(23,33,29,0.06)] backdrop-blur-md dark:border-white/10 dark:bg-panel/95 lg:h-full lg:min-h-0">
-      <div className="flex flex-col gap-2 border-b border-black/[0.05] px-6 pb-3.5 pt-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
+    <section className="fitting-stage dark flex min-h-[560px] flex-col overflow-x-hidden overflow-y-auto rounded-[32px] lg:h-full lg:min-h-0">
+      <div className="flex flex-col gap-2 px-6 pb-1 pt-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-base font-bold text-ink">{t('Kết quả thử đồ')}</h2>
           <p className="mt-0.5 text-[11px] text-ink/45">{t('Góc trước và góc sau')}</p>
@@ -127,7 +127,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
       </div>
 
       <div className="flex-1 p-4 sm:p-5">
-        <div className="grid min-h-[460px] grid-cols-1 gap-4 rounded-[28px] border border-white/80 bg-white/40 p-3 dark:border-white/10 dark:bg-[#141716]/85 sm:grid-cols-2 sm:gap-4 sm:p-4 lg:min-h-[540px]">
+        <div className="grid min-h-[460px] grid-cols-1 gap-4 sm:grid-cols-2 lg:h-full lg:min-h-[520px]">
           {angles.map((angle) => {
             // Góc sau chỉ hiện kết quả/lỗi của chính nó khi góc trước đã xong; trước đó chỉ "Chờ tạo góc trước".
             const waitingForFront = angle.key === 'back' && states.front.status !== 'success'
@@ -137,7 +137,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
             return (
               <div
                 key={angle.key}
-                className="group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] border border-white/85 bg-gradient-to-b from-white/80 to-[#f3f0ea]/70 shadow-xs dark:border-white/10 dark:from-[#1d2220] dark:to-[#161a18] lg:min-h-0"
+                className="stage-slot group relative grid min-h-[260px] place-items-center overflow-hidden rounded-[24px] lg:min-h-0"
               >
                 <span className="viewfinder-corner-tl" />
                 <span className="viewfinder-corner-tr" />
@@ -152,64 +152,67 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
 
                 {state.status === 'success' && state.result ? (
                   <>
-                    <img
-                      src={showOriginal === angle.key && personImage ? personImage.imageUrl : state.result.imageUrl}
-                      alt={showOriginal === angle.key ? t('Ảnh gốc của bạn') : t('Kết quả {0}', angle.label.toLowerCase())}
-                      onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
-                      className="h-full min-h-0 w-full cursor-zoom-in object-contain transition-transform duration-500 group-hover:scale-[1.015]"
-                    />
+                    {/* Kéo rèm: mỗi ảnh kết quả mới mở ra như rèm phòng thử được kéo sang hai bên. */}
+                    <div key={state.result.imageUrl} className="curtain-reveal absolute inset-0">
+                      <img
+                        src={showOriginal === angle.key && personImage ? personImage.imageUrl : state.result.imageUrl}
+                        alt={showOriginal === angle.key ? t('Ảnh gốc của bạn') : t('Kết quả {0}', angle.label.toLowerCase())}
+                        onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
+                        className={'h-full w-full cursor-zoom-in object-contain p-5 pt-12 transition-[transform,opacity] duration-500 group-hover:scale-[1.015] ' + (showOriginal === angle.key ? 'opacity-90' : '')}
+                      />
+                      <span className="curtain-panel curtain-panel-left" aria-hidden="true" />
+                      <span className="curtain-panel curtain-panel-right" aria-hidden="true" />
+                    </div>
 
                     {angle.key === 'front' && (
                       <button
                         type="button"
                         onClick={onOpenOutfits}
                         disabled={!onOpenOutfits}
-                        className="absolute right-3.5 top-3.5 z-10 inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-emerald-700 px-3 py-1 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-default"
-                        title={t('Mở Bộ đồ của tôi')}
+                        className="select-pop absolute right-3.5 top-3.5 z-10 grid size-8 place-items-center rounded-full bg-emerald-600 text-white shadow-[0_6px_18px_rgba(5,150,105,0.45)] transition hover:bg-emerald-500 disabled:cursor-default"
+                        title={t('Đã lưu vào Bộ đồ')}
+                        aria-label={t('Đã lưu vào Bộ đồ')}
                       >
-                        <CheckCircle2 size={13} aria-hidden="true" />{t('Đã lưu vào Bộ đồ')}
+                        <CheckCircle2 size={16} aria-hidden="true" />
                       </button>
                     )}
 
-                    <div className="absolute bottom-3 inset-x-3.5 z-10 flex items-center justify-between gap-2">
-                      <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-white shadow-xs backdrop-blur-md">
-                        {t('ẢNH DỌC')}
-                      </span>
-
-                      <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
-                        {personImage && (
-                          <button
-                            type="button"
-                            aria-pressed={showOriginal === angle.key}
-                            onClick={() => setShowOriginal((current) => (current === angle.key ? null : angle.key))}
-                            className="flex min-h-[32px] items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-xs font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md"
-                          >
-                            <Eye size={12} aria-hidden="true" />{showOriginal === angle.key ? t('Xem kết quả') : t('So với ảnh gốc')}</button>
-                        )}
-                        <a
-                          href={state.result.imageUrl}
-                          download
-                          target="_blank"
-                          rel="noreferrer"
-                          className="flex min-h-[32px] items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-xs font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md"
-                        >
-                          <Download size={12} aria-hidden="true" />{t('Tải về')}</a>
+                    {/* Công cụ ảnh: cột nút tròn chỉ có biểu tượng, hiện khi rê chuột (luôn hiện trên màn cảm ứng). */}
+                    <div className="stage-tools absolute bottom-3.5 right-3.5 z-10 flex flex-col gap-2">
+                      {personImage && (
                         <button
                           type="button"
-                          onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
-                          className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-[10px] font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md"
-                          title={t('Phóng to ảnh')}
+                          aria-pressed={showOriginal === angle.key}
+                          onClick={() => setShowOriginal((current) => (current === angle.key ? null : angle.key))}
+                          className={'stage-tool ' + (showOriginal === angle.key ? 'is-on' : '')}
+                          title={showOriginal === angle.key ? t('Xem kết quả') : t('So với ảnh gốc')}
+                          aria-label={showOriginal === angle.key ? t('Xem kết quả') : t('So với ảnh gốc')}
                         >
-                          <Maximize2 size={12} />{' '}{t('Phóng to')}</button>
-                        <button
-                          type="button"
-                          onClick={() => void onRegenerate(angle.key)}
-                          disabled={blocked}
-                          className="flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/95 px-3 py-1.5 text-[10px] font-bold text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:shadow-md disabled:cursor-not-allowed disabled:opacity-45"
-                          title={blockedReason ?? t('Tạo lại góc này (trừ 1 lượt tạo ảnh)')}
-                        >
-                          <RefreshCw size={11} />{' '}{t('Tạo lại')}</button>
-                      </div>
+                          <Eye size={15} aria-hidden="true" />
+                        </button>
+                      )}
+                      <a href={state.result.imageUrl} download target="_blank" rel="noreferrer" className="stage-tool" title={t('Tải về')} aria-label={t('Tải về')}>
+                        <Download size={15} aria-hidden="true" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
+                        className="stage-tool"
+                        title={t('Phóng to ảnh')}
+                        aria-label={t('Phóng to ảnh')}
+                      >
+                        <Maximize2 size={15} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void onRegenerate(angle.key)}
+                        disabled={blocked}
+                        className="stage-tool disabled:cursor-not-allowed disabled:opacity-40"
+                        title={blockedReason ?? t('Tạo lại góc này (trừ 1 lượt tạo ảnh)')}
+                        aria-label={t('Tạo lại')}
+                      >
+                        <RefreshCw size={15} aria-hidden="true" />
+                      </button>
                     </div>
                   </>
                 ) : state.status === 'loading' ? (
@@ -278,7 +281,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
         </div>
       </div>
 
-      <div className="shrink-0 border-t border-black/[0.05] bg-white/40 px-6 py-3.5 backdrop-blur-sm dark:border-white/10 dark:bg-[#171b1a]/85">
+      <div className="shrink-0 border-t border-white/[0.06] bg-black/20 px-6 py-3.5">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-bold text-ink/55">{t('Bộ đồ đã chọn ·')}{' '}{selectedTotal}/{selectionLimit}{' '}{t('món')}</p>
           <span className="text-[10px] font-medium text-ink/40">{t('Theo thứ tự phối')}</span>

@@ -252,8 +252,8 @@ export function OutfitHistory({
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-      <section className="overflow-hidden rounded-[24px] border border-black/[0.065] bg-white/80 shadow-[0_20px_50px_rgba(23,33,29,0.06)] backdrop-blur-md sm:rounded-[32px]">
-        <div className="flex flex-col gap-4 border-b border-black/[0.055] px-6 py-6 sm:flex-row sm:items-end sm:justify-between sm:px-8 sm:py-8">
+      <section>
+        <div className="flex flex-col gap-4 px-1 pb-6 pt-2 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Bộ đồ của tôi')}</h2>
             <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-sage-800">
@@ -360,11 +360,13 @@ export function OutfitHistory({
           )}
           {allowSharedPolls && <ShareOutfitPoll />}
           {isLoading ? (
-            <div className="grid min-h-[320px] place-items-center">
-              <div className="flex flex-col items-center gap-3">
-                <LoaderCircle size={28} className="animate-spin text-ink/40" />
-                <p className="text-xs font-bold text-ink/50">{t('Đang tải các bộ đồ đã lưu...')}</p>
-              </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-5 lg:grid-cols-3 xl:grid-cols-4" role="status" aria-label={t('Đang tải các bộ đồ đã lưu...')}>
+              {Array.from({ length: 8 }, (_, index) => (
+                <div key={index}>
+                  <div className="skeleton aspect-[4/5] rounded-[22px]" />
+                  <div className="skeleton mt-3 h-3.5 w-2/3 rounded-full" />
+                </div>
+              ))}
             </div>
           ) : outfits.length === 0 ? (
             <div className="grid min-h-[360px] place-items-center rounded-3xl border border-dashed border-black/10 bg-panel/60 p-8 text-center">
@@ -387,7 +389,7 @@ export function OutfitHistory({
               <p>{t('Chưa tìm thấy bộ đồ phù hợp. Hãy thử tên bộ hoặc tên một món trong bộ.')}</p>
             </div>
           ) : (
-            <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="outfit-gallery grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-5 lg:grid-cols-3 xl:grid-cols-4">
               {renderedOutfits.map((outfit, index) => {
                 const defaultTitle = t('Bộ thử {0}', outfits.length - index)
                 const custom = customizations[outfit.id]
@@ -398,18 +400,18 @@ export function OutfitHistory({
                 return (
                   <article
                     key={outfit.id}
-                    className="group flex flex-col overflow-hidden rounded-[26px] border border-black/[0.065] bg-white shadow-[0_12px_36px_rgba(40,54,47,0.06)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_20px_48px_rgba(40,54,47,0.12)]"
+                    className="group flex flex-col"
                   >
                     {officialIds.includes(outfit.id) && (
                       <p className="bg-sage-100 px-4 py-2 text-xs font-bold text-sage-800">{t('★ Outfit chính thức · Bạn bè đã bình chọn')}</p>
                     )}
 
-                    <div className="p-3">
+                    <div>
                       {backImageUrl ? (
-                        <div className="grid h-64 sm:h-72 w-full grid-cols-2 gap-2">
+                        <div className="grid aspect-[4/5] w-full grid-cols-2 gap-1.5">
                           <div
                             onClick={() => setLightbox({ src: frontImageUrl, alt: t('{0} (mặt trước)', displayTitle) })}
-                            className="group/img relative h-full w-full cursor-zoom-in overflow-hidden rounded-2xl bg-[#eeece6] transition hover:opacity-95"
+                            className="group/img outfit-well relative h-full w-full cursor-zoom-in overflow-hidden rounded-[22px] transition"
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
@@ -434,7 +436,7 @@ export function OutfitHistory({
 
                           <div
                             onClick={() => setLightbox({ src: backImageUrl, alt: t('{0} (mặt sau)', displayTitle) })}
-                            className="group/img relative h-full w-full cursor-zoom-in overflow-hidden rounded-2xl bg-[#eeece6] transition hover:opacity-95"
+                            className="group/img outfit-well relative h-full w-full cursor-zoom-in overflow-hidden rounded-[22px] transition"
                             role="button"
                             tabIndex={0}
                             onKeyDown={(e) => {
@@ -462,7 +464,7 @@ export function OutfitHistory({
                       ) : (
                         <div
                           onClick={() => setLightbox({ src: frontImageUrl, alt: t('{0} (mặt trước)', displayTitle) })}
-                          className="group/img relative h-64 sm:h-72 w-full cursor-zoom-in overflow-hidden rounded-2xl bg-[#eeece6] transition hover:opacity-95"
+                          className="group/img outfit-well relative aspect-[4/5] w-full cursor-zoom-in overflow-hidden rounded-[22px] transition"
                           role="button"
                           tabIndex={0}
                           onKeyDown={(e) => {
@@ -479,7 +481,6 @@ export function OutfitHistory({
                             decoding="async"
                             className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                           />
-                          <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
                           <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
                             <Maximize2 size={13} />
                           </span>
@@ -487,7 +488,7 @@ export function OutfitHistory({
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between border-t border-black/[0.05] px-4 py-3 sm:px-5">
+                    <div className="flex items-center justify-between px-1 pt-2.5">
                       <button
                         type="button"
                         onClick={() => setEditingOutfit(outfit)}
@@ -495,23 +496,13 @@ export function OutfitHistory({
                         aria-label={t('Chỉnh sửa {0}', displayTitle)}
                       >
                         <span className="flex items-center gap-2">
-                          <h4 className="font-display text-sm font-bold tracking-tight text-ink sm:text-base">
+                          <h4 className="truncate font-display text-sm font-semibold tracking-tight text-ink">
                             {displayTitle}
                           </h4>
-                          <span
-                            className={
-                              'rounded-full px-2 py-0.5 text-[10px] font-bold ' +
-                              (backImageUrl
-                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200/60'
-                                : 'bg-amber-50 text-amber-800 border border-amber-200/60')
-                            }
-                          >
-                            {backImageUrl ? t('2 góc đầy đủ') : t('1 góc trước')}
-                          </span>
                         </span>
                       </button>
 
-                      <div className="flex items-center gap-1">
+                      <div className="garment-actions flex items-center gap-1">
                         {onEditInFitting && (outfit.garmentIds.length > 0 || Boolean(outfit.kocItems?.length)) && (
                           <button
                             type="button"

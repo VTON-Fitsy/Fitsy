@@ -279,7 +279,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
             {step === 0 && (
               <div>
                 <h1 className="font-display text-2xl font-bold text-ink">{t('Chào mừng tới Fitsy')}</h1>
-                <p className="mt-1.5 text-sm text-ink/60">{t('3 bước ngắn, rồi bạn thêm món đầu tiên và thử đồ.')}</p>
+                <p className="mt-1.5 text-sm text-ink/60">{t('Thiết lập thông tin tài khoản.')}</p>
                 <div className="mt-6 grid gap-4 sm:grid-cols-[160px_1fr]">
                   <div>
                     <p className="mb-2 text-xs font-bold text-ink/55">{t('Ảnh đại diện')}</p>
@@ -317,7 +317,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                         onChange={(event) => setBirthDate(event.target.value)}
                         className="mt-1.5 w-full rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 disabled:opacity-60"
                       />
-                      <span className="mt-1.5 block text-xs font-medium text-ink/55">{snapshot.me.birthDate ? t('Ngày sinh đã lưu và chỉ đặt được một lần.') : t('Cần để dùng tính năng bạn bè. Có thể thêm sau trong Cài đặt.')}</span>
+                      {snapshot.me.birthDate && <span className="mt-1.5 block text-xs font-medium text-ink/45">{t('Ngày sinh đã lưu và chỉ đặt được một lần.')}</span>}
                     </label>
                   </div>
                 </div>

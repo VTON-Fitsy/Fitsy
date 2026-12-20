@@ -61,11 +61,12 @@ describe('WardrobePanel - Trước / Sau swap', () => {
     expect(imgTruoc.src).toContain('/uploads/front-proc.png')
   })
 
-  it('hiển thị nhãn "Chỉ có mặt trước" với món đồ chỉ có 1 góc', () => {
+  it('món chỉ có 1 góc không hiện nút Trước/Sau và không có nhãn chữ thừa', () => {
     render(<WardrobePanel onAddGarment={vi.fn()} />)
 
-    expect(screen.getByText('Chỉ có mặt trước')).toBeInTheDocument()
-    expect(screen.getByText('1 góc')).toBeInTheDocument()
+    expect(screen.getAllByRole('group', { name: 'Chọn mặt hiển thị' })).toHaveLength(1)
+    expect(screen.queryByText('Chỉ có mặt trước')).not.toBeInTheDocument()
+    expect(screen.queryByText('1 góc')).not.toBeInTheDocument()
   })
 
   it('bấm đổi Trước/Sau không kích hoạt chọn món đồ (stopPropagation)', () => {

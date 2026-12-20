@@ -109,7 +109,6 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
                 <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-black/[0.07]" role="progressbar" aria-label={t('Lượt tạo ảnh còn lại')} aria-valuemin={0} aria-valuemax={Math.max(credits.limit, credits.remaining ?? 0)} aria-valuenow={credits.remaining ?? 0}>
                   <div className={'h-full rounded-full ' + ((credits.remaining ?? 0) === 0 ? 'bg-red-500' : 'bg-ink')} style={{ width: `${credits.limit > 0 ? Math.min(100, Math.round(((credits.remaining ?? 0) / credits.limit) * 100)) : 0}%` }} />
                 </div>
-                <p className="mt-1 text-xs text-ink/55">{t('Dùng chung cho thử đồ AI và tách đồ AI.')}</p>
               </div>
             )}
           </div>
