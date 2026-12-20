@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { appLanguage } from '../../../i18n'
+import { appLanguage, t } from '../../../i18n'
 import { tryOnApi } from '../../../services/try-on-api'
 import { extractPhotoCopy } from '../../../shared/wardrobe/intake-copy'
 import type { CreditStatus } from '../../../types/fitting-room'
@@ -28,5 +28,7 @@ export function ExtractCreditsLine({ credits }: { credits: CreditStatus | null |
       : empty ? copy.noCredits
         : copy.credits(credits.remaining ?? 0)
   // Không dùng role="status": hộp đã có vùng thông báo riêng (ảnh chờ, lỗi); hai vùng status làm trình đọc màn hình đọc chồng.
-  return <p className={'text-xs ' + (empty ? 'font-semibold text-red-700' : 'text-ink/55')}>{text}</p>
+  // Lượt tách đồ dùng chung với lượt thử đồ: nói rõ trước khi bấm để người mới không tiêu hết lượt mà không biết.
+  const costNote = credits && !credits.unlimited && !empty ? ' ' + t('Mỗi món tách ra trừ 1 lượt, dùng chung với lượt thử đồ.') : ''
+  return <p className={'text-xs ' + (empty ? 'font-semibold text-red-700' : 'text-ink/60')}>{text}{costNote}</p>
 }

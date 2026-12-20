@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
-import { BrandMark } from '../../shared/components/BrandMark'
 import { storageKeys, writeStoredValue } from '../../services/local-storage-keys'
 import { saveOnboardingStatus } from '../../services/onboarding-api'
 import { saveOnboardingStylePreferences } from '../../services/style-profile-api'
@@ -17,7 +16,8 @@ type OnboardingFlowProps = {
   onDismiss: () => void
 }
 
-const TOTAL_STEPS = 6
+/** Ba bước: hồ sơ → gu → quyền riêng tư và bắt đầu (trước đây 6 bước, có màn chào và màn thông tin riêng). */
+const TOTAL_STEPS = 3
 
 const usernameFrom = (value: string, id: string) => {
   const normalized = value
@@ -277,17 +277,9 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
             </div>
 
             {step === 0 && (
-              <div className="py-6 text-center">
-                <BrandMark className="mx-auto size-16" label="Fitsy" />
-                <h1 className="mt-6 font-display text-3xl font-bold text-ink sm:text-4xl">{t('Tủ đồ của bạn')}</h1>
-                <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-ink/55">{t('Số hoá tủ đồ, phối trang phục thông minh.')}</p>
-              </div>
-            )}
-
-            {step === 1 && (
               <div>
-                <h2 className="font-display text-2xl font-bold text-ink">{t('Hồ sơ cá nhân')}</h2>
-                <p className="mt-1.5 text-xs text-ink/50">{t('Thiết lập thông tin tài khoản.')}</p>
+                <h1 className="font-display text-2xl font-bold text-ink">{t('Chào mừng tới Fitsy')}</h1>
+                <p className="mt-1.5 text-sm text-ink/60">{t('3 bước ngắn, rồi bạn thêm món đầu tiên và thử đồ.')}</p>
                 <div className="mt-6 grid gap-4 sm:grid-cols-[160px_1fr]">
                   <div>
                     <p className="mb-2 text-xs font-bold text-ink/55">{t('Ảnh đại diện')}</p>
@@ -317,7 +309,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                       />
                       {shownUsernameError && <span id="onboarding-username-error" role="alert" className="mt-1.5 block text-xs font-semibold text-red-600">{shownUsernameError}</span>}
                     </label>
-                    <label className="block text-xs font-bold text-ink/55">{t('Ngày sinh')}<input
+                    <label className="block text-xs font-bold text-ink/55">{t('Ngày sinh')}{!snapshot.me.birthDate && <span className="font-medium text-ink/45"> {t('(không bắt buộc)')}</span>}<input
                         type="date"
                         value={birthDate}
                         disabled={Boolean(snapshot.me.birthDate)}
@@ -325,14 +317,14 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                         onChange={(event) => setBirthDate(event.target.value)}
                         className="mt-1.5 w-full rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 disabled:opacity-60"
                       />
-                      {snapshot.me.birthDate && <span className="mt-1.5 block text-xs font-medium text-ink/45">{t('Ngày sinh đã lưu và chỉ đặt được một lần.')}</span>}
+                      <span className="mt-1.5 block text-xs font-medium text-ink/55">{snapshot.me.birthDate ? t('Ngày sinh đã lưu và chỉ đặt được một lần.') : t('Cần để dùng tính năng bạn bè. Có thể thêm sau trong Cài đặt.')}</span>
                     </label>
                   </div>
                 </div>
               </div>
             )}
 
-            {step === 2 && (
+            {step === 1 && (
               <div>
                 <h2 className="font-display text-2xl font-bold text-ink">{t('Gu thời trang')}</h2>
                 <p className="mt-1.5 text-xs text-ink/50">{t('Chọn sở thích để nhận gợi ý phù hợp.')}</p>
@@ -433,7 +425,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
               </div>
             )}
 
-            {step === 3 && (
+            {step === 2 && (
               <div>
                 <LockKeyhole size={24} className="text-ink" />
                 <h2 className="mt-3 font-display text-2xl font-bold text-ink">{t('Quyền riêng tư')}</h2>
@@ -458,55 +450,15 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                     </button>
                   ))}
                 </div>
-              </div>
-            )}
-
-            {step === 4 && (
-              <div>
-                <h2 className="font-display text-2xl font-bold text-ink">{t('Quyền truy cập')}</h2>
-                <p className="mt-1.5 text-xs text-ink/50">{t('Chỉ sử dụng khi bạn cho phép.')}</p>
-                <div className="mt-6 space-y-3">
-                  <div className="flex gap-3.5 rounded-2xl border border-black/[0.08] bg-white p-4">
-                    <Camera className="shrink-0 text-ink" size={20} />
-                    <div>
-                      <p className="font-bold text-xs text-ink">{t('Camera & ảnh')}</p>
-                      <p className="mt-0.5 text-xs text-ink/50">{t('Chỉ mở khi bạn chọn chụp hoặc tải ảnh.')}</p>
-                    </div>
-                  </div>
-                  <div className="flex gap-3.5 rounded-2xl border border-black/[0.08] bg-white p-4">
-                    <Users className="shrink-0 text-ink" size={20} />
-                    <div>
-                      <p className="font-bold text-xs text-ink">{t('Bạn bè & thông báo')}</p>
-                      <p className="mt-0.5 text-xs text-ink/50">{t('Chỉ dùng cho kết nối bạn đã chấp nhận.')}</p>
-                    </div>
-                  </div>
-                </div>
-                <label className="mt-4 flex items-center gap-2.5 text-xs text-ink/70">
+                <label className="mt-4 flex min-h-[44px] items-center gap-2.5 text-xs text-ink/70">
                   <input
                     type="checkbox"
                     checked={invitePolicy === 'code'}
                     onChange={(event) => setInvitePolicy(event.target.checked ? 'code' : 'known')}
                     className="size-4 accent-[#111114]"
                   />{t('Chỉ nhận lời mời từ người có mã mời')}</label>
-              </div>
-            )}
-
-            {step === 5 && (
-              <div className="py-4 text-center">
-                <span className="mx-auto grid size-14 place-items-center rounded-full bg-stone-100 text-ink">
-                  <Check size={24} />
-                </span>
-                <h2 className="mt-4 font-display text-2xl font-bold text-ink">{t('Hoàn tất!')}</h2>
-                <p className="mt-1.5 text-xs text-ink/50">
-                  {hasGarments ? t('Bắt đầu phối trang phục ngay.') : t('Thêm món đầu tiên vào tủ đồ.')}
-                </p>
-                <button
-                  disabled={saving}
-                  onClick={() => void saveAndFinish(hasGarments ? 'fitting' : 'upload')}
-                  className="mt-6 inline-flex items-center gap-2 rounded-full bg-[#111114] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-black disabled:opacity-50"
-                >
-                  <Shirt size={15} /> {saving ? t('Đang lưu…') : hasGarments ? t('Vào phòng thử') : t('Thêm món đầu tiên')}
-                </button>
+                <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-ink/55">
+                  <Camera size={14} className="mt-0.5 shrink-0" />{t('Camera và ảnh chỉ mở khi bạn chọn chụp hoặc tải ảnh.')}</p>
               </div>
             )}
 
@@ -526,9 +478,9 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                   <ArrowLeft size={16} />{' '}{t('Quay lại')}</button>
                 <button
                   disabled={
-                    checkingProfile || (step === 1 && (!usernameValid || (!birthDate && !snapshot.me.birthDate)))
+                    checkingProfile || (step === 0 && !usernameValid)
                   }
-                  onClick={() => (step === 1 ? void continueFromProfile() : setStep((current) => current + 1))}
+                  onClick={() => (step === 0 ? void continueFromProfile() : setStep((current) => current + 1))}
                   className="btn-mobile-squish btn-mobile-press inline-flex min-h-[44px] items-center gap-1 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"
                 >{checkingProfile ? t('Đang kiểm tra…') : t('Tiếp tục')}{' '}<ArrowRight size={16} />
                 </button>
@@ -537,13 +489,20 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
 
             {/* Bước cuối: vẫn cho quay lại sửa (ví dụ khi lưu bị lỗi). */}
             {step === TOTAL_STEPS - 1 && (
-              <div className="mt-8">
+              <div className="mt-8 flex items-center justify-between gap-3">
                 <button
                   disabled={saving}
                   onClick={() => setStep((current) => current - 1)}
                   className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/55 disabled:opacity-40"
                 >
                   <ArrowLeft size={16} />{' '}{t('Quay lại')}</button>
+                <button
+                  disabled={saving}
+                  onClick={() => void saveAndFinish(hasGarments ? 'fitting' : 'upload')}
+                  className="btn-mobile-squish btn-mobile-press inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"
+                >
+                  <Shirt size={16} /> {saving ? t('Đang lưu…') : hasGarments ? t('Vào phòng thử') : t('Thêm món đầu tiên')}
+                </button>
               </div>
             )}
           </div>

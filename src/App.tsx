@@ -136,7 +136,14 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       .then((status) => {
         if (cancelled) return
         if (status) writeStoredValue(storageKeys.onboarding(user.id), 'complete')
-        else setShowOnboarding(true)
+        else {
+          setShowOnboarding(true)
+          // Người mới: mở Tủ đồ thay vì Bảng tin trống (chưa có món, chưa có bạn bè thì bảng tin chưa có gì để xem).
+          if (window.location.pathname === '/' || window.location.pathname === appViewPaths.feed) {
+            window.history.replaceState(null, '', appViewPaths.wardrobe)
+            setActiveView('wardrobe')
+          }
+        }
         setOnboardingResolved(true)
       })
       .catch(() => { if (!cancelled) setOnboardingResolved(true) })
@@ -419,6 +426,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   states={generation.states}
                   onRegenerate={generation.regenerate}
                   onSelectImage={() => personPanelRef.current?.chooseImage()}
+                  onOpenOutfits={() => navigate('outfits')}
                   blockedReason={
                     !personImage ? t('Cần tải ảnh toàn thân trước.')
                       : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.')

@@ -791,6 +791,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   ) : (
                     <>
                       <span>{frontProcessed ? t('Tách nền lại') : t('Tách nền')}</span>
+                      {credits && !credits.unlimited && <span className="font-semibold text-white/80">· {t('trừ 1 lượt')}</span>}
                     </>
                   )}
                 </button>

@@ -1,6 +1,7 @@
 import {
   Check,
   Coins,
+  X,
   ImagePlus,
   LoaderCircle,
   Maximize2,
@@ -179,7 +180,25 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             <h2 className="font-display text-base font-bold">{t('Ảnh của bạn')}</h2>
           </div>
         </div>
-        <p className="text-xs leading-5 text-ink/45">{t('Sử dụng ảnh toàn thân, rõ người và đủ sáng.')}</p>
+        {/* Hướng dẫn chụp ảnh: mở sẵn khi chưa có ảnh, gọn lại khi đã có (tham khảo danh sách yêu cầu ảnh của Google Try-On). */}
+        <details open={!personImage} className="group/guide mt-1 text-xs leading-5 text-ink/65">
+          <summary className="flex min-h-[32px] cursor-pointer list-none items-center gap-1 font-semibold text-ink/70 hover:text-ink">
+            {t('Cách chọn ảnh cho kết quả đẹp')}
+            <span aria-hidden="true" className="transition group-open/guide:rotate-180">▾</span>
+          </summary>
+          <div className="mt-1.5 grid gap-x-4 gap-y-1 sm:grid-cols-2">
+            <ul className="space-y-1" aria-label={t('Nên')}>
+              {[t('Thấy cả người, từ đầu tới chân'), t('Đứng thẳng, hai tay để ngoài'), t('Đủ sáng, nền gọn'), t('Mặc đồ vừa người, chỉ có một mình bạn')].map((tip) => (
+                <li key={tip} className="flex items-start gap-1.5"><Check size={13} className="mt-1 shrink-0 text-emerald-700" aria-hidden="true" />{tip}</li>
+              ))}
+            </ul>
+            <ul className="space-y-1" aria-label={t('Tránh')}>
+              {[t('Ngồi, cúi hoặc bị cắt chân'), t('Chụp quá gần hoặc quá xa'), t('Đồ quá rộng che dáng'), t('Ảnh có người khác hoặc trẻ em')].map((tip) => (
+                <li key={tip} className="flex items-start gap-1.5"><X size={13} className="mt-1 shrink-0 text-red-600" aria-hidden="true" />{tip}</li>
+              ))}
+            </ul>
+          </div>
+        </details>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -341,6 +360,12 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             />
             <span>{t('Tôi xác nhận đây là ảnh của mình và đồng ý gửi ảnh tới dịch vụ AI để tạo kết quả thử đồ.')}</span>
           </label>
+          <ul className="mt-2 space-y-0.5 pl-6 text-xs leading-5 text-ink/60">
+            <li>{t('Ảnh chỉ dùng để tạo ảnh thử đồ cho bạn, không công khai.')}</li>
+            <li>{t('Bạn gỡ ảnh bất cứ lúc nào bằng nút thùng rác.')}</li>
+            <li>{t('Ảnh tạo ra là mô phỏng, không thay cho bảng size.')}</li>
+          </ul>
+          <a href="/chinh-sach-quyen-rieng-tu" target="_blank" rel="noreferrer" className="mt-1.5 inline-block pl-6 text-xs font-semibold text-ink/70 underline underline-offset-2 hover:text-ink">{t('Xem chính sách quyền riêng tư')}</a>
         </div>
       </div>
 
@@ -372,7 +397,13 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             {isGenerating ? t('Đang tạo ảnh…') : t('Tạo ảnh thử đồ')}
           </span>
         </button>
-        <p className="mt-2 text-center text-[10px] leading-4 text-ink/40 font-medium">
+        {/* Minh bạch lượt: luôn cho biết lần bấm này trừ bao nhiêu và còn lại bao nhiêu. */}
+        {creditStatus && !creditStatus.unlimited && (creditStatus.remaining ?? 0) > 0 && (
+          <p className="mt-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-ink/65" data-testid="try-on-credit-cost">
+            <Coins size={13} aria-hidden="true" />{t('Trừ 1 lượt · còn {0} lượt', creditStatus.remaining ?? 0)}
+          </p>
+        )}
+        <p className="mt-1.5 text-center text-xs leading-5 text-ink/55 font-medium">
           {!hasCredits ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.') : !personImage ? t('Cần tải ảnh toàn thân trước.') : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.') : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.') : ''}
         </p>
       </div>
