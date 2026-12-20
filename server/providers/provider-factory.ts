@@ -4,6 +4,7 @@ import { BflImageProvider } from './bfl-image-provider.js'
 import { GeminiImageProvider } from './gemini-image-provider.js'
 import { MockImageProvider } from './mock-image-provider.js'
 import { OpenRouterImageProvider } from './openrouter-image-provider.js'
+import { MATCH_PERSON_ASPECT } from './aspect-ratio.js'
 
 type ProviderFactoryOptions = {
   port: number
@@ -39,7 +40,7 @@ export function createImageProvider(
       apiKey: process.env.OPENROUTER_API_KEY ?? '',
       model,
       resolution: process.env.OPENROUTER_IMAGE_RESOLUTION ?? '768',
-      aspectRatio: process.env.OPENROUTER_IMAGE_ASPECT_RATIO ?? '4:5',
+      aspectRatio: process.env.OPENROUTER_IMAGE_ASPECT_RATIO?.trim() || MATCH_PERSON_ASPECT,
       baseUrl,
       timeoutMs: Number(process.env.OPENROUTER_TIMEOUT_MS ?? 120_000),
       outputStorage: images,

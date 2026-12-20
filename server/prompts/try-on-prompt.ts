@@ -210,18 +210,18 @@ const OUTFIT_REPLACEMENT_RULE = `OUTFIT REPLACEMENT:
 - Each supplied item replaces what the person in IMAGE 1 wears in the same place: a supplied top replaces their top (and any jacket over it, unless outerwear is also supplied); supplied outerwear goes over the top; supplied bottoms replace their pants, shorts or skirt; a supplied one-piece replaces their top, jacket and bottoms; supplied footwear replaces their footwear; a supplied hat, bag, belt, scarf, glasses or jewelry replaces the one in that place.
 - Nothing of a replaced item stays visible: no old collar, sleeve, cuff, hem, waistband, print or shoe peeking out at the edges.
 - Body areas that no supplied item covers keep the person's own clothing and footwear from IMAGE 1, unchanged, so the person is always fully dressed (for example their own pants when only a top is supplied).
-- Remove the person's own bags, hats and anything held in the hands; the result shows only the supplied items plus the kept basic clothing.
+- Remove the person's own bags, hats and anything held in the hands; the result shows only the supplied items plus the kept basic clothing. A hand that held something stays exactly where it was, in the same gesture, now relaxed and empty (or holding a supplied bag); never move the arm because an object was removed.
 - Each item fits this person's body naturally at its own length: a cropped top ends above the waist, a long coat reaches the knees or below, trousers reach the ankles.`
 
 /**
- * Nếu người trong ảnh gốc đang ngồi/tựa/đứng trên một vật thể không phải trang phục (ghế, xe máy,
- * xe đạp, ghế sofa, bậc thang...), bỏ vật thể đó và dùng tư thế đứng mặc định thay vì giữ dáng ngồi.
+ * Chỉ khi người trong ảnh gốc ngồi/tựa/cưỡi lên đồ vật (ghế, xe máy, bậc thang...) mới bỏ dáng đó và đứng
+ * mặc định. Đồ cầm tay (túi, điện thoại) và cảnh nền (cây, tường, cửa) không tính: trước đây quy tắc ghi
+ * "posed with any object" nên ảnh cầm túi đứng cạnh chậu cây cũng bị đổi sang dáng đứng thẳng buông tay.
  */
-const NON_APPAREL_OBJECT_RULE = `NON-APPAREL OBJECTS (OVERRIDES POSE PRESERVATION):
-- If the person in IMAGE 1 is seated, leaning, or posed on or with any object that is not clothing (a chair, stool, sofa, motorbike, bicycle, car, bench, stairs, railing, table, or similar), do NOT keep that object and do NOT keep the pose that depends on it.
-- Instead use the DEFAULT POSE: standing upright, relaxed, facing the camera, feet on the ground, arms naturally at the sides.
-- Never draw the chair, vehicle, or any such prop in the result.
-- Only clothing and accessories worn by the person may be kept from IMAGE 1.`
+const NON_APPAREL_OBJECT_RULE = `SUPPORTING OBJECTS:
+- Only if the person in IMAGE 1 is sitting on, leaning on, riding, or standing on a raised object (a chair, stool, sofa, bench, stairs, railing, table, motorbike, bicycle, car, or similar), remove that object and use the DEFAULT POSE instead of the pose that depends on it: standing upright, relaxed, facing the camera, feet on the ground, arms naturally at the sides.
+- This does NOT apply to things held in the hands (bag, phone, cup, flowers) or to scenery behind or beside the person (plants, walls, doors, windows): remove them, but keep the person's own pose exactly.
+- Never draw the chair, vehicle, or any such prop in the result.`
 
 function buildGarmentDetails(garments?: GarmentPromptInfo[]): string {
   if (!garments || garments.length === 0) {
@@ -308,7 +308,7 @@ SOURCE PRIORITY:
 - Keep the same person's identity, body proportions, and outfit.`
 
     return `TASK:
-Generate exactly one photorealistic full-body BACK VIEW of the same person wearing the supplied items.
+Generate exactly one photorealistic BACK VIEW of the same person wearing the supplied items.
 
 ${sourcePriority}
 
@@ -321,7 +321,9 @@ BACK-VIEW REQUIREMENTS:
 - If a rear detail is not visible in any reference, infer only physically necessary construction. Do not invent new logos, text, graphics, pockets, straps, or decorative elements.
 - Preserve asymmetrical item placement on the correct anatomical side.
 - Keep hair and accessories in physically natural positions; do not move them merely to expose clothing.
-- Plain light-gray studio background, even studio lighting, realistic shadows, full body visible from head to feet.
+- Plain light-gray studio background, even studio lighting, realistic shadows, ${preservePose
+    ? 'with the same camera distance, framing and crop as IMAGE 1 (show exactly the body parts IMAGE 1 shows).'
+    : 'full body visible from head to feet.'}
 
 ${rearPoseInstruction}
 
@@ -340,15 +342,19 @@ QUALITY / FAILURE AVOIDANCE:
 Return exactly one image and no explanatory text.`
   }
 
+  // Giữ dáng: giữ cả khung hình/góc máy của ảnh gốc. Bắt "toàn thân từ đầu tới chân" với ảnh chỉ chụp tới
+  // đùi buộc model lùi máy và vẽ lại cả người, làm lệch tỉ lệ (đầu to, chân ngắn) và mất dáng.
   const poseInstruction = preservePose
     ? angle === 'front'
-      ? `POSE:
-- Preserve the exact body pose, stance, posture, head tilt, leg position, and arm/hand placement from IMAGE 1.
-- Do not replace the person's natural pose with a generic standing pose.`
-      : `POSE:
+      ? `POSE & FRAMING (KEEP FROM IMAGE 1, ONLY THE CLOTHES AND BACKGROUND CHANGE):
+- Keep the exact pose from IMAGE 1: stance, weight shift, torso and shoulder angle, head turn and tilt, gaze direction, leg positions, and the position and gesture of each arm, hand and finger. Do not straighten the person into a generic front-facing standing pose.
+- Keep IMAGE 1's camera angle, camera distance, framing and crop: the person fills the same part of the frame and is cut off at the same place. If IMAGE 1 does not show the lower legs or feet, do not add them; never zoom out or redraw the body to fit more of it in.
+- Keep the body's real proportions from IMAGE 1: head size relative to the body, shoulder width, torso length and leg length. Do not enlarge the head or shorten the legs.`
+      : `POSE & FRAMING:
 - Preserve the same body configuration from IMAGE 1 while showing the person from behind.
 - Rotate the viewpoint/person relationship by 180 degrees; do not horizontally mirror the person.
-- Keep left/right anatomical sides correct.`
+- Keep left/right anatomical sides correct.
+- Keep IMAGE 1's camera distance and framing; do not add body parts IMAGE 1 does not show.`
     : `POSE:
 - Use a natural, stylish fashion pose that showcases the outfit while preserving the person's identity and body proportions.`
 
@@ -359,11 +365,17 @@ Return exactly one image and no explanatory text.`
 - If an unseen rear detail is necessary, infer conservatively and do not invent decorative details.`
       : ''
 
+  const framing = preservePose
+    ? '- Keep the same framing and crop as IMAGE 1 (see POSE & FRAMING); do not extend the image to show more of the body.'
+    : '- Full body visible from head to feet.'
+
   return `TASK:
-Virtual try-on. Using the person in IMAGE 1, generate exactly one photorealistic full-body image of the SAME person wearing exactly the ${garmentCount} supplied item(s).
+Virtual try-on. Using the person in IMAGE 1, generate exactly one photorealistic image of the SAME person wearing exactly the ${garmentCount} supplied item(s).
+
+${poseInstruction}
 
 VIEW:
-- ${angleDescriptions[angle]}.
+- ${preservePose && angle === 'front' ? 'the same view and camera angle as IMAGE 1' : angleDescriptions[angle]}.
 
 ${sourcePriority}
 
@@ -379,8 +391,6 @@ ITEM FIDELITY:
 - Do not invent text, logos, prints, straps, pockets, or accessories that are absent from the references.
 - A broad category/placement hint must never convert one item type into another.
 
-${poseInstruction}
-
 ${OUTFIT_REPLACEMENT_RULE}
 
 ${NON_APPAREL_OBJECT_RULE}
@@ -394,7 +404,7 @@ ${rearSpecificInstruction}
 SCENE:
 - Plain light-gray studio background. Do not keep the original background or any object from IMAGE 1's surroundings.
 - Even studio lighting and realistic shadows.
-- Full body visible from head to feet.
+${framing}
 - Natural fit, realistic folds, correct occlusion, and coherent anatomy.
 
 QUALITY / FAILURE AVOIDANCE:

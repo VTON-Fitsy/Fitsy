@@ -156,7 +156,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
 
                     <div className="absolute bottom-3 inset-x-3.5 z-10 flex items-center justify-between gap-2">
                       <span className="hidden sm:inline-flex items-center gap-1 rounded-full border border-black/[0.08] bg-black/55 px-2.5 py-1 font-mono text-[9px] font-bold text-white shadow-xs backdrop-blur-md">
-                        {t('ẢNH DỌC · 4:5')}
+                        {t('ẢNH DỌC')}
                       </span>
 
                       <div className="flex items-center gap-2 ml-auto">
@@ -223,7 +223,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                         <p className="text-xs font-bold text-ink/40 tracking-wide uppercase">
                           {angle.key === 'back' ? t('Chờ tạo góc trước') : t('Sẵn sàng tạo ảnh')}
                         </p>
-                        <p className="mt-1 text-[11px] text-ink/30">{t('Ảnh studio 4:5 sẽ xuất hiện tại đây')}</p>
+                        <p className="mt-1 text-[11px] text-ink/30">{t('Ảnh studio sẽ xuất hiện tại đây')}</p>
                       </div>
                     )}
                   </div>

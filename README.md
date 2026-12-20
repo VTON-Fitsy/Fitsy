@@ -94,7 +94,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
 | `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |
-| `OPENROUTER_IMAGE_ASPECT_RATIO` | `4:5` | Tỷ lệ ảnh toàn thân |
+| `OPENROUTER_IMAGE_ASPECT_RATIO` | `match` | Tỷ lệ ảnh thử đồ: `match` theo tỉ lệ ảnh người (dọc từ 1:2 tới 1:1), hoặc tỉ lệ cố định như `4:5` |
 | `OPENROUTER_TIMEOUT_MS` | `120000` | Timeout mỗi request OpenRouter |
 | `AI_TRYON_CONCURRENCY`, `AI_SINGLE_ITEM_CONCURRENCY`, `AI_OUTFIT_ITEMS_CONCURRENCY` | theo `AI_MAX_CONCURRENCY` (Render đặt `6`, `2`, `3`) | Số lần tạo ảnh chạy song song mỗi tiến trình, mỗi luồng một hàng đợi riêng: thử đồ, "Thêm 1 món", tách nhiều món từ outfit |
 | `AI_MAX_CONCURRENCY` | `1` | Giá trị mặc định cho các hàng đợi trên khi chưa đặt biến riêng |
@@ -232,7 +232,7 @@ IMAGE_PROVIDER=openrouter
 OPENROUTER_API_KEY=YOUR_SERVER_SIDE_API_KEY
 OPENROUTER_IMAGE_MODEL=black-forest-labs/flux-3-image-klein
 OPENROUTER_IMAGE_RESOLUTION=768
-OPENROUTER_IMAGE_ASPECT_RATIO=4:5
+OPENROUTER_IMAGE_ASPECT_RATIO=match
 ```
 
 Nếu một key từng xuất hiện trong ảnh chụp, chat, log hoặc workspace gửi cho người khác, phải revoke/rotate key đó; chỉ xoá chuỗi khỏi file không làm key cũ an toàn trở lại.
