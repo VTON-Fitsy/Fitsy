@@ -26,7 +26,7 @@ import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readPendingExtract, readWardrobePageSize, removeOutfitTitle, writeWardrobePageSize } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
-import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
+import { EXTRACT_UPLOAD_EDGE, imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { kocPostHref } from '@/services/koc-api';
 import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardrobePhoto, type ExtractPhotoKind, type WardrobePhotoDraft } from '@/services/wardrobe-photo-drafts';
 import { useChromeScroll } from '@/providers/chrome-provider';
@@ -285,7 +285,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
     mutationFn: async ({ draft, baseTotal, category: singleCategory, count }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null; count: number }) => {
       if (!userId) throw new ApiError(t('Bạn cần đăng nhập lại.'), 401);
       const form = new FormData();
-      form.append('file', imageUploadFile(await shrinkForUpload(draft.asset), 'garment.jpg'));
+      form.append('file', imageUploadFile(await shrinkForUpload(draft.asset, EXTRACT_UPLOAD_EDGE), 'garment.jpg'));
       form.append('category', singleCategory ?? 'tops');
       // Tên món do AI đặt theo ngôn ngữ giao diện đang dùng.
       form.append('language', appLanguage());

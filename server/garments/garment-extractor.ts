@@ -1092,20 +1092,21 @@ Return strictly one JSON object and nothing else:
       throw new Error(`${provider} returned empty or invalid image payload.`)
     }
 
-    // Model có thể trả WebP/JPEG/AVIF thay vì PNG: chuẩn hoá về PNG
-    let pngBuffer: Buffer
+    // Model có thể trả PNG/WebP/JPEG/AVIF: chuẩn hoá về WebP (giữ nền trong suốt), nhỏ hơn PNG nhiều lần
+    // nên lưu, tải về và hiện nhanh hơn.
+    let storedBuffer: Buffer
     try {
       const meta = await sharp(outputBuffer).metadata()
       if (!meta.width || !meta.height || meta.width < 4 || meta.height < 4) {
         throw new Error(`Image dimensions too small: ${meta.width}x${meta.height}`)
       }
-      pngBuffer = await sharp(outputBuffer).png().toBuffer()
-      console.info(`[AI Extract] ${provider} image OK format=${meta.format} size=${outputBuffer.length} -> png`)
+      storedBuffer = await sharp(outputBuffer).webp({ quality: 90, alphaQuality: 95, effort: 4 }).toBuffer()
+      console.info(`[AI Extract] ${provider} image OK format=${meta.format} size=${outputBuffer.length} -> webp ${storedBuffer.length}`)
     } catch (sharpErr) {
       throw new Error(`${provider} returned an image Sharp cannot decode: ${sharpErr instanceof Error ? sharpErr.message : String(sharpErr)}`)
     }
 
-    const key = await this.images.save(pngBuffer, 'image/png')
+    const key = await this.images.save(storedBuffer, 'image/webp')
 
     return {
       id: randomUUID(),

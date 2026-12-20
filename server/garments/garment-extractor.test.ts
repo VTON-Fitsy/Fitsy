@@ -68,6 +68,10 @@ describe('GarmentExtractorService', () => {
     expect(result[0]!.studioImageUrl).toContain('/uploads/extracted_1.png')
     expect(result[0]!.isAiGenerated).toBe(true)
     expect(result[0]!.category).toBe('tops')
+    // Ảnh studio lưu dạng WebP (nhỏ hơn PNG nhiều lần, vẫn giữ nền trong suốt).
+    const [stored, mimeType] = storage.save.mock.calls.at(-1) as unknown as [Buffer, string]
+    expect(mimeType).toBe('image/webp')
+    expect((await sharp(stored).metadata()).format).toBe('webp')
   })
 
   it('luồng "Thêm 1 món" vẽ ảnh sản phẩm qua Vilao /images/edits khi có model Vilao; tách outfit vẫn dùng FLUX', async () => {

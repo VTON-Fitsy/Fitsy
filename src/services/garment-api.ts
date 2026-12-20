@@ -1,5 +1,6 @@
 import type { Garment, GarmentAttributes, GarmentCategory } from '../types/fitting-room'
 import { apiFetch } from './api-client'
+import { shrinkForExtract } from './upload-image'
 import { appLanguage, t, tServer } from '../i18n'
 
 const GARMENT_CACHE_TTL_MS = 15_000
@@ -97,7 +98,7 @@ export const garmentApi = {
     options?: { single?: boolean; persist?: boolean; maxItems?: number; extractOutfit?: boolean; extractAccessories?: boolean; expectedUserId?: string },
   ): Promise<AiExtractResponse> {
     const form = new FormData()
-    form.set('file', file)
+    form.set('file', await shrinkForExtract(file))
     form.set('category', defaultCategory)
     // Chỉ tách 1 món đúng loại đã chọn, kể cả khi ảnh lộ các món khác.
     // Tên món do AI đặt theo ngôn ngữ giao diện đang dùng.
@@ -129,7 +130,7 @@ export const garmentApi = {
     options?: { single?: boolean; maxItems?: number; expectedUserId?: string },
   ): Promise<string> {
     const form = new FormData()
-    form.set('file', file)
+    form.set('file', await shrinkForExtract(file))
     form.set('category', defaultCategory)
     form.set('language', appLanguage())
     form.set('background', 'true')
