@@ -80,7 +80,7 @@ describe('GarmentExtractorService', () => {
         const form = init?.body as FormData
         expect(form.get('model')).toBe('dw/xai/grok-imagine-image')
         expect(form.get('size')).toBe('1:1')
-        expect(String(form.get('prompt'))).toContain('white')
+        expect(String(form.get('prompt'))).toContain('backdrop')
         expect(form.get('image')).toBeInstanceOf(Blob)
         return Response.json({ data: [{ b64_json: validPng.toString('base64') }] })
       }
@@ -613,12 +613,13 @@ describe('reasoningParam', () => {
 })
 
 describe('buildFlatlayPrompt', () => {
-  it('dùng tên tiếng Anh, giữ đúng chi tiết món và nền trắng', async () => {
+  it('dùng tên tiếng Anh, giữ đúng chi tiết món; món sáng màu vẽ trên nền đậm để tách nền', async () => {
     const { buildFlatlayPrompt } = await import('./garment-extractor.js')
     const prompt = buildFlatlayPrompt({ category: 'tops', name: 'Áo thun trắng', names: { vi: 'Áo thun trắng', en: 'White t-shirt' }, description: 'white cotton t-shirt with a black "NYC" print across the chest.' })
     expect(prompt).toContain('a single White t-shirt: white cotton t-shirt with a black "NYC" print across the chest.')
     expect(prompt).toContain('Recreate this exact White t-shirt from the reference photo')
-    expect(prompt).toContain('pure white background')
+    expect(prompt).toContain('dark charcoal gray backdrop')
+    expect(prompt).not.toContain('shadow ')
     expect(prompt).not.toContain('Áo thun')
   })
 
