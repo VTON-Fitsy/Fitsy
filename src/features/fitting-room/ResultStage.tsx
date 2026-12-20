@@ -152,16 +152,13 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
 
                 {state.status === 'success' && state.result ? (
                   <>
-                    {/* Kéo rèm: mỗi ảnh kết quả mới mở ra như rèm phòng thử được kéo sang hai bên. */}
-                    <div key={state.result.imageUrl} className="curtain-reveal absolute inset-0">
+                    <div className="absolute inset-0">
                       <img
                         src={showOriginal === angle.key && personImage ? personImage.imageUrl : state.result.imageUrl}
                         alt={showOriginal === angle.key ? t('Ảnh gốc của bạn') : t('Kết quả {0}', angle.label.toLowerCase())}
                         onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
                         className={'h-full w-full cursor-zoom-in object-contain p-5 pt-12 transition-[transform,opacity] duration-500 group-hover:scale-[1.015] ' + (showOriginal === angle.key ? 'opacity-90' : '')}
                       />
-                      <span className="curtain-panel curtain-panel-left" aria-hidden="true" />
-                      <span className="curtain-panel curtain-panel-right" aria-hidden="true" />
                     </div>
 
 

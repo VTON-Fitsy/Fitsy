@@ -953,31 +953,6 @@ a,
   .group:hover .stage-tools, .stage-tools:focus-within { opacity: 1; transform: none; }
 }
 
-/* Kéo rèm: hai tấm vải trượt sang hai bên, ảnh rõ dần từ giữa ra. */
-.curtain-reveal > img { animation: curtain-image 1000ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-.curtain-panel {
-  pointer-events: none;
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 51%;
-  background:
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.16) 0 2px, transparent 2px 14px, rgba(255, 255, 255, 0.05) 14px 16px, transparent 16px 26px),
-    linear-gradient(180deg, #3d5038, #26331f);
-  animation-duration: 950ms;
-  animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1);
-  animation-fill-mode: forwards;
-}
-.curtain-panel-left { left: 0; animation-name: curtain-left; box-shadow: inset -18px 0 24px -16px rgba(0, 0, 0, 0.5); }
-.curtain-panel-right { right: 0; animation-name: curtain-right; box-shadow: inset 18px 0 24px -16px rgba(0, 0, 0, 0.5); }
-@keyframes curtain-left { 0%, 12% { transform: translateX(0); } 100% { transform: translateX(-102%); visibility: hidden; } }
-@keyframes curtain-right { 0%, 12% { transform: translateX(0); } 100% { transform: translateX(102%); visibility: hidden; } }
-@keyframes curtain-image {
-  from { clip-path: inset(0 46% 0 46%); filter: blur(10px) saturate(0.7); transform: scale(1.03); }
-  70% { filter: blur(0) saturate(1); }
-  to { clip-path: inset(0 0 0 0); filter: none; transform: none; }
-}
-
 /* Khung tải dạng xương: giữ đúng bố cục lưới trong lúc chờ dữ liệu. */
 .skeleton {
   background: linear-gradient(100deg, rgb(var(--color-ink) / 0.05) 30%, rgb(var(--color-ink) / 0.1) 50%, rgb(var(--color-ink) / 0.05) 70%);
@@ -997,8 +972,7 @@ a,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .curtain-reveal > img, .curtain-panel, .skeleton, .select-pop { animation: none !important; }
-  .curtain-panel { display: none; }
+  .skeleton, .select-pop { animation: none !important; }
 }
 
 /* Ba bước phòng thử: vạch tiến độ mảnh thay cho thẻ. */
