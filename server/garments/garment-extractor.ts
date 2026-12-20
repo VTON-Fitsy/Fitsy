@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
 import { GARMENT_CATEGORIES, parseGarmentNames, type GarmentCategory, type GarmentNames } from './garment.js'
 import { ALL_ATTRIBUTE_FIELDS, SUBTYPES_BY_CATEGORY, sanitizeGarmentAttributes, type AttributeField, type GarmentAttributes } from './garment-attributes.js'
-import { cutoutUniformBackground, flatlayBackdrop } from './garment-cutout.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, outfitItemsSemaphore, singleItemSemaphore } from '../providers/ai-concurrency.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
@@ -426,7 +425,6 @@ export function buildFlatlayPrompt(item: GarmentTarget, textOnly = false): strin
   const fidelity = textOnly
     ? `Show the complete item exactly as described: same colors, pattern, print, text and logos, fabric texture, cut, length and details.`
     : `Recreate this exact ${subject} from the reference photo, keeping the same colors and shades, pattern and print placement, any text and logos, fabric texture, cut, length and every construction detail. The reference may show it worn by a person or next to other items; take only this ${subject}. Show the whole item, completing any part that is hidden, folded or cut off in the reference so it matches the visible design.`
-  const backdrop = flatlayBackdrop(`${subject} ${description}`)
   const layout = paired
     ? `The left piece and the right piece of the pair lie side by side, mirror images of each other, both fully visible and not overlapping.`
     : `The item lies flat, front side up, neatly smoothed and symmetrical, keeping its natural shape.`
@@ -434,7 +432,7 @@ export function buildFlatlayPrompt(item: GarmentTarget, textOnly = false): strin
     `Flat lay e-commerce product photo of ${what}: ${description}.`,
     fidelity,
     layout,
-    `Centered with even margins, photographed from directly above on a seamless solid flat ${backdrop.name} backdrop (${backdrop.hex}) with no texture or gradient, flat even shadowless lighting, the item's edges crisp and clearly separated from the backdrop, sharp focus on fabric texture.`,
+    `Centered with even margins, photographed from directly above on a seamless pure white background, soft even studio lighting with a faint natural shadow, sharp focus on fabric texture.`,
     paired
       ? `The photo contains only this one pair, with no person, feet, mannequin, tags, packaging, props or added text.`
       : `The photo contains only this one item, with no person, body, mannequin, hanger, tags, packaging, props or added text.`,
@@ -1105,14 +1103,6 @@ Return strictly one JSON object and nothing else:
       console.info(`[AI Extract] ${provider} image OK format=${meta.format} size=${outputBuffer.length} -> png`)
     } catch (sharpErr) {
       throw new Error(`${provider} returned an image Sharp cannot decode: ${sharpErr instanceof Error ? sharpErr.message : String(sharpErr)}`)
-    }
-
-    try {
-      const cutout = await cutoutUniformBackground(pngBuffer)
-      if (cutout) pngBuffer = cutout
-      else console.warn(`[AI Extract] Cutout skipped for ${item.category}: backdrop not separable, keeping opaque image`)
-    } catch (cutoutErr) {
-      console.warn(`[AI Extract] Cutout failed: ${cutoutErr instanceof Error ? cutoutErr.message : String(cutoutErr)}`)
     }
 
     const key = await this.images.save(pngBuffer, 'image/png')
