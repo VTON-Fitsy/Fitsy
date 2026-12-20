@@ -14,7 +14,7 @@ const angleDescriptions: Record<TryOnAngle, string> = {
 function getPlacementHint(name: string, category: string): string {
   if (category === 'outfit_set') {
     // Ảnh "Bộ phối sẵn": nhiều món chụp chung trong một ảnh.
-    return 'the whole body: this one reference shows a full outfit; dress the person in every piece it shows (tops, outerwear, bottoms, footwear, accessories), each in its natural place, replacing their own outfit'
+    return 'the whole body: this one reference shows a full outfit; dress the person in every piece it shows (tops, outerwear, bottoms, footwear, accessories), each in its natural place, replacing their own outfit; small pieces such as a bow or clip go in the hair, earrings on the ears, never in a hand'
   }
   const lower = name.toLowerCase()
 
@@ -54,6 +54,29 @@ function getPlacementHint(name: string, category: string): string {
     lower.includes('sunglasses')
   ) {
     return 'face / eyes'
+  }
+
+  if (
+    lower.includes('kẹp tóc') ||
+    lower.includes('cài tóc') ||
+    lower.includes('nơ tóc') ||
+    lower.includes('buộc tóc') ||
+    lower.includes('hair clip') ||
+    lower.includes('hair bow') ||
+    lower.includes('hairpin') ||
+    lower.includes('barrette') ||
+    lower.includes('scrunchie') ||
+    lower.includes('headband')
+  ) {
+    return 'hair, worn in the hair (never held in a hand)'
+  }
+
+  if (
+    lower.includes('trâm cài') ||
+    lower.includes('ghim cài') ||
+    lower.includes('brooch')
+  ) {
+    return 'chest / lapel, pinned on the clothing'
   }
 
   if (
@@ -207,10 +230,11 @@ ${itemsLine}${hasReferenceImage ? `\n- Image ${garmentCount + 2} (last): a previ
 
 /** Món được chọn thay đúng phần đồ tương ứng của người trong ảnh, không để sót đồ cũ. */
 const OUTFIT_REPLACEMENT_RULE = `OUTFIT REPLACEMENT:
-- Each supplied item replaces what the person in IMAGE 1 wears in the same place: a supplied top replaces their top (and any jacket over it, unless outerwear is also supplied); supplied outerwear goes over the top; supplied bottoms replace their pants, shorts or skirt; a supplied one-piece replaces their top, jacket and bottoms; supplied footwear replaces their footwear; a supplied hat, bag, belt, scarf, glasses or jewelry replaces the one in that place.
+- Each supplied item replaces what the person in IMAGE 1 wears in the same place: a supplied top replaces their top (and any jacket over it, unless outerwear is also supplied); supplied outerwear goes over the top; supplied bottoms replace their pants, shorts or skirt; a supplied one-piece replaces their top, jacket and bottoms; supplied footwear replaces their footwear; a supplied hat, bag, belt, scarf, glasses, jewelry or hair accessory replaces the one in that place (a supplied hair clip or hair bow replaces the person's own hair clip, bow or headband).
+- Small worn accessories (hair clips, hair bows, barrettes, brooches, pins, earrings, rings) are always worn on the body in their natural place (hair, ears, chest, fingers), never held in a hand or floating.
 - Nothing of a replaced item stays visible: no old collar, sleeve, cuff, hem, waistband, print or shoe peeking out at the edges.
 - Body areas that no supplied item covers keep the person's own clothing and footwear from IMAGE 1, unchanged, so the person is always fully dressed (for example their own pants when only a top is supplied).
-- Remove the person's own bags, hats and anything held in the hands; the result shows only the supplied items plus the kept basic clothing. A hand that held something stays exactly where it was, in the same gesture, now relaxed and empty (or holding a supplied bag); never move the arm because an object was removed.
+- Remove the person's own bags, hats and anything held in the hands; the result shows only the supplied items plus the kept basic clothing. A hand that held something stays exactly where it was, in the same gesture, now relaxed and empty (or holding a supplied bag); never move the arm because an object was removed, and never put any other supplied item into that hand.
 - Each item fits this person's body naturally at its own length: a cropped top ends above the waist, a long coat reaches the knees or below, trousers reach the ankles.`
 
 /**
@@ -348,8 +372,9 @@ Return exactly one image and no explanatory text.`
     ? angle === 'front'
       ? `POSE & FRAMING (KEEP FROM IMAGE 1, ONLY THE CLOTHES AND BACKGROUND CHANGE):
 - Keep the exact pose from IMAGE 1: stance, weight shift, torso and shoulder angle, head turn and tilt, gaze direction, leg positions, and the position and gesture of each arm, hand and finger. Do not straighten the person into a generic front-facing standing pose.
-- Keep IMAGE 1's camera angle, camera distance, framing and crop: the person fills the same part of the frame and is cut off at the same place. If IMAGE 1 does not show the lower legs or feet, do not add them; never zoom out or redraw the body to fit more of it in.
-- Keep the body's real proportions from IMAGE 1: head size relative to the body, shoulder width, torso length and leg length. Do not enlarge the head or shorten the legs.`
+- Keep IMAGE 1's camera angle, camera distance, framing and crop: the person fills the same part of the frame and is cut off at the same place. Never zoom out or redraw the body to fit more of it in, except in the footwear case below.
+- FOOTWEAR EXCEPTION: if the supplied items include footwear (shoes, boots, sandals, socks, including footwear shown in a full-outfit reference) and IMAGE 1 does not show the feet, zoom out only as much as needed to show the whole body down to the feet with a small margin, so the footwear is visible. Keep the same camera angle and the same upper-body pose; draw the hidden legs as a natural continuation of the visible thighs in the same stance.
+- Keep the body's real proportions from IMAGE 1: head size relative to the body, shoulder width, torso length and leg length. When legs must be drawn, use natural adult proportions (about 7 to 7.5 head-heights tall, legs from hip to sole about half the body height). Do not enlarge the head or shorten the legs.`
       : `POSE & FRAMING:
 - Preserve the same body configuration from IMAGE 1 while showing the person from behind.
 - Rotate the viewpoint/person relationship by 180 degrees; do not horizontally mirror the person.
@@ -366,7 +391,7 @@ Return exactly one image and no explanatory text.`
       : ''
 
   const framing = preservePose
-    ? '- Keep the same framing and crop as IMAGE 1 (see POSE & FRAMING); do not extend the image to show more of the body.'
+    ? '- Keep the same framing and crop as IMAGE 1 (see POSE & FRAMING); extend the view toward the feet only in the footwear case.'
     : '- Full body visible from head to feet.'
 
   return `TASK:

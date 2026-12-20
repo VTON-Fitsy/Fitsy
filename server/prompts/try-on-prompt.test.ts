@@ -62,7 +62,7 @@ describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
   it('giữ dáng: giữ khung hình ảnh gốc, không bắt toàn thân, phần dáng đứng ngay sau TASK', () => {
     const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
     expect(prompt).not.toContain('Full body visible from head to feet')
-    expect(prompt).toContain('do not add them; never zoom out')
+    expect(prompt).toContain('Never zoom out or redraw the body to fit more of it in, except in the footwear case')
     expect(prompt.indexOf('POSE & FRAMING')).toBeLessThan(prompt.indexOf('SOURCE PRIORITY'))
   })
 
@@ -76,6 +76,20 @@ describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
     expect(prompt).not.toContain('posed on or with any object')
     expect(prompt).toContain('does NOT apply to things held in the hands')
     expect(prompt).toContain('never move the arm because an object was removed')
+  })
+
+  it('có giày mà ảnh gốc không thấy chân: chỉ lùi máy vừa đủ, chân theo tỉ lệ người thật', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
+    expect(prompt).toContain('FOOTWEAR EXCEPTION')
+    expect(prompt).toContain('zoom out only as much as needed')
+    expect(prompt).toContain('7 to 7.5 head-heights')
+  })
+
+  it('phụ kiện nhỏ đeo trên người, không cầm tay; kẹp tóc thay kẹp tóc cũ', () => {
+    const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name: 'Kẹp tóc nơ vàng', category: 'accessories' }] })
+    expect(prompt).toContain('Placement hint: hair, worn in the hair (never held in a hand)')
+    expect(prompt).toContain('never held in a hand or floating')
+    expect(prompt).toContain("replaces the person's own hair clip, bow or headband")
   })
 
   it('góc sau giữ dáng: cùng khung với ảnh góc trước', () => {
