@@ -65,7 +65,7 @@ services:
       - key: OPENROUTER_IMAGE_RESOLUTION
         value: "768"
       - key: OPENROUTER_IMAGE_ASPECT_RATIO
-        value: "4:5"
+        value: "match"
       - key: OPENROUTER_TIMEOUT_MS
         value: "120000"
       # Calls to the image provider are network-bound (the server mostly waits on

@@ -4,6 +4,7 @@ import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvi
 import { ImageProviderError } from './image-provider-error.js'
 import { ReferenceImageEncoder } from '../services/reference-image-encoder.js'
 import { AiQueueBusyError, tryOnSemaphore } from './ai-concurrency.js'
+import { outputAspectRatio } from './aspect-ratio.js'
 
 const OPENROUTER_IMAGE_API_URL = 'https://openrouter.ai/api/v1/images'
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -198,6 +199,8 @@ export class OpenRouterImageProvider implements ImageProvider {
       return await tryOnSemaphore.run(async () => {
         // Read and re-encode the reference images together; the order is preserved.
         const images: LoadedImage[] = await Promise.all(referenceUrls.map((url) => this.loadImage(url)))
+        // Ảnh 1 là ảnh người (góc trước) hoặc ảnh góc trước đã tạo (góc sau): theo khung của nó.
+        const aspectRatio = await outputAspectRatio(this.options.aspectRatio, images[0]?.data)
         const response = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
         method: 'POST',
         headers: {
@@ -221,7 +224,7 @@ export class OpenRouterImageProvider implements ImageProvider {
             },
           })),
           resolution: this.options.resolution,
-          aspect_ratio: this.options.aspectRatio,
+          aspect_ratio: aspectRatio,
           n: 1,
         }),
           signal: AbortSignal.timeout(this.timeoutMs),

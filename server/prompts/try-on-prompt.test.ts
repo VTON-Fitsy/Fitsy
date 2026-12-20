@@ -58,6 +58,33 @@ describe('buildTryOnPrompt – ảnh đầu vào và thay đồ', () => {
   })
 })
 
+describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
+  it('giữ dáng: giữ khung hình ảnh gốc, không bắt toàn thân, phần dáng đứng ngay sau TASK', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
+    expect(prompt).not.toContain('Full body visible from head to feet')
+    expect(prompt).toContain('do not add them; never zoom out')
+    expect(prompt.indexOf('POSE & FRAMING')).toBeLessThan(prompt.indexOf('SOURCE PRIORITY'))
+  })
+
+  it('tắt giữ dáng: vẫn yêu cầu toàn thân', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: false })
+    expect(prompt).toContain('Full body visible from head to feet')
+  })
+
+  it('đồ cầm tay và cảnh nền không làm đổi sang dáng mặc định; tay giữ nguyên chỗ khi bỏ đồ', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
+    expect(prompt).not.toContain('posed on or with any object')
+    expect(prompt).toContain('does NOT apply to things held in the hands')
+    expect(prompt).toContain('never move the arm because an object was removed')
+  })
+
+  it('góc sau giữ dáng: cùng khung với ảnh góc trước', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'back', hasReferenceImage: true, preservePose: true })
+    expect(prompt).toContain('same camera distance, framing and crop as IMAGE 1')
+    expect(prompt).not.toContain('full body visible from head to feet')
+  })
+})
+
 describe('describeGarmentAttributes', () => {
   it('bỏ qua thuộc tính chỉ suy từ loại', async () => {
     const { describeGarmentAttributes } = await import('./try-on-prompt.js')
