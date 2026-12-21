@@ -11,7 +11,8 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
 import { t } from '@/i18n';
 
-const MAX_THUMBS = 4;
+/** Bộ nhiều món: ảnh chồng sát hơn để đủ chỗ hiện mọi món trong một thẻ. */
+const DENSE_FROM = 5;
 
 type OutfitThumbnailsProps = {
   outfits: RecommendedOutfit[];
@@ -44,10 +45,8 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
             ...(outfit.slots.accessories ?? []),
           ].filter((g): g is Garment => Boolean(g));
 
-          // Hiện đủ món như thẻ xem trước (tối đa 4, còn lại "+N"), để không tưởng nhầm món bị thiếu
-          // (vd. giày) là món "dính" từ bộ khác.
-          const previewGarments = garments.slice(0, MAX_THUMBS);
-          const extraCount = garments.length - previewGarments.length;
+          // Hiện đủ mọi món như thẻ xem trước, để không tưởng nhầm món bị thiếu (vd. giày) là món "dính" từ bộ khác.
+          const dense = garments.length >= DENSE_FROM;
 
           return (
             <PressableScale
@@ -74,10 +73,10 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                 backgroundColor: isSelected ? brand.secondary : colors.surface,
                 borderWidth: isSelected ? 1.5 : 1,
                 borderColor: isSelected ? brand.accent : colors.separator,
-                maxWidth: 210,
+                maxWidth: dense ? 240 : 210,
               }}>
               <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {previewGarments.map((item, gIdx) => (
+                {garments.map((item, gIdx) => (
                   <View
                     key={item.id + gIdx}
                     style={{
@@ -87,9 +86,9 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                       backgroundColor: colors.surface,
                       borderWidth: 1.5,
                       borderColor: colors.surface,
-                      marginLeft: gIdx === 0 ? 0 : -10,
+                      marginLeft: gIdx === 0 ? 0 : dense ? -14 : -10,
                       overflow: 'hidden',
-                      zIndex: MAX_THUMBS - gIdx,
+                      zIndex: garments.length - gIdx,
                     }}>
                     <Image
                       source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 160)}
@@ -98,11 +97,6 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                     />
                   </View>
                 ))}
-                {extraCount > 0 && (
-                  <View style={{ height: 28, minWidth: 28, marginLeft: -6, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: brand.primary }}>
-                    <AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700', fontSize: 10 }}>+{extraCount}</AppText>
-                  </View>
-                )}
               </View>
 
               <View style={{ flex: 1, gap: 1 }}>

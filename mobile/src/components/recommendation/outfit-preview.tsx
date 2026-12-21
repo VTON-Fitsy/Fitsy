@@ -35,12 +35,12 @@ const CATEGORY_NAMES: Record<TileCategory, string> = {
   accessories: t('phụ kiện'),
 };
 
-/** Một hàng tối đa 4 ô để vừa màn 320pt; món còn lại hiện dạng "+N món". */
-const MAX_TILES = 4;
+/** Mỗi hàng tối đa 4 ô để vừa màn 320pt; bộ nhiều món xuống hàng, hiện đủ mọi món. */
+const TILES_PER_ROW = 4;
+const MAX_TILE = 96;
 
 const tileStyle: ViewStyle = {
-  flex: 1,
-  maxWidth: 96,
+  maxWidth: MAX_TILE,
   minHeight: 44,
   aspectRatio: 1,
   borderRadius: radius.md,
@@ -73,8 +73,11 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingS
   if (skipFor !== null && skipFor !== outfit.id) setSkipFor(null);
   const animateTile = !reduceMotion && skipFor !== outfit.id;
 
-  const visible = entries.slice(0, MAX_TILES);
-  const hiddenCount = entries.length - visible.length;
+  // Đo bề ngang hàng để chia đều 4 ô một hàng (ô tối đa 96pt), món thứ 5 trở đi xuống hàng dưới.
+  const [rowWidth, setRowWidth] = useState(0);
+  const tileSize = rowWidth > 0 ? Math.min(MAX_TILE, Math.floor((rowWidth - spacing.sm * (TILES_PER_ROW - 1)) / TILES_PER_ROW)) : 0;
+  // Chưa đo xong (khung hình đầu): tạm chia theo phần trăm để ô không bị bóp về 0.
+  const sizeStyle: ViewStyle = tileSize > 0 ? { width: tileSize, height: tileSize } : { width: '22%' };
   const swapAllowed = canSwap && !outfit.isFallback;
   const scoreLabel = outfitScoreLabel(outfit);
 
@@ -102,8 +105,10 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingS
 
   return (
     <View style={{ gap: spacing.sm }}>
-      <View style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'center' }}>
-        {visible.map(({ category, garment }): ReactNode => {
+      <View
+        onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
+        style={{ alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' }}>
+        {entries.map(({ category, garment }): ReactNode => {
           const label = CATEGORY_NAMES[category];
           if (swapAllowed && category !== 'accessories') {
             const swapping = swappingSlot === category;
@@ -118,7 +123,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingS
                 scaleTo={0.97}
                 hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 onPress={() => handleSwap(category)}
-                style={[tileStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
+                style={[tileStyle, sizeStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
                 {tileImage(garment)}
                 {swapping && (
                   <View
@@ -137,7 +142,7 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingS
               accessible
               accessibilityRole="image"
               accessibilityLabel={`${label}: ${garment.name}`}
-              style={[tileStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
+              style={[tileStyle, sizeStyle, { backgroundColor: colors.surface, borderColor: colors.separator }]}>
               {tileImage(garment)}
             </View>
           );
@@ -180,10 +185,6 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingS
               </AppText>
             </Pressable>
           ) : null}
-          {hiddenCount > 0 && (
-            <AppText variant="caption" style={{ color: colors.secondaryLabel, fontSize: 12 }}>
-              +{hiddenCount}{' '}{t('món')}</AppText>
-          )}
         </View>
         {showDetail && (
           <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(160)}>
