@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
-import Animated, { FadeIn, FadeOut, ZoomIn, ZoomOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppIcon } from '@/components/icon';
@@ -607,8 +607,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       onRemove: () => { haptic.select(); setNotice(null); setSampleLook(null); },
     }] : []),
   ];
-  const visibleSelected = previewEntries.slice(0, 3);
-  const hiddenCount = previewEntries.length - visibleSelected.length;
+  // Từ món thứ 4: cột món đã chọn chuyển sang lưới 2 cột thẻ nhỏ để thấy đủ mọi món (không gộp "+N").
+  const gridSelected = previewEntries.length > 3;
   const preview = latestFront?.imageUrl ?? personItem?.imageUrl ?? null;
   const generatingFront = generate.isPending && generate.variables === 'front';
   // Admin tắt "Thử đồ" (trang admin → Tính năng): khoá nút tạo và nói rõ lý do, không gửi để chờ lỗi.
@@ -629,17 +629,16 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   return <View style={{ flex: 1, backgroundColor: colors.background }}>
   <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEventThrottle={16} onScroll={onChromeScroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <View style={{ width: '36%', gap: spacing.sm }}>
-        {visibleSelected.length === 0
-          ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn món đồ')} onPress={onOpenWardrobe} style={({ pressed }) => ({ aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+      <View style={{ width: '36%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm }}>
+        {previewEntries.length === 0
+          ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn món đồ')} onPress={onOpenWardrobe} style={({ pressed }) => ({ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="plus" size={22} color={brand.primary}/>
               <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Chọn đồ bên dưới')}</AppText>
             </Pressable>
-          : visibleSelected.map((item, index) => <Animated.View key={item.key} entering={ZoomIn.duration(220)} style={{ aspectRatio: 1, borderRadius: radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
-              <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} accessibilityLabel={item.koc ? item.name + t(', từ bài KOC') : item.name} style={{ flex: 1, margin: spacing.sm }} contentFit="contain"/>
-              <RemoveBadge name={item.name} onPress={item.onRemove}/>
-              {item.koc && <View style={{ position: 'absolute', bottom: 6, left: 6, paddingHorizontal: 6, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}><AppText variant="caption" style={{ fontSize: 11, fontWeight: '700', color: brand.primary }}>KOC</AppText></View>}
-              {index === visibleSelected.length - 1 && hiddenCount > 0 && <View style={{ position: 'absolute', bottom: 6, right: 6, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.full, backgroundColor: brand.primary }}><AppText variant="caption" style={{ color: colors.onBrand, fontWeight: '700' }}>+{hiddenCount}</AppText></View>}
+          : previewEntries.map((item) => <Animated.View key={item.key} entering={ZoomIn.duration(220)} exiting={ZoomOut.duration(160)} layout={LinearTransition.springify().damping(18).stiffness(180)} style={{ width: gridSelected ? '47%' : '100%', aspectRatio: 1, borderRadius: gridSelected ? radius.md : radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
+              <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} accessibilityLabel={item.koc ? item.name + t(', từ bài KOC') : item.name} style={{ flex: 1, margin: gridSelected ? spacing.xs : spacing.sm }} contentFit="contain"/>
+              <RemoveBadge name={item.name} onPress={item.onRemove} small={gridSelected}/>
+              {item.koc && <View style={{ position: 'absolute', bottom: gridSelected ? 3 : 6, left: gridSelected ? 3 : 6, paddingHorizontal: gridSelected ? 4 : 6, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}><AppText variant="caption" style={{ fontSize: gridSelected ? 9 : 11, fontWeight: '700', color: brand.primary }}>KOC</AppText></View>}
             </Animated.View>)}
       </View>
       <AppIcon name="arrow" size={26} color={brand.primary}/>
@@ -976,16 +975,16 @@ function OptionToggle({ label, detail, checked, onToggle, style }: { label: stri
 }
 
 /** Nút X ở góc ô món đã chọn: bỏ món khỏi bộ đang phối. Vùng chạm mở rộng tới 44pt. */
-function RemoveBadge({ name, onPress }: { name: string; onPress: () => void }) {
+function RemoveBadge({ name, onPress, small = false }: { name: string; onPress: () => void; small?: boolean }) {
   const colors = useColors();
   const brand = useBrandColors();
   return <Pressable
     accessibilityRole="button"
     accessibilityLabel={t('Bỏ ') + name + t(' khỏi bộ đang phối')}
-    hitSlop={10}
+    hitSlop={small ? 12 : 10}
     onPress={onPress}
-    style={({ pressed }) => ({ position: 'absolute', top: 6, right: 6, width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary, borderWidth: 2, borderColor: colors.surface, opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
-    <AppIcon name="close" size={13} color={colors.onBrand}/>
+    style={({ pressed }) => ({ position: 'absolute', top: small ? 3 : 6, right: small ? 3 : 6, width: small ? 20 : 26, height: small ? 20 : 26, borderRadius: small ? 10 : 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary, borderWidth: small ? 1.5 : 2, borderColor: colors.surface, opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
+    <AppIcon name="close" size={small ? 10 : 13} color={colors.onBrand}/>
   </Pressable>;
 }
 
