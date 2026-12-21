@@ -1,5 +1,5 @@
 import type { SocialPerson, SocialProfileView, SocialSnapshot } from '../../server/social/types'
-import { apiFetch } from './api-client'
+import { apiFetch, shareInflight } from './api-client'
 import { t, tServer } from '../i18n'
 
 const SNAPSHOT_TTL_MS = 5_000
@@ -41,9 +41,9 @@ export const socialApi = {
     return pending
   },
   /** Ảnh đại diện của chính mình (header), không tải cả snapshot. */
-  myAvatar: () => request<{ avatar: string }>('/avatar').then((data) => data.avatar),
+  myAvatar: () => shareInflight('/api/social/avatar', () => request<{ avatar: string }>('/avatar').then((data) => data.avatar)),
   /** Chỉ danh sách thông báo, nhẹ hơn snapshot (chuông tải lại định kỳ). */
-  notifications: () => request<{ notifications: SocialSnapshot['notifications'] }>('/notifications').then((data) => data.notifications),
+  notifications: () => shareInflight('/api/social/notifications', () => request<{ notifications: SocialSnapshot['notifications'] }>('/notifications').then((data) => data.notifications)),
   act: (action: string, body: Record<string, unknown>) => {
     const epoch = ++snapshotEpoch
     snapshotRequest = null

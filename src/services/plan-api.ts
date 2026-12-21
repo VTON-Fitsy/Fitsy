@@ -1,9 +1,6 @@
-import { apiFetch } from './api-client'
+import { apiFetch, shareInflight } from './api-client'
 import type { PlanSnapshot } from '../types/plans'
 import { t, tServer } from '../i18n'
-
-// Nhiều chỗ cùng hỏi gói lúc mở trang (App, usePlanStatus): dùng chung một request đang chạy.
-let inflight: Promise<PlanSnapshot> | null = null
 
 const fetchPlan = async (): Promise<PlanSnapshot> => {
   const response = await apiFetch('/api/plans', { cache: 'no-store' })
@@ -15,13 +12,5 @@ const fetchPlan = async (): Promise<PlanSnapshot> => {
 }
 
 export const planApi = {
-  get(): Promise<PlanSnapshot> {
-    if (!inflight) {
-      const pending = fetchPlan()
-      inflight = pending
-      const clear = () => { if (inflight === pending) inflight = null }
-      void pending.then(clear, clear)
-    }
-    return inflight
-  },
+  get: (): Promise<PlanSnapshot> => shareInflight('/api/plans', fetchPlan),
 }

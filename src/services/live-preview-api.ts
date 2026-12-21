@@ -1,4 +1,4 @@
-import { apiFetch } from './api-client'
+import { apiFetch, shareInflight } from './api-client'
 import type { LivePreviewStartRequest, LivePreviewStartResponse, LivePreviewStatus, LivePreviewToken } from '../types/live-preview'
 import { t, tServer } from '../i18n'
 
@@ -15,9 +15,8 @@ const readJson = async <T>(response: Response, fallback: string): Promise<T> => 
 }
 
 export const livePreviewApi = {
-  async status(): Promise<LivePreviewStatus> {
-    return readJson(await apiFetch('/api/live-preview/status', { cache: 'no-store' }), t('Không thể tải trạng thái thử trực tiếp.'))
-  },
+  status: (): Promise<LivePreviewStatus> => shareInflight('/api/live-preview/status', async () =>
+    readJson(await apiFetch('/api/live-preview/status', { cache: 'no-store' }), t('Không thể tải trạng thái thử trực tiếp.'))),
   async start(input: LivePreviewStartRequest): Promise<LivePreviewStartResponse> {
     return readJson(await apiFetch('/api/live-preview/sessions', {
       method: 'POST',

@@ -1,7 +1,7 @@
 import type { KocFeedPost, KocRemixRef } from '../../server/koc/types'
 import { applyOutfitCustomizations, removeOutfitCustomization } from './outfit-customizations'
 import type { CreditStatus, GeneratedTryOnResult, SavedOutfit, TryOnAngle, TryOnResult } from '../types/fitting-room'
-import { apiFetch } from './api-client'
+import { apiFetch, shareInflight } from './api-client'
 import { t, tServer } from '../i18n'
 
 /** Chọn quá số món của gói hiện tại (gói vừa đổi mà trang còn giữ thông tin cũ): kèm giới hạn đúng từ máy chủ. */
@@ -62,17 +62,17 @@ export const tryOnApi = {
     invalidateOutfits()
     outfitsRequest = null
   },
-  async listResults(): Promise<TryOnResult[]> {
+  listResults: (): Promise<TryOnResult[]> => shareInflight('/api/generations/results', async () => {
     const response = await apiFetch('/api/generations/results')
     if (!response.ok) throw new Error(await parseError(response))
     return ((await response.json()) as { items: TryOnResult[] }).items
-  },
+  }),
 
-  async getCredits(): Promise<CreditStatus> {
+  getCredits: (): Promise<CreditStatus> => shareInflight('/api/generations/credits', async () => {
     const response = await apiFetch('/api/generations/credits', { cache: 'no-store' })
     if (!response.ok) throw new Error(await parseError(response))
     return response.json() as Promise<CreditStatus>
-  },
+  }),
 
   async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, remix?: GenerationRemix): Promise<GeneratedTryOnResult> {
     const kocBody = remix?.kocItems.length ? { kocItems: remix.kocItems, creditInspiration: remix.creditInspiration } : null

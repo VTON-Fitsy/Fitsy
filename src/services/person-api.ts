@@ -1,5 +1,5 @@
 import type { PersonImage, PersonImageHistoryItem } from '../types/fitting-room'
-import { apiFetch } from './api-client'
+import { apiFetch, shareInflight } from './api-client'
 import { tryOnApi } from './try-on-api'
 import { t, tServer } from '../i18n'
 
@@ -41,11 +41,11 @@ export const personApi = {
     return response.json() as Promise<PersonImage>
   },
 
-  async listHistory(): Promise<PersonImageHistoryItem[]> {
+  listHistory: (): Promise<PersonImageHistoryItem[]> => shareInflight('/api/person-images', async () => {
     const response = await apiFetch('/api/person-images')
     if (!response.ok) throw new Error(await parseError(response))
     return ((await response.json()) as PersonImageHistoryResponse).items
-  },
+  }),
 
   /** Dùng lại ảnh cũ; server đưa kết quả thử đồ của ảnh đó về ô hiện tại. */
   async activate(id: string): Promise<PersonImage> {

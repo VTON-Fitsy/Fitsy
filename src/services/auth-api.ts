@@ -3,7 +3,7 @@ import type { AuthUser } from '../types/auth'
 /** Cách đăng nhập xã hội máy chủ có thể bật. */
 export type SocialProvider = 'google'
 export type SocialProviders = Record<SocialProvider, boolean>
-import { apiFetch } from './api-client'
+import { apiFetch, shareInflight } from './api-client'
 import { t, tServer } from '../i18n'
 
 const parseError = async (response: Response) => {
@@ -16,12 +16,12 @@ const parseError = async (response: Response) => {
 }
 
 let prefetchedMe: Promise<AuthUser | null> | null = null
-const fetchMe = async (): Promise<AuthUser | null> => {
+const fetchMe = (): Promise<AuthUser | null> => shareInflight('/api/auth/me', async () => {
   const response = await apiFetch('/api/auth/me')
   if (response.status === 401) return null
   if (!response.ok) throw new Error(await parseError(response))
   return ((await response.json()) as { user: AuthUser }).user
-}
+})
 
 export const authApi = {
   /** Sign-in methods the server has enabled (Google needs GOOGLE_CLIENT_ID/SECRET). */
