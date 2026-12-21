@@ -35,6 +35,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
   const [added, setAdded] = useState<Set<string>>(() => new Set())
   const [error, setError] = useState<string | null>(null)
   const addGarment = useFittingRoomStore((state) => state.addGarment)
+  const revealAddedGarments = useFittingRoomStore((state) => state.revealAddedGarments)
   const setSampleLook = useFittingRoomStore((state) => state.setSampleLook)
 
   const items = useMemo(() => tab === LOOKS ? [] : [...sampleItemsOfPack(tab)].sort((a, b) =>
@@ -77,6 +78,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
         backProcessed: null,
       })
       addGarment(garment)
+      revealAddedGarments([garment])
       setAdded((current) => new Set(current).add(item.id))
     } catch (addError) {
       setError(addError instanceof Error ? addError.message : t('Chưa thêm được món vào tủ.'))

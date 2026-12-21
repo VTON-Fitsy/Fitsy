@@ -96,6 +96,8 @@ type FittingRoomState = {
   setActiveCategory: (category: GarmentCategory) => void
   setGarments: (garments: Garment[]) => void
   addGarment: (garment: Garment) => void
+  /** Chuyển Tủ đồ sang nhóm của món vừa thêm khi nhóm đang mở không chứa món nào trong số đó. */
+  revealAddedGarments: (garments: Garment[]) => void
   updateGarment: (garment: Garment) => void
   removeGarment: (garmentId: string) => void
   selectGarment: (category: GarmentCategory, garmentId: string) => void
@@ -143,6 +145,10 @@ export const useFittingRoomStore = create<FittingRoomState>((set) => ({
   setGarments: (garments) => set({ garments }),
   addGarment: (garment) =>
     set((state) => ({ garments: [garment, ...state.garments] })),
+  revealAddedGarments: (added) =>
+    set((state) => (added.length === 0 || added.some((garment) => garment.category === state.activeCategory)
+      ? {}
+      : { activeCategory: added[0].category })),
   updateGarment: (updated) =>
     set((state) => {
       const old = state.garments.find((g) => g.id === updated.id)

@@ -211,6 +211,15 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   useEffect(() => () => { void flushDraftRef.current() }, [])
 
   const frontOriginalUrl = useObjectUrl(frontFile)
+  // Báo trước khi tách nền (bước tốn lượt) nếu ảnh này đã từng được thêm vào tủ.
+  const [duplicateOf, setDuplicateOf] = useState<Array<{ id: string; name: string }>>([])
+  useEffect(() => {
+    setDuplicateOf([])
+    if (!frontFile) return
+    const controller = new AbortController()
+    garmentApi.checkDuplicate(frontFile, controller.signal).then(setDuplicateOf).catch(() => undefined)
+    return () => controller.abort()
+  }, [frontFile])
   const backOriginalUrl = useObjectUrl(backFile)
   const frontProcessedUrl = useObjectUrl(frontProcessed)
   const backProcessedUrl = useObjectUrl(backProcessed)
@@ -717,6 +726,11 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                       {frontFile ? t('Đổi ảnh') : t('Chọn ảnh')}
                     </span>
                   </button>
+                  {duplicateOf.length > 0 && (
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900 dark:border-amber-300/25 dark:bg-amber-300/10 dark:text-amber-100">
+                      {t('Ảnh này giống món “{0}” đã có trong tủ. Bạn vẫn có thể thêm tiếp.', duplicateOf.map(item => item.name).join('”, “'))}
+                    </p>
+                  )}
                   <button
                     type="button"
                     onClick={() => backInput.current?.click()}

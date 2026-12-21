@@ -36,6 +36,7 @@ import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/in
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
+import { facetLabel, matchesFacets, wardrobeFacets, type FacetKey, type FacetKind } from '../../../../src/shared/wardrobe/attribute-facets';
 import { useFeature } from '@/hooks/use-feature-flags';
 import { appLanguage, appLocale, t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
@@ -111,6 +112,10 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const mode = fixedMode ?? selectedMode;
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [outfitFilter, setOutfitFilter] = useState<OutfitFilter>('all');
+  // Chip lọc theo màu/phong cách/mùa (thuộc tính AI); chọn nhiều món để xoá một lần.
+  const [selectedFacets, setSelectedFacets] = useState<FacetKey[]>([]);
+  const [bulkMode, setBulkMode] = useState(false);
+  const [bulkIds, setBulkIds] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState('');
   const queryText = query.trim();
   const searchActive = Boolean(queryText);
@@ -218,7 +223,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
 
   // Phân trang Tủ đồ (10/20/50/Tất cả món mỗi trang). Lọc theo tab làm trên máy nên tải hết món về trước.
   // Trang gắn với tab + từ khoá + chế độ: đổi một trong ba thì tự về trang 1 (không cần effect).
-  const pageScope = mode + '|' + category + '|' + queryText;
+  const pageScope = mode + '|' + category + '|' + queryText + '|' + selectedFacets.join(',');
   const [pageState, setPageState] = useState({ scope: pageScope, page: 1 });
   const page = pageState.scope === pageScope ? pageState.page : 1;
   const setPage = (next: number) => setPageState({ scope: pageScope, page: next });
@@ -403,7 +408,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const entries = useMemo<CatalogEntry[]>(() => {
     if (mode === 'garments') {
       return garmentItems
-        .filter((item) => category === 'all' || item.category === category)
+        .filter((item) => (category === 'all' || item.category === category) && matchesFacets(item.attributes, selectedFacets))
         .map(garmentEntry);
     }
     return outfitItems
@@ -413,9 +418,21 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         || (outfitFilter === 'front-only' && !item.backImageUrl)
       ))
       .map(outfitEntry);
-  }, [category, garmentItems, mode, outfitFilter, outfitItems]);
+  }, [category, garmentItems, mode, outfitFilter, outfitItems, selectedFacets]);
 
-  const resultEntries = searchReady ? search.data?.pages.flatMap(page => page.items) ?? [] : [];
+  const facets = useMemo(() => {
+    const found = wardrobeFacets(garmentItems.filter((item) => category === 'all' || item.category === category));
+    // Chip đang chọn vẫn hiện dù nhóm mới không còn món khớp, để bỏ chọn được.
+    const missing = selectedFacets.filter((key) => !found.some((facet) => facet.key === key)).map((key) => {
+      const [kind, code] = key.split(':') as [FacetKind, string];
+      return { key, kind, code, count: 0 };
+    });
+    return [...found, ...missing];
+  }, [category, garmentItems, selectedFacets]);
+  const toggleFacet = (key: FacetKey) => setSelectedFacets((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
+
+  const resultEntries = (searchReady ? search.data?.pages.flatMap(page => page.items) ?? [] : [])
+    .filter((entry) => entry.type !== 'garment' || matchesFacets(entry.item.attributes, selectedFacets));
   const allEntries = searchActive ? resultEntries : entries;
   const paged = mode === 'garments';
   const currentPage = clampWardrobePage(page, allEntries.length, pageSize);
@@ -434,6 +451,38 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const searchError = searchReady ? search.error : null;
   const isFetchingMore = searchActive ? search.isFetchingNextPage
     : mode === 'garments' ? garments.isFetchingNextPage : outfits.isFetchingNextPage;
+  const bulkDelete = useMutation({
+    mutationFn: async (ids: string[]) => {
+      let deleted = 0;
+      // Máy chủ nhận tối đa 200 món mỗi lần.
+      for (let start = 0; start < ids.length; start += 200) {
+        const result = await apiRequest<{ deleted: string[] }>('/api/garments/delete-many', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids: ids.slice(start, start + 200) }),
+        });
+        deleted += result.deleted.length;
+      }
+      return deleted;
+    },
+    onSettled: () => { void queryClient.invalidateQueries({ queryKey: ['garments'] }); },
+    onSuccess: (deleted) => {
+      setBulkMode(false);
+      setBulkIds(new Set());
+      setMessage(t('Đã xoá {0} món đồ.', deleted));
+    },
+  });
+  const toggleBulk = (id: string) => setBulkIds((current) => {
+    const next = new Set(current);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    return next;
+  });
+  const confirmBulkDelete = () => showDialog(t('Xoá {0} món đồ?', bulkIds.size), t('Các món đã chọn sẽ bị xoá khỏi tủ đồ. Hành động này không thể hoàn tác.'), [
+    { text: t('Huỷ'), style: 'cancel' },
+    { text: t('Xoá'), style: 'destructive', onPress: () => bulkDelete.mutate([...bulkIds]) },
+  ]);
+
   const loadError = (garments.data === undefined ? garments.error : null) ?? (outfits.data === undefined ? outfits.error : null) ?? (plans.data === undefined ? plans.error : null);
   if (loadError) {
     return <ScreenError
@@ -466,7 +515,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         scrollEventThrottle={16}
         onScroll={onChromeScroll}
         style={{ backgroundColor: colors.background }}
-        contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, flexGrow: 1 }}
+        contentContainerStyle={{ padding: spacing.md, paddingBottom: bulkMode ? 120 : spacing.xxl, gap: spacing.md, flexGrow: 1 }}
         columnWrapperStyle={{ gap: spacing.md }}
         onEndReachedThreshold={0.45}
         onEndReached={() => {
@@ -509,7 +558,17 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
 
           <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
             <AppText variant="headline">{mode === 'garments' ? t('Món đồ đã thêm') : t('Outfit đã lưu')}</AppText>
-            <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{currentCount}/{unlimited ? '∞' : currentLimit}</AppText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+              {mode === 'garments' && garmentTotal > 0 && <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: bulkMode }}
+                hitSlop={8}
+                onPress={() => { haptic.select(); setBulkMode((on) => !on); setBulkIds(new Set()); }}
+                style={{ minHeight: 32, justifyContent: 'center', paddingHorizontal: spacing.sm }}>
+                <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{bulkMode ? t('Xong') : t('Chọn nhiều')}</AppText>
+              </Pressable>}
+              <AppText variant="caption" style={{ fontVariant: ['tabular-nums'] }}>{currentCount}/{unlimited ? '∞' : currentLimit}</AppText>
+            </View>
           </View>
 
           <View style={{ gap: spacing.xs }}>
@@ -593,6 +652,14 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
               }}/>;
             })}
           </ScrollView>
+          {mode === 'garments' && facets.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
+            {facets.slice(0, 20).map((facet) => <Chip
+              key={facet.key}
+              label={facetLabel(facet, language) + ' · ' + facet.count}
+              active={selectedFacets.includes(facet.key)}
+              onPress={() => { haptic.select(); toggleFacet(facet.key); }}/>)}
+            {selectedFacets.length > 0 && <Chip label={t('Bỏ lọc')} active={false} onPress={() => setSelectedFacets([])}/>}
+          </ScrollView>}
 
           {mode === 'garments' && extractError && <Notice
             tone="error"
@@ -628,10 +695,14 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         renderItem={({ item: entry, index }) => <Animated.View entering={index < 12 ? FadeIn.duration(240).delay(index * 30) : FadeIn.duration(200)}>
           {entry.type === 'garment'
           ? <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={t('Sửa ') + entry.item.name}
-              onPress={() => garmentSheet.show(entry.item)}
-              style={{ width: itemWidth, gap: spacing.xs, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
+              accessibilityRole={bulkMode ? 'checkbox' : 'button'}
+              accessibilityState={bulkMode ? { checked: bulkIds.has(entry.item.id) } : undefined}
+              accessibilityLabel={bulkMode ? entry.item.name : t('Sửa ') + entry.item.name}
+              onPress={() => { if (bulkMode) { haptic.select(); toggleBulk(entry.item.id); } else garmentSheet.show(entry.item); }}
+              style={{ width: itemWidth, gap: spacing.xs, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)', borderWidth: 2, borderColor: bulkMode && bulkIds.has(entry.item.id) ? brand.primary : 'transparent' }}>
+              {bulkMode && <View style={{ position: 'absolute', top: spacing.sm + 4, left: spacing.sm + 4, zIndex: 1 }}>
+                <AppIcon name={bulkIds.has(entry.item.id) ? 'checkboxOn' : 'checkboxOff'} size={24} color={brand.primary}/>
+              </View>}
               <Image
                 source={protectedImageSource(entry.item.frontProcessedUrl || entry.item.frontOriginalUrl, session?.access_token, 320)}
                 recyclingKey={entry.key}
@@ -658,6 +729,14 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
             </PressableScale>}
         </Animated.View>}
       />
+
+      {bulkMode && mode === 'garments' && <View style={{ position: 'absolute', left: spacing.md, right: spacing.md, bottom: spacing.lg, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.separator, boxShadow: '0 6px 24px rgba(20, 26, 60, 0.18)' }}>
+        <AppText variant="subhead" style={{ flex: 1, paddingLeft: spacing.xs, color: colors.label, fontWeight: '700' }} accessibilityLiveRegion="polite">{t('Đã chọn {0} món', bulkIds.size)}</AppText>
+        <Pressable accessibilityRole="button" onPress={() => setBulkIds(new Set(allEntries.filter((entry) => entry.type === 'garment').map((entry) => entry.item.id)))} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm }}>
+          <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Chọn tất cả')}</AppText>
+        </Pressable>
+        <AppButton compact title={t('Xoá {0} món', bulkIds.size)} variant="destructive" disabled={bulkIds.size === 0} loading={bulkDelete.isPending} onPress={confirmBulkDelete}/>
+      </View>}
 
       <ExtractConfirmSheet
         key={extractSheet.item?.id}
@@ -750,8 +829,23 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
   const limit = Math.min(single ? 1 : maxItems, maxItems, credits && !credits.unlimited ? credits.remaining ?? 0 : Number.MAX_SAFE_INTEGER);
   const notInPlan = !single && maxItems <= 0;
   const count = Math.max(1, Math.min(chosenCount ?? limit, limit));
+  // Báo trước khi tách (bước tốn lượt) nếu ảnh này đã từng được thêm vào tủ. Lỗi mạng thì im lặng bỏ qua.
+  const duplicate = useQuery({
+    queryKey: ['duplicate-check', asset?.uri],
+    enabled: single && visible && Boolean(asset),
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const form = new FormData();
+      form.append('file', imageUploadFile(await shrinkForUpload(asset!, EXTRACT_UPLOAD_EDGE), 'garment.jpg'));
+      const result = await apiRequest<{ matches: { id: string; name: string }[] }>('/api/garments/duplicate-check', { method: 'POST', body: form, signal });
+      return result.matches;
+    },
+  });
+  const duplicates = duplicate.data ?? [];
   return <BottomSheet visible={visible} title={single ? copy.reviewSingle : copy.reviewOutfit} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
+    {duplicates.length > 0 && <Notice tone="info" text={t('Ảnh này giống món “{0}” đã có trong tủ. Bạn vẫn có thể thêm tiếp.', duplicates.map((item) => item.name).join('”, “'))}/>}
     {single && <View style={{ gap: spacing.xs }}>
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{copy.chooseCategory}</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>

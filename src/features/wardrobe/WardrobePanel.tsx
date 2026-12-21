@@ -1,5 +1,5 @@
 import { featureEnabled } from '../../lib/features'
-import { ArrowRight, Check, ImagePlus, LayoutGrid, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
+import { ArrowRight, BarChart3, Check, ImagePlus, LayoutGrid, ListChecks, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'
@@ -17,7 +17,9 @@ import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecom
 import { OutfitExtractModal } from './OutfitExtractModal'
 import { SampleCloset } from './SampleCloset'
 import { LEGACY_EXTRACT_ITEMS_PER_PHOTO } from '../../types/plans'
-import { t } from '../../i18n'
+import { appLanguage, t } from '../../i18n'
+import { facetLabel, facetSwatch, matchesFacets, wardrobeFacets, type FacetKey, type FacetKind } from '../../shared/wardrobe/attribute-facets'
+import { WardrobeInsightsModal } from './WardrobeInsightsModal'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
 type SearchCategory = GarmentCategory | 'all'
@@ -31,9 +33,12 @@ type WardrobeGarmentCardProps = {
   onEdit?: (garment: Garment) => void
   onDelete: (id: string, name: string) => void
   onZoom: (url: string, title: string) => void
+  /** Chế độ chọn nhiều món để xoá: bấm thẻ là đánh dấu, ẩn nút sửa/xoá từng món. */
+  bulkMode?: boolean
+  bulkChecked?: boolean
 }
 
-function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, onZoom }: WardrobeGarmentCardProps) {
+function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, onZoom, bulkMode = false, bulkChecked = false }: WardrobeGarmentCardProps) {
   const [viewSide, setViewSide] = useState<'front' | 'back'>('front')
   const hasBack = Boolean(garment.backProcessedUrl || garment.backOriginalUrl)
   const currentUrl = viewSide === 'front' || !hasBack
@@ -48,11 +53,11 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
         <button
           type="button"
           onClick={onSelect}
-          aria-pressed={isSelected}
-          aria-label={t('Chọn {0}', garment.name)}
+          aria-pressed={bulkMode ? bulkChecked : isSelected}
+          aria-label={bulkMode ? t('Đánh dấu {0}', garment.name) : t('Chọn {0}', garment.name)}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111114]"
         >
-          <div className={'garment-well relative aspect-[4/5] overflow-hidden rounded-[20px] transition-shadow duration-200 ' + (isSelected ? 'ring-2 ring-ink ring-offset-2 ring-offset-canvas' : '')}>
+          <div className={'garment-well relative aspect-[4/5] overflow-hidden rounded-[20px] transition-shadow duration-200 ' + ((bulkMode ? bulkChecked : isSelected) ? 'ring-2 ring-ink ring-offset-2 ring-offset-canvas' : '')}>
             <img
               key={currentUrl}
               {...thumbnailProps(currentUrl)}
@@ -87,7 +92,15 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
               <Maximize2 size={13} />
             </span>
 
-            {isSelected && (
+            {bulkMode && (
+              <span
+                className={'absolute left-2.5 top-2.5 grid size-7 place-items-center rounded-full border-2 shadow-md ' + (bulkChecked ? 'border-ink bg-ink text-canvas' : 'border-white bg-white/70 text-transparent')}
+                aria-hidden="true"
+              >
+                <Check size={14} strokeWidth={3} />
+              </span>
+            )}
+            {!bulkMode && isSelected && (
               <span
                 className="select-pop absolute left-2.5 top-2.5 grid size-7 place-items-center rounded-full bg-ink text-canvas shadow-md"
                 aria-label={t('Đang chọn')}
@@ -150,7 +163,7 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
           <span />
         )}
 
-        <div className="garment-actions absolute right-2 top-2 z-10 flex items-center gap-1">
+        <div className={'garment-actions absolute right-2 top-2 z-10 flex items-center gap-1 ' + (bulkMode ? 'hidden' : '')}>
           {onEdit && (
             <button
               type="button"
@@ -195,6 +208,11 @@ type WardrobePanelProps = {
 export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO, userId }: WardrobePanelProps) {
   const [query, setQuery] = useState('')
   const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
+  const [selectedFacets, setSelectedFacets] = useState<FacetKey[]>([])
+  const [bulkMode, setBulkMode] = useState(false)
+  const [bulkIds, setBulkIds] = useState<Set<string>>(() => new Set())
+  const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
+  const [isInsightsOpen, setIsInsightsOpen] = useState(false)
   const [editingGarment, setEditingGarment] = useState<Garment | null>(null)
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -225,7 +243,22 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const searching = Boolean(query.trim())
   const currentTab = searching ? searchCategory : activeCategory
   const groupedGarments = currentTab === 'all' ? garments : garments.filter(garment => garment.category === currentTab)
-  const visibleGarments = searching ? matchGarments(groupedGarments, query) : groupedGarments
+  // Chip lọc dựng từ món trong nhóm đang xem; chip đang chọn vẫn hiện dù nhóm mới không còn món nào khớp.
+  const facets = wardrobeFacets(groupedGarments)
+  const shownFacets = [
+    ...facets,
+    ...selectedFacets.filter(key => !facets.some(facet => facet.key === key)).map(key => {
+      const [kind, code] = key.split(':') as [FacetKind, string]
+      return { key, kind, code, count: 0 }
+    }),
+  ]
+  const facetFiltered = selectedFacets.length ? groupedGarments.filter(garment => matchesFacets(garment.attributes, selectedFacets)) : groupedGarments
+  const filtering = searching || selectedFacets.length > 0
+  const visibleGarments = searching ? matchGarments(facetFiltered, query) : facetFiltered
+  const toggleFacet = (key: FacetKey) => {
+    setSelectedFacets(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])
+    setPage(1)
+  }
   const currentPage = clampWardrobePage(page, visibleGarments.length, pageSize)
   const renderedGarments = wardrobePageSlice(visibleGarments, currentPage, pageSize)
   const goToPage = (next: number) => {
@@ -297,6 +330,27 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
     }
   }
 
+  const toggleBulk = (id: string) => setBulkIds(current => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+  const exitBulk = () => { setBulkMode(false); setBulkIds(new Set()); setBulkConfirmOpen(false) }
+  const deleteSelected = async () => {
+    setIsDeleting(true)
+    try {
+      const deleted = await garmentApi.deleteMany([...bulkIds])
+      deleted.forEach(removeGarment)
+      exitBulk()
+    } catch (deleteError) {
+      setWardrobeError(deleteError instanceof Error ? deleteError.message : t('Không thể xoá các món đồ.'))
+      setBulkConfirmOpen(false)
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
   const handleDelete = (id: string, name: string) => {
     try {
       if (window.sessionStorage.getItem(skipGarmentDeleteConfirmationKey) === 'true') {
@@ -330,6 +384,27 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             {garments.length}{' '}{t('món')}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {mode === 'page' && !showSamples && garments.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsInsightsOpen(true)}
+                className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] dark:bg-white/[0.06]"
+              >
+                <BarChart3 size={13} aria-hidden="true" />
+                <span>{t('Thống kê')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}
+                aria-pressed={bulkMode}
+                className={'inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ' + (bulkMode ? 'border-ink bg-ink text-canvas' : 'border-black/15 bg-white text-ink hover:bg-black/[0.03] dark:bg-white/[0.06]')}
+              >
+                <ListChecks size={13} aria-hidden="true" />
+                <span>{bulkMode ? t('Xong') : t('Chọn nhiều')}</span>
+              </button>
+            </>
+          )}
           {featureEnabled('recommendations') && <button
             type="button"
             onClick={() => setIsRecommendationOpen(true)}
@@ -399,7 +474,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             setQuery(value)
             setPage(1)
           }} />
-          {searching && !isLoading && !error && (
+          {filtering && !isLoading && !error && (
             <p role="status" className="mt-2 text-xs text-ink/70">{visibleGarments.length}{' '}{t('món phù hợp')}</p>
           )}
         </div>
@@ -437,6 +512,35 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         </div>
       </div>
 
+      {shownFacets.length > 1 && (
+        <div className="scrollbar-none flex gap-1.5 overflow-x-auto px-4 pb-1 pt-0.5" role="group" aria-label={t('Lọc theo màu, phong cách, mùa')}>
+          {shownFacets.slice(0, 20).map((facet) => {
+            const on = selectedFacets.includes(facet.key)
+            const swatch = facetSwatch(facet)
+            return (
+              <button
+                key={facet.key}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleFacet(facet.key)}
+                className={'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ' + (on ? 'border-ink bg-ink text-canvas' : 'border-black/10 bg-white text-ink/75 hover:border-black/25 dark:bg-white/5')}
+              >
+                {swatch && <span className="size-3 rounded-full border border-black/15" style={{ background: swatch }} aria-hidden="true" />}
+                <span>{facetLabel(facet, appLanguage())}</span>
+                <span className={on ? 'text-canvas/60' : 'text-ink/35'}>{facet.count}</span>
+              </button>
+            )
+          })}
+          {selectedFacets.length > 0 && (
+            <button
+              type="button"
+              onClick={() => { setSelectedFacets([]); setPage(1) }}
+              className="inline-flex min-h-[36px] shrink-0 items-center rounded-full px-3 text-xs font-semibold text-ink/60 underline underline-offset-2 hover:text-ink"
+            >{t('Bỏ lọc')}</button>
+          )}
+        </div>
+      )}
+
       {error && (
         <div className="mx-4 mt-2 rounded-2xl border border-red-100 bg-red-50 px-4 py-2.5 text-xs leading-5 text-red-700" role="alert">
           {error}
@@ -460,9 +564,9 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <span className="mx-auto mb-2 grid size-10 place-items-center rounded-xl border border-black/[0.08] bg-white text-ink/60">
                   <ImagePlus size={18} />
                 </span>
-                <p className="text-xs font-bold text-ink">{searching ? t('Không tìm thấy món phù hợp') : t('Chưa có {0}', garmentCategoryLabels[activeCategory].toLowerCase())}</p>
-                <p className="mt-0.5 text-xs text-ink/45">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : t('Tải ảnh trang phục lên.')}</p>
-                {!searching && (
+                <p className="text-xs font-bold text-ink">{filtering ? t('Không tìm thấy món phù hợp') : t('Chưa có {0}', garmentCategoryLabels[activeCategory].toLowerCase())}</p>
+                <p className="mt-0.5 text-xs text-ink/45">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : filtering ? t('Bỏ bớt bộ lọc để xem thêm món.') : t('Tải ảnh trang phục lên.')}</p>
+                {!filtering && (
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
@@ -492,7 +596,9 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                   key={garment.id}
                   garment={garment}
                   isSelected={isGarmentSelected(garment)}
-                  onSelect={() => handleSelect(garment)}
+                  onSelect={() => (bulkMode ? toggleBulk(garment.id) : handleSelect(garment))}
+                  bulkMode={bulkMode}
+                  bulkChecked={bulkIds.has(garment.id)}
                   onEdit={(g) => setEditingGarment(g)}
                   onDelete={handleDelete}
                   onZoom={(url, title) => setZoomImage({ url, title })}
@@ -512,6 +618,44 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         </div>
       </div>
       </>}
+
+      {bulkMode && !showSamples && (
+        <div className="sticky bottom-4 z-30 mx-auto mt-2 flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md dark:bg-panel/95" role="toolbar" aria-label={t('Thao tác với các món đã chọn')}>
+          <span className="px-2 text-xs font-semibold text-ink">{t('Đã chọn {0} món', bulkIds.size)}</span>
+          <button
+            type="button"
+            onClick={() => setBulkIds(new Set(visibleGarments.map(garment => garment.id)))}
+            className="min-h-[36px] rounded-full px-3 text-xs font-semibold text-ink/70 hover:bg-black/[0.04] hover:text-ink"
+          >{t('Chọn cả {0} món đang hiện', visibleGarments.length)}</button>
+          <button
+            type="button"
+            onClick={exitBulk}
+            className="min-h-[36px] rounded-full px-3 text-xs font-semibold text-ink/70 hover:bg-black/[0.04] hover:text-ink"
+          >{t('Huỷ')}</button>
+          <button
+            type="button"
+            disabled={bulkIds.size === 0 || isDeleting}
+            onClick={() => setBulkConfirmOpen(true)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-red-600 px-4 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-40"
+          >
+            <Trash2 size={13} aria-hidden="true" />{t('Xoá {0} món', bulkIds.size)}
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={bulkConfirmOpen}
+        title={t('Xoá {0} món đồ?', bulkIds.size)}
+        description={t('Các món đã chọn sẽ bị xoá khỏi tủ đồ. Hành động này không thể hoàn tác.')}
+        confirmLabel={t('Xoá {0} món', bulkIds.size)}
+        isBusy={isDeleting}
+        onCancel={() => setBulkConfirmOpen(false)}
+        onConfirm={() => void deleteSelected()}
+      />
+
+      {isInsightsOpen && (
+        <WardrobeInsightsModal garments={garments} onClose={() => setIsInsightsOpen(false)} />
+      )}
 
       <ConfirmDialog
         open={pendingDelete !== null}

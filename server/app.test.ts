@@ -132,6 +132,58 @@ describe('HTTP API', () => {
     expect((await fetch(`${baseUrl}${imageUrl}?w=160`, { headers: { Cookie: otherCookie } })).status).toBe(404)
   })
 
+  // Ảnh có hoạ tiết (dải sáng tối) để vân ảnh khác nhau; ảnh một màu nào cũng cho cùng một vân.
+  const stripes = async (vertical: boolean, size = 240) => {
+    const pixels = Buffer.alloc(size * size * 3)
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const value = Math.floor(((vertical ? x : y) / size) * 4) % 2 ? 230 : 30
+        pixels.fill(value, (y * size + x) * 3, (y * size + x) * 3 + 3)
+      }
+    }
+    return sharp(pixels, { raw: { width: size, height: size, channels: 3 } }).png().toBuffer()
+  }
+  const addGarment = async (name: string, image: Buffer) => {
+    const form = new FormData()
+    form.set('name', name)
+    form.set('category', 'tops')
+    form.set('frontOriginal', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'front.png')
+    form.set('frontProcessed', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'front.png')
+    const response = await fetch(`${baseUrl}/api/garments`, { method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: form })
+    expect(response.status).toBe(201)
+    return (await response.json() as { id: string }).id
+  }
+
+  it('warns when a photo looks like one already in the wardrobe, even resized and re-encoded', async () => {
+    const vertical = await stripes(true)
+    const id = await addGarment('Áo kẻ', vertical)
+    const check = async (image: Buffer) => {
+      const form = new FormData()
+      form.set('file', new Blob([new Uint8Array(image)], { type: 'image/jpeg' }), 'photo.jpg')
+      const response = await fetch(`${baseUrl}/api/garments/duplicate-check`, { method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: form })
+      expect(response.status).toBe(200)
+      return (await response.json() as { matches: Array<{ id: string; name: string }> }).matches
+    }
+    const resized = await sharp(vertical).resize(120, 120).jpeg({ quality: 70 }).toBuffer()
+    expect(await check(resized)).toEqual([{ id, name: 'Áo kẻ' }])
+    expect(await check(await stripes(false))).toEqual([])
+  })
+
+  it('deletes several garments at once and skips ids that are not the caller’s', async () => {
+    const first = await addGarment('Áo 1', await stripes(true))
+    const second = await addGarment('Áo 2', await stripes(false))
+    const remove = (body: unknown) => fetch(`${baseUrl}/api/garments/delete-many`, {
+      method: 'POST', headers: { ...MUTATION, Cookie: cookie, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    expect((await remove({ ids: [] })).status).toBe(400)
+    expect((await remove({ ids: 'x' })).status).toBe(400)
+    const response = await remove({ ids: [first, 'missing', second, first] })
+    expect(response.status).toBe(200)
+    expect((await response.json() as { deleted: string[] }).deleted.sort()).toEqual([first, second].sort())
+    const list = await fetch(`${baseUrl}/api/garments`, { headers: { Cookie: cookie } })
+    expect((await list.json() as { items: unknown[] }).items).toEqual([])
+  })
+
   it('keeps the new person photo when removing the old one fails', async () => {
     const upload = async (color: string) => fetch(`${baseUrl}/api/person-image`, {
       method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: await photo(color),

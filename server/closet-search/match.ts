@@ -1,4 +1,5 @@
 import type { GarmentCategory } from '../garments/garment.js'
+import { garmentAttributeTerms } from './attribute-terms.js'
 
 export const MAX_CLOSET_QUERY_LENGTH = 96
 
@@ -45,11 +46,24 @@ export function rankClosetMatches<T>(
   return ranked.sort((a, b) => b.score - a.score).map(entry => entry.item)
 }
 
-type SearchGarment = { id: string; name: string; category: GarmentCategory }
+type SearchGarment = {
+  id: string
+  name: string
+  category: GarmentCategory
+  /** Cặp tên AI đặt: tìm được bằng cả hai ngôn ngữ, dù giao diện đang hiện tên nào. */
+  names?: { vi: string; en: string } | null
+  attributes?: Parameters<typeof garmentAttributeTerms>[0]
+}
 type SearchOutfit = { title?: string; garmentIds: readonly string[]; backImageUrl: string | null }
 
+const garmentTerms = (garment: SearchGarment) => [
+  categoryTerms[garment.category],
+  ...(garment.names ? [garment.names.vi, garment.names.en] : []),
+  ...garmentAttributeTerms(garment.attributes),
+]
+
 export function matchGarments<T extends SearchGarment>(garments: readonly T[], query: string) {
-  return rankClosetMatches(garments, query, garment => garment.name, garment => [categoryTerms[garment.category]])
+  return rankClosetMatches(garments, query, garment => garment.name, garmentTerms)
 }
 
 export function matchOutfits<T extends SearchOutfit>(
@@ -58,7 +72,7 @@ export function matchOutfits<T extends SearchOutfit>(
   query: string,
   name: (outfit: T) => string = outfit => outfit.title ?? '',
 ) {
-  const garmentTermsById = new Map(garments.map(garment => [garment.id, [garment.name, categoryTerms[garment.category]]]))
+  const garmentTermsById = new Map(garments.map(garment => [garment.id, [garment.name, ...garmentTerms(garment)]]))
   return rankClosetMatches(outfits, query, name, outfit => [
     'bộ đồ outfit',
     outfit.backImageUrl ? 'hai góc' : 'góc trước',

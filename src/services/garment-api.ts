@@ -221,4 +221,37 @@ export const garmentApi = {
     garmentsRequest = null
     if (current) rememberGarments(current.filter((item) => item.id !== id))
   },
+
+  /** Món đã có trong tủ mà ảnh gốc trông giống ảnh sắp thêm (rỗng khi không trùng hoặc máy chủ lỗi). */
+  async checkDuplicate(file: File, signal?: AbortSignal): Promise<Array<{ id: string; name: string }>> {
+    const form = new FormData()
+    form.set('file', await shrinkForExtract(file))
+    const response = await apiFetch('/api/garments/duplicate-check', { method: 'POST', body: form, signal })
+    if (!response.ok) return []
+    const { matches } = await response.json() as { matches?: Array<{ id: string; name: string }> }
+    return Array.isArray(matches) ? matches : []
+  },
+
+  /** Xoá nhiều món một lần; trả về id các món máy chủ đã xoá (món không còn tồn tại thì bỏ qua). */
+  async deleteMany(ids: string[]): Promise<string[]> {
+    const epoch = garmentsEpoch
+    const deleted: string[] = []
+    // Máy chủ nhận tối đa 200 món mỗi lần.
+    for (let start = 0; start < ids.length; start += 200) {
+      const response = await apiFetch('/api/garments/delete-many', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: ids.slice(start, start + 200) }),
+      })
+      if (!response.ok) throw new Error(await parseError(response))
+      deleted.push(...(await response.json() as { deleted: string[] }).deleted)
+    }
+    if (epoch !== garmentsEpoch) return deleted
+    const current = cachedGarments
+    garmentsEpoch += 1
+    garmentsRequest = null
+    const gone = new Set(deleted)
+    if (current) rememberGarments(current.filter((item) => !gone.has(item.id)))
+    return deleted
+  },
 }

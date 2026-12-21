@@ -36,6 +36,8 @@ export type Garment = {
   createdAt: string
   /** null/thiếu: món thêm trước khi có tính năng, bộ máy gợi ý tự suy ra từ tên. */
   attributes?: GarmentAttributes | null
+  /** Cặp tên AI đặt: ô tìm trong tủ khớp cả hai ngôn ngữ. */
+  names?: { vi: string; en: string } | null
 }
 
 export type OutfitSelection = {

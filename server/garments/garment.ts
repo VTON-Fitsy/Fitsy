@@ -59,6 +59,8 @@ export type GarmentResponse = {
   backProcessedUrl: string | null
   createdAt: string
   attributes: GarmentAttributes | null
+  /** Cặp tên AI đặt (nếu có), để ô tìm trong tủ khớp cả tên tiếng Việt lẫn tiếng Anh. */
+  names?: GarmentNames | null
 }
 
 export type UpdateGarmentInput = {
