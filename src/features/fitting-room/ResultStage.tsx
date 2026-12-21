@@ -23,6 +23,14 @@ type ResultStageProps = {
   onOpenOutfits?: () => void
 }
 
+/**
+ * Ảnh trên R2 được chuyển hướng sang tên miền khác, khi đó trình duyệt bỏ qua `download` và chỉ mở ảnh.
+ * `proxy=1` bắt máy chủ trả ảnh cùng tên miền nên tải xuống được thật.
+ */
+function downloadUrl(url: string) {
+  return url.startsWith('/uploads/') ? url + (url.includes('?') ? '&' : '?') + 'proxy=1' : url
+}
+
 function GenerationPlaceholder({ label }: { label: string }) {
   return <DotMatrixRingLoader label={label} />
 }
@@ -176,7 +184,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                           <Eye size={15} aria-hidden="true" />
                         </button>
                       )}
-                      <a href={state.result.imageUrl} download target="_blank" rel="noreferrer" className="stage-tool" title={t('Tải về')} aria-label={t('Tải về')}>
+                      <a href={downloadUrl(state.result.imageUrl)} download className="stage-tool" title={t('Tải về')} aria-label={t('Tải về')}>
                         <Download size={15} aria-hidden="true" />
                       </a>
                       <button

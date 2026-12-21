@@ -23,6 +23,7 @@ import { livePreviewApi } from './services/live-preview-api'
 import { selectedItemCount, useFittingRoomStore } from './store/useFittingRoomStore'
 import type { KocFeedPost } from '../server/koc/types'
 import type { AuthUser } from './types/auth'
+import type { Garment } from './types/fitting-room'
 import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
 import { t } from './i18n'
 import { LegalPage, NotFoundPage } from './features/legal/LegalPage'
@@ -103,6 +104,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const setGarments = useFittingRoomStore((state) => state.setGarments)
   const addGarment = useFittingRoomStore((state) => state.addGarment)
+  const revealAddedGarments = useFittingRoomStore((state) => state.revealAddedGarments)
+  const uploadedRef = useRef<Garment[]>([])
   const setLoading = useFittingRoomStore((state) => state.setLoadingGarments)
   const setError = useFittingRoomStore((state) => state.setWardrobeError)
   const setPersonImage = useFittingRoomStore((state) => state.setPersonImage)
@@ -529,8 +532,16 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             open
             defaultCategory={activeCategory}
             userId={user.id}
-            onClose={() => setIsUploadOpen(false)}
-            onSaved={addGarment}
+            onClose={() => {
+              setIsUploadOpen(false)
+              // Đổi nhóm khi đóng hộp thoại: key của hộp thoại theo activeCategory, đổi giữa chừng sẽ mất các ảnh đang chờ.
+              revealAddedGarments(uploadedRef.current)
+              uploadedRef.current = []
+            }}
+            onSaved={(garment) => {
+              addGarment(garment)
+              uploadedRef.current.push(garment)
+            }}
           />
         </Suspense>
       )}

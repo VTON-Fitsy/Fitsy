@@ -58,6 +58,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
   const outfit = useFittingRoomStore((state) => state.outfit)
   const selectionLimit = useFittingRoomStore((state) => state.selectionLimit)
   const personImage = useFittingRoomStore((state) => state.personImage)
+  const isLoadingWorkspace = useFittingRoomStore((state) => state.isLoadingGarments)
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const preservePoseFront = useFittingRoomStore((state) => state.preservePoseFront)
   const preservePoseBack = useFittingRoomStore((state) => state.preservePoseBack)
@@ -87,10 +88,12 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
     }
   }, [])
 
-  // Tải lại mỗi khi ảnh đang dùng đổi (tải ảnh mới, chọn lại ảnh cũ, gỡ ảnh).
+  // Tải lại mỗi khi ảnh đang dùng đổi (tải ảnh mới, chọn lại ảnh cũ, gỡ ảnh). Chờ App tải xong ảnh
+  // hiện tại, không thì mở thẳng trang Phòng thử sẽ gọi hai lần (lúc chưa có ảnh và lúc ảnh vừa về).
   useEffect(() => {
+    if (isLoadingWorkspace) return
     void refreshHistory()
-  }, [personImage?.imageUrl, refreshHistory])
+  }, [isLoadingWorkspace, personImage?.imageUrl, refreshHistory])
 
   const selectFromHistory = async (item: PersonImageHistoryItem) => {
     setHistoryBusyId(item.id)

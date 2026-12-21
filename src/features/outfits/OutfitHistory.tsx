@@ -105,9 +105,19 @@ export function OutfitHistory({
   const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(30)
   const searching = Boolean(query.trim())
-  const matchedOutfits = searching
-    ? matchOutfits(outfits, garments, query, outfit => outfit.title ?? customizations[outfit.id]?.title ?? '')
-    : outfits
+  // Số trong tên mặc định "Bộ thử N" theo vị trí trong cả danh sách, không đổi khi đang lọc kết quả tìm.
+  const outfitNumbers = new Map(outfits.map((outfit, index) => [outfit.id, outfits.length - index]))
+  const titleOf = (outfit: SavedOutfit) =>
+    (outfit.title ?? customizations[outfit.id]?.title) || t('Bộ thử {0}', outfitNumbers.get(outfit.id) ?? 0)
+  const [angleFilter, setAngleFilter] = useState<'all' | 'complete' | 'front-only'>('all')
+  const backImageOf = (outfit: SavedOutfit) => {
+    const custom = customizations[outfit.id]
+    return custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl
+  }
+  const angleFiltered = angleFilter === 'all' ? outfits
+    : outfits.filter((outfit) => (angleFilter === 'complete') === Boolean(backImageOf(outfit)))
+  const filtering = searching || angleFilter !== 'all'
+  const matchedOutfits = searching ? matchOutfits(angleFiltered, garments, query, titleOf) : angleFiltered
   const renderedOutfits = matchedOutfits.slice(0, visibleLimit)
 
   const remove = async (outfit: SavedOutfit) => {
@@ -355,7 +365,18 @@ export function OutfitHistory({
                 setQuery(value)
                 setVisibleLimit(30)
               }} />
-              {searching && !isLoading && !error && <p role="status" className="mt-2 text-xs text-ink/70">{matchedOutfits.length}{' '}{t('bộ phù hợp')}</p>}
+              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('Lọc theo góc ảnh')}>
+                {([['all', t('Tất cả')], ['complete', t('Đủ hai góc')], ['front-only', t('Chỉ góc trước')]] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={angleFilter === value}
+                    onClick={() => { setAngleFilter(value); setVisibleLimit(30) }}
+                    className={'min-h-[36px] rounded-full border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ' + (angleFilter === value ? 'border-ink bg-ink text-canvas' : 'border-black/10 bg-white text-ink/70 hover:border-black/25 dark:bg-white/5')}
+                  >{label}</button>
+                ))}
+              </div>
+              {filtering && !isLoading && !error && <p role="status" className="mt-2 text-xs text-ink/70">{matchedOutfits.length}{' '}{t('bộ phù hợp')}</p>}
             </div>
           )}
           {allowSharedPolls && <ShareOutfitPoll />}
@@ -390,12 +411,11 @@ export function OutfitHistory({
             </div>
           ) : (
             <div className="outfit-gallery grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-5 lg:grid-cols-3 xl:grid-cols-4">
-              {renderedOutfits.map((outfit, index) => {
-                const defaultTitle = t('Bộ thử {0}', outfits.length - index)
+              {renderedOutfits.map((outfit) => {
                 const custom = customizations[outfit.id]
-                const displayTitle = (outfit.title ?? custom?.title) || defaultTitle
+                const displayTitle = titleOf(outfit)
                 const frontImageUrl = custom?.frontImageUrl || outfit.frontImageUrl
-                const backImageUrl = custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl
+                const backImageUrl = backImageOf(outfit)
 
                 return (
                   <article

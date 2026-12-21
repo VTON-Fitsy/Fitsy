@@ -40,3 +40,16 @@ export const apiFetch = (input: RequestInfo | URL, init: RequestInit = {}) => {
   void request.then(() => { lastResponseAt = Date.now(); settle() }, settle)
   return request
 }
+
+const inflightReads = new Map<string, Promise<unknown>>()
+
+/** Nhiều chỗ cùng đọc một dữ liệu khi lượt trước chưa xong (mở trang, StrictMode) thì dùng chung lượt đó. */
+export const shareInflight = <T>(key: string, load: () => Promise<T>): Promise<T> => {
+  const pending = inflightReads.get(key) as Promise<T> | undefined
+  if (pending) return pending
+  const request = load()
+  inflightReads.set(key, request)
+  const clear = () => { if (inflightReads.get(key) === request) inflightReads.delete(key) }
+  void request.then(clear, clear)
+  return request
+}

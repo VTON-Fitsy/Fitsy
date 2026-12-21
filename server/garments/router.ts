@@ -20,6 +20,7 @@ import type { CreditReservation } from '../credits/types.js'
 import { AuthError } from '../auth/auth-service.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { dominantPalette, GarmentColorCache } from './garment-colors.js'
+import { differenceHash, hammingDistance, ImageFingerprintCache } from './image-fingerprint.js'
 import { withPalette } from './garment-enrichment.js'
 import type { LocalAttributeModel } from './local-attribute-model.js'
 import { attributesAfterCategoryChange, sanitizeGarmentAttributes } from './garment-attributes.js'
@@ -30,6 +31,10 @@ const upload = createImageUpload(4)
 const MAX_GARMENTS_PER_USER = 20
 /** Số món tách mỗi ảnh khi máy chủ chạy không có dịch vụ gói (dev/test). */
 const DEFAULT_EXTRACT_ITEMS_PER_PHOTO = 5
+/** Giới hạn một lần xoá nhiều món, để một yêu cầu không giữ kết nối CSDL quá lâu. */
+const MAX_BULK_DELETE = 200
+/** Lệch tối đa 5/64 bit vân ảnh vẫn coi là cùng một ảnh (nén lại, thu nhỏ, đổi định dạng). */
+const DUPLICATE_MAX_DISTANCE = 5
 
 const uploadFields = upload.fields([
   { name: 'frontOriginal', maxCount: 1 },
@@ -70,6 +75,7 @@ export const toResponse = (record: GarmentRecord, images: ImageStorage, language
   backProcessedUrl: record.backProcessedKey ? images.publicUrl(record.backProcessedKey) : null,
   createdAt: record.createdAt,
   attributes: record.attributes ?? null,
+  names: record.names ?? null,
 })
 
 /** Ngôn ngữ giao diện của người gọi, để trả tên món đúng ngôn ngữ. */
@@ -104,6 +110,7 @@ export function createGarmentRouter(
     vilaoOutfitItemImageModel: process.env.VILAO_OUTFIT_ITEM_IMAGE_MODEL,
   }))
   const colorCache = new GarmentColorCache(images)
+  const fingerprints = new ImageFingerprintCache(images)
   const extractJobs = new ExtractJobRegistry<object>()
   const singleUpload = upload.single('file')
   const aiRateLimit = createFixedWindowRateLimit({
@@ -118,6 +125,14 @@ export function createGarmentRouter(
     max: 6,
     windowMs: 60 * 60 * 1000,
     namespace: 'ai.tag.user',
+    store: rateLimits,
+    key: (request) => request.authUser.id,
+  })
+  // Báo trùng chạy mỗi lần chọn ảnh: chỉ đọc ảnh thu nhỏ có sẵn, giới hạn rộng hơn lượt tách đồ.
+  const duplicateRateLimit = createFixedWindowRateLimit({
+    max: 120,
+    windowMs: 60 * 60 * 1000,
+    namespace: 'garments.duplicate.user',
     store: rateLimits,
     key: (request) => request.authUser.id,
   })
@@ -155,6 +170,32 @@ export function createGarmentRouter(
       const items = await repository.list(request.authUser.id, { limit: 300, offset: 0 })
       const colors = await colorCache.colorsOf(items.map(item => item.frontProcessedKey || item.frontOriginalKey))
       response.json({ items: items.map((item, index) => ({ id: item.id, ...(colors[index] ?? { hex: null, name: null }) })) })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  // Ảnh sắp thêm có giống ảnh gốc của món nào đã có trong tủ không (so 300 món gần nhất).
+  router.post('/duplicate-check', duplicateRateLimit, singleUpload, async (request, response, next) => {
+    try {
+      if (!request.file) throw new AuthError(400, 'Thiếu ảnh cần kiểm tra.')
+      let target: bigint
+      try {
+        target = await differenceHash(request.file.buffer)
+      } catch {
+        throw new AuthError(400, 'Ảnh không hợp lệ.')
+      }
+      const items = await repository.list(request.authUser.id, { limit: 300, offset: 0 })
+      const hashes = await fingerprints.fingerprintsOf(items.map(item => item.frontOriginalKey))
+      const language = nameLanguage(request)
+      const matches = items
+        .map((item, index) => ({ item, distance: hashes[index] === null ? Infinity : hammingDistance(target, hashes[index]!) }))
+        .filter(entry => entry.distance <= DUPLICATE_MAX_DISTANCE)
+        .sort((a, b) => a.distance - b.distance)
+        .slice(0, 3)
+        .map(({ item }) => ({ id: item.id, name: (language && item.names?.[language]) || item.name }))
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json({ matches })
     } catch (error) {
       next(error)
     }
@@ -498,6 +539,31 @@ export function createGarmentRouter(
       }
 
       response.json(toResponse(updated, images, nameLanguage(request)))
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post('/delete-many', async (request, response, next) => {
+    try {
+      const raw: unknown = request.body?.ids
+      if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BULK_DELETE || !raw.every(id => typeof id === 'string' && id.length <= 64)) {
+        throw new AuthError(400, 'Danh sách món cần xoá không hợp lệ.')
+      }
+      const userId = request.authUser.id
+      const deleted: string[] = []
+      const keys = new Set<string>()
+      for (const id of new Set(raw as string[])) {
+        const garment = await repository.findById(userId, id)
+        if (!garment) continue
+        await repository.delete(userId, garment.id)
+        deleted.push(garment.id)
+        for (const key of [garment.frontOriginalKey, garment.frontProcessedKey, garment.backOriginalKey, garment.backProcessedKey]) {
+          if (key) keys.add(key)
+        }
+      }
+      await discardImages(cleanup, [...keys], 'garment_deleted')
+      response.json({ deleted })
     } catch (error) {
       next(error)
     }

@@ -1,5 +1,6 @@
 import type { Garment } from '../../../types/fitting-room'
 import { inferColorFromName } from './attribute-inferrer'
+import { colorFamily } from '../../../shared/wardrobe/attribute-facets'
 import type { RecommendationWeatherInput } from './types'
 import { t } from '../../../i18n'
 
@@ -70,9 +71,13 @@ export function analyzeClosetGaps(
 
   // 3. Khoảng trống bảng màu (Color Palette Gap)
   if (safeGarments.length >= 2) {
-    const colors = safeGarments.map((g) => inferColorFromName(g.name || ''))
-    const hasLight = colors.some((c) => c === 'white' || c === 'beige')
-    const hasDark = colors.some((c) => c === 'black' || c === 'blue' || c === 'gray')
+    // Ưu tiên màu AI đọc từ ảnh; món chưa có thuộc tính mới đoán màu qua tên.
+    const colors = safeGarments.map((g) => {
+      const read = g.attributes?.colors?.[0]
+      return (read && colorFamily(read)) || inferColorFromName(g.name || '')
+    })
+    const hasLight = colors.some((c) => c === 'white' || c === 'beige' || c === 'cream')
+    const hasDark = colors.some((c) => c === 'black' || c === 'blue' || c === 'gray' || c === 'navy')
 
     if (!hasLight && hasDark) {
       insights.push({

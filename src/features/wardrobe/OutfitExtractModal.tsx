@@ -53,6 +53,7 @@ const fetchStudioImage = async (url: string): Promise<Blob> => {
  */
 export function OutfitExtractModal({ onClose, remainingSlots, planLimit, userId }: OutfitExtractModalProps) {
   const addGarment = useFittingRoomStore((state) => state.addGarment)
+  const revealAddedGarments = useFittingRoomStore((state) => state.revealAddedGarments)
   const draftKey = userId && typeof indexedDB !== 'undefined' ? JSON.stringify([userId, 'outfit-extract']) : null
   const [draftLoaded, setDraftLoaded] = useState(!draftKey)
   const [file, setFile] = useState<File | null>(null)
@@ -288,6 +289,7 @@ export function OutfitExtractModal({ onClose, remainingSlots, planLimit, userId 
     const added = savedItems.map((entry) => entry.garment)
     const savedIds = new Set(savedItems.map((entry) => entry.id))
     added.forEach(addGarment)
+    revealAddedGarments(added)
     if (added.length) garmentApi.clearCache()
     setIsSaving(false)
     if (firstError) {
