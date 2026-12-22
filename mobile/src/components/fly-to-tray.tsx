@@ -1,6 +1,6 @@
 import { Image, type ImageProps } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { View, useWindowDimensions } from 'react-native';
+import { View, useWindowDimensions, type HostInstance } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -20,14 +20,14 @@ type Flight = { key: number; source: ImageProps['source']; from: Rect; to: Rect 
 export function useFlyToTray() {
   const { height: windowHeight } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  const rootRef = useRef<View>(null);
-  const trayRef = useRef<View>(null);
-  const counterRef = useRef<View>(null);
+  const rootRef = useRef<HostInstance>(null);
+  const trayRef = useRef<HostInstance>(null);
+  const counterRef = useRef<HostInstance>(null);
   const nextKey = useRef(0);
   const [flights, setFlights] = useState<Flight[]>([]);
   const counterScale = useSharedValue(1);
 
-  const fly = async (node: View | null, source: ImageProps['source']) => {
+  const fly = async (node: HostInstance | null, source: ImageProps['source']) => {
     if (reduceMotion) return;
     const [root, from, tray, counter] = await Promise.all([rootRef.current, node, trayRef.current, counterRef.current].map(measureRect));
     if (!root || !from) return;

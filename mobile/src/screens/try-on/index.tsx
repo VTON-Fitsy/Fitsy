@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image, type ImageProps } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle, type HostInstance } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
@@ -891,7 +891,7 @@ function KocTray({ kocName, loading, error, items, unavailableCount, selected, c
   selected: KocTrayItem[];
   credit: boolean;
   accessToken?: string;
-  onToggle: (item: KocTrayItem, node: View | null, source: ImageProps['source']) => void;
+  onToggle: (item: KocTrayItem, node: HostInstance | null, source: ImageProps['source']) => void;
   onCredit: () => void;
   onDismiss: () => void;
   onRetry: () => void;
@@ -999,11 +999,11 @@ function GarmentPickCard({ name, accessibilityLabel = name, note, source, active
   active: boolean;
   /** Ảnh sản phẩm trong bài KOC lấp kín khung; món trong tủ thì hiện trọn. */
   cover?: boolean;
-  onPress: (node: View | null) => void;
+  onPress: (node: HostInstance | null) => void;
 }) {
   const colors = useColors();
   const brand = useBrandColors();
-  const imageRef = useRef<View>(null);
+  const imageRef = useRef<HostInstance>(null);
   return <PressableScale
     accessibilityRole="checkbox"
     accessibilityLabel={accessibilityLabel}
