@@ -17,8 +17,7 @@ import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecom
 import { OutfitExtractModal } from './OutfitExtractModal'
 import { SampleCloset } from './SampleCloset'
 import { LEGACY_EXTRACT_ITEMS_PER_PHOTO } from '../../types/plans'
-import { appLanguage, t } from '../../i18n'
-import { facetLabel, facetSwatch, matchesFacets, wardrobeFacets, type FacetKey, type FacetKind } from '../../shared/wardrobe/attribute-facets'
+import { t } from '../../i18n'
 import { WardrobeInsightsModal } from './WardrobeInsightsModal'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
@@ -208,7 +207,6 @@ type WardrobePanelProps = {
 export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO, userId }: WardrobePanelProps) {
   const [query, setQuery] = useState('')
   const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
-  const [selectedFacets, setSelectedFacets] = useState<FacetKey[]>([])
   const [bulkMode, setBulkMode] = useState(false)
   const [bulkIds, setBulkIds] = useState<Set<string>>(() => new Set())
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false)
@@ -243,22 +241,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const searching = Boolean(query.trim())
   const currentTab = searching ? searchCategory : activeCategory
   const groupedGarments = currentTab === 'all' ? garments : garments.filter(garment => garment.category === currentTab)
-  // Chip lọc dựng từ món trong nhóm đang xem; chip đang chọn vẫn hiện dù nhóm mới không còn món nào khớp.
-  const facets = wardrobeFacets(groupedGarments)
-  const shownFacets = [
-    ...facets,
-    ...selectedFacets.filter(key => !facets.some(facet => facet.key === key)).map(key => {
-      const [kind, code] = key.split(':') as [FacetKind, string]
-      return { key, kind, code, count: 0 }
-    }),
-  ]
-  const facetFiltered = selectedFacets.length ? groupedGarments.filter(garment => matchesFacets(garment.attributes, selectedFacets)) : groupedGarments
-  const filtering = searching || selectedFacets.length > 0
-  const visibleGarments = searching ? matchGarments(facetFiltered, query) : facetFiltered
-  const toggleFacet = (key: FacetKey) => {
-    setSelectedFacets(current => current.includes(key) ? current.filter(item => item !== key) : [...current, key])
-    setPage(1)
-  }
+  const visibleGarments = searching ? matchGarments(groupedGarments, query) : groupedGarments
   const currentPage = clampWardrobePage(page, visibleGarments.length, pageSize)
   const renderedGarments = wardrobePageSlice(visibleGarments, currentPage, pageSize)
   const goToPage = (next: number) => {
@@ -474,7 +457,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             setQuery(value)
             setPage(1)
           }} />
-          {filtering && !isLoading && !error && (
+          {searching && !isLoading && !error && (
             <p role="status" className="mt-2 text-xs text-ink/70">{visibleGarments.length}{' '}{t('món phù hợp')}</p>
           )}
         </div>
@@ -512,35 +495,6 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         </div>
       </div>
 
-      {shownFacets.length > 1 && (
-        <div className="scrollbar-none flex gap-1.5 overflow-x-auto px-4 pb-1 pt-0.5" role="group" aria-label={t('Lọc theo màu, phong cách, mùa')}>
-          {shownFacets.slice(0, 20).map((facet) => {
-            const on = selectedFacets.includes(facet.key)
-            const swatch = facetSwatch(facet)
-            return (
-              <button
-                key={facet.key}
-                type="button"
-                aria-pressed={on}
-                onClick={() => toggleFacet(facet.key)}
-                className={'inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ' + (on ? 'border-ink bg-ink text-canvas' : 'border-black/10 bg-white text-ink/75 hover:border-black/25 dark:bg-white/5')}
-              >
-                {swatch && <span className="size-3 rounded-full border border-black/15" style={{ background: swatch }} aria-hidden="true" />}
-                <span>{facetLabel(facet, appLanguage())}</span>
-                <span className={on ? 'text-canvas/60' : 'text-ink/35'}>{facet.count}</span>
-              </button>
-            )
-          })}
-          {selectedFacets.length > 0 && (
-            <button
-              type="button"
-              onClick={() => { setSelectedFacets([]); setPage(1) }}
-              className="inline-flex min-h-[36px] shrink-0 items-center rounded-full px-3 text-xs font-semibold text-ink/60 underline underline-offset-2 hover:text-ink"
-            >{t('Bỏ lọc')}</button>
-          )}
-        </div>
-      )}
-
       {error && (
         <div className="mx-4 mt-2 rounded-2xl border border-red-100 bg-red-50 px-4 py-2.5 text-xs leading-5 text-red-700" role="alert">
           {error}
@@ -564,9 +518,9 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <span className="mx-auto mb-2 grid size-10 place-items-center rounded-xl border border-black/[0.08] bg-white text-ink/60">
                   <ImagePlus size={18} />
                 </span>
-                <p className="text-xs font-bold text-ink">{filtering ? t('Không tìm thấy món phù hợp') : t('Chưa có {0}', garmentCategoryLabels[activeCategory].toLowerCase())}</p>
-                <p className="mt-0.5 text-xs text-ink/45">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : filtering ? t('Bỏ bớt bộ lọc để xem thêm món.') : t('Tải ảnh trang phục lên.')}</p>
-                {!filtering && (
+                <p className="text-xs font-bold text-ink">{searching ? t('Không tìm thấy món phù hợp') : t('Chưa có {0}', garmentCategoryLabels[activeCategory].toLowerCase())}</p>
+                <p className="mt-0.5 text-xs text-ink/45">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : t('Tải ảnh trang phục lên.')}</p>
+                {!searching && (
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
