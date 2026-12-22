@@ -12,7 +12,9 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => HTML_ESC
 export const androidIntentUrl = (deepLink: string): string | null => {
   const match = /^([a-z][a-z0-9+.-]*):\/\/([^#]*)$/i.exec(deepLink)
   if (!match) return null
-  return `intent://${match[2]}#Intent;scheme=${match[1]};end`
+  // Nêu rõ package để app khác cũng đăng ký fitsy:// không nhận được mã đăng nhập.
+  const target = match[1]!.toLowerCase() === 'fitsy' ? 'package=vn.fitsy.app;' : ''
+  return `intent://${match[2]}#Intent;scheme=${match[1]};${target}end`
 }
 
 /**

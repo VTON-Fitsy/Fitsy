@@ -22,7 +22,7 @@ Trang quản trị có URL /admin.
 
 ## Kích hoạt admin đầu tiên
 
-1. Production: chạy lần lượt toàn bộ `supabase/migrations/` (hiện 001 đến 042) trong Supabase SQL Editor hoặc bằng `npm run db:migrate` trên bản build, trước khi deploy code cần chúng. Riêng việc có admin cần ít nhất 001 và 002.
+1. Production: chạy lần lượt toàn bộ `supabase/migrations/` (hiện 001 đến 043) trong Supabase SQL Editor hoặc bằng `npm run db:migrate` trên bản build, trước khi deploy code cần chúng. Riêng việc có admin cần ít nhất 001 và 002.
 2. Thêm biến môi trường backend: ADMIN_EMAILS=owner@example.com. Có thể nhập nhiều email, phân tách bằng dấu phẩy.
 3. Gắn role trong `app_metadata` của tài khoản đó trên Supabase (chỉ phía Supabase sửa được, người dùng không tự đặt được):
 

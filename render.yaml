@@ -42,7 +42,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: TRUST_PROXY_HOPS
-        value: "1"
+        value: "3"
       - key: PERSISTENCE_BACKEND
         value: postgres
       - key: AUTH_BACKEND

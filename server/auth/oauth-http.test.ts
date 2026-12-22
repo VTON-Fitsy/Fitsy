@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { runtimeConfig } from '../config/runtime-config.js'
 import type { AuthBackend, AuthResult } from './auth-backend.js'
 import { createAuthRouter, OAUTH_COOKIE, SESSION_COOKIE } from './auth-http.js'
+import { AuthError } from './auth-service.js'
 import { GoogleOAuth } from './google-oauth.js'
 
 const result: AuthResult = {
@@ -168,6 +169,31 @@ describe('Google sign-in through our own domain', () => {
     expect(replay.status).toBe(400)
   })
 
+  it('gives a mobile session only to the app that started the sign-in', async () => {
+    const post = (path: string, body: unknown) => fetch(`${baseUrl}/api/auth/oauth/${path}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const signIn = async () => {
+      const started = await post('google/mobile', { redirect: 'fitsy://auth-callback' })
+      const { url, claimSecret } = await started.json() as { url: string; claimSecret: string }
+      const state = new URL(url).searchParams.get('state')
+      expect(url).not.toContain(claimSecret)
+      const callback = await fetch(`${baseUrl}/api/auth/oauth/callback?code=good-code&state=${state}`, { redirect: 'manual' })
+      return { claimSecret, code: new URL(await appLink(callback)).searchParams.get('fitsy_code') }
+    }
+
+    const mine = await signIn()
+    const claim = await post('session', mine)
+    expect(await claim.json()).toEqual({ accessToken: 'access-token', refreshToken: 'refresh-token', expiresAt: result.expiresAt.getTime() })
+
+    const caught = await signIn()
+    expect((await post('session', { code: caught.code })).status).toBe(400)
+    const other = await signIn()
+    expect((await post('session', { code: other.code, claimSecret: mine.claimSecret })).status).toBe(400)
+
+    expect((await post('google/mobile', { redirect: 'evil://steal' })).status).toBe(400)
+  })
+
   it('refuses a mobile redirect the operator did not list', async () => {
     const response = await fetch(`${baseUrl}/api/auth/oauth/google?client=mobile&redirect=${encodeURIComponent('evil://steal')}`, { redirect: 'manual' })
     expect(response.status).toBe(400)
@@ -206,18 +232,45 @@ describe('Google sign-in through our own domain', () => {
     expect(body).toContain(`<script nonce="${nonce}">`)
     // Android Chrome gets an intent:// link, which it hands to the app even without a tap.
     expect(body).toContain('intent://auth-callback?fitsy_code=')
-    expect(body).toContain('#Intent;scheme=fitsy;end')
+    expect(body).toContain('#Intent;scheme=fitsy;package=vn.fitsy.app;end')
   })
 })
 
 describe('androidIntentUrl', () => {
   it('rewrites app and Expo Go deep links, and refuses anything else', async () => {
     const { androidIntentUrl } = await import('./mobile-return-page.js')
-    expect(androidIntentUrl('fitsy://auth-callback?fitsy_code=abc')).toBe('intent://auth-callback?fitsy_code=abc#Intent;scheme=fitsy;end')
+    expect(androidIntentUrl('fitsy://auth-callback?fitsy_code=abc')).toBe('intent://auth-callback?fitsy_code=abc#Intent;scheme=fitsy;package=vn.fitsy.app;end')
     expect(androidIntentUrl('exp://192.168.1.5:8081/--/auth-callback?fitsy_code=abc'))
       .toBe('intent://192.168.1.5:8081/--/auth-callback?fitsy_code=abc#Intent;scheme=exp;end')
     expect(androidIntentUrl('not a link')).toBeNull()
     expect(androidIntentUrl('fitsy://x#Intent;scheme=evil;end')).toBeNull()
+  })
+})
+
+describe('password re-checks', () => {
+  it('share one limit per account across changing password, email and deleting the account', async () => {
+    const wrong = async (): Promise<never> => { throw new AuthError(401, 'Mật khẩu không đúng.') }
+    const { server, baseUrl } = listen({
+      ...backend(false),
+      authenticate: async () => result.user,
+      changePassword: wrong,
+      changeEmail: wrong,
+      confirmIdentity: wrong,
+      deleteAccount: async () => undefined,
+    }, null)
+    const send = (method: string, path: string, body: unknown) => fetch(`${baseUrl}/api/auth${path}`, {
+      method, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer access-token' }, body: JSON.stringify(body),
+    })
+    try {
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        await send('POST', attempt % 2 ? '/change-email' : '/change-password', {})
+      }
+      for (const [method, path] of [['POST', '/change-password'], ['POST', '/change-email'], ['DELETE', '/account']] as const) {
+        expect((await send(method, path, { confirmation: 'DELETE' })).status).toBe(429)
+      }
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
   })
 })
 

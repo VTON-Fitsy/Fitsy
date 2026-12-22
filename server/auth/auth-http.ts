@@ -3,7 +3,7 @@ import { Router } from 'express'
 import type { AuthBackend, AuthResult } from './auth-backend.js'
 import type { GoogleOAuth } from './google-oauth.js'
 import { sendMobileReturnPage } from './mobile-return-page.js'
-import { newBrowserSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
+import { hashClaimSecret, newBrowserSecret, newClaimSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
 import { AuthError } from './auth-service.js'
 import type { PublicUser } from './auth-store.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
@@ -80,6 +80,7 @@ const readAccessToken = (request: Request): string | null => {
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000
+const PASSWORD_CHECK_WINDOW_MS = 15 * 60 * 1000
 const CONFIRMATION_RESEND_WINDOW_MS = 60 * 1000
 
 type CookieOptions = { secure: boolean; sessionDays: number }
@@ -177,6 +178,13 @@ export function createAuthRouter(
     message: 'Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.',
   })
 
+  const requireUser = createRequireAuth(auth, secureCookies, sessionDays, decorate)
+  /** Shared by every route that re-checks the password, so a stolen session cannot be used to guess it. */
+  const passwordCheckLimit = createFixedWindowRateLimit({
+    namespace: 'auth.password-check.user', store: rateLimits, max: 10,
+    windowMs: PASSWORD_CHECK_WINDOW_MS, key: request => request.authUser.id, message: limited,
+  })
+
   /**
    * One social provider, reduced to what the two routes below need. Each keeps its own
    * callback path so the redirect URI registered with the provider stays exact.
@@ -230,6 +238,22 @@ export function createAuthRouter(
     response.redirect(302, flow.authorizationUrl(state, codeVerifier))
   }
 
+  /**
+   * The app opens the returned URL and keeps `claimSecret` to itself. Another app that catches the
+   * deep link, or a link carrying someone else's code, cannot produce a session without it.
+   */
+  const beginMobileSignIn = async (flow: OAuthFlow, request: Request, response: Response) => {
+    const redirectTo = allowedMobileRedirect(request.body?.redirect)
+    if (!redirectTo) {
+      response.status(400).json({ message: 'Địa chỉ quay lại không hợp lệ.', code: 'invalid_redirect' })
+      return
+    }
+    const claimSecret = newClaimSecret()
+    const codeVerifier = flow.createVerifier()
+    const state = await oauthStore.start({ codeVerifier, redirectTo, client: 'mobile', claimHash: hashClaimSecret(claimSecret) })
+    response.json({ url: flow.authorizationUrl(state, codeVerifier), claimSecret })
+  }
+
   const completeSignIn = async (flow: OAuthFlow, request: Request, response: Response, next: NextFunction) => {
     let pending: Awaited<ReturnType<OAuthStateStore['finish']>> = null
     const fail = (reason: 'cancelled' | 'expired' | 'failed') => {
@@ -268,6 +292,7 @@ export function createAuthRouter(
           accessToken: result.token,
           refreshToken: result.refreshToken ?? '',
           expiresAt: result.expiresAt.getTime(),
+          claimHash: pending.claimHash,
         })
         // A page, not a 303: Chrome Custom Tabs can drop a redirect to fitsy:// or exp://
         // that no tap started, leaving the sign-in stuck on the Google screen.
@@ -283,6 +308,7 @@ export function createAuthRouter(
 
   for (const flow of flows) {
     router.get('/oauth/' + flow.provider, loginIpLimit, (request, response, next) => { beginSignIn(flow, request, response).catch(next) })
+    router.post('/oauth/' + flow.provider + '/mobile', loginIpLimit, (request, response, next) => { beginMobileSignIn(flow, request, response).catch(next) })
     router.get(flow.callbackPath, (request, response, next) => completeSignIn(flow, request, response, next))
   }
   // A provider that is not configured answers instead of 404ing: the button is hidden,
@@ -298,11 +324,14 @@ export function createAuthRouter(
   router.post('/oauth/session', async (request, response, next) => {
     try {
       const session = await oauthStore.claimSession(typeof request.body?.code === 'string' ? request.body.code : null)
-      if (!session) {
+      const claimSecret = request.body?.claimSecret
+      // App bản cũ mở thẳng GET /oauth/google nên cả hai phía đều không có mã bí mật.
+      const claimHash = typeof claimSecret === 'string' ? hashClaimSecret(claimSecret) : undefined
+      if (!session || session.claimHash !== claimHash) {
         response.status(400).json({ message: 'Phiên đăng nhập đã hết hạn. Vui lòng thử lại.', code: 'oauth_code_expired' })
         return
       }
-      response.json(session)
+      response.json({ accessToken: session.accessToken, refreshToken: session.refreshToken, expiresAt: session.expiresAt })
     } catch (error) {
       next(error)
     }
@@ -415,13 +444,9 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/change-password', async (request, response, next) => {
+  router.post('/change-password', requireUser, passwordCheckLimit, async (request, response, next) => {
     try {
-      const user = await resolveUser(auth, request, response, cookieOptions, decorate)
-      if (!user) {
-        response.status(401).json({ message: 'Vui lòng đăng nhập để tiếp tục.', code: 'authentication_required' })
-        return
-      }
+      const user = request.authUser
       if (!auth.changePassword) {
         throw new AuthError(501, 'Chức năng đổi mật khẩu chưa được hỗ trợ.')
       }
@@ -435,13 +460,9 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/change-email', async (request, response, next) => {
+  router.post('/change-email', requireUser, passwordCheckLimit, async (request, response, next) => {
     try {
-      const user = await resolveUser(auth, request, response, cookieOptions, decorate)
-      if (!user) {
-        response.status(401).json({ message: 'Vui lòng đăng nhập để tiếp tục.', code: 'authentication_required' })
-        return
-      }
+      const user = request.authUser
       if (!auth.changeEmail) {
         throw new AuthError(501, 'Chức năng đổi email chưa được hỗ trợ.')
       }
@@ -455,10 +476,9 @@ export function createAuthRouter(
     }
   })
 
-  router.delete('/account', async (request, response, next) => {
+  router.delete('/account', requireUser, passwordCheckLimit, async (request, response, next) => {
     try {
-      const user = await resolveUser(auth, request, response, cookieOptions, decorate)
-      if (!user) throw new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.')
+      const user = request.authUser
       if (request.body?.confirmation !== 'DELETE') {
         throw new AuthError(400, 'Vui lòng xác nhận xóa tài khoản.')
       }

@@ -2983,4 +2983,6 @@ export const en: Record<string, string> = {
   "Danh sách món cần xoá không hợp lệ.": "The list of items to delete is invalid.",
   "Thiếu ảnh cần kiểm tra.": "No photo to check.",
   "Ảnh không hợp lệ.": "Invalid image.",
+  "Email đã được xác minh. Hãy đăng nhập để tiếp tục.": "Your email is verified. Sign in to continue.",
+  "Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.": "Too many attempts. Please wait, then try again.",
 }
