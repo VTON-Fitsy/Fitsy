@@ -15,6 +15,7 @@ import { GiantWordmark, MeshCta } from './LandingClosing'
 import { Magnetic, ScrollProgress, WordRise } from './LandingMotion'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import { useLandingLanguage } from './useLandingLanguage'
+import { syncMailLanguage } from '../../services/mail-language'
 import { landingLanguages, type LandingCopy, type LandingLanguage } from './landing-copy'
 import { privacyUrl, supportEmail, termsUrl } from '../../lib/support-links'
 import { SupportDialog } from '../support/SupportDialog'
@@ -44,6 +45,12 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
   const [activePage, setActivePage] = useState(0)
   const { language, copy, setLanguage } = useLandingLanguage()
   const { reducedMotion } = useAdaptiveLayout()
+  const currentUserId = currentUser?.id
+
+  // Đổi ngôn ngữ ở landing không tải lại trang, nên báo ngay để email của tài khoản đang đăng nhập đổi theo.
+  useEffect(() => {
+    if (currentUserId) void syncMailLanguage(currentUserId)
+  }, [currentUserId, language])
 
   useEffect(() => {
     function syncScroll() {

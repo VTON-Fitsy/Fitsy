@@ -104,6 +104,14 @@ describe('SupabaseAuthService', () => {
     expect(calls.at(-1)?.body).toMatchObject({ data: { display_name: 'New', lang: 'en' } })
   })
 
+  it('saves the mail language of the signed-in account only', async () => {
+    const { service, calls } = createService()
+    await service.updateMailLanguage('id-alice', 'en', accessToken('alice'))
+    expect(calls.at(-1)).toMatchObject({ method: 'PUT', path: '/auth/v1/user', body: { data: { lang: 'en' } } })
+    await expect(service.updateMailLanguage('id-bob', 'en', accessToken('alice'))).rejects.toMatchObject({ statusCode: 400 })
+    await expect(service.updateMailLanguage('id-alice', 'en', null)).rejects.toMatchObject({ statusCode: 401 })
+  })
+
   it('never hands one user the session of another when refreshes overlap', async () => {
     const { service } = createService()
     const [alice, bob, carol] = await Promise.all([

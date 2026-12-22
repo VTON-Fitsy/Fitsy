@@ -492,6 +492,18 @@ export function createAuthRouter(
     }
   })
 
+  router.put('/mail-language', requireUser, async (request, response, next) => {
+    try {
+      const language = mailLanguage(request)
+      if (!language) throw new AuthError(400, 'Ngôn ngữ không hợp lệ.')
+      // Đăng nhập cục bộ không gửi email nên không có gì để lưu.
+      await auth.updateMailLanguage?.(request.authUser.id, language, readAccessToken(request))
+      response.status(204).end()
+    } catch (error) {
+      next(error)
+    }
+  })
+
   router.post('/change-password', requireUser, passwordCheckLimit, async (request, response, next) => {
     try {
       const user = request.authUser

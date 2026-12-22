@@ -16,6 +16,7 @@ import {
   supabase,
 } from '@/services/supabase';
 import { appLanguage, t } from '@/i18n';
+import { syncMailLanguage } from '@/services/mail-language';
 import { clearDeviceDataOnSignOut } from '@/services/sign-out-cleanup';
 
 type AuthContextValue = {
@@ -196,6 +197,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     if (session?.user.id) lastUserId.current = session.user.id;
   }, [session]);
+
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (userId) void syncMailLanguage(userId);
+  }, [userId]);
 
   useEffect(() => {
     if (authConfigurationError) {

@@ -283,14 +283,14 @@
       // },
 
       "template": {
-        "confirmation": { "subject": "Xác minh email Fitsy | Verify your email", "content_path": "./supabase/templates/confirmation.html" },
-        "recovery": { "subject": "Đặt lại mật khẩu Fitsy | Reset your password", "content_path": "./supabase/templates/recovery.html" },
-        "email_change": { "subject": "Xác nhận đổi email Fitsy | Confirm your email change", "content_path": "./supabase/templates/email_change.html" }
+        "confirmation": { "subject": "{{ if eq .Data.lang \"en\" }}Verify your Fitsy email{{ else }}Xác minh email Fitsy{{ end }}", "content_path": "./supabase/templates/confirmation.html" },
+        "recovery": { "subject": "{{ if eq .Data.lang \"en\" }}Reset your Fitsy password{{ else }}Đặt lại mật khẩu Fitsy{{ end }}", "content_path": "./supabase/templates/recovery.html" },
+        "email_change": { "subject": "{{ if eq .Data.lang \"en\" }}Confirm your Fitsy email change{{ else }}Xác nhận đổi email Fitsy{{ end }}", "content_path": "./supabase/templates/email_change.html" }
       },
 
       "notification": {
-        "password_changed": { "enabled": true, "subject": "Mật khẩu Fitsy vừa được đổi | Your password was changed", "content_path": "./supabase/templates/password_changed_notification.html" },
-        "email_changed": { "enabled": true, "subject": "Email Fitsy vừa được đổi | Your email was changed", "content_path": "./supabase/templates/email_changed_notification.html" }
+        "password_changed": { "enabled": true, "subject": "{{ if eq .Data.lang \"en\" }}Your Fitsy password was changed{{ else }}Mật khẩu Fitsy vừa được đổi{{ end }}", "content_path": "./supabase/templates/password_changed_notification.html" },
+        "email_changed": { "enabled": true, "subject": "{{ if eq .Data.lang \"en\" }}Your Fitsy email was changed{{ else }}Email Fitsy vừa được đổi{{ end }}", "content_path": "./supabase/templates/email_changed_notification.html" }
       }
     },
 
