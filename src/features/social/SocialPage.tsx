@@ -10,6 +10,7 @@ import { KocPostDetailDialog } from './KocPostDetailDialog'
 import { UserProfileModal } from './UserProfileModal'
 import { PollCard } from './Voting'
 import { PostComposer } from './PostComposer'
+import { useOnPublished } from './publish-queue'
 import { PostCard } from './PostCard'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { FEED_PAGE_SIZE, mergeFeed } from '../../shared/social/feed'
@@ -185,8 +186,12 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
     }
   }
 
+  // Lượt tải bắt đầu trước khi bài đăng xong thì chưa có bài đó: không để nó đè lên dữ liệu mới.
+  const publishedCount = useRef(0)
+  useOnPublished(snapshot => { publishedCount.current += 1; setData(snapshot) })
   const refresh = useCallback(async () => {
-    try { setData(await socialApi.snapshot()); setError('') } catch (e) { setError(e instanceof Error ? e.message : t('Không thể tải dữ liệu.')) }
+    const startedAt = publishedCount.current
+    try { const snapshot = await socialApi.snapshot(); if (startedAt === publishedCount.current) setData(snapshot); setError('') } catch (e) { setError(e instanceof Error ? e.message : t('Không thể tải dữ liệu.')) }
   }, [])
 
   // Tải lại khi quay lại tab (dữ liệu có thể đã cũ) và định kỳ 2 phút khi tab đang mở,
@@ -345,7 +350,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
               </>
             ) : (
               <>
-                {compose && <PostComposer data={data} allowPoll={!koc} onPublished={snapshot => { setData(snapshot); setCompose(false) }} onCancel={() => setCompose(false)} />}
+                {compose && <PostComposer data={data} allowPoll={!koc} onQueued={() => setCompose(false)} onCancel={() => setCompose(false)} />}
 
                 {!compose && data.posts.length === 0 && data.polls.length === 0 && (
                   <div className="flex flex-col items-center gap-4 rounded-[22px] border border-black/[0.07] bg-white/70 p-8 text-center backdrop-blur-sm sm:p-12">

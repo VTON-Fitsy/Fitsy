@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BarChart3, ImagePlus, Loader2, Lock, Send, Users, X } from 'lucide-react'
+import { BarChart3, ImagePlus, Lock, Send, Users, X } from 'lucide-react'
 import type { SocialSnapshot, SocialVisibility } from '../../../server/social/types'
-import { socialApi } from '../../services/social-api'
+import { startPublishing } from './publish-queue'
 import { t } from '../../i18n'
 
-/** allowPoll=false: tài khoản KOL/KOC chỉ đăng ảnh, không tạo bình chọn. */
-type Props = { data: SocialSnapshot; onPublished: (snapshot: SocialSnapshot) => void; onCancel: () => void; initialVisibility?: SocialVisibility; allowPoll?: boolean }
+/**
+ * allowPoll=false: tài khoản KOL/KOC chỉ đăng ảnh, không tạo bình chọn.
+ * onQueued: bài đã vào hàng đợi đăng (publish-queue); đóng khung ngay, PublishStatus báo khi xong.
+ */
+type Props = { data: SocialSnapshot; onQueued: () => void; onCancel: () => void; initialVisibility?: SocialVisibility; allowPoll?: boolean }
 
-export function PostComposer({ data, onPublished, onCancel, initialVisibility, allowPoll = true }: Props) {
+export function PostComposer({ data, onQueued, onCancel, initialVisibility, allowPoll = true }: Props) {
   const [files, setFiles] = useState<File[]>([])
   const [kind, setKind] = useState<'post'|'poll'>('post')
   // T22: mặc định theo quyền riêng tư người dùng đã chọn trong Cài đặt; không có thì "Chỉ mình tôi".
@@ -15,7 +18,6 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility, a
   const [groupIds, setGroupIds] = useState<string[]>([])
   const [caption, setCaption] = useState('')
   const [hours, setHours] = useState(24)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const previews = useMemo(() => files.map(file => URL.createObjectURL(file)), [files])
   useEffect(() => () => previews.forEach(URL.revokeObjectURL), [previews])
@@ -31,26 +33,25 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility, a
     setKind(next)
     if (next === 'poll' && visibility === 'private') setVisibility('friends')
   }
-  const submit = async () => {
+  const submit = () => {
     if (!files.length || (kind === 'poll' && files.length < 2)) { setError(kind === 'poll' ? t('Bình chọn cần 2–3 ảnh.') : t('Hãy chọn ít nhất một ảnh.')); return }
     if (visibility === 'groups' && !groupIds.length) { setError(t('Hãy chọn ít nhất một nhóm.')); return }
     const recipientIds = visibility === 'groups'
       ? [...new Set(data.groups.filter(group => groupIds.includes(group.id)).flatMap(group => group.members.map(member => member.id)).filter(id => id !== data.me.id))]
       : data.friends.map(friend => friend.id)
     if (kind === 'poll' && visibility !== 'public' && !recipientIds.length) { setError(t('Bạn cần có bạn bè hoặc thành viên nhóm để tạo bình chọn.')); return }
-    setBusy(true); setError('')
-    try {
-      const form = new FormData()
-      files.forEach(file => form.append('images', file))
-      form.set('kind', kind)
-      form.set(kind === 'poll' ? 'title' : 'caption', caption)
-      form.set('visibility', visibility)
-      form.set('groupIds', JSON.stringify(groupIds))
-      form.set('recipientIds', JSON.stringify(recipientIds))
-      form.set('hours', String(hours))
-      onPublished(await socialApi.publish(form))
-    } catch (cause) { setError(cause instanceof Error ? cause.message : t('Không thể đăng outfit.')) }
-    finally { setBusy(false) }
+    startPublishing(data.me.id, {
+      kind,
+      files,
+      fields: {
+        [kind === 'poll' ? 'title' : 'caption']: caption,
+        visibility,
+        groupIds: JSON.stringify(groupIds),
+        recipientIds: JSON.stringify(recipientIds),
+        hours: String(hours),
+      },
+    })
+    onQueued()
   }
 
   return <section className="mb-6 rounded-[26px] border border-black/[0.08] bg-white p-4 shadow-sm sm:p-6" aria-label={t('Đăng bộ đồ')}>
@@ -84,6 +85,6 @@ export function PostComposer({ data, onPublished, onCancel, initialVisibility, a
     </div>
     {visibility==='groups'&&<div className="mt-3 flex flex-wrap gap-2">{data.groups.map(group=><label key={group.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-black/10 px-3 py-2 text-xs font-semibold"><input type="checkbox" checked={groupIds.includes(group.id)} onChange={()=>setGroupIds(current=>current.includes(group.id)?current.filter(id=>id!==group.id):[...current,group.id])}/>{group.name}</label>)}</div>}
     {error&&<p role="alert" className="mt-3 text-sm font-medium text-red-600">{error}</p>}
-    <button type="button" disabled={busy} onClick={()=>void submit()} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#15251f] px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{busy?<Loader2 className="animate-spin" size={18}/>:visibility==='private'?<Lock size={17}/>:visibility==='friends'?<Users size={17}/>:<Send size={17}/>} {busy?t('Đang tải…'):kind==='poll'?t('Đăng bình chọn'):t('Đăng outfit')}</button>
+    <button type="button" onClick={submit} className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#15251f] px-5 py-3 text-sm font-bold text-white">{visibility==='private'?<Lock size={17}/>:visibility==='friends'?<Users size={17}/>:<Send size={17}/>} {kind==='poll'?t('Đăng bình chọn'):t('Đăng outfit')}</button>
   </section>
 }

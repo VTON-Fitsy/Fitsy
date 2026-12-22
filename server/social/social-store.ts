@@ -11,6 +11,7 @@ import { isReviewNotification, reviewNotificationText } from './review-notificat
 import { prepareSocialSearch, socialSearchScore } from './search.js'
 import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
 import { KOC_DENIED, KOC_NOT_FRIENDABLE, kocBlocked } from './koc-policy.js'
+import { CREATE_ACTIONS, readClientId } from './client-id.js'
 
 type Profile = Omit<SocialProfile, 'name'>
 type RequestRow = { sharePast15d?: boolean; id: string; from: string; to: string; createdAt: number }
@@ -370,6 +371,12 @@ export class SocialStore {
       const me = s.profiles.find(p => p.id === user)!
       const target = typeof body.targetId === 'string' ? body.targetId : ''
       if (kocBlocked(action, body) && this.users().some(u => u.id === user && u.role === 'koc')) fail(KOC_DENIED, 403)
+      const createdId = CREATE_ACTIONS.has(action) ? readClientId(body.clientId) : null
+      const existing = createdId ? (action === 'post-create' ? s.posts : s.polls).find(item => item.id === createdId) : undefined
+      if (existing) {
+        if (existing.ownerId !== user) fail('Thao tác vừa được thực hiện. Vui lòng tải lại.', 409)
+        return
+      }
       if (action === 'settings') {
         const username = str(body.username,40).toLowerCase()
         if (!/^[a-z0-9_]{3,40}$/.test(username)) fail('Username cần 3–40 chữ thường, số hoặc dấu _.')
@@ -438,7 +445,7 @@ export class SocialStore {
         const imageUrls=ids(body.imageUrls,3);if(!imageUrls.length||imageUrls.some(url=>!url.startsWith('/uploads/')))fail('Ảnh bài đăng không hợp lệ.')
         const visibility=body.visibility;if(visibility!=='private'&&visibility!=='friends'&&visibility!=='groups')fail('Quyền xem không hợp lệ.')
         const groupIds=ids(body.groupIds??[]);if(visibility==='groups'&&(!groupIds.length||groupIds.some(id=>!s.groups.some(group=>group.id===id&&group.members.includes(user)))))fail('Hãy chọn nhóm hợp lệ.')
-        s.posts.push({id:randomUUID(),ownerId:user,caption:str(body.caption??'',500),imageUrls,visibility:visibility as SocialVisibility,groupIds,createdAt:Date.now()})
+        s.posts.push({id:createdId??randomUUID(),ownerId:user,caption:str(body.caption??'',500),imageUrls,visibility:visibility as SocialVisibility,groupIds,createdAt:Date.now()})
       } else if(action==='post-delete') {
         const post=s.posts.find(item=>item.id===body.id);if(!post)fail('Bài đăng không còn tồn tại.',404);if(post!.ownerId!==user)fail('Không có quyền xoá bài đăng.',403);s.posts=s.posts.filter(item=>item.id!==post!.id)
       } else if(action==='follow'||action==='unfollow') {
@@ -450,14 +457,15 @@ export class SocialStore {
         const hours=parsePollHours(body.hours)
         const visibility=body.visibility;if(visibility!=='friends'&&visibility!=='groups')fail('Quyền xem bình chọn không hợp lệ.');const groupIds=ids(body.groupIds??[]);if(visibility==='groups'&&(!groupIds.length||groupIds.some(id=>!s.groups.some(group=>group.id===id&&group.members.includes(user)))))fail('Hãy chọn nhóm hợp lệ.')
         const supplied=ids(body.recipientIds??[]);if(visibility==='friends'&&supplied.some(id=>!this.friend(s,user,id)))fail('Người nhận phải là bạn bè hiện tại.');const groupMembers=s.groups.filter(group=>groupIds.includes(group.id)&&group.members.includes(user)).flatMap(group=>group.members).filter(id=>id!==user);const publicFollowers=s.follows.filter(([,creator])=>creator===user).map(([follower])=>follower);const recipients=[...new Set(visibility==='public'?[...this.friends(s,user),...publicFollowers]:visibility==='groups'?groupMembers:supplied.length?supplied:this.friends(s,user))].filter(id=>!this.kocIds().has(id));if(!recipients.length)fail('Bình chọn cần ít nhất một người nhận được.')
-        const options=imageUrls.map(imageUrl=>({id:randomUUID(),imageUrl}));const p:Poll={id:randomUUID(),ownerId:user,title:str(body.title,120)||'Mình nên chọn bộ nào?',outfitIds:options.map(option=>option.id),imageOptions:options,visibility:visibility as SocialVisibility,groupIds,recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p);for(const id of recipients)this.notice(s,id,user,'poll',p.id)
+        const toAllFriends=visibility==='friends'&&(!supplied.length||this.friends(s,user).every(id=>supplied.includes(id)))
+        const options=imageUrls.map(imageUrl=>({id:randomUUID(),imageUrl}));const p:Poll={id:createdId??randomUUID(),ownerId:user,title:str(body.title,120)||'Mình nên chọn bộ nào?',outfitIds:options.map(option=>option.id),imageOptions:options,visibility:visibility as SocialVisibility,...(toAllFriends?{audience:'friends' as const}:{}),groupIds,recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p);for(const id of recipients)this.notice(s,id,user,'poll',p.id)
       } else if(action==='poll-create') {
         const outfitIds=ids(body.outfitIds,3);if(outfitIds.length<2||outfitIds.some(id=>!this.outfits.listSavedOutfits(user).some(o=>o.id===id)))fail('Chọn 2–3 outfit của bạn.')
         const hours=parsePollHours(body.hours)
         const followers=s.follows.filter(([follower,creator])=>creator===user&&!this.blocked(s,user,follower)).map(([follower])=>follower)
         const resolved=resolvePollAudience(body,{friends:this.friends(s,user),followers,ids:value=>ids(value)});const {visibility,audience}=resolved
         const koc=this.kocIds();const recipients=resolved.recipients.filter(id=>!koc.has(id));if(!recipients.length)fail('Bình chọn cần ít nhất một người nhận được.')
-        const p:Poll={id:randomUUID(),ownerId:user,title:str(body.title??'',120)||'Mình nên chọn bộ nào?',outfitIds,visibility,audience,groupIds:[],recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p)
+        const p:Poll={id:createdId??randomUUID(),ownerId:user,title:str(body.title??'',120)||'Mình nên chọn bộ nào?',outfitIds,visibility,audience,groupIds:[],recipients,votes:{},createdAt:Date.now(),expiresAt:Date.now()+hours*3600000,closed:false,winnerId:null,notified:false};s.polls.push(p)
         for(const id of recipients)this.notice(s,id,user,'poll',p.id)
       } else if(action==='poll-audience') {
         const p=s.polls.find(item=>item.id===body.id&&item.ownerId===user);if(!p)return fail('Bình chọn không khả dụng.',404)

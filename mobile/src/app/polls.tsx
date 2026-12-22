@@ -25,6 +25,7 @@ import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPerson, SocialPoll, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
+import { pollTitle } from '../../../src/shared/social/poll-title';
 import { storeSocialSnapshot } from '@/services/social-cache';
 import { showDialog } from '@/components/app-dialog';
 
@@ -159,7 +160,7 @@ export default function PollsRoute() {
     ],
   );
   const openMenu = (poll: SocialPoll) => poll.owner.id === meId
-    ? moderation.openOwnPollMenu(poll.id, poll.title, active(poll))
+    ? moderation.openOwnPollMenu(poll.id, pollTitle(poll.title), active(poll))
     : moderation.openMenu({ ownerId: poll.owner.id, ownerName: poll.owner.name, kind: 'poll', id: poll.id });
   const editAudience = (poll: SocialPoll) => {
     audienceSave.reset();
@@ -332,7 +333,7 @@ function SwipeCard({ poll, clockOffset, onVote, onMenu }: { poll: SocialPoll; cl
             <AppText variant="caption" style={{ flex: 1, color: brand.accent, fontWeight: '800' }}>{poll.owner.name}{' '}{t('nhờ bạn chọn ·')}{' '}<Remaining expiresAt={poll.expiresAt} clockOffset={clockOffset}/></AppText>
             <MenuButton onPress={onMenu}/>
           </View>
-          <AppText variant="headline">{poll.title}</AppText>
+          <AppText variant="headline">{pollTitle(poll.title)}</AppText>
           <AppText variant="caption">{t('Phương án')}{' '}{index % poll.outfits.length + 1}/{poll.outfits.length}</AppText>
           {option.inspiration && <KocInspirationLink postId={option.inspiration.postId} kocName={option.inspiration.koc.name}/>}
         </View>
@@ -387,7 +388,7 @@ function ResultCard({ poll, serverNow, clockOffset, owner = false, focused = fal
   return <Animated.View layout={LinearTransition.duration(200)} style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, borderWidth: focused ? 2 : 0, borderColor: brand.accent }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View style={{ flex: 1, gap: 2 }}>
-        <AppText variant="headline" numberOfLines={2}>{poll.title}</AppText>
+        <AppText variant="headline" numberOfLines={2}>{pollTitle(poll.title)}</AppText>
         <AppText variant="caption">{owner ? '' : poll.owner.name + ' · '}{ended ? t('Đã kết thúc') : <Remaining expiresAt={poll.expiresAt} clockOffset={clockOffset}/>} · {total}{' '}{t('phiếu')}</AppText>
       </View>
       {onClose && <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} hitSlop={8} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.full, backgroundColor: colors.groupedBackground, opacity: busy ? 0.5 : 1 }}>

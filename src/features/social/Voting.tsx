@@ -1,14 +1,16 @@
-import { useState } from 'react'
-import { Check, Clock, ChevronRight, Trophy, Send, X, Plus, Sparkles } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Clock, ChevronRight, Trophy, Send, Plus, Sparkles } from 'lucide-react'
 import type { SharedOutfit, SocialPerson, SocialPoll, SocialSnapshot } from '../../../server/social/types'
 import { AudiencePicker, PollPrivacy, audienceBody, audienceCount, audienceOption, type AudienceValue } from './PollAudience'
 import { Avatar } from '../../shared/components/Avatar'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { ModerationMenu } from './ModerationMenu'
+import { OutfitPicker } from './OutfitPicker'
 import type { Act } from './SocialPage'
 import { thumbnailProps } from '../../services/image-url'
 import { usernameHandle } from '../../shared/social/username'
 import { t } from '../../i18n'
+import { pollTitle } from '../../shared/social/poll-title'
 
 const btnBase = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition'
 const btnPrimary = `${btnBase} bg-[#16171b] text-white hover:bg-black shadow-sm`
@@ -36,12 +38,20 @@ export function InspirationCredit({ inspiration, onOpen, link = true }: { inspir
   )
 }
 
-export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { data: SocialSnapshot; outfits: SharedOutfit[]; act: Act; onDone: () => void; onCreateOutfit: () => void }) {
+/** Khung tạo bình chọn trong hộp thoại: nội dung cuộn, hàng nút luôn ghim ở đáy. onSearch: xem OutfitPicker. */
+export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSearch }: { data: SocialSnapshot; outfits: (SharedOutfit & { title?: string })[]; act: Act; onDone: () => void; onCreateOutfit: () => void; onSearch: (query: string) => string[] }) {
   const [selected, setSelected] = useState<string[]>([])
   const [audience, setAudience] = useState<AudienceValue>({ audience: 'friends', excludedIds: [], recipientIds: [] })
   const [hours, setHours] = useState<number | null>(null)
   const [title, setTitle] = useState('')
   const [review, setReview] = useState(false)
+  const noteId = useId()
+  const pickable = outfits.map((outfit, index) => ({
+    id: outfit.id,
+    frontImageUrl: outfit.frontImageUrl,
+    title: outfit.title || `Outfit ${index + 1}`,
+    note: outfit.inspiration && <InspirationCredit inspiration={outfit.inspiration} link={false} />,
+  }))
   const count = audienceCount(audience, data.friends)
   const ready = selected.length >= 2 && count !== 0 && (audience.audience !== 'public' || data.friends.length > 0 || Boolean(data.me.creator))
   const duration = hours ?? 24
@@ -54,108 +64,75 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit }: { d
   }
 
   return (
-    <div className="mb-6 rounded-[22px] border border-black/[0.07] bg-white/80 p-5 shadow-sm backdrop-blur-sm">
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-sm font-bold text-ink">{t('Tạo bình chọn')}</h2>
-        <button onClick={onDone} className="grid size-7 place-items-center rounded-full text-ink/35 hover:bg-black/[0.06] transition" aria-label={t('Đóng')}>
-          <X size={15} />
-        </button>
-      </div>
-
-      {review ? (
-        <div className="space-y-3">
-          <div className="rounded-2xl bg-sage-50 border border-sage-200 p-4 text-sm">
-            <h3 className="font-bold text-ink mb-1">{title || t('Mình nên chọn bộ nào?')}</h3>
-            <p className="text-xs text-ink/50">{selected.length} outfit · {durationLabel(duration)}</p>
-            <p className="mt-2 text-xs"><span className="font-semibold text-ink">{audienceOption(audience.audience).label.replace('…', '')}: </span>{audienceSummary()}</p>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={() => void act('poll-create', { outfitIds: selected, title, ...(hours ? { hours } : {}), ...audienceBody(audience) }).then(ok => { if (ok) onDone() })} className={btnPrimary}>
-              <Send size={13} />{' '}{t('Gửi bình chọn')}</button>
-            <button className={btnGhost} onClick={() => setReview(false)}>{t('Sửa lại')}</button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          <div>
-            <label className="block text-xs font-medium text-ink/50 mb-2">{t('1. Chọn 2–3 outfit')}</label>
-            {outfits.length === 0 ? (
-              <button onClick={onCreateOutfit} className={`${btnGhost} w-full justify-center py-6 border-dashed`}>
-                <Plus size={14} />{' '}{t('Tạo outfit mới trong Phòng thử')}</button>
-            ) : (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {outfits.map((o, i) => {
-                  const checked = selected.includes(o.id)
-                  const disabled = !checked && selected.length >= 3
-                  return (
-                    <label
-                      key={o.id}
-                      aria-disabled={disabled || undefined}
-                      className={`group relative overflow-hidden rounded-2xl border-2 transition-all duration-200 ${
-                        checked
-                          ? 'cursor-pointer border-sage-700 bg-sage-50 shadow-[0_10px_24px_rgba(55,88,65,0.16)] ring-4 ring-sage-200/80'
-                          : disabled
-                            ? 'cursor-not-allowed border-black/[0.05] bg-black/[0.025] opacity-45'
-                            : 'cursor-pointer border-black/[0.08] bg-sage-50/40 hover:-translate-y-0.5 hover:border-sage-400 hover:shadow-md'
-                      }`}
-                    >
-                      <input type="checkbox" aria-label={`Outfit ${i + 1}`} checked={checked} disabled={disabled} className="sr-only" onChange={() => setSelected(checked ? selected.filter(id => id !== o.id) : [...selected, o.id])} />
-                      <img
-                        {...thumbnailProps(o.frontImageUrl)}
-                        alt={`Outfit ${i + 1}`}
-                        loading="lazy"
-                        decoding="async"
-                        className={`h-40 w-full object-contain transition-transform duration-200 ${checked ? 'scale-[0.97]' : 'group-hover:scale-[1.02]'}`}
-                      />
-                      {checked && (
-                        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-sage-800 px-2.5 py-1 text-[10px] font-bold text-white shadow-lg ring-2 ring-white/90">
-                          <Check size={12} strokeWidth={3} />{t('Đã chọn')}</span>
-                      )}
-                      <p className={`border-t py-2 text-center text-[11px] font-bold transition-colors ${checked ? 'border-sage-700 bg-sage-800 text-white' : 'border-black/[0.05] text-ink/50'}`}>
-                        Outfit {i + 1}
-                      </p>
-                      {o.inspiration && (
-                        <span className="block border-t border-black/[0.05] bg-white px-2 py-1.5 text-center">
-                          <InspirationCredit inspiration={o.inspiration} link={false} />
-                        </span>
-                      )}
-                    </label>
-                  )
-                })}
-              </div>
-            )}
-            {outfits.length > 0 && (
-              <button className={`mt-2 ${btnGhost} text-[10px]`} onClick={onCreateOutfit}><Plus size={11} />{' '}{t('Thêm outfit mới')}</button>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-ink/50 mb-1">{t('2. Ghi chú')}</label>
-            <input value={title} maxLength={120} placeholder={t('Mình nên chọn bộ nào?')} onChange={e => setTitle(e.target.value)} className="w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/25" />
-          </div>
-
-          <div>
-            <h3 className="block text-xs font-medium text-ink/50 mb-1.5">{t('3. Thời hạn nhận bình chọn')}{' '}<span className="text-ink/35">{t('(bỏ trống: 1 ngày)')}</span></h3>
-            <div className="flex flex-wrap gap-1.5">
-              {[1, 2, 3, 6, 12, 24].map(value => (
-                <button key={value} type="button" aria-pressed={hours === value} onClick={() => setHours(hours === value ? null : value)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${hours === value ? 'border-ink bg-ink text-white' : 'border-black/[0.09] bg-white text-ink/60 hover:border-black/20'}`}>
-                  {durationLabel(value)}
-                </button>
+    <>
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-5 sm:px-6">
+        {review ? (
+          <div className="rounded-2xl bg-ink/[0.04] p-4 text-sm">
+            <h3 className="mb-3 font-bold text-ink">{title || t('Mình nên chọn bộ nào?')}</h3>
+            <div className="mb-3 flex gap-2">
+              {selected.flatMap(id => pickable.find(outfit => outfit.id === id) ?? []).map(outfit => (
+                <figure key={outfit.id} className="w-24 min-w-0">
+                  <img {...thumbnailProps(outfit.frontImageUrl)} alt="" className="aspect-[3/4] w-full rounded-xl bg-white object-contain" />
+                  <figcaption className="mt-1 truncate text-center text-[11px] font-semibold text-ink/70">{outfit.title}</figcaption>
+                </figure>
               ))}
             </div>
+            <p className="text-xs text-ink/60">{t('{0} outfit', selected.length)} · {durationLabel(duration)}</p>
+            <p className="mt-1 text-xs"><span className="font-semibold text-ink">{audienceOption(audience.audience).label.replace('…', '')}: </span>{audienceSummary()}</p>
           </div>
+        ) : (
+          <>
+            <div>
+              <h3 className="mb-2 text-xs font-semibold text-ink/60">{t('1. Chọn 2–3 outfit')}</h3>
+              {outfits.length === 0 ? (
+                <button onClick={onCreateOutfit} className={`${btnGhost} w-full justify-center border-dashed py-6`}>
+                  <Plus size={14} />{' '}{t('Tạo outfit mới trong Phòng thử')}</button>
+              ) : <OutfitPicker outfits={pickable} selected={selected} onChange={setSelected} slots={['1', '2', '3']} onSearch={onSearch} />}
+            </div>
 
-          <div>
-            <h3 className="text-xs font-medium text-ink/50 mb-1.5">{t('4. Gửi cho ai')}</h3>
-            <AudiencePicker value={audience} onChange={setAudience} friends={data.friends} />
-          </div>
+            <div>
+              <label htmlFor={noteId} className="mb-1.5 block text-xs font-semibold text-ink/60">{t('2. Ghi chú')}</label>
+              <input id={noteId} value={title} maxLength={120} placeholder={t('Mình nên chọn bộ nào?')} onChange={e => setTitle(e.target.value)} className="min-h-11 w-full rounded-2xl border border-black/15 bg-white px-3.5 text-base text-ink outline-none placeholder:text-ink/45 focus:ring-2 focus:ring-sage-400 sm:text-sm" />
+            </div>
 
-          <button disabled={!ready} onClick={() => setReview(true)} className={btnPrimary}>
-            <ChevronRight size={14} />{' '}{t('Xem lại')}</button>
-        </div>
-      )}
-    </div>
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink/60">{t('3. Thời hạn nhận bình chọn')}{' '}<span className="font-normal">{t('(bỏ trống: 1 ngày)')}</span></h3>
+              <div className="flex flex-wrap gap-1.5">
+                {[1, 2, 3, 6, 12, 24].map(value => (
+                  <button key={value} type="button" aria-pressed={hours === value} onClick={() => setHours(hours === value ? null : value)}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${hours === value ? 'border-ink bg-ink text-canvas' : 'border-black/[0.09] bg-white text-ink/60 hover:border-black/20'}`}>
+                    {durationLabel(value)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink/60">{t('4. Gửi cho ai')}</h3>
+              <AudiencePicker value={audience} onChange={setAudience} friends={data.friends} />
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-black/[0.07] px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+        {review ? (
+          <>
+            <button className={`${btnGhost} min-h-10`} onClick={() => setReview(false)}>{t('Sửa lại')}</button>
+            <button onClick={() => void act('poll-create', { outfitIds: selected, title, ...(hours ? { hours } : {}), ...audienceBody(audience) }).then(ok => { if (ok) onDone() })} className={`${btnPrimary} min-h-10 px-5`}>
+              <Send size={13} />{' '}{t('Gửi bình chọn')}</button>
+          </>
+        ) : (
+          <>
+            {outfits.length > 0 && (
+              <button className={`${btnGhost} mr-auto min-h-10`} onClick={onCreateOutfit}><Plus size={13} />{' '}{t('Thêm outfit mới')}</button>
+            )}
+            <button disabled={!ready} onClick={() => setReview(true)} className={`${btnPrimary} min-h-10 px-5 disabled:cursor-not-allowed disabled:opacity-40`}>
+              {t('Xem lại')}{' '}<ChevronRight size={14} /></button>
+          </>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -204,7 +181,7 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
       </header>
 
       <div className="px-5 pb-6 pt-5 sm:px-6">
-        <h2 className="mb-4 font-display text-lg font-bold leading-snug text-ink sm:text-xl">{poll.title}</h2>
+        <h2 className="mb-4 font-display text-lg font-bold leading-snug text-ink sm:text-xl">{pollTitle(poll.title)}</h2>
 
         <div className="social-vote-strip">
           {poll.outfits.map((o, i) => {

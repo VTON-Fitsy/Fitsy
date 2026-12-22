@@ -5,6 +5,7 @@ import { kocApi } from '../../services/koc-api'
 import { thumbnailProps } from '../../services/image-url'
 import { audienceOption } from './PollAudience'
 import { t } from '../../i18n'
+import { pollTitle } from '../../shared/social/poll-title'
 import { ModerationMenu, type MenuItem } from './ModerationMenu'
 import type { Act } from './SocialPage'
 
@@ -52,7 +53,7 @@ export function PollSummary({ poll, now = Date.now(), actions }: { poll: SocialP
         <span aria-hidden="true">·</span> {remaining(poll, now)}
         {poll.audience && <><span aria-hidden="true">·</span> {audienceOption(poll.audience).label.replace('…', '')}</>}
       </p>
-      <h3 className="mt-1.5 font-bold text-ink">{poll.title}</h3>
+      <h3 className="mt-1.5 font-bold text-ink">{pollTitle(poll.title)}</h3>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {poll.outfits.slice(0, 3).map((outfit, index) => (
           <img key={outfit.id} {...thumbnailProps(outfit.frontImageUrl)} alt={t('Phương án {0}', index + 1)} loading="lazy" decoding="async" className="aspect-[3/4] w-full rounded-xl bg-[#f1f0eb] object-cover" />

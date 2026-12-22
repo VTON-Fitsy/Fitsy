@@ -17,6 +17,8 @@ import type { PageResponse, SavedOutfit, SharedPollLink } from '@/types/api';
 import { appLocale, t } from '@/i18n';
 
 const OUTFIT_PAGE_SIZE = 60;
+/** Số outfit hiện mỗi lần (2 hàng), để công tắc và nút Tạo liên kết không bị đẩy ra xa. */
+const VISIBLE_STEP = 6;
 const linkOf = (slug: string) => webBaseUrl + '/p/' + slug;
 
 /**
@@ -30,6 +32,7 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const [selected, setSelected] = useState<string[]>([]);
+  const [visibleCount, setVisibleCount] = useState(VISIBLE_STEP);
   const [blind, setBlind] = useState(true);
   const [consent, setConsent] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -99,7 +102,7 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
     visible={visible}
     title={t('Chia sẻ bình chọn A/B')}
     onClose={onClose}
-    onClosed={() => { create.reset(); revoke.reset(); setNotice(null); setSelected([]); setConsent(false); }}>
+    onClosed={() => { create.reset(); revoke.reset(); setNotice(null); setSelected([]); setConsent(false); setVisibleCount(VISIBLE_STEP); }}>
     <AppText variant="subhead">{t('Ai có liên kết cũng bình chọn được, không cần tài khoản Fitsy. Liên kết hết hạn sau 24 giờ.')}</AppText>
     {!outfits.data
       ? (!outfits.error && <AppText variant="caption">{t('Đang tải ảnh đã lưu…')}</AppText>)
@@ -108,7 +111,7 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
         : <View style={{ gap: spacing.sm }}>
             <AppText variant="caption">{t('Chọn hai ảnh mặt trước theo thứ tự A rồi B.')}</AppText>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {items.map((outfit) => {
+              {items.slice(0, visibleCount).map((outfit) => {
                 const order = selected.indexOf(outfit.id);
                 const on = order >= 0;
                 return <Pressable
@@ -126,7 +129,10 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
                 </Pressable>;
               })}
             </View>
-            {outfits.hasNextPage && <AppButton title={t('Tải thêm outfit')} variant="secondary" loading={outfits.isFetchingNextPage} onPress={() => void outfits.fetchNextPage()}/>}
+            {(items.length > visibleCount || outfits.hasNextPage) && <AppButton title={t('Xem thêm')} variant="secondary" loading={outfits.isFetchingNextPage} onPress={() => {
+              if (visibleCount + VISIBLE_STEP > items.length && outfits.hasNextPage) void outfits.fetchNextPage();
+              setVisibleCount((value) => value + VISIBLE_STEP);
+            }}/>}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
               <AppText variant="body" style={{ flex: 1 }}>{t('Ẩn kết quả tới khi khách bỏ phiếu')}</AppText>
               <Switch value={blind} onValueChange={setBlind} accessibilityLabel={t('Ẩn kết quả tới khi khách bỏ phiếu')}/>

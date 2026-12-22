@@ -10,6 +10,7 @@ import type { KocFeedPost } from '../../../server/koc/types'
 import type { SharedOutfit, SocialSnapshot } from '../../../server/social/types'
 import type { Act } from '../social/SocialPage'
 import { OutfitPollDialog } from './OutfitPollDialog'
+import { startPublishing, useOnPublished } from '../social/publish-queue'
 import { getOutfitCustomizations, removeOutfitCustomization, saveOutfitCustomization, type OutfitCustomization } from '../../services/outfit-customizations'
 import { socialApi } from '../../services/social-api'
 import { MAX_SAVED_OUTFITS, type SavedOutfit, type Garment } from '../../types/fitting-room'
@@ -100,8 +101,6 @@ export function OutfitHistory({
   const [editBusyId, setEditBusyId] = useState<string | null>(null)
   const [editNotice, setEditNotice] = useState<{ outfitId: string; message: string } | null>(null)
   const [isPollOpen, setIsPollOpen] = useState(false)
-  const [pollError, setPollError] = useState<string | null>(null)
-  const [pollNotice, setPollNotice] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(30)
   const searching = Boolean(query.trim())
@@ -218,11 +217,13 @@ export function OutfitHistory({
     }
   }
 
-  const pollOutfits: SharedOutfit[] = outfits.map((outfit) => {
+  const searchOutfits = (text: string) => matchOutfits(outfits, garments, text, titleOf).map((outfit) => outfit.id)
+  const pollOutfits: (SharedOutfit & { title: string })[] = outfits.map((outfit) => {
     const custom = customizations[outfit.id]
     const inspiration = outfit.inspiration
     return {
       id: outfit.id,
+      title: titleOf(outfit),
       frontImageUrl: custom?.frontImageUrl || outfit.frontImageUrl,
       backImageUrl: custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl,
       official: officialIds.includes(outfit.id),
@@ -233,22 +234,15 @@ export function OutfitHistory({
     }
   })
 
-  const pollAct: Act = async (action, body) => {
-    setPollError(null)
-    try {
-      setSocial(await socialApi.act(action, body))
-      setPollNotice(t('Đã gửi bình chọn cho bạn bè.'))
-      return true
-    } catch (actError) {
-      setPollError(actError instanceof Error ? actError.message : t('Chưa gửi được bình chọn.'))
-      return false
-    }
+  // Tạo ở nền: PublishStatus báo khi xong, chuyển trang giữa chừng không mất.
+  const pollAct: Act = async (_action, body) => {
+    if (!social) return false
+    startPublishing(social.me.id, { kind: 'poll', outfitPoll: body })
+    return true
   }
+  useOnPublished(setSocial)
 
-  const closePoll = useCallback(() => {
-    setIsPollOpen(false)
-    setPollError(null)
-  }, [])
+  const closePoll = useCallback(() => setIsPollOpen(false), [])
 
   const handleDeleteOutfit = async (id: string) => {
     const hadPolls = pollsUsing(id) > 0
@@ -287,7 +281,7 @@ export function OutfitHistory({
             {allowSharedPolls && outfits.length > 0 && (social || !socialFailed) && (
               <button
                 type="button"
-                onClick={() => { setPollNotice(null); setIsPollOpen(true) }}
+                onClick={() => setIsPollOpen(true)}
                 disabled={!social}
                 aria-busy={!social}
                 className="inline-flex items-center gap-2 rounded-2xl bg-ink px-4 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-black disabled:opacity-50 dark:text-[#16171b]"
@@ -353,11 +347,6 @@ export function OutfitHistory({
             </div>
           )}
 
-          {pollNotice && (
-            <div className="mb-6 rounded-2xl border border-sage-300 bg-sage-50 p-4 text-xs font-semibold text-sage-700" role="status">
-              {pollNotice}
-            </div>
-          )}
 
           {outfits.length > 0 && (
             <div className="mb-5 max-w-xl">
@@ -379,7 +368,12 @@ export function OutfitHistory({
               {filtering && !isLoading && !error && <p role="status" className="mt-2 text-xs text-ink/70">{matchedOutfits.length}{' '}{t('bộ phù hợp')}</p>}
             </div>
           )}
-          {allowSharedPolls && <ShareOutfitPoll />}
+          {allowSharedPolls && !isLoading && (
+            <ShareOutfitPoll
+              outfits={outfits.map((outfit) => ({ id: outfit.id, frontImageUrl: outfit.frontImageUrl, title: titleOf(outfit) }))}
+              onSearch={searchOutfits}
+            />
+          )}
           {isLoading ? (
             <div className="grid grid-cols-2 gap-x-4 gap-y-7 sm:gap-x-5 lg:grid-cols-3 xl:grid-cols-4" role="status" aria-label={t('Đang tải các bộ đồ đã lưu...')}>
               {Array.from({ length: 8 }, (_, index) => (
@@ -426,7 +420,7 @@ export function OutfitHistory({
                       <p className="bg-sage-100 px-4 py-2 text-xs font-bold text-sage-800">{t('★ Outfit chính thức · Bạn bè đã bình chọn')}</p>
                     )}
 
-                    <div>
+                    <div className="relative">
                       {backImageUrl ? (
                         <div className="grid aspect-[4/5] w-full grid-cols-2 gap-1.5">
                           <div
@@ -449,9 +443,6 @@ export function OutfitHistory({
                               className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                             />
                             <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
-                            <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
-                              <Maximize2 size={13} />
-                            </span>
                           </div>
 
                           <div
@@ -476,9 +467,6 @@ export function OutfitHistory({
                             <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
                               {t('SAU')}
                             </span>
-                            <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
-                              <Maximize2 size={13} />
-                            </span>
                           </div>
                         </div>
                       ) : (
@@ -501,11 +489,53 @@ export function OutfitHistory({
                             decoding="async"
                             className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                           />
-                          <span className="absolute bottom-2.5 right-2.5 grid size-8 place-items-center rounded-xl bg-white/95 text-ink opacity-0 shadow-md backdrop-blur-md transition-all duration-200 group-hover/img:opacity-100 hover:scale-110">
-                            <Maximize2 size={13} />
-                          </span>
                         </div>
                       )}
+                      {/* Cùng kiểu nút trên ảnh như Phòng thử. Điện thoại chạm vào ảnh đã phóng to nên bớt nút phóng to cho đỡ che. */}
+                      <div className="stage-tools absolute bottom-2.5 right-2.5 z-10 flex flex-col gap-1.5 sm:gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setLightbox(backImageUrl
+                            ? { src: backImageUrl, alt: t('{0} (mặt sau)', displayTitle) }
+                            : { src: frontImageUrl, alt: t('{0} (mặt trước)', displayTitle) })}
+                          className="stage-tool !hidden sm:!grid"
+                          title={t('Phóng to ảnh')}
+                          aria-label={t('Phóng to ảnh')}
+                        >
+                          <Maximize2 size={15} aria-hidden="true" />
+                        </button>
+                        {onEditInFitting && (outfit.garmentIds.length > 0 || Boolean(outfit.kocItems?.length)) && (
+                          <button
+                            type="button"
+                            onClick={() => void editInFitting(outfit)}
+                            disabled={editBusyId !== null}
+                            className="stage-tool disabled:opacity-40"
+                            aria-label={t('Sửa {0} trong phòng thử', displayTitle)}
+                            title={t('Sửa trong phòng thử')}
+                          >
+                            {editBusyId === outfit.id ? <LoaderCircle size={15} className="animate-spin" /> : <Shirt size={15} aria-hidden="true" />}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setEditingOutfit(outfit)}
+                          className="stage-tool"
+                          aria-label={t('Chỉnh sửa bộ thử')}
+                          title={t('Chỉnh sửa bộ thử')}
+                        >
+                          <Pencil size={15} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPendingDelete(outfit)}
+                          disabled={deletingId === outfit.id}
+                          className="stage-tool hover:!bg-red-600 disabled:opacity-40"
+                          aria-label={t('Xoá {0}', displayTitle)}
+                          title={t('Xoá bộ ảnh')}
+                        >
+                          {deletingId === outfit.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} aria-hidden="true" />}
+                        </button>
+                      </div>
                     </div>
 
                     <div className="flex items-center justify-between px-1 pt-2.5">
@@ -521,31 +551,6 @@ export function OutfitHistory({
                           </h4>
                         </span>
                       </button>
-
-                      <div className="garment-actions flex items-center gap-1">
-                        {onEditInFitting && (outfit.garmentIds.length > 0 || Boolean(outfit.kocItems?.length)) && (
-                          <button
-                            type="button"
-                            onClick={() => void editInFitting(outfit)}
-                            disabled={editBusyId !== null}
-                            className="grid size-9 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-black/5 hover:text-ink disabled:opacity-40"
-                            aria-label={t('Sửa {0} trong phòng thử', displayTitle)}
-                            title={t('Sửa trong phòng thử')}
-                          >
-                            {editBusyId === outfit.id ? <LoaderCircle size={15} className="animate-spin" /> : <Shirt size={15} />}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setPendingDelete(outfit)}
-                          disabled={deletingId === outfit.id}
-                          className="grid size-9 shrink-0 place-items-center rounded-xl text-ink/30 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
-                          aria-label={t('Xoá {0}', displayTitle)}
-                          title={t('Xoá bộ ảnh')}
-                        >
-                          {deletingId === outfit.id ? <LoaderCircle size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                        </button>
-                      </div>
                     </div>
 
                     {editNotice?.outfitId === outfit.id && (
@@ -641,8 +646,8 @@ export function OutfitHistory({
         <OutfitPollDialog
           data={social}
           outfits={pollOutfits}
+          onSearch={searchOutfits}
           act={pollAct}
-          error={pollError}
           onClose={closePoll}
           onCreateOutfit={() => { closePoll(); onBack() }}
         />

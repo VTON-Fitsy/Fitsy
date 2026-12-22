@@ -9,6 +9,7 @@ import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { Avatar } from '../../shared/components/Avatar'
 import { PostCard } from '../social/PostCard'
 import { PostComposer } from '../social/PostComposer'
+import { useOnPublished } from '../social/publish-queue'
 import { PollCard } from '../social/Voting'
 import { UserProfileModal } from '../social/UserProfileModal'
 import { usernameHandle } from '../../shared/social/username'
@@ -65,6 +66,8 @@ function CreatorDirectory({
       setBusyId('')
     }
   }
+
+  useOnPublished(setData)
 
   const openProfile = (id: string) => {
     if (onOpenUserProfile) {
@@ -141,10 +144,7 @@ function CreatorDirectory({
                   data={data}
                   initialVisibility="public"
                   allowPoll={!isKoc}
-                  onPublished={(snapshot) => {
-                    setData(snapshot)
-                    setCompose(false)
-                  }}
+                  onQueued={() => setCompose(false)}
                   onCancel={() => setCompose(false)}
                 />
               )}

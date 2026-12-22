@@ -16,6 +16,7 @@ import { SchemeProvider, useColors, useResolvedScheme } from '@/theme';
 import { ModalCloseButton } from '@/components/modal-close-button';
 import { t } from '@/i18n';
 import { AppDialogHost } from '@/components/app-dialog';
+import { PublishStatus } from '@/components/publish-status';
 
 // Bật theo dõi lỗi sớm nhất có thể; không có EXPO_PUBLIC_SENTRY_DSN thì không làm gì.
 initObservability();
@@ -119,6 +120,7 @@ function RootNavigator() {
           <Stack.Screen name="image-viewer" options={{ title: t('Xem ảnh'), presentation: 'fullScreenModal', animation: 'fade', headerLeft: () => <ModalCloseButton/> }} />
         </Stack.Protected>
       </Stack>
+      {userId ? <PublishStatus userId={userId}/> : null}
       <AppDialogHost/>
     </ThemeProvider>
   );
