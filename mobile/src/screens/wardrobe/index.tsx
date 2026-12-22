@@ -36,7 +36,6 @@ import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/in
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 import type { WardrobeLanguage } from '../../../../src/shared/wardrobe/ui-language';
-import { facetLabel, matchesFacets, wardrobeFacets, type FacetKey, type FacetKind } from '../../../../src/shared/wardrobe/attribute-facets';
 import { useFeature } from '@/hooks/use-feature-flags';
 import { appLanguage, appLocale, t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
@@ -112,8 +111,6 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const mode = fixedMode ?? selectedMode;
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [outfitFilter, setOutfitFilter] = useState<OutfitFilter>('all');
-  // Chip lọc theo màu/phong cách/mùa (thuộc tính AI); chọn nhiều món để xoá một lần.
-  const [selectedFacets, setSelectedFacets] = useState<FacetKey[]>([]);
   const [bulkMode, setBulkMode] = useState(false);
   const [bulkIds, setBulkIds] = useState<ReadonlySet<string>>(() => new Set());
   const [query, setQuery] = useState('');
@@ -223,7 +220,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
 
   // Phân trang Tủ đồ (10/20/50/Tất cả món mỗi trang). Lọc theo tab làm trên máy nên tải hết món về trước.
   // Trang gắn với tab + từ khoá + chế độ: đổi một trong ba thì tự về trang 1 (không cần effect).
-  const pageScope = mode + '|' + category + '|' + queryText + '|' + selectedFacets.join(',');
+  const pageScope = mode + '|' + category + '|' + queryText;
   const [pageState, setPageState] = useState({ scope: pageScope, page: 1 });
   const page = pageState.scope === pageScope ? pageState.page : 1;
   const setPage = (next: number) => setPageState({ scope: pageScope, page: next });
@@ -408,7 +405,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
   const entries = useMemo<CatalogEntry[]>(() => {
     if (mode === 'garments') {
       return garmentItems
-        .filter((item) => (category === 'all' || item.category === category) && matchesFacets(item.attributes, selectedFacets))
+        .filter((item) => category === 'all' || item.category === category)
         .map(garmentEntry);
     }
     return outfitItems
@@ -418,21 +415,9 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         || (outfitFilter === 'front-only' && !item.backImageUrl)
       ))
       .map(outfitEntry);
-  }, [category, garmentItems, mode, outfitFilter, outfitItems, selectedFacets]);
+  }, [category, garmentItems, mode, outfitFilter, outfitItems]);
 
-  const facets = useMemo(() => {
-    const found = wardrobeFacets(garmentItems.filter((item) => category === 'all' || item.category === category));
-    // Chip đang chọn vẫn hiện dù nhóm mới không còn món khớp, để bỏ chọn được.
-    const missing = selectedFacets.filter((key) => !found.some((facet) => facet.key === key)).map((key) => {
-      const [kind, code] = key.split(':') as [FacetKind, string];
-      return { key, kind, code, count: 0 };
-    });
-    return [...found, ...missing];
-  }, [category, garmentItems, selectedFacets]);
-  const toggleFacet = (key: FacetKey) => setSelectedFacets((current) => current.includes(key) ? current.filter((item) => item !== key) : [...current, key]);
-
-  const resultEntries = (searchReady ? search.data?.pages.flatMap(page => page.items) ?? [] : [])
-    .filter((entry) => entry.type !== 'garment' || matchesFacets(entry.item.attributes, selectedFacets));
+  const resultEntries = searchReady ? search.data?.pages.flatMap(page => page.items) ?? [] : [];
   const allEntries = searchActive ? resultEntries : entries;
   const paged = mode === 'garments';
   const currentPage = clampWardrobePage(page, allEntries.length, pageSize);
@@ -652,14 +637,6 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
               }}/>;
             })}
           </ScrollView>
-          {mode === 'garments' && facets.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
-            {facets.slice(0, 20).map((facet) => <Chip
-              key={facet.key}
-              label={facetLabel(facet, language) + ' · ' + facet.count}
-              active={selectedFacets.includes(facet.key)}
-              onPress={() => { haptic.select(); toggleFacet(facet.key); }}/>)}
-            {selectedFacets.length > 0 && <Chip label={t('Bỏ lọc')} active={false} onPress={() => setSelectedFacets([])}/>}
-          </ScrollView>}
 
           {mode === 'garments' && extractError && <Notice
             tone="error"

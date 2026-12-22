@@ -1,23 +1,21 @@
 import type { WardrobeLanguage } from './ui-language'
 
 /**
- * Bộ lọc nhanh của Tủ đồ dựng từ thuộc tính AI (màu, phong cách, mùa) của các món đang có.
- * Dùng chung web và mobile; nhãn tự mang hai ngôn ngữ vì mobile không dùng chung bộ dịch của web.
+ * Đếm màu và phong cách của tủ đồ từ thuộc tính AI, cho bảng Thống kê và gợi ý bổ sung.
  */
 
-export type FacetKind = 'color' | 'style' | 'season'
+export type FacetKind = 'color' | 'style'
 export type FacetKey = `${FacetKind}:${string}`
 export type WardrobeFacet = { key: FacetKey; kind: FacetKind; code: string; count: number }
 
 type FacetAttributes = {
   colors?: readonly string[]
   styles?: readonly string[]
-  seasons?: readonly string[]
 } | null | undefined
 
 type Label = { vi: string; en: string }
 
-/** Màu gốc kèm mã hex cho chấm màu trên chip. Màu nhiều chữ ("light blue") quy về chữ có trong bảng. */
+/** Màu gốc kèm mã hex cho chấm màu. Màu nhiều chữ ("light blue") quy về chữ có trong bảng. */
 export const COLOR_FAMILIES: Record<string, Label & { hex: string }> = {
   white: { vi: 'Trắng', en: 'White', hex: '#f7f7f4' },
   black: { vi: 'Đen', en: 'Black', hex: '#16171b' },
@@ -58,16 +56,9 @@ const STYLE_LABELS: Record<string, Label> = {
   loungewear: { vi: 'Mặc nhà', en: 'Loungewear' },
 }
 
-const SEASON_LABELS: Record<string, Label> = {
-  spring: { vi: 'Xuân', en: 'Spring' },
-  summer: { vi: 'Hè', en: 'Summer' },
-  autumn: { vi: 'Thu', en: 'Autumn' },
-  winter: { vi: 'Đông', en: 'Winter' },
-}
+const KIND_ORDER: Record<FacetKind, number> = { color: 0, style: 1 }
 
-const KIND_ORDER: Record<FacetKind, number> = { color: 0, style: 1, season: 2 }
-
-/** Nhóm màu của một tên màu AI trả về; null khi không nhận ra (không thành chip lọc). */
+/** Nhóm màu của một tên màu AI trả về; null khi không nhận ra. */
 export function colorFamily(color: string): string | null {
   const name = color.trim().toLowerCase()
   const direct = COLOR_ALIASES[name] ?? name
@@ -79,18 +70,17 @@ export function colorFamily(color: string): string | null {
   return null
 }
 
-/** Các khoá lọc một món thoả mãn. Chỉ tính màu chính đứng đầu để chip màu không bị loãng. */
-export function garmentFacetKeys(attributes: FacetAttributes): Set<FacetKey> {
+/** Chỉ tính màu chính đứng đầu để bảng màu không bị loãng. */
+function garmentFacetKeys(attributes: FacetAttributes): Set<FacetKey> {
   const keys = new Set<FacetKey>()
   if (!attributes) return keys
   const family = attributes.colors?.[0] ? colorFamily(attributes.colors[0]) : null
   if (family) keys.add(`color:${family}`)
   for (const style of attributes.styles ?? []) if (STYLE_LABELS[style]) keys.add(`style:${style}`)
-  for (const season of attributes.seasons ?? []) if (SEASON_LABELS[season]) keys.add(`season:${season}`)
   return keys
 }
 
-/** Chip lọc cho danh sách món: màu → phong cách → mùa, mỗi nhóm xếp theo số món giảm dần. */
+/** Màu → phong cách, mỗi nhóm xếp theo số món giảm dần. */
 export function wardrobeFacets(garments: readonly { attributes?: FacetAttributes }[]): WardrobeFacet[] {
   const counts = new Map<FacetKey, number>()
   for (const garment of garments) {
@@ -102,21 +92,8 @@ export function wardrobeFacets(garments: readonly { attributes?: FacetAttributes
   }).sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || b.count - a.count)
 }
 
-/** Chọn nhiều chip: cùng nhóm là "hoặc" (trắng hoặc đen), khác nhóm là "và" (trắng và công sở). */
-export function matchesFacets(attributes: FacetAttributes, selected: ReadonlySet<FacetKey> | readonly FacetKey[]): boolean {
-  const chosen = [...selected]
-  if (!chosen.length) return true
-  const own = garmentFacetKeys(attributes)
-  const byKind = new Map<FacetKind, FacetKey[]>()
-  for (const key of chosen) {
-    const kind = key.split(':')[0] as FacetKind
-    byKind.set(kind, [...(byKind.get(kind) ?? []), key])
-  }
-  return [...byKind.values()].every(keys => keys.some(key => own.has(key)))
-}
-
 export function facetLabel(facet: Pick<WardrobeFacet, 'kind' | 'code'>, language: WardrobeLanguage): string {
-  const labels = facet.kind === 'color' ? COLOR_FAMILIES : facet.kind === 'style' ? STYLE_LABELS : SEASON_LABELS
+  const labels = facet.kind === 'color' ? COLOR_FAMILIES : STYLE_LABELS
   return labels[facet.code]?.[language] ?? facet.code
 }
 
