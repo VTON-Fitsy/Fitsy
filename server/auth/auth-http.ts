@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express'
 import { Router } from 'express'
-import type { AuthBackend, AuthResult } from './auth-backend.js'
+import type { AuthBackend, AuthResult, EmailCodeInput, MailLanguage } from './auth-backend.js'
 import type { GoogleOAuth } from './google-oauth.js'
 import { sendMobileReturnPage } from './mobile-return-page.js'
 import { hashClaimSecret, newBrowserSecret, newClaimSecret, OAuthStore, type OAuthStateStore } from './oauth-store.js'
@@ -76,6 +76,21 @@ const readAccessToken = (request: Request): string | null => {
     if (token) return token
   }
   return readCookie(request, SESSION_COOKIE)
+}
+
+const mailLanguage = (request: Request): MailLanguage | undefined => {
+  const value = request.get('x-app-language')
+  return value === 'vi' || value === 'en' ? value : undefined
+}
+
+const readEmailCode = (body: Record<string, unknown> | undefined): EmailCodeInput | null => {
+  const type = body?.type
+  if (type !== 'signup' && type !== 'recovery' && type !== 'email_change') return null
+  if (typeof body?.tokenHash === 'string') return /^[\w-]{10,200}$/.test(body.tokenHash) ? { type, tokenHash: body.tokenHash } : null
+  if (type === 'email_change' || typeof body?.email !== 'string' || typeof body.code !== 'string') return null
+  const email = body.email.trim()
+  const code = body.code.replace(/\s/g, '')
+  return email && email.length <= 254 && /^\d{6,10}$/.test(code) ? { type, email, code } : null
 }
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
@@ -176,6 +191,15 @@ export function createAuthRouter(
     namespace: 'auth.confirmation.account', store: rateLimits, max: 1,
     windowMs: CONFIRMATION_RESEND_WINDOW_MS, key: accountKey,
     message: 'Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.',
+  })
+
+  const emailCodeIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.email-code.ip', store: rateLimits, max: 60,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: ipKey, message: limited,
+  })
+  const emailCodeAccountLimit = createFixedWindowRateLimit({
+    namespace: 'auth.email-code.account', store: rateLimits, max: 10,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: accountKey, message: limited,
   })
 
   const requireUser = createRequireAuth(auth, secureCookies, sessionDays, decorate)
@@ -344,6 +368,7 @@ export function createAuthRouter(
         displayName: typeof request.body.displayName === 'string' ? request.body.displayName : '',
         password: typeof request.body.password === 'string' ? request.body.password : '',
         legacyClaimToken: request.get('x-legacy-data-claim-token'),
+        language: mailLanguage(request),
       })
       setSessionCookies(response, result, cookieOptions)
       response.status(201).json({ user: decorate ? await decorate(result.user) : result.user })
@@ -392,6 +417,29 @@ export function createAuthRouter(
       response.status(202).json({
         message: 'Nếu email tồn tại, bạn sẽ nhận được liên kết đặt lại mật khẩu trong ít phút.',
       })
+    } catch (error) {
+      next(error)
+    }
+  })
+
+  router.post('/verify-email', emailCodeIpLimit, emailCodeAccountLimit, async (request, response, next) => {
+    try {
+      if (!auth.verifyEmailCode) throw new AuthError(501, 'Xác minh email chưa được bật ở môi trường này.')
+      const input = readEmailCode(request.body)
+      if (!input) throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
+      const result = await auth.verifyEmailCode(input)
+      response.setHeader('Cache-Control', 'private, no-store')
+      if (!result) {
+        response.json({ status: 'pending' })
+        return
+      }
+      if (input.type === 'recovery') {
+        // Chưa đăng nhập ngay: trình duyệt giữ phiên khôi phục này cho tới khi đặt xong mật khẩu mới.
+        response.json({ status: 'recovery', accessToken: result.token, refreshToken: result.refreshToken ?? '' })
+        return
+      }
+      setSessionCookies(response, result, cookieOptions)
+      response.json({ status: 'signed-in', user: decorate ? await decorate(result.user) : result.user })
     } catch (error) {
       next(error)
     }
@@ -453,7 +501,7 @@ export function createAuthRouter(
       const currentPassword = typeof request.body.currentPassword === 'string' ? request.body.currentPassword : ''
       const newPassword = typeof request.body.newPassword === 'string' ? request.body.newPassword : ''
       const token = readAccessToken(request)
-      await auth.changePassword(user.id, { currentPassword, newPassword }, token)
+      await auth.changePassword(user.id, { currentPassword, newPassword, language: mailLanguage(request) }, token)
       response.json({ message: 'Đổi mật khẩu thành công.' })
     } catch (error) {
       next(error)
@@ -469,8 +517,13 @@ export function createAuthRouter(
       const newEmail = typeof request.body.newEmail === 'string' ? request.body.newEmail : ''
       const password = typeof request.body.password === 'string' ? request.body.password : ''
       const token = readAccessToken(request)
-      const updated = await auth.changeEmail(user.id, { newEmail, password }, token)
-      response.json({ user: decorate ? await decorate(updated) : updated, message: 'Đổi email thành công.' })
+      const updated = await auth.changeEmail(user.id, { newEmail, password, language: mailLanguage(request) }, token)
+      const pending = updated.email.toLowerCase() !== newEmail.trim().toLowerCase()
+      response.json({
+        user: decorate ? await decorate(updated) : updated,
+        pending,
+        message: pending ? 'Hãy bấm liên kết trong email để xác nhận địa chỉ mới.' : 'Đổi email thành công.',
+      })
     } catch (error) {
       next(error)
     }

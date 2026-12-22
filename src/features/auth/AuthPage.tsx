@@ -10,12 +10,13 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { authApi, type SocialProvider, type SocialProviders } from '../../services/auth-api'
+import { authApi, isEmailConfirmationRequired, type SocialProvider, type SocialProviders } from '../../services/auth-api'
 import type { AuthUser } from '../../types/auth'
 import { BrandLogo } from '../../shared/components/BrandMark'
 import { t } from '../../i18n'
 import { appViewPaths } from '../../navigation'
 import { readPendingLook } from '../landing/pending-look'
+import { readEmailLink, type AuthLinkNotice, type EmailLink } from './auth-link'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -29,31 +30,31 @@ type RecoveryCredentials = {
 type RecoveryState = {
   requested: boolean
   credentials: RecoveryCredentials | null
+  link: EmailLink | null
   error: string | null
 }
 
 type AuthPageProps = {
   onAuthenticated: (user: AuthUser, portal?: 'user' | 'creator') => void
   initialMode?: 'login' | 'register' | 'forgot'
+  linkNotice?: AuthLinkNotice | null
   onBackToLanding?: () => void
 }
 
 const readRecoveryState = (): RecoveryState => {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   const requested = window.location.pathname === '/reset-password' || params.get('type') === 'recovery'
-  if (!requested) return { requested: false, credentials: null, error: null }
+  if (!requested) return { requested: false, credentials: null, link: null, error: null }
 
   const accessToken = params.get('access_token') ?? ''
   const refreshToken = params.get('refresh_token') ?? ''
-  const providerError = params.get('error_description')
-  window.history.replaceState(null, '', '/reset-password')
+  const link = readEmailLink()
 
   return {
     requested: true,
     credentials: accessToken && refreshToken ? { accessToken, refreshToken } : null,
-    error: providerError
-      ? providerError.replace(/\+/g, ' ')
-      : (!accessToken || !refreshToken ? t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.') : null),
+    link,
+    error: link || (accessToken && refreshToken) ? null : t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'),
   }
 }
 
@@ -66,14 +67,10 @@ const oauthErrorMessages: Record<string, string> = {
   google_failed: t('Không thể đăng nhập bằng Google. Vui lòng thử lại.'),
 }
 
-/** Lỗi máy chủ gửi kèm khi quay về từ Google (`/login?auth_error=…`); đọc một lần rồi xoá khỏi URL. */
+/** Lỗi máy chủ gửi kèm khi quay về từ Google (`/login?auth_error=…`). */
 const readOAuthError = (): string | null => {
-  const params = new URLSearchParams(window.location.search)
-  const code = params.get('auth_error')
+  const code = new URLSearchParams(window.location.search).get('auth_error')
   if (!code) return null
-  params.delete('auth_error')
-  const query = params.toString()
-  window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash)
   return oauthErrorMessages[code] ?? oauthErrorMessages.google_failed
 }
 
@@ -96,8 +93,10 @@ const contentByMode: Record<AuthMode, { eyebrow: string; title?: string; descrip
   },
 }
 
-export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLanding }: AuthPageProps) {
+export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, onBackToLanding }: AuthPageProps) {
   const [recovery] = useState(readRecoveryState)
+  const [recoveryCredentials, setRecoveryCredentials] = useState(recovery.credentials)
+  const canReset = Boolean(recoveryCredentials || recovery.link)
   const [mode, setMode] = useState<AuthMode>(() => {
     if (recovery.requested) return 'reset'
     return initialMode ?? (window.location.pathname === '/register' ? 'register' : 'login')
@@ -108,6 +107,19 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
       setMode(initialMode)
     }
   }, [initialMode, recovery.requested])
+
+  // Xoá token và mã lỗi khỏi URL sau khi đã đọc. Không xoá ngay lúc đọc: StrictMode render hai lần, lần sau sẽ mất token.
+  useEffect(() => {
+    if (recovery.requested) {
+      window.history.replaceState(null, '', '/reset-password')
+      return
+    }
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has('auth_error')) return
+    params.delete('auth_error')
+    const query = params.toString()
+    window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash)
+  }, [recovery.requested])
 
   const handleBackToLanding = () => {
     if (onBackToLanding) {
@@ -128,8 +140,11 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
   const [showPassword, setShowPassword] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isResendingConfirmation, setIsResendingConfirmation] = useState(false)
-  const [awaitingConfirmation, setAwaitingConfirmation] = useState(false)
-  const [error, setError] = useState<string | null>(() => recovery.error ?? readOAuthError())
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(linkNotice?.tone === 'error')
+  const [resetRequested, setResetRequested] = useState(false)
+  const [code, setCode] = useState('')
+  const [isVerifyingCode, setIsVerifyingCode] = useState(false)
+  const [error, setError] = useState<string | null>(() => recovery.error ?? (linkNotice?.tone === 'error' ? linkNotice.text : null) ?? readOAuthError())
   const [socialProviders, setSocialProviders] = useState<SocialProviders>({ google: false })
   const [redirectingTo, setRedirectingTo] = useState<SocialProvider | null>(null)
 
@@ -147,13 +162,15 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
     setRedirectingTo(provider)
     authApi.startSocialSignIn(provider, portal === 'creator' ? '/koc' : (readPendingLook() !== null ? appViewPaths.fitting : '/'))
   }
-  const [success, setSuccess] = useState<string | null>(null)
+  const [success, setSuccess] = useState<string | null>(() => linkNotice && linkNotice.tone !== 'error' ? linkNotice.text : null)
 
   const changeMode = (nextMode: AuthMode) => {
     setMode(nextMode)
     setError(null)
     setSuccess(null)
     setAwaitingConfirmation(false)
+    setResetRequested(false)
+    setCode('')
     setPassword('')
     setConfirmPassword('')
     if (nextMode === 'login' && window.location.pathname === '/register') {
@@ -192,7 +209,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
       setError(t('Mật khẩu nhập lại chưa khớp.'))
       return
     }
-    if (mode === 'reset' && !recovery.credentials) {
+    if (mode === 'reset' && !canReset) {
       setError(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'))
       return
     }
@@ -200,13 +217,18 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
     setIsSubmitting(true)
     setError(null)
     setSuccess(null)
+    if (mode === 'register') setAwaitingConfirmation(false)
     try {
       if (mode === 'forgot') {
         setSuccess(await authApi.requestPasswordReset(email))
+        setResetRequested(true)
         return
       }
-      if (mode === 'reset' && recovery.credentials) {
-        const user = await authApi.resetPassword({ ...recovery.credentials, password })
+      if (mode === 'reset') {
+        // Mã trong link chỉ đổi được một lần: giữ phiên khôi phục để còn thử lại nếu mật khẩu bị từ chối.
+        const credentials = recoveryCredentials ?? await authApi.verifyRecovery({ tokenHash: recovery.link!.tokenHash })
+        setRecoveryCredentials(credentials)
+        const user = await authApi.resetPassword({ ...credentials, password })
         onAuthenticated(user, 'user')
         return
       }
@@ -220,8 +242,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
       onAuthenticated(user, mode === 'login' ? portal : 'user')
     } catch (submitError) {
       const message = submitError instanceof Error ? submitError.message : t('Không thể xác thực tài khoản.')
-      const needsConfirmation = /xác minh email|email chưa được xác minh/i.test(message)
-      if (needsConfirmation) {
+      if (isEmailConfirmationRequired(submitError)) {
         setAwaitingConfirmation(true)
         setSuccess(message)
       } else {
@@ -232,8 +253,42 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
     }
   }
 
+  const verifyCode = async () => {
+    const cleanCode = code.replace(/\s/g, '')
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setEmailInvalid(true)
+      setError(t('Email không hợp lệ.'))
+      return
+    }
+    if (!/^\d{6,10}$/.test(cleanCode)) {
+      setError(t('Nhập đủ các chữ số của mã trong email.'))
+      return
+    }
+    setIsVerifyingCode(true)
+    setError(null)
+    try {
+      if (mode === 'forgot') {
+        const credentials = await authApi.verifyRecovery({ email, code: cleanCode })
+        changeMode('reset')
+        setRecoveryCredentials(credentials)
+        window.history.replaceState(null, '', '/reset-password')
+        return
+      }
+      const user = await authApi.verifyEmail({ type: 'signup', email, code: cleanCode })
+      if (user) onAuthenticated(user, 'user')
+    } catch (codeError) {
+      setError(codeError instanceof Error ? codeError.message : t('Không thể xác thực tài khoản.'))
+    } finally {
+      setIsVerifyingCode(false)
+    }
+  }
+
   const resendConfirmation = async () => {
-    if (!email.trim()) return
+    if (!EMAIL_PATTERN.test(email.trim())) {
+      setEmailInvalid(true)
+      setError(t('Email không hợp lệ.'))
+      return
+    }
     setIsResendingConfirmation(true)
     setError(null)
     setSuccess(null)
@@ -335,10 +390,37 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
             {success && <div className="flex gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-800" role="status"><ShieldCheck size={17} className="mt-0.5 shrink-0" />{success}</div>}
             {error && <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-xs leading-5 text-red-700" role="alert">{error}</div>}
 
-            <button type="submit" disabled={isSubmitting || (mode === 'reset' && !recovery.credentials)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink px-5 py-3.5 text-sm font-bold text-white shadow-[0_12px_28px_rgba(23,33,29,0.18)] transition hover:-translate-y-0.5 hover:bg-black hover:shadow-[0_12px_28px_rgba(110,75,242,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0">
+            <button type="submit" disabled={isSubmitting || (mode === 'reset' && !canReset)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-ink px-5 py-3.5 text-sm font-bold text-white shadow-[0_12px_28px_rgba(23,33,29,0.18)] transition hover:-translate-y-0.5 hover:bg-black hover:shadow-[0_12px_28px_rgba(110,75,242,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0">
               {isSubmitting && <LoaderCircle size={17} className="animate-spin" />}
               {isSubmitting ? t('Đang xử lý…') : submitLabel}
             </button>
+
+            {mode === 'reset' && recovery.link?.appLink && !recoveryCredentials && (
+              <a href={recovery.link.appLink} className="block text-center text-xs font-bold text-[#6E4BF2] hover:underline">{t('Mở ứng dụng Fitsy')}</a>
+            )}
+
+            {((awaitingConfirmation && (mode === 'login' || mode === 'register')) || (resetRequested && mode === 'forgot')) && (
+              <div className="space-y-3 rounded-2xl border border-black/10 bg-white p-4">
+                <label htmlFor="auth-email-code" className="block text-xs font-bold text-ink/65">{t('Mã trong email')}</label>
+                <input
+                  id="auth-email-code"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/[^\d ]/g, '').slice(0, 14))}
+                  onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); void verifyCode() } }}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  aria-describedby="auth-email-code-hint"
+                  className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-center text-lg font-bold tracking-[0.3em] tabular-nums outline-none focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15"
+                />
+                <p id="auth-email-code-hint" className="text-xs leading-5 text-ink/55">{t('Bấm liên kết trong email, hoặc nhập mã ở đây. Chưa thấy thư thì xem mục Thư rác, rồi gửi lại sau một phút.')}</p>
+                {/* Supabase không gửi thư khi email đã đăng ký; nói chung chung để không lộ email nào có tài khoản. */}
+                {mode === 'register' && <p className="text-xs leading-5 text-ink/55">{t('Nếu email này đã có tài khoản, bạn sẽ không nhận được thư mới. Hãy đăng nhập hoặc chọn Quên mật khẩu.')}</p>}
+                <button type="button" onClick={() => void verifyCode()} disabled={isVerifyingCode || !code.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-5 py-3 text-xs font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-50">
+                  {isVerifyingCode && <LoaderCircle size={15} className="animate-spin" />}
+                  {t('Xác nhận mã')}
+                </button>
+              </div>
+            )}
 
             {awaitingConfirmation && (mode === 'login' || mode === 'register') && (
               <button type="button" onClick={() => void resendConfirmation()} disabled={isResendingConfirmation} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-black/15 bg-black/[0.04] px-5 py-3 text-xs font-bold text-ink transition hover:border-[#6E4BF2] hover:text-[#6E4BF2] hover:bg-[#F5F2FF] disabled:cursor-wait disabled:opacity-55">
@@ -359,7 +441,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', onBackToLandi
               ))}
             </>}
 
-            {mode === 'reset' && !recovery.credentials && (
+            {mode === 'reset' && (!canReset || error) && (
               <button type="button" onClick={() => changeMode('forgot')} className="w-full text-center text-xs font-bold text-[#6E4BF2] hover:underline">{t('Yêu cầu liên kết mới')}</button>
             )}
           </form>

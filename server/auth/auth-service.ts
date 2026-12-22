@@ -6,7 +6,7 @@ const scrypt = promisify(scryptCallback)
 const KEY_LENGTH = 64
 
 export class AuthError extends Error {
-  constructor(public readonly statusCode: number, public readonly publicMessage: string) {
+  constructor(public readonly statusCode: number, public readonly publicMessage: string, public readonly code?: string) {
     super(publicMessage)
   }
 }

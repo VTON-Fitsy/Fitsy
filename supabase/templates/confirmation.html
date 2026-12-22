@@ -1,0 +1,42 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+  </head>
+  <body style="margin:0;padding:0;background:#f4f4f2;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f2;">
+      <tr>
+        <td align="center" style="padding:32px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;">
+            <tr><td style="padding:28px 32px 0;font-size:20px;font-weight:800;color:#111114;">Fitsy</td></tr>
+            <tr>
+              <td style="padding:24px 32px 32px;">
+                {{ if eq .Data.lang "en" }}
+                <h1 style="margin:0 0 12px;font-size:24px;line-height:31px;font-weight:700;color:#111114;">Verify your email</h1>
+                <p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#44454c;">Thanks for joining Fitsy. Confirm this address to start trying on outfits.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+                  <tr><td style="border-radius:10px;background:#111114;"><a href="{{ .SiteURL }}/verify-email#type=signup&amp;token_hash={{ .TokenHash }}&amp;redirect_to={{ .RedirectTo }}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">Verify email</a></td></tr>
+                </table>
+                <p style="margin:0 0 8px;font-size:14px;line-height:21px;color:#44454c;">Or enter this code in Fitsy:</p>
+                <p style="margin:0 0 24px;padding:14px 0;border-radius:10px;background:#f4f4f2;text-align:center;font-size:28px;line-height:34px;font-weight:700;letter-spacing:6px;color:#111114;">{{ .Token }}</p>
+                <p style="margin:0;font-size:13px;line-height:20px;color:#6b6c73;">This link and code expire soon and work once. If you didn't create a Fitsy account, ignore this email.</p>
+                {{ else }}
+                <h1 style="margin:0 0 12px;font-size:24px;line-height:31px;font-weight:700;color:#111114;">Xác minh email của bạn</h1>
+                <p style="margin:0 0 16px;font-size:15px;line-height:24px;color:#44454c;">Cảm ơn bạn đã đăng ký Fitsy. Xác minh địa chỉ này để bắt đầu thử đồ.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0;">
+                  <tr><td style="border-radius:10px;background:#111114;"><a href="{{ .SiteURL }}/verify-email#type=signup&amp;token_hash={{ .TokenHash }}&amp;redirect_to={{ .RedirectTo }}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">Xác minh email</a></td></tr>
+                </table>
+                <p style="margin:0 0 8px;font-size:14px;line-height:21px;color:#44454c;">Hoặc nhập mã này trong Fitsy:</p>
+                <p style="margin:0 0 24px;padding:14px 0;border-radius:10px;background:#f4f4f2;text-align:center;font-size:28px;line-height:34px;font-weight:700;letter-spacing:6px;color:#111114;">{{ .Token }}</p>
+                <p style="margin:0;font-size:13px;line-height:20px;color:#6b6c73;">Liên kết và mã chỉ dùng được một lần và sẽ sớm hết hạn. Nếu bạn không đăng ký Fitsy, hãy bỏ qua thư này.</p>
+                {{ end }}
+              </td>
+            </tr>
+          </table>
+          <p style="margin:20px 0 0;font-size:12px;line-height:18px;color:#6b6c73;">Fitsy · <a href="mailto:fitsy.support@gmail.com" style="color:#6b6c73;">fitsy.support@gmail.com</a></p>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>

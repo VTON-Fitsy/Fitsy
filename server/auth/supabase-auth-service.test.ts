@@ -54,6 +54,15 @@ const createService = (options: { serviceRole?: boolean } = {}) => {
       if (body?.id_token !== 'google-id-token') return json(400, { error_code: 'bad_id_token' })
       return json(200, { ...session('google'), user: { ...authUser('google'), user_metadata: { full_name: 'Lan Nguyễn', name: 'Lan Nguyễn' }, app_metadata: { provider: 'google', providers: ['google'] } } })
     }
+    if (url.pathname === '/auth/v1/recover') {
+      return body?.email === 'known@example.com' ? json(429, { error_code: 'over_email_send_rate_limit', msg: 'too fast' }) : json(200, {})
+    }
+    if (url.pathname === '/auth/v1/verify') {
+      if (body?.token_hash === 'first-of-two') return json(200, { msg: 'Confirmation link accepted. Please proceed to confirm link sent to the other email', code: 200 })
+      if (body?.token === '123456' || body?.token_hash === 'valid-hash') return json(200, session('alice'))
+      return json(403, { error_code: 'otp_expired', msg: 'Token has expired or is invalid' })
+    }
+    if (url.pathname === '/auth/v1/signup') return json(200, authUser('new'))
     return json(404, { message: 'not found' })
   }) as typeof fetch
   const service = new SupabaseAuthService(
@@ -67,6 +76,34 @@ const createService = (options: { serviceRole?: boolean } = {}) => {
 }
 
 describe('SupabaseAuthService', () => {
+  it('does not reveal through the reset response whether an email has an account', async () => {
+    const { service } = createService()
+    await expect(service.requestPasswordReset('unknown@example.com')).resolves.toBeUndefined()
+    await expect(service.requestPasswordReset('known@example.com')).resolves.toBeUndefined()
+  })
+
+  it('signs in with the code or link from an email and rejects a used one', async () => {
+    const { service, calls } = createService()
+    const byCode = await service.verifyEmailCode({ type: 'signup', email: ' Alice@Example.com ', code: '123456' })
+    expect(byCode?.user.id).toBe('id-alice')
+    expect(calls.at(-1)?.body).toMatchObject({ email: 'alice@example.com', token: '123456', type: 'email' })
+    const byLink = await service.verifyEmailCode({ type: 'recovery', tokenHash: 'valid-hash' })
+    expect(byLink?.token).toBe('access-alice')
+    await expect(service.verifyEmailCode({ type: 'signup', tokenHash: 'used-hash' })).rejects.toMatchObject({ statusCode: 400, code: 'email_code_invalid' })
+  })
+
+  it('reports an email change that still needs the other inbox', async () => {
+    const { service } = createService()
+    await expect(service.verifyEmailCode({ type: 'email_change', tokenHash: 'first-of-two' })).resolves.toBeNull()
+  })
+
+  it('stores the mail language at sign-up and flags the pending confirmation', async () => {
+    const { service, calls } = createService()
+    await expect(service.register({ email: 'new@example.com', displayName: 'New', password: 'password-1', language: 'en' }))
+      .rejects.toMatchObject({ statusCode: 403, code: 'email_confirmation_required' })
+    expect(calls.at(-1)?.body).toMatchObject({ data: { display_name: 'New', lang: 'en' } })
+  })
+
   it('never hands one user the session of another when refreshes overlap', async () => {
     const { service } = createService()
     const [alice, bob, carol] = await Promise.all([

@@ -5,6 +5,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { createContext, type PropsWithChildren, use, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { showDialog } from '@/components/app-dialog';
 import { apiBaseUrl } from '@/services/api-client';
 import { authStorage } from '@/services/auth-storage';
 import {
@@ -14,7 +15,7 @@ import {
   removeStoredSession,
   supabase,
 } from '@/services/supabase';
-import { t } from '@/i18n';
+import { appLanguage, t } from '@/i18n';
 import { clearDeviceDataOnSignOut } from '@/services/sign-out-cleanup';
 
 type AuthContextValue = {
@@ -34,6 +35,8 @@ type AuthContextValue = {
   signInWithProvider: (provider: SocialProvider) => Promise<'signed-in' | 'cancelled'>;
   resendConfirmation: (email: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
+  /** Mã trong email: `signup` thì đăng nhập luôn, `recovery` thì chuyển sang đặt mật khẩu mới. */
+  verifyEmailCode: (email: string, code: string, type: 'signup' | 'recovery') => Promise<void>;
   resetPassword: (password: string) => Promise<void>;
   finishRecovery: () => void;
   /** `everywhere`: thu hồi phiên trên mọi thiết bị (cần mạng; lỗi thì ném lỗi và vẫn giữ đăng nhập). */
@@ -168,6 +171,17 @@ const claimHandoffSession = async (code: string, provider?: SocialProvider) => {
   if (error) throw new Error(socialFailure(provider));
 };
 
+const confirmEmailLink = () => new Promise<boolean>((resolve) => {
+  showDialog(
+    t('Đăng nhập bằng liên kết này?'),
+    t('Chỉ tiếp tục nếu bạn vừa mở liên kết trong email của Fitsy. Liên kết do người khác gửi có thể đưa bạn vào tài khoản của họ.'),
+    [
+      { text: t('Huỷ'), style: 'cancel', onPress: () => resolve(false) },
+      { text: t('Tiếp tục'), onPress: () => resolve(true) },
+    ],
+  );
+});
+
 export function AuthProvider({ children }: PropsWithChildren) {
   const [ready, setReady] = useState(Boolean(authConfigurationError));
   const [session, setSession] = useState<Session | null>(null);
@@ -274,6 +288,30 @@ export function AuthProvider({ children }: PropsWithChildren) {
         return;
       }
 
+      // Trang web của Fitsy mở app kèm mã trong email (mẫu mail ở supabase/templates).
+      const tokenHash = parsed.queryParams?.token_hash;
+      if (typeof tokenHash === 'string') {
+        if (consumedCodes.has(tokenHash)) return;
+        consumedCodes.add(tokenHash);
+        if (!await confirmEmailLink()) {
+          consumedCodes.delete(tokenHash);
+          if (isRecovery) setRecoveryMode(false);
+          setStaleInitialLink(true);
+          return;
+        }
+        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: isRecovery ? 'recovery' : 'email' });
+        if (error) {
+          // Mất mạng thì mã vẫn còn dùng được: cho mở lại liên kết.
+          if (isConnectionError(error)) consumedCodes.delete(tokenHash);
+          setLinkError(isConnectionError(error)
+            ? connectionFailure()
+            : isRecovery
+              ? t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+              : t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
+        }
+        return;
+      }
+
       const code = parsed.queryParams?.code;
       if (typeof code === 'string') {
         if (consumedCodes.has(code)) return;
@@ -347,7 +385,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
         email: email.trim().toLowerCase(),
         password,
         options: {
-          data: { display_name: name.trim() },
+          // `lang` để mẫu mail chọn tiếng Việt hay tiếng Anh.
+          data: { display_name: name.trim(), lang: appLanguage() },
           emailRedirectTo: Linking.createURL('auth-callback'),
         },
       });
@@ -391,11 +430,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: Linking.createURL('reset-password'),
       });
-      if (error) {
-        throw new Error(isConnectionError(error)
-          ? connectionFailure()
-          : t('Chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.'));
-      }
+      // Lỗi gửi chỉ xảy ra với email có tài khoản, nên không báo riêng để tránh lộ email đã đăng ký.
+      if (error && isConnectionError(error)) throw new Error(connectionFailure());
+    },
+    verifyEmailCode: async (email, code, type) => {
+      setLinkError(null);
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: code,
+        type: type === 'recovery' ? 'recovery' : 'email',
+      });
+      if (!error) return;
+      throw new Error(isConnectionError(error)
+        ? connectionFailure()
+        : error.status === 429
+          ? t('Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.')
+          : t('Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.'));
     },
     resetPassword: async (password) => {
       if (!session) throw new Error(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));

@@ -15,6 +15,37 @@ const parseError = async (response: Response) => {
   }
 }
 
+/** Lỗi kèm mã của máy chủ, để giao diện nhận ra loại lỗi mà không phải dò câu chữ đã dịch. */
+export class AuthApiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message)
+  }
+}
+
+export const isEmailConfirmationRequired = (error: unknown) =>
+  error instanceof Error && (error as { code?: unknown }).code === 'email_confirmation_required'
+
+const readAuthError = async (response: Response) => {
+  const body = await response.json().catch(() => null) as { message?: string; code?: string } | null
+  return new AuthApiError(tServer(body?.message) ?? t('Yêu cầu không thành công.'), body?.code)
+}
+
+type EmailCode = { tokenHash: string } | { email: string; code: string }
+type VerifyEmailResponse =
+  | { status: 'signed-in'; user: AuthUser }
+  | { status: 'recovery'; accessToken: string; refreshToken: string }
+  | { status: 'pending' }
+
+const verifyEmailCode = async (input: { type: 'signup' | 'recovery' | 'email_change' } & EmailCode): Promise<VerifyEmailResponse> => {
+  const response = await apiFetch('/api/auth/verify-email', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (!response.ok) throw await readAuthError(response)
+  return response.json() as Promise<VerifyEmailResponse>
+}
+
 let prefetchedMe: Promise<AuthUser | null> | null = null
 const fetchMe = (): Promise<AuthUser | null> => shareInflight('/api/auth/me', async () => {
   const response = await apiFetch('/api/auth/me')
@@ -64,7 +95,7 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     })
-    if (!response.ok) throw new Error(await parseError(response))
+    if (!response.ok) throw await readAuthError(response)
     return ((await response.json()) as { user: AuthUser }).user
   },
 
@@ -74,8 +105,21 @@ export const authApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     })
-    if (!response.ok) throw new Error(await parseError(response))
+    if (!response.ok) throw await readAuthError(response)
     return ((await response.json()) as { user: AuthUser }).user
+  },
+
+  /** null: đổi email còn chờ xác nhận ở hộp thư còn lại. */
+  async verifyEmail(input: { type: 'signup' | 'email_change' } & EmailCode): Promise<AuthUser | null> {
+    const result = await verifyEmailCode(input)
+    return result.status === 'signed-in' ? result.user : null
+  },
+
+  /** Đổi mã đặt lại mật khẩu lấy phiên khôi phục dùng cho `resetPassword`. */
+  async verifyRecovery(input: EmailCode): Promise<{ accessToken: string; refreshToken: string }> {
+    const result = await verifyEmailCode({ type: 'recovery', ...input })
+    if (result.status !== 'recovery') throw new AuthApiError(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'))
+    return { accessToken: result.accessToken, refreshToken: result.refreshToken }
   },
 
   async resendSignupConfirmation(email: string): Promise<string> {
@@ -132,14 +176,15 @@ export const authApi = {
     return t(((await response.json()) as { message: string }).message)
   },
 
-  async changeEmail(input: { newEmail: string; password: string }): Promise<AuthUser> {
+  async changeEmail(input: { newEmail: string; password: string }): Promise<{ user: AuthUser; pending: boolean }> {
     const response = await apiFetch('/api/auth/change-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     })
     if (!response.ok) throw new Error(await parseError(response))
-    return ((await response.json()) as { user: AuthUser }).user
+    const { user, pending } = await response.json() as { user: AuthUser; pending?: boolean }
+    return { user, pending: pending === true }
   },
 
   /** everywhere: đăng xuất mọi thiết bị (L23). */

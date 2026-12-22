@@ -173,11 +173,12 @@ export function SettingsPage({
     setSavingEmail(true)
     setEmailMessage(null)
     try {
-      const updated = await authApi.changeEmail({ newEmail: newEmail.trim(), password: emailPassword })
+      const requested = newEmail.trim()
+      const { user: updated, pending } = await authApi.changeEmail({ newEmail: requested, password: emailPassword })
       onUserUpdate(updated)
       setNewEmail('')
       setEmailPassword('')
-      setEmailMessage({ type: 'success', text: t('Đã cập nhật địa chỉ email.') })
+      setEmailMessage({ type: 'success', text: pending ? t('Đã gửi email xác nhận tới {0}. Email chỉ đổi sau khi bạn bấm liên kết trong thư. Nếu hộp thư cũ cũng nhận được thư thì cần xác nhận ở cả hai.', requested) : t('Đã cập nhật địa chỉ email.') })
     } catch (cause) {
       setEmailMessage({ type: 'error', text: cause instanceof Error ? cause.message : t('Không thể đổi email.') })
     } finally {

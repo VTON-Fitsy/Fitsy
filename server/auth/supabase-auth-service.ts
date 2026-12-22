@@ -1,5 +1,5 @@
-import { createClient, type User } from '@supabase/supabase-js'
-import type { AuthBackend, AuthResult, OAuthProvider } from './auth-backend.js'
+import { createClient, isAuthRetryableFetchError, type User } from '@supabase/supabase-js'
+import type { AuthBackend, AuthResult, EmailCodeInput, MailLanguage, OAuthProvider } from './auth-backend.js'
 import { AuthError } from './auth-service.js'
 import type { PublicUser } from './auth-store.js'
 import type { UserRole } from '../admin/types.js'
@@ -77,6 +77,7 @@ const validate = (email: string, displayName: string, password: string): void =>
 }
 
 
+const EMAIL_CONFIRMATION_REQUIRED = 'email_confirmation_required'
 const AUTH_REQUEST_TIMEOUT_MS = 10_000
 const TOKEN_CACHE_TTL_MS = 60_000
 const TOKEN_CACHE_MAX_ENTRIES = 5_000
@@ -150,7 +151,7 @@ export class SupabaseAuthService implements AuthBackend {
     return { user: body as unknown as User, code: '', message: '' }
   }
 
-  async register(input: { email: string; displayName: string; password: string; legacyClaimToken?: string }): Promise<AuthResult> {
+  async register(input: { email: string; displayName: string; password: string; legacyClaimToken?: string; language?: MailLanguage }): Promise<AuthResult> {
     const email = input.email.trim().toLowerCase()
     const displayName = input.displayName.trim()
     validate(email, displayName, input.password)
@@ -158,7 +159,8 @@ export class SupabaseAuthService implements AuthBackend {
       email,
       password: input.password,
       options: {
-        data: { display_name: displayName },
+        // `lang` để mẫu mail (supabase/templates) chọn tiếng Việt hay tiếng Anh.
+        data: { display_name: displayName, ...(input.language ? { lang: input.language } : {}) },
         emailRedirectTo: new URL('/', this.appBaseUrl).toString(),
       },
     })
@@ -177,7 +179,7 @@ export class SupabaseAuthService implements AuthBackend {
       )
     }
     if (!data.user || !data.session) {
-      throw new AuthError(403, 'Tài khoản đã được tạo. Hãy xác minh email rồi đăng nhập.')
+      throw new AuthError(403, 'Tài khoản đã được tạo. Hãy xác minh email rồi đăng nhập.', EMAIL_CONFIRMATION_REQUIRED)
     }
     return this.fromSession(data.user, data.session.access_token, data.session.refresh_token, data.session.expires_at)
   }
@@ -192,6 +194,7 @@ export class SupabaseAuthService implements AuthBackend {
       throw new AuthError(
         unconfirmed ? 403 : 401,
         unconfirmed ? 'Email chưa được xác minh. Hãy kiểm tra hộp thư hoặc gửi lại email xác minh.' : 'Email hoặc mật khẩu không đúng.',
+        unconfirmed ? EMAIL_CONFIRMATION_REQUIRED : undefined,
       )
     }
     if (!data.user || !data.session) throw new AuthError(401, 'Email hoặc mật khẩu không đúng.')
@@ -231,7 +234,28 @@ export class SupabaseAuthService implements AuthBackend {
     }
     const redirectTo = new URL('/reset-password', this.appBaseUrl).toString()
     const { error } = await this.client.auth.resetPasswordForEmail(email, { redirectTo })
-    if (error) throw new AuthError(400, 'Chưa thể gửi email đặt lại mật khẩu. Vui lòng thử lại sau.')
+    if (!error) return
+    console.error('[auth.reset] Supabase could not send the reset email', { code: error.code, status: error.status, message: error.message })
+    if (isAuthRetryableFetchError(error)) throw new AuthError(502, 'Dịch vụ tài khoản đang gặp sự cố. Vui lòng thử lại sau.')
+    // Supabase chỉ báo lỗi gửi (quá nhanh, SMTP hỏng) khi email có tài khoản: trả lỗi riêng là để lộ email đã đăng ký.
+  }
+
+  async verifyEmailCode(input: EmailCodeInput): Promise<AuthResult | null> {
+    const type = input.type === 'signup' ? 'email' : input.type
+    const { data, error } = await this.createAuthClient().auth.verifyOtp('tokenHash' in input
+      ? { token_hash: input.tokenHash, type }
+      : { email: input.email.trim().toLowerCase(), token: input.code, type })
+    if (error) {
+      if (isAuthRetryableFetchError(error)) throw new AuthError(502, 'Dịch vụ tài khoản đang gặp sự cố. Vui lòng thử lại sau.')
+      if (error.status === 429) throw new AuthError(429, 'Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.')
+      throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
+    }
+    if (!data.session) {
+      if (input.type === 'email_change') return null
+      throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
+    }
+    const { session } = data
+    return this.fromSession(data.user ?? session.user, session.access_token, session.refresh_token, session.expires_at)
   }
 
   async resetPassword(input: { accessToken: string; refreshToken: string; password: string }): Promise<AuthResult> {
@@ -334,13 +358,13 @@ export class SupabaseAuthService implements AuthBackend {
     return fresh
   }
 
-  async changeEmail(userId: string, input: { newEmail: string; password: string }, token?: string | null): Promise<PublicUser> {
+  async changeEmail(userId: string, input: { newEmail: string; password: string; language?: MailLanguage }, token?: string | null): Promise<PublicUser> {
     const newEmail = input.newEmail.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail) || newEmail.length > 254) {
       throw new AuthError(400, 'Email không hợp lệ.')
     }
     await this.verifyCurrentPassword(userId, input.password, token, 'Mật khẩu xác nhận không đúng.')
-    const result = await this.updateAuthUser(token!, { email: newEmail })
+    const result = await this.updateAuthUser(token!, { email: newEmail, ...(input.language ? { data: { lang: input.language } } : {}) })
     if (!result.user || result.user.id !== userId) {
       const duplicate = result.code === 'email_exists' || /already|registered|exists/i.test(result.message)
       throw new AuthError(duplicate ? 409 : 400, duplicate ? 'Email này đã được sử dụng.' : 'Không thể đổi email. Vui lòng thử lại sau.')
@@ -349,12 +373,12 @@ export class SupabaseAuthService implements AuthBackend {
     return toPublicUser(result.user)
   }
 
-  async changePassword(userId: string, input: { currentPassword: string; newPassword: string }, token?: string | null): Promise<void> {
+  async changePassword(userId: string, input: { currentPassword: string; newPassword: string; language?: MailLanguage }, token?: string | null): Promise<void> {
     if (input.newPassword.length < 8 || input.newPassword.length > 128) {
       throw new AuthError(400, 'Mật khẩu mới phải từ 8 đến 128 ký tự.')
     }
     await this.verifyCurrentPassword(userId, input.currentPassword, token, 'Mật khẩu hiện tại không đúng.')
-    const result = await this.updateAuthUser(token!, { password: input.newPassword })
+    const result = await this.updateAuthUser(token!, { password: input.newPassword, ...(input.language ? { data: { lang: input.language } } : {}) })
     if (!result.user || result.user.id !== userId) {
       const samePassword = result.code === 'same_password' || /different from the old/i.test(result.message)
       const weakPassword = result.code === 'weak_password' || /weak|pwned|leaked/i.test(result.message)

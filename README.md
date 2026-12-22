@@ -203,6 +203,20 @@ Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký 
 
 Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ phần URL fragment. API trả thông báo chung dù email có tồn tại hay không để tránh dò tài khoản. Email production gửi qua SMTP riêng (Brevo) cấu hình tại Supabase **Authentication → SMTP Settings**, không dùng dịch vụ email mặc định bị giới hạn của Supabase.
 
+**Mẫu email** nằm ở `supabase/templates/` (song ngữ, chọn theo `lang` trong metadata người dùng, thiếu thì dùng tiếng Việt). Trên Supabase hosted phải dán tay, **sau khi** đã deploy bản web có trang `/verify-email`:
+
+| Mục trong Supabase **Authentication → Emails** | File | Tiêu đề |
+| --- | --- | --- |
+| Confirm sign up | `confirmation.html` | `Xác minh email Fitsy \| Verify your email` |
+| Reset password | `recovery.html` | `Đặt lại mật khẩu Fitsy \| Reset your password` |
+| Change email address | `email_change.html` | `Xác nhận đổi email Fitsy \| Confirm your email change` |
+| Password changed (bật thông báo) | `password_changed_notification.html` | `Mật khẩu Fitsy vừa được đổi \| Your password was changed` |
+| Email address changed (bật thông báo) | `email_changed_notification.html` | `Email Fitsy vừa được đổi \| Your email was changed` |
+
+- **Site URL** không có dấu `/` ở cuối, vì mẫu ghép thẳng `{{ .SiteURL }}/verify-email`.
+- Tắt theo dõi lượt bấm (click tracking) ở Brevo cho các email này để link không bị viết lại.
+- Link chỉ được dùng khi người dùng bấm nút trên trang Fitsy, nên hộp thư tự mở link để quét virus không làm mất hiệu lực. Email đăng ký và đặt lại mật khẩu có thêm mã để nhập tay.
+
 ## Đăng nhập, tài khoản và credit
 
 - Đăng ký bằng tên hiển thị, email và mật khẩu tối thiểu 8 ký tự. Lỗi đăng ký dùng thông báo chung để không lộ email đã tồn tại.
