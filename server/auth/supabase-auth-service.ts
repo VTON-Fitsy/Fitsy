@@ -338,6 +338,12 @@ export class SupabaseAuthService implements AuthBackend {
     }
   }
 
+  async updateMailLanguage(userId: string, language: MailLanguage, token?: string | null): Promise<void> {
+    if (!token) throw new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.')
+    const result = await this.updateAuthUser(token, { data: { lang: language } })
+    if (!result.user || result.user.id !== userId) throw new AuthError(400, 'Chưa thể lưu ngôn ngữ email.')
+  }
+
   async updateProfile(userId: string, input: { displayName: string }, token?: string | null): Promise<PublicUser> {
     const displayName = input.displayName.trim()
     if (displayName.length < 2 || displayName.length > 50) {

@@ -12,6 +12,7 @@ import { useSelectionPersistence } from './features/fitting-room/useSelectionPer
 import { usePlanStatus } from './features/plans/usePlanStatus'
 import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailable, type AppView } from './navigation'
 import { authApi } from './services/auth-api'
+import { syncMailLanguage } from './services/mail-language'
 import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
 import { clearPendingLook, readPendingLook } from './features/landing/pending-look'
 import { garmentApi } from './services/garment-api'
@@ -678,6 +679,11 @@ function AccountApp() {
     // Token của link email không được nằm lại trên thanh địa chỉ và lịch sử trình duyệt.
     if (linkNotice && window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
   }, [linkNotice])
+
+  const userId = user?.id
+  useEffect(() => {
+    if (userId) void syncMailLanguage(userId)
+  }, [userId])
 
   const handleOpenAuth = (mode?: 'login' | 'register') => {
     const nextMode = mode ?? 'register'

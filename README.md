@@ -203,15 +203,15 @@ Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký 
 
 Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ phần URL fragment. API trả thông báo chung dù email có tồn tại hay không để tránh dò tài khoản. Email production gửi qua SMTP riêng (Brevo) cấu hình tại Supabase **Authentication → SMTP Settings**, không dùng dịch vụ email mặc định bị giới hạn của Supabase.
 
-**Mẫu email** nằm ở `supabase/templates/` (song ngữ, chọn theo `lang` trong metadata người dùng, thiếu thì dùng tiếng Việt). Trên Supabase hosted phải dán tay, **sau khi** đã deploy bản web có trang `/verify-email`:
+**Mẫu email** nằm ở `supabase/templates/` (song ngữ, chọn theo `lang` trong metadata người dùng, thiếu thì dùng tiếng Việt; web và mobile tự cập nhật `lang` khi đăng nhập hoặc đổi ngôn ngữ, qua `PUT /api/auth/mail-language`). Trên Supabase hosted phải dán tay, **sau khi** đã deploy bản web có trang `/verify-email`:
 
 | Mục trong Supabase **Authentication → Emails** | File | Tiêu đề |
 | --- | --- | --- |
-| Confirm sign up | `confirmation.html` | `Xác minh email Fitsy \| Verify your email` |
-| Reset password | `recovery.html` | `Đặt lại mật khẩu Fitsy \| Reset your password` |
-| Change email address | `email_change.html` | `Xác nhận đổi email Fitsy \| Confirm your email change` |
-| Password changed (bật thông báo) | `password_changed_notification.html` | `Mật khẩu Fitsy vừa được đổi \| Your password was changed` |
-| Email address changed (bật thông báo) | `email_changed_notification.html` | `Email Fitsy vừa được đổi \| Your email was changed` |
+| Confirm sign up | `confirmation.html` | `{{ if eq .Data.lang "en" }}Verify your Fitsy email{{ else }}Xác minh email Fitsy{{ end }}` |
+| Reset password | `recovery.html` | `{{ if eq .Data.lang "en" }}Reset your Fitsy password{{ else }}Đặt lại mật khẩu Fitsy{{ end }}` |
+| Change email address | `email_change.html` | `{{ if eq .Data.lang "en" }}Confirm your Fitsy email change{{ else }}Xác nhận đổi email Fitsy{{ end }}` |
+| Password changed (bật thông báo) | `password_changed_notification.html` | `{{ if eq .Data.lang "en" }}Your Fitsy password was changed{{ else }}Mật khẩu Fitsy vừa được đổi{{ end }}` |
+| Email address changed (bật thông báo) | `email_changed_notification.html` | `{{ if eq .Data.lang "en" }}Your Fitsy email was changed{{ else }}Email Fitsy vừa được đổi{{ end }}` |
 
 - **Site URL** không có dấu `/` ở cuối, vì mẫu ghép thẳng `{{ .SiteURL }}/verify-email`.
 - Tắt theo dõi lượt bấm (click tracking) ở Brevo cho các email này để link không bị viết lại.

@@ -38,6 +38,8 @@ export interface AuthBackend {
   refresh?(refreshToken: string | null): Promise<AuthResult | null>
   /** everywhere: thu hồi mọi phiên của người dùng (L23), không chỉ phiên này. */
   logout(token: string | null, options?: { everywhere?: boolean }): MaybePromise<void>
+  /** Ngôn ngữ của email gửi cho tài khoản này (mẫu mail ở supabase/templates). */
+  updateMailLanguage?(userId: string, language: MailLanguage, token?: string | null): Promise<void>
   updateProfile?(userId: string, input: { displayName: string }, token?: string | null): Promise<PublicUser>
   changeEmail?(userId: string, input: { newEmail: string; password: string; language?: MailLanguage }, token?: string | null): Promise<PublicUser>
   changePassword?(userId: string, input: { currentPassword: string; newPassword: string; language?: MailLanguage }, token?: string | null): Promise<void>
