@@ -2,6 +2,9 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { HowItWorksSteps } from './HowItWorksSteps'
 import { LandingPage } from './LandingPage'
+import { setAppLanguage, setAppLanguageLive } from '../../i18n'
+
+vi.mock('../../i18n', async (importOriginal) => ({ ...await importOriginal<typeof import('../../i18n')>(), setAppLanguage: vi.fn() }))
 
 describe('HowItWorksSteps Component', () => {
   it('renders all 4 step cards with their details', () => {
@@ -129,16 +132,16 @@ describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
     fireEvent.click(within(nav).getByRole('button', { name: 'Tính năng' }))
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
   })
-  it('keeps the selected language when the landing page opens again', () => {
+  it('reloads the whole app in the selected language', () => {
     const page = render(<LandingPage onOpenAuth={vi.fn()} />)
     try {
       fireEvent.change(screen.getByLabelText('Ngôn ngữ'), { target: { value: 'en' } })
-      expect(screen.getByRole('heading', { name: 'From your wardrobe to your next outfit' })).toBeInTheDocument()
-      expect(document.documentElement.lang).toBe('en')
+      expect(setAppLanguage).toHaveBeenCalledWith('en')
       page.unmount()
+      setAppLanguageLive('en')
       render(<LandingPage onOpenAuth={vi.fn()} />)
+      expect(screen.getByRole('heading', { name: 'From your wardrobe to your next outfit' })).toBeInTheDocument()
       expect(screen.getByLabelText('Language')).toHaveValue('en')
-      expect(document.documentElement.lang).toBe('en')
-    } finally { window.localStorage.removeItem('fitsy:landing-language') }
+    } finally { setAppLanguageLive('vi') }
   })
 })

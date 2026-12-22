@@ -26,7 +26,8 @@ export interface AuthBackend {
   }): Promise<AuthResult>
   login(email: string, password: string): Promise<AuthResult>
   resendSignupConfirmation?(email: string): Promise<void>
-  requestPasswordReset?(email: string): Promise<void>
+  /** `language`: ngôn ngữ trang đang dùng, ưu tiên hơn ngôn ngữ đã lưu trong tài khoản. */
+  requestPasswordReset?(email: string, language?: MailLanguage): Promise<void>
   /** null: đổi email đang chờ xác nhận thêm ở hộp thư còn lại, chưa có phiên. */
   verifyEmailCode?(input: EmailCodeInput): Promise<AuthResult | null>
   resetPassword?(input: {

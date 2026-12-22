@@ -284,7 +284,7 @@
 
       "template": {
         "confirmation": { "subject": "{{ if eq .Data.lang \"en\" }}Verify your Fitsy email{{ else }}Xác minh email Fitsy{{ end }}", "content_path": "./supabase/templates/confirmation.html" },
-        "recovery": { "subject": "{{ if eq .Data.lang \"en\" }}Reset your Fitsy password{{ else }}Đặt lại mật khẩu Fitsy{{ end }}", "content_path": "./supabase/templates/recovery.html" },
+        "recovery": { "subject": "{{ if or (eq .RedirectTo (printf \"%s/reset-password?lang=en\" .SiteURL)) (and (eq .Data.lang \"en\") (ne .RedirectTo (printf \"%s/reset-password?lang=vi\" .SiteURL))) }}Reset your Fitsy password{{ else }}Đặt lại mật khẩu Fitsy{{ end }}", "content_path": "./supabase/templates/recovery.html" },
         "email_change": { "subject": "{{ if eq .Data.lang \"en\" }}Confirm your Fitsy email change{{ else }}Xác nhận đổi email Fitsy{{ end }}", "content_path": "./supabase/templates/email_change.html" }
       },
 
