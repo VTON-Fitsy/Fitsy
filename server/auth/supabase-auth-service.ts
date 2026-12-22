@@ -227,12 +227,13 @@ export class SupabaseAuthService implements AuthBackend {
     )
   }
 
-  async requestPasswordReset(emailInput: string): Promise<void> {
+  async requestPasswordReset(emailInput: string, language?: MailLanguage): Promise<void> {
     const email = emailInput.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       throw new AuthError(400, 'Email không hợp lệ.')
     }
-    const redirectTo = new URL('/reset-password', this.appBaseUrl).toString()
+    // Mẫu recovery đọc `lang` trong địa chỉ này: người chưa đăng nhập không cập nhật được ngôn ngữ của tài khoản.
+    const redirectTo = new URL('/reset-password' + (language ? '?lang=' + language : ''), this.appBaseUrl).toString()
     const { error } = await this.client.auth.resetPasswordForEmail(email, { redirectTo })
     if (!error) return
     console.error('[auth.reset] Supabase could not send the reset email', { code: error.code, status: error.status, message: error.message })

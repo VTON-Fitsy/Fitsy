@@ -208,7 +208,7 @@ Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ
 | Mục trong Supabase **Authentication → Emails** | File | Tiêu đề |
 | --- | --- | --- |
 | Confirm sign up | `confirmation.html` | `{{ if eq .Data.lang "en" }}Verify your Fitsy email{{ else }}Xác minh email Fitsy{{ end }}` |
-| Reset password | `recovery.html` | `{{ if eq .Data.lang "en" }}Reset your Fitsy password{{ else }}Đặt lại mật khẩu Fitsy{{ end }}` |
+| Reset password | `recovery.html` | `{{ if or (eq .RedirectTo (printf "%s/reset-password?lang=en" .SiteURL)) (and (eq .Data.lang "en") (ne .RedirectTo (printf "%s/reset-password?lang=vi" .SiteURL))) }}Reset your Fitsy password{{ else }}Đặt lại mật khẩu Fitsy{{ end }}` |
 | Change email address | `email_change.html` | `{{ if eq .Data.lang "en" }}Confirm your Fitsy email change{{ else }}Xác nhận đổi email Fitsy{{ end }}` |
 | Password changed (bật thông báo) | `password_changed_notification.html` | `{{ if eq .Data.lang "en" }}Your Fitsy password was changed{{ else }}Mật khẩu Fitsy vừa được đổi{{ end }}` |
 | Email address changed (bật thông báo) | `email_changed_notification.html` | `{{ if eq .Data.lang "en" }}Your Fitsy email was changed{{ else }}Email Fitsy vừa được đổi{{ end }}` |

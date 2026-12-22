@@ -82,6 +82,12 @@ describe('SupabaseAuthService', () => {
     await expect(service.requestPasswordReset('known@example.com')).resolves.toBeUndefined()
   })
 
+  it('sends the reset email in the language of the page that asked for it', async () => {
+    const { service, calls } = createService()
+    await service.requestPasswordReset('unknown@example.com', 'en')
+    expect(decodeURIComponent(calls.at(-1)!.path)).toContain('redirect_to=https://app.example.com/reset-password?lang=en')
+  })
+
   it('signs in with the code or link from an email and rejects a used one', async () => {
     const { service, calls } = createService()
     const byCode = await service.verifyEmailCode({ type: 'signup', email: ' Alice@Example.com ', code: '123456' })

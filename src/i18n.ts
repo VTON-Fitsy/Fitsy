@@ -18,9 +18,6 @@ export function loadEnglish(): Promise<void> {
   return englishRequest
 }
 
-/** Từ điển tiếng Anh đã sẵn sàng (đổi ngôn ngữ ngay, không phải chờ). */
-export const englishReady = () => english !== null
-
 /** Tải từ điển nếu ngôn ngữ đã lưu là tiếng Anh (gọi trước khi vẽ app). */
 export function prepareAppLanguage(): Promise<void> {
   return appLanguage() === 'en' ? loadEnglish() : Promise.resolve()
@@ -45,7 +42,7 @@ export function appLocale() {
   return appLanguage() === 'en' ? 'en-US' : 'vi-VN'
 }
 
-/** Đổi ngôn ngữ ngay trong trang (landing) mà không tải lại. */
+/** Lưu ngôn ngữ mà không tải lại trang; câu đã khai báo ở cấp module vẫn giữ ngôn ngữ cũ. */
 export function setAppLanguageLive(next: WardrobeLanguage) {
   current = next
   try { window.localStorage.setItem(webWardrobeLanguageKey, next) } catch { /* bỏ qua */ }

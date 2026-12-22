@@ -412,7 +412,7 @@ export function createAuthRouter(
     try {
       if (!auth.requestPasswordReset) throw new AuthError(501, 'Khôi phục mật khẩu chưa được bật ở môi trường này.')
       const email = typeof request.body.email === 'string' ? request.body.email : ''
-      await auth.requestPasswordReset(email)
+      await auth.requestPasswordReset(email, mailLanguage(request))
       // Luôn dùng thông báo chung để không tiết lộ email có tồn tại trong hệ thống hay không.
       response.status(202).json({
         message: 'Nếu email tồn tại, bạn sẽ nhận được liên kết đặt lại mật khẩu trong ít phút.',
