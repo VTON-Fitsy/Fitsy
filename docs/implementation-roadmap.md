@@ -32,7 +32,7 @@ Tài liệu này chuyển đặc tả sản phẩm thành phạm vi kỹ thuật
 
 - Kiểm thử end-to-end trên điện thoại cho onboarding, upload, thử đồ, bình chọn và đặt lại mật khẩu.
 - Đồng bộ cài đặt theme trên nhiều thiết bị nếu sản phẩm yêu cầu. Onboarding đã lưu theo tài khoản (migration 037); theme vẫn lưu trên thiết bị (`src/services/local-storage-keys.ts`), còn hồ sơ và quyền riêng tư lưu ở máy chủ.
-- Chạy toàn bộ migration trong `supabase/migrations/` (hiện 001 đến 042) trên Supabase trước khi deploy bản hiện tại; `/api/health` trả 503 khi thiếu cột bắt buộc (`server/storage/schema-check.ts`).
+- Chạy toàn bộ migration trong `supabase/migrations/` (hiện 001 đến 043) trên Supabase trước khi deploy bản hiện tại; `/api/health` trả 503 khi thiếu cột bắt buộc (`server/storage/schema-check.ts`).
 - Google Play Billing / App Store in-app purchase trước khi đưa app mobile lên cửa hàng. Chưa làm: bản store (`EXPO_PUBLIC_BILLING_MODE=store`) chỉ hiển thị quyền lợi, `/api/billing/providers` trả danh sách rỗng cho bản store, chưa có luồng mua trong app.
 - Theo dõi lỗi không chứa ảnh, token hoặc thông tin nhạy cảm. Đã có Sentry ở server, web và mobile; cần tiếp tục rà soát dữ liệu gửi đi.
 

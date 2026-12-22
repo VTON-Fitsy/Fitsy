@@ -122,28 +122,48 @@ const authRedirect = Linking.createURL('auth-callback');
 
 type HandoffSession = { accessToken: string; refreshToken: string };
 
-/** Đổi mã dùng một lần của máy chủ lấy phiên Supabase rồi lưu phiên đó. */
-const claimHandoffSession = async (code: string, provider?: SocialProvider) => {
-  if (consumedCodes.has(code)) return;
-  consumedCodes.add(code);
+const postOAuth = async <T,>(path: string, body: Record<string, string>, provider?: SocialProvider): Promise<T> => {
   // Máy chủ ngủ cần tới ~60 giây để thức; quá thời gian thì báo lỗi thay vì treo màn xác minh.
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 75_000);
-  let session: HandoffSession;
   try {
-    const response = await fetch(apiBaseUrl + '/api/auth/oauth/session', {
+    const response = await fetch(apiBaseUrl + '/api/auth/oauth/' + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Fitting-Room-Request': '1' },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error('handoff_failed');
-    session = await response.json() as HandoffSession;
+    if (!response.ok) throw new Error('oauth_failed');
+    return await response.json() as T;
   } catch {
     throw new Error(socialFailure(provider));
   } finally {
     clearTimeout(timer);
   }
+};
+
+/** Lưu trong máy vì Android có thể tắt app khi đang mở trình duyệt đăng nhập. */
+const PENDING_SIGN_IN_KEY = 'fitsy.pending-sign-in';
+const PENDING_SIGN_IN_TTL_MS = 12 * 60_000;
+const readPendingSignIn = async () => {
+  const raw = await authStorage.getItem(PENDING_SIGN_IN_KEY).catch(() => null);
+  if (!raw) return null;
+  try {
+    const saved = JSON.parse(raw) as { claimSecret?: string; at?: number };
+    return typeof saved.at === 'number' && Date.now() - saved.at < PENDING_SIGN_IN_TTL_MS ? saved.claimSecret ?? null : null;
+  } catch {
+    return null;
+  }
+};
+
+/** Đổi mã dùng một lần của máy chủ lấy phiên, chỉ khi chính app này đã bắt đầu lượt đăng nhập đó. */
+const claimHandoffSession = async (code: string, provider?: SocialProvider) => {
+  if (consumedCodes.has(code)) return;
+  consumedCodes.add(code);
+  const claimSecret = await readPendingSignIn();
+  if (!claimSecret) throw new Error(socialFailure(provider));
+  const session = await postOAuth<HandoffSession>('session', { code, claimSecret }, provider);
+  await authStorage.removeItem(PENDING_SIGN_IN_KEY).catch(() => undefined);
   const { error } = await supabase.auth.setSession({ access_token: session.accessToken, refresh_token: session.refreshToken });
   if (error) throw new Error(socialFailure(provider));
 };
@@ -264,17 +284,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
 
       const hash = url.includes('#') ? new URLSearchParams(url.split('#')[1]) : null;
-      const accessToken = hash?.get('access_token');
-      const refreshToken = hash?.get('refresh_token');
-      if (hash?.get('type') === 'recovery') setRecoveryMode(true);
-      if (accessToken && refreshToken) {
-        const { error } = await supabase.auth.setSession({
-          access_token: accessToken,
-          refresh_token: refreshToken,
-        });
-        if (error) setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
-      } else if (isRecovery) {
+      if (isRecovery || hash?.get('type') === 'recovery') {
         setLinkError(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
+      } else if (hash?.has('access_token')) {
+        // Không đăng nhập bằng token nằm sẵn trong link: ai cũng tạo được link chứa phiên của họ.
+        setLinkError(t('Email đã được xác minh. Hãy đăng nhập để tiếp tục.'));
       } else if (path === 'auth-callback') {
         // Mở màn xác minh mà liên kết không có mã nào dùng được.
         setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
@@ -346,10 +360,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
     signInWithProvider: async (provider) => {
       setLinkError(null);
-      // Mở trang đăng nhập của chính máy chủ Fitsy: Google hiện tên miền Fitsy,
-      // không phải địa chỉ project Supabase.
-      const startUrl = `${apiBaseUrl}/api/auth/oauth/${provider}?client=mobile&redirect=${encodeURIComponent(authRedirect)}`;
-      const result = await WebBrowser.openAuthSessionAsync(startUrl, authRedirect);
+      const { url, claimSecret } = await postOAuth<{ url: string; claimSecret: string }>(`${provider}/mobile`, { redirect: authRedirect }, provider);
+      await authStorage.setItem(PENDING_SIGN_IN_KEY, JSON.stringify({ claimSecret, at: Date.now() }));
+      const result = await WebBrowser.openAuthSessionAsync(url, authRedirect);
       if (result.type !== 'success') return 'cancelled';
       const params = Linking.parse(result.url).queryParams ?? {};
       if (params.auth_error === `${provider}_cancelled`) return 'cancelled';

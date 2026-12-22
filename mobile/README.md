@@ -20,7 +20,7 @@ Người dùng xoá tài khoản trong **Cài đặt → Dữ liệu → Xóa t�
 
 Trong Supabase Authentication, thêm `fitsy://auth-callback` và `fitsy://reset-password` vào Redirect URLs để liên kết xác minh email và đặt lại mật khẩu mở lại ứng dụng.
 
-Nút **Tiếp tục với Google** chỉ hiện khi backend có `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` (xem README gốc). App mở `EXPO_PUBLIC_API_URL/api/auth/oauth/google?client=mobile&redirect=…` trong trình duyệt, backend làm việc với Google rồi trả về `fitsy://auth-callback?fitsy_code=…`. Khi chạy bằng Expo Go, địa chỉ quay về là `exp://…/--/auth-callback`: thêm địa chỉ đó (hoặc `exp://*`) vào `MOBILE_AUTH_REDIRECT_URLS` của backend; app tự lấy địa chỉ quay về bằng `Linking.createURL('auth-callback')` (`src/providers/auth-provider.tsx`) nên không cần sửa code.
+Nút **Tiếp tục với Google** chỉ hiện khi backend có `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` (xem README gốc). App gọi `POST EXPO_PUBLIC_API_URL/api/auth/oauth/google/mobile` rồi mở `url` nhận được trong trình duyệt, backend làm việc với Google rồi trả về `fitsy://auth-callback?fitsy_code=…`. Khi chạy bằng Expo Go, địa chỉ quay về là `exp://…/--/auth-callback`: thêm địa chỉ đó (hoặc `exp://*`) vào `MOBILE_AUTH_REDIRECT_URLS` của backend; app tự lấy địa chỉ quay về bằng `Linking.createURL('auth-callback')` (`src/providers/auth-provider.tsx`) nên không cần sửa code.
 
 ## Kiểm tra
 

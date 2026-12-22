@@ -118,7 +118,7 @@ export function createGarmentRouter(
     windowMs: runtimeConfig.aiRequestWindowMs,
     namespace: 'ai.extract.user',
     store: rateLimits,
-    key: (request) => `${request.authUser.id}:${request.ip ?? 'unknown'}`,
+    key: (request) => request.authUser.id,
   })
   // Phân tích lại thuộc tính đồ cũ: miễn phí cho người dùng (chỉ đọc ảnh, không tạo ảnh), giới hạn riêng.
   const tagRateLimit = createFixedWindowRateLimit({
