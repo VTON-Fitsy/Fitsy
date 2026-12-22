@@ -182,7 +182,7 @@ export function createSocialRouter(
         recipientIds:parseIds(req.body?.recipientIds),
       })
       // Hai lượt gửi cùng mã chạy cùng lúc: lượt sau không tạo bài, ảnh vừa lưu của nó là ảnh thừa.
-      const published = await publishedUrls().catch(() => [])
+      const published = await publishedUrls().catch((): string[] => [])
       if (!published.length || published.includes(imageUrls[0]!)) savedKeys.length = 0
       else await discardImages(cleanup, savedKeys.splice(0), 'post_upload_duplicate')
       res.json(await out(updated))
