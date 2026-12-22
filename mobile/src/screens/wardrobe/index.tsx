@@ -8,7 +8,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { BottomSheet } from '@/components/bottom-sheet';
+import { BottomSheet, HeroAnchor } from '@/components/bottom-sheet';
+import type { Rect } from '@/utils/measure-rect';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
@@ -694,16 +695,11 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
                 </View>
               </View>
             </PressableScale>
-          : <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={t('Sửa outfit')}
-              onPress={() => outfitSheet.show(entry.item)}
-              style={{ width: itemWidth, gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
-              <OutfitAngles compact front={entry.item.frontImageUrl} back={entry.item.backImageUrl}/>
-              <View style={{ paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
-                <AppText variant="headline" numberOfLines={1}>{(entry.item.title ?? localTitles?.[entry.item.id]) || (entry.item.backImageUrl ? t('Bộ đồ hai góc') : t('Bộ đồ góc trước'))}</AppText>
-              </View>
-            </PressableScale>}
+          : <OutfitCard
+              outfit={entry.item}
+              width={itemWidth}
+              title={(entry.item.title ?? localTitles?.[entry.item.id]) || (entry.item.backImageUrl ? t('Bộ đồ hai góc') : t('Bộ đồ góc trước'))}
+              onOpen={(node) => outfitSheet.show(entry.item, node)}/>}
         </Animated.View>}
       />
 
@@ -755,6 +751,7 @@ function WardrobeCatalog({ fixedMode }: { fixedMode?: CatalogMode }) {
         key={outfitSheet.item.id}
         outfit={outfitSheet.item}
         visible={outfitSheet.visible}
+        origin={outfitSheet.origin}
         title={outfitItems.find(item => item.id === outfitSheet.item?.id)?.title ?? outfitSheet.item.title ?? localTitles?.[outfitSheet.item.id] ?? ''}
         policy={policies.find((policy) => policy.outfitId === outfitSheet.item?.id)}
         garments={garmentItems}
@@ -974,11 +971,33 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
   </BottomSheet>;
 }
 
-function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, garments, onClose, onClosed, onDone }: {
+function OutfitCard({ outfit, width, title, onOpen }: { outfit: SavedOutfit; width: number; title: string; onOpen: (node: View | null) => void }) {
+  const colors = useColors();
+  const imageRef = useRef<View>(null);
+  return <PressableScale
+    accessibilityRole="button"
+    accessibilityLabel={t('Sửa outfit')}
+    onPress={() => onOpen(imageRef.current)}
+    style={{ width, gap: spacing.sm, padding: spacing.sm, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
+    <View ref={imageRef} collapsable={false}>
+      <OutfitAngles compact front={outfit.frontImageUrl} back={outfit.backImageUrl}/>
+    </View>
+    <View style={{ paddingHorizontal: spacing.xs, paddingBottom: spacing.xs }}>
+      <AppText variant="headline" numberOfLines={1}>{title}</AppText>
+    </View>
+  </PressableScale>;
+}
+
+/** Tỉ lệ ảnh outfit máy chủ tạo (4:5). */
+const OUTFIT_ASPECT = 4 / 5;
+
+function OutfitEditor({ outfit, visible, origin, title: initialTitle, policy, social, garments, onClose, onClosed, onDone }: {
   outfit: SavedOutfit;
   /** Tủ đồ đang có, để hiện danh sách đồ đã phối trong outfit. */
   garments: Garment[];
   visible: boolean;
+  /** Khung ảnh của thẻ vừa chạm, để ảnh phóng ra từ đó. */
+  origin: Rect | null;
   onClosed: () => void;
   title: string;
   policy: OutfitPolicy | undefined;
@@ -1057,10 +1076,13 @@ function OutfitEditor({ outfit, visible, title: initialTitle, policy, social, ga
     if (postId) router.push(kocPostHref(postId));
   };
 
-  return <BottomSheet visible={visible} title={t('Sửa outfit')} onClose={onClose} onClosed={handleClosed} dismissable={!busy}>
+  return <BottomSheet visible={visible} title={t('Sửa outfit')} onClose={onClose} onClosed={handleClosed} dismissable={!busy}
+    hero={origin ? { source: protectedImageSource(outfit.frontImageUrl, session?.access_token, 320), from: origin, aspect: OUTFIT_ASPECT } : null}>
     <ImageViewerModal uri={viewing} title="Outfit" onClose={() => setViewing(null)}/>
-    <View style={{ width: '100%', alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xs }}>
-      <OutfitAngles front={outfit.frontImageUrl} back={outfit.backImageUrl} maxHeight={Math.round(windowHeight * 0.45)} onPressImage={(uri) => setViewing(uri)}/>
+    <View style={{ width: '100%', paddingVertical: spacing.xs }}>
+      <HeroAnchor image={{ aspect: OUTFIT_ASPECT, maxHeight: Math.round(windowHeight * 0.45) }}>
+        <OutfitAngles front={outfit.frontImageUrl} back={outfit.backImageUrl} maxHeight={Math.round(windowHeight * 0.45)} onPressImage={(uri) => setViewing(uri)}/>
+      </HeroAnchor>
     </View>
     <AppText variant="caption">{outfit.garmentIds.length + (outfit.kocItems?.length ?? 0)}{' '}{t('món ·')}{' '}{new Date(outfit.createdAt).toLocaleDateString(appLocale())}</AppText>
     <OutfitGarmentList garmentIds={outfit.garmentIds} kocItems={outfit.kocItems} garments={garments} accessToken={session?.access_token}/>

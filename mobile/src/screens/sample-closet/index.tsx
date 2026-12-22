@@ -3,11 +3,11 @@ import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, View, useWindowDimensions } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
-import { BottomSheet } from '@/components/bottom-sheet';
+import { BottomSheet, HeroAnchor } from '@/components/bottom-sheet';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
@@ -23,8 +23,8 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment, GarmentCategory } from '@/types/api';
 import { t } from '@/i18n';
 import {
-  ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
-  sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem,
+  ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
+  sampleLookCollectionsOf, sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem, type SampleLookGroup,
 } from '../../../../src/shared/sample-closet/catalog';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
 
@@ -61,6 +61,7 @@ export function SampleClosetScreen() {
   const [adding, setAdding] = useState<string | null>(null);
   const [added, setAdded] = useState<Set<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
   const lookSheet = useSheetItem<string>();
   const columns = width >= 700 ? 3 : 2;
   const itemWidth = Math.floor((width - spacing.md * 2 - spacing.md * (columns - 1)) / columns);
@@ -104,12 +105,33 @@ export function SampleClosetScreen() {
 
   const wearLook = (id: string) => {
     haptic.success();
-    lookSheet.hide();
+    lookSheet.leave();
     router.navigate({ pathname: '/(tabs)/home', params: { sampleLook: id } } as Href);
   };
 
-  const tabs = [{ id: LOOKS, label: t('Bộ phối sẵn') }, ...SAMPLE_CLOSET_PACKS.map((pack) => ({ id: pack.id, label: pack.label[language] }))];
-  const collections = [{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả') }, ...SAMPLE_LOOK_COLLECTIONS.map((collection) => ({ id: collection.id, label: collection.label[language] }))];
+  const lookOptions = (group: SampleLookGroup) => sampleLookCollectionsOf(group)
+    .map((collection) => ({ id: collection.id, label: collection.label[language], count: sampleLooksOf(collection.id).length }));
+  const filterSections: { id: string; label?: string; options: { id: string; label: string; count: number }[] }[] = tab === LOOKS
+    ? [
+        { id: 'all', options: [{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả'), count: sampleLooksOf(ALL_LOOK_COLLECTIONS).length }] },
+        { id: 'men', label: t('Nam'), options: lookOptions('men') },
+        { id: 'women', label: t('Nữ'), options: lookOptions('women') },
+        { id: 'style', label: t('Phong cách'), options: lookOptions('style') },
+      ]
+    : [{ id: 'packs', options: SAMPLE_CLOSET_PACKS.map((pack) => ({ id: pack.id, label: pack.label[language], count: sampleItemsOfPack(pack.id).length })) }];
+  const filterValue = tab === LOOKS ? lookCollection : tab;
+  const filterLabel = filterSections.flatMap((section) => section.options).find((option) => option.id === filterValue)?.label ?? '';
+  const segments = [
+    { id: LOOKS, label: t('Bộ phối sẵn'), active: tab === LOOKS },
+    { id: SAMPLE_CLOSET_PACKS[0]!.id, label: t('Món lẻ'), active: tab !== LOOKS },
+  ];
+  const pickFilter = (id: string) => {
+    haptic.select();
+    if (tab === LOOKS) setLookCollection(id); else setTab(id);
+    setError(null);
+    setPage(1);
+    setFilterOpen(false);
+  };
 
   return (
     <View style={{ flex: 1 }}>
@@ -133,48 +155,35 @@ export function SampleClosetScreen() {
         contentContainerStyle={{ paddingHorizontal: spacing.md, paddingBottom: spacing.xl, gap: spacing.md }}
         columnWrapperStyle={{ gap: spacing.md }}
         ListHeaderComponent={<View style={{ gap: spacing.sm, marginBottom: spacing.xs }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.xs }}>
-            {tabs.map((entry) => {
-              const active = tab === entry.id;
-              return <PressableScale
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm }}>
+            <View accessibilityRole="tablist" style={{ flexDirection: 'row', padding: 4, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}>
+              {segments.map((entry) => <PressableScale
                 key={entry.id}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => { if (!active) haptic.select(); setTab(entry.id); setError(null); setPage(1); }}
-                scaleTo={0.94}
-                style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.primary : colors.surface }}>
-                <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{entry.label}</AppText>
-              </PressableScale>;
-            })}
-          </ScrollView>
-          {tab === LOOKS && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
-            {collections.map((entry) => {
-              const active = lookCollection === entry.id;
-              return <PressableScale
-                key={entry.id}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => { if (!active) haptic.select(); setLookCollection(entry.id); setPage(1); }}
-                scaleTo={0.94}
-                style={{ minHeight: 36, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.full, backgroundColor: active ? colors.groupedBackground : 'transparent' }}>
-                <AppText selectable={false} variant="caption" style={{ color: active ? brand.primary : colors.secondaryLabel, fontWeight: active ? '700' : '600' }}>{entry.label}</AppText>
-              </PressableScale>;
-            })}
-          </ScrollView>}
+                accessibilityState={{ selected: entry.active }}
+                onPress={() => { if (entry.active) return; haptic.select(); setTab(entry.id); setError(null); setPage(1); }}
+                scaleTo={0.96}
+                style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: spacing.sm + 4, borderRadius: radius.full, backgroundColor: entry.active ? brand.primary : 'transparent' }}>
+                <AppText selectable={false} variant="caption" style={{ color: entry.active ? colors.onBrand : colors.label, fontWeight: '700' }}>{entry.label}</AppText>
+              </PressableScale>)}
+            </View>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel={t('Lọc: {0}', filterLabel)}
+              onPress={() => { haptic.select(); setFilterOpen(true); }}
+              scaleTo={0.96}
+              style={{ flexShrink: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.sm + 6, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
+              <AppIcon name="filter" size={18} color={brand.primary}/>
+              <AppText selectable={false} variant="caption" numberOfLines={1} style={{ flexShrink: 1, color: colors.label, fontWeight: '700' }}>{filterLabel}</AppText>
+            </PressableScale>
+          </View>
           {tab === LOOKS && <AppText variant="subhead" style={{ color: colors.secondaryLabel }}>
             {t('Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.')}
           </AppText>}
           {error && <Notice tone="error" text={error} onDismiss={() => setError(null)}/>}
         </View>}
         renderItem={({ item: entry }) => entry.kind === 'look'
-          ? <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={t('Xem bộ phối sẵn {0}', sampleLookName(entry.id, language))}
-              onPress={() => { haptic.select(); lookSheet.show(entry.id); }}
-              style={{ width: itemWidth, padding: spacing.sm, gap: spacing.xs, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
-              <Image source={{ uri: sampleUri(sampleLookImagePath(entry.id)) }} recyclingKey={entry.id} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={200}/>
-              <AppText variant="headline" numberOfLines={1} style={{ paddingHorizontal: spacing.xs }}>{sampleLookName(entry.id, language)}</AppText>
-            </PressableScale>
+          ? <SampleLookCard id={entry.id} width={itemWidth} name={sampleLookName(entry.id, language)} onOpen={(node) => { haptic.select(); lookSheet.show(entry.id, node); }}/>
           : <SampleItemCard
               item={entry.item}
               width={itemWidth}
@@ -187,8 +196,30 @@ export function SampleClosetScreen() {
             />}
       />
 
-      <BottomSheet visible={lookSheet.visible} title={lookSheet.item ? sampleLookName(lookSheet.item, language) : ''} onClose={lookSheet.hide} onClosed={lookSheet.clear}>
-        {lookSheet.item && <Image source={{ uri: sampleUri(sampleLookImagePath(lookSheet.item)) }} style={{ width: '100%', height: 380, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }} contentFit="contain"/>}
+      <BottomSheet visible={filterOpen} title={tab === LOOKS ? t('Bộ phối sẵn') : t('Món lẻ')} onClose={() => setFilterOpen(false)}>
+        {filterSections.map((section) => <View key={section.id} style={{ gap: spacing.sm }}>
+          {section.label && <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700' }}>{section.label}</AppText>}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {section.options.map((option) => {
+              const active = option.id === filterValue;
+              return <PressableScale
+                key={option.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => pickFilter(option.id)}
+                scaleTo={0.96}
+                style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.md, borderRadius: radius.full, backgroundColor: active ? brand.primary : colors.surface }}>
+                <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{option.label}</AppText>
+                <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.secondaryLabel }}>{option.count}</AppText>
+              </PressableScale>;
+            })}
+          </View>
+        </View>)}
+      </BottomSheet>
+
+      <BottomSheet visible={lookSheet.visible} title={lookSheet.item ? sampleLookName(lookSheet.item, language) : ''} onClose={lookSheet.hide} onClosed={lookSheet.clear}
+        hero={lookSheet.item && lookSheet.origin ? { source: { uri: sampleUri(sampleLookImagePath(lookSheet.item)) }, from: lookSheet.origin, aspect: 1 } : null}>
+        {lookSheet.item && <HeroAnchor><Image source={{ uri: sampleUri(sampleLookImagePath(lookSheet.item)) }} style={{ width: '100%', height: 380, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }} contentFit="contain"/></HeroAnchor>}
         <AppText variant="subhead" style={{ color: colors.secondaryLabel }}>
           {t('Mặc thử cả bộ (áo, quần/váy, giày, phụ kiện) lên ảnh của bạn. Tạo ảnh trừ 1 lượt như bình thường.')}
         </AppText>
@@ -196,6 +227,21 @@ export function SampleClosetScreen() {
       </BottomSheet>
     </View>
   );
+}
+
+function SampleLookCard({ id, width, name, onOpen }: { id: string; width: number; name: string; onOpen: (node: View | null) => void }) {
+  const colors = useColors();
+  const imageRef = useRef<View>(null);
+  return <PressableScale
+    accessibilityRole="button"
+    accessibilityLabel={t('Xem bộ phối sẵn {0}', name)}
+    onPress={() => onOpen(imageRef.current)}
+    style={{ width, padding: spacing.sm, gap: spacing.xs, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
+    <View ref={imageRef} collapsable={false}>
+      <Image source={{ uri: sampleUri(sampleLookImagePath(id)) }} recyclingKey={id} style={{ width: '100%', aspectRatio: 4 / 5, borderRadius: radius.lg, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={200}/>
+    </View>
+    <AppText variant="headline" numberOfLines={1} style={{ paddingHorizontal: spacing.xs }}>{name}</AppText>
+  </PressableScale>;
 }
 
 function SampleItemCard({ item, width, label, name, added, busy, disabled, onAdd }: {

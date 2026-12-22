@@ -9,6 +9,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { Celebrate } from '@/components/celebrate';
 import { BottomSheet } from '@/components/bottom-sheet';
 import { Notice } from '@/components/notice';
 import { KocInspirationLink } from '@/components/outfit-garment-list';
@@ -385,6 +386,13 @@ function ResultCard({ poll, serverNow, clockOffset, owner = false, focused = fal
   const ended = poll.closed || poll.expiresAt <= serverNow;
   // Theo giờ máy thì đã hết hạn nhưng máy chủ chưa báo kết thúc: đang chờ dữ liệu mới.
   const awaitingResult = ended && !poll.closed && !owner && !poll.myVote;
+  // Ăn mừng khi bình chọn vừa chốt ngay trước mắt, vừa lưu bộ chính thức, hoặc mở từ thông báo kết quả.
+  const [seen, setSeen] = useState({ ended, winnerId: poll.winnerId });
+  const [celebration, setCelebration] = useState(focused && ended && leader > 0 ? 1 : 0);
+  if (seen.ended !== ended || seen.winnerId !== poll.winnerId) {
+    setSeen({ ended, winnerId: poll.winnerId });
+    if (leader > 0 && ((ended && !seen.ended) || (poll.winnerId && poll.winnerId !== seen.winnerId))) setCelebration((count) => count + 1);
+  }
   return <Animated.View layout={LinearTransition.duration(200)} style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, borderWidth: focused ? 2 : 0, borderColor: brand.accent }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View style={{ flex: 1, gap: 2 }}>
@@ -411,8 +419,10 @@ function ResultCard({ poll, serverNow, clockOffset, owner = false, focused = fal
           const leading = counts[index]! === leader && leader > 0;
           const voters = poll.votes.filter((item) => item.outfitId === outfit.id).map((item) => item.user);
           const mine = poll.myVote === outfit.id;
-          return <View key={outfit.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
-            <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 160)} style={{ width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+          return <View key={outfit.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, zIndex: leading ? 1 : 0 }}>
+            <Celebrate trigger={leading && (!poll.winnerId || poll.winnerId === outfit.id) ? celebration : 0} reach={60} delay={250}>
+              <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 160)} style={{ width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+            </Celebrate>
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                 <AppText variant="caption" style={{ flex: 1, color: colors.label, fontWeight: leading ? '800' : '500' }}>{t('Bộ')}{' '}{index + 1}{leading ? ' 👑' : ''}{mine ? t(' · bạn chọn') : ''}{poll.winnerId === outfit.id ? ' · 🏆 ' + t('Chính thức') : ''}

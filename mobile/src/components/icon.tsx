@@ -15,6 +15,7 @@ const icons = {
   sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   plus: { ios: 'plus', android: 'add', web: 'add' },
   photo: { ios: 'person.crop.rectangle', android: 'add_photo_alternate', web: 'add_photo_alternate' },
+  filter: { ios: 'slider.horizontal.3', android: 'tune', web: 'tune' },
   search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   edit: { ios: 'pencil', android: 'edit', web: 'edit' },

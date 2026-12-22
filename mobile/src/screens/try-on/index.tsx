@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Image } from 'expo-image';
+import { Image, type ImageProps } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import { AppButton } from '@/components/app-button';
 import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
 import { DotMatrixRingLoader } from '@/components/dot-matrix-ring-loader';
+import { FLY_MS, useFlyToTray } from '@/components/fly-to-tray';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
 import { PressableScale } from '@/components/pressable-scale';
@@ -138,6 +139,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   // Ảnh trước khi có kết quả mới: phủ lên rồi bị "quét" đi để lộ outfit mới.
   const [revealFrom, setRevealFrom] = useState<string | null>(null);
   const clearReveal = useCallback(() => setRevealFrom(null), []);
+  const { rootRef, trayRef, counterRef, counterStyle, fly, layer: flyLayer } = useFlyToTray();
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const [search, setSearch] = useState('');
@@ -509,13 +511,14 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     haptic.warning();
     setNotice({ tone: 'info', text: t('Tối đa ') + maxSelected + t(' món mỗi lần phối') + (kocCount > 0 ? t(', tính cả món từ bài KOC.') : '.') });
   };
-  const toggle = (id: string) => {
+  // Trả về true khi món vừa được thêm (để chạy hiệu ứng bay vào khung).
+  const toggle = (id: string): boolean => {
     let available = selected.filter((itemId) => garmentItems.some((item) => item.id === itemId));
     if (available.includes(id)) {
       setNotice(null);
       haptic.select();
       setSelected(available.filter((item) => item !== id));
-      return;
+      return false;
     }
     // Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia (kể cả món KOC).
     const category = categoryOfGarment(id);
@@ -525,7 +528,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     available = available.filter((itemId) => !replaced.includes(itemId));
     if (available.length + kocCount - replacedKoc.length >= maxSelected) {
       capNotice();
-      return;
+      return false;
     }
     haptic.select();
     setNotice(replaced.length + replacedKoc.length > 0 ? { tone: 'info', text: conflictNotice(category) } : null);
@@ -533,25 +536,27 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       setKocSelected(kocSelectedItems.filter((item) => !replacedKoc.includes(item)).map((item) => item.position));
     }
     setSelected([...available, id]);
+    return true;
   };
-  const toggleKoc = (item: KocTrayItem) => {
+  const toggleKoc = (item: KocTrayItem): boolean => {
     if (kocSelectedItems.includes(item)) {
       setNotice(null);
       haptic.select();
       setKocSelected(kocSelectedItems.filter((entry) => entry !== item).map((entry) => entry.position));
-      return;
+      return false;
     }
     const conflicts = conflictsOf(item.category);
     const replaced = selectedGarmentIds.filter((id) => inConflicts(conflicts, categoryOfGarment(id)));
     const keptKoc = kocSelectedItems.filter((entry) => !inConflicts(conflicts, entry.category));
     if (selectedGarmentIds.length - replaced.length + keptKoc.length >= maxSelected) {
       capNotice();
-      return;
+      return false;
     }
     haptic.select();
     setNotice(replaced.length + kocCount - keptKoc.length > 0 ? { tone: 'info', text: conflictNotice(item.category) } : null);
     if (replaced.length > 0) setSelected(selectedGarmentIds.filter((id) => !replaced.includes(id)));
     setKocSelected([...keptKoc.map((entry) => entry.position), item.position]);
+    return true;
   };
   const dismissKocTray = () => {
     haptic.select();
@@ -597,7 +602,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       name: item.label || item.product.title,
       imageUrl: item.product.imageUrl,
       koc: true,
-      onRemove: () => toggleKoc(item),
+      onRemove: () => { toggleKoc(item); },
     })),
     ...(sampleLook ? [{
       key: 'sample-look',
@@ -626,16 +631,16 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
 
   // Thứ tự theo bản vẽ Figma: ảnh + món đã chọn (có kết quả thì nút tạo góc sau), tùy chọn ảnh, ô đồng ý,
   // thẻ ảnh của bạn, gợi ý thời tiết, chọn đồ. Nút Tạo được ghim ở đáy màn, luôn thấy được.
-  return <View style={{ flex: 1, backgroundColor: colors.background }}>
+  return <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: colors.background }}>
   <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEventThrottle={16} onScroll={onChromeScroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <View style={{ width: '36%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm }}>
+      <View ref={trayRef} collapsable={false} style={{ width: '36%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm }}>
         {previewEntries.length === 0
           ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn món đồ')} onPress={onOpenWardrobe} style={({ pressed }) => ({ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="plus" size={22} color={brand.primary}/>
               <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Chọn đồ bên dưới')}</AppText>
             </Pressable>
-          : previewEntries.map((item) => <Animated.View key={item.key} entering={ZoomIn.duration(220)} exiting={ZoomOut.duration(160)} layout={LinearTransition.springify().damping(18).stiffness(180)} style={{ width: gridSelected ? '47%' : '100%', aspectRatio: 1, borderRadius: gridSelected ? radius.md : radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
+          : previewEntries.map((item) => <Animated.View key={item.key} entering={ZoomIn.springify().damping(11).stiffness(190).delay(FLY_MS - 100)} exiting={ZoomOut.duration(160)} layout={LinearTransition.springify().damping(18).stiffness(180)} style={{ width: gridSelected ? '47%' : '100%', aspectRatio: 1, borderRadius: gridSelected ? radius.md : radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
               <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} accessibilityLabel={item.koc ? item.name + t(', từ bài KOC') : item.name} style={{ flex: 1, margin: gridSelected ? spacing.xs : spacing.sm }} contentFit="contain"/>
               <RemoveBadge name={item.name} onPress={item.onRemove} small={gridSelected}/>
               {item.koc && <View style={{ position: 'absolute', bottom: gridSelected ? 3 : 6, left: gridSelected ? 3 : 6, paddingHorizontal: gridSelected ? 4 : 6, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}><AppText variant="caption" style={{ fontSize: gridSelected ? 9 : 11, fontWeight: '700', color: brand.primary }}>KOC</AppText></View>}
@@ -765,7 +770,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       selected={kocSelectedItems}
       credit={creditInspiration}
       accessToken={session?.access_token}
-      onToggle={toggleKoc}
+      onToggle={(item, node, source) => { if (toggleKoc(item)) void fly(node, source); }}
       onCredit={() => setCreditInspiration((value) => !value)}
       onDismiss={dismissKocTray}
       onRetry={() => void kocPost.refetch()}
@@ -776,7 +781,9 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           <AppText variant="headline">{t('Chọn món đồ')}</AppText>
           {garmentItems.length >= 2 && <AppText variant="caption">{t('Lắc máy để phối ngẫu nhiên')}</AppText>}
         </View>
-        <AppText variant="caption" accessibilityLabel={t('Đã chọn ') + totalSelected + t(' trên ') + maxSelected + t(' món')} style={{ fontVariant: ['tabular-nums'], ...(totalSelected > maxSelected ? { color: colors.destructive, fontWeight: '700' } : null) }}>{totalSelected}/{maxSelected}</AppText>
+        <Animated.View ref={counterRef} style={counterStyle}>
+          <AppText variant="caption" accessibilityLabel={t('Đã chọn ') + totalSelected + t(' trên ') + maxSelected + t(' món')} style={{ fontVariant: ['tabular-nums'], ...(totalSelected > maxSelected ? { color: colors.destructive, fontWeight: '700' } : null) }}>{totalSelected}/{maxSelected}</AppText>
+        </Animated.View>
         {garmentItems.length > 0 && <Pressable
           accessibilityRole="button"
           accessibilityLabel={searchOpen ? t('Đóng tìm kiếm') : t('Tìm món đồ')}
@@ -836,11 +843,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
             contentContainerStyle={{ gap: spacing.sm, paddingVertical: 2 }}
             renderItem={({ item }) => {
               const active = selected.includes(item.id);
-              return <PressableScale accessibilityRole="checkbox" accessibilityLabel={item.name} accessibilityState={{ checked: active }} onPress={() => toggle(item.id)} scaleTo={0.94} style={{ width: GARMENT_CARD_WIDTH, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.primary : 'transparent', backgroundColor: colors.surface }}>
-                <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="contain" transition={180}/>
-                <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, color: active ? brand.primary : colors.secondaryLabel, fontWeight: active ? '700' : '500' }}>{item.name}</AppText>
-                {active && <CheckBadge animated/>}
-              </PressableScale>;
+              const source = protectedImageSource(item.frontProcessedUrl, session?.access_token, 320);
+              return <GarmentPickCard name={item.name} source={source} active={active} onPress={(node) => { if (toggle(item.id)) void fly(node, source); }}/>;
             }}
             ListFooterComponent={!searchTerm && garments.hasNextPage ? <Pressable accessibilityRole="button" onPress={() => void garments.fetchNextPage()} disabled={garments.isFetchingNextPage} style={{ width: GARMENT_CARD_WIDTH, height: '100%', alignItems: 'center', justifyContent: 'center', padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}><AppText variant="headline" style={{ textAlign: 'center', color: brand.primary }}>{garments.isFetchingNextPage ? t('Đang tải…') : t('Tải thêm')}</AppText></Pressable> : undefined}
           />}
@@ -868,6 +872,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         </Pressable>
       </View>}
   </View>
+  {flyLayer}
   </View>;
 }
 
@@ -886,7 +891,7 @@ function KocTray({ kocName, loading, error, items, unavailableCount, selected, c
   selected: KocTrayItem[];
   credit: boolean;
   accessToken?: string;
-  onToggle: (item: KocTrayItem) => void;
+  onToggle: (item: KocTrayItem, node: View | null, source: ImageProps['source']) => void;
   onCredit: () => void;
   onDismiss: () => void;
   onRetry: () => void;
@@ -929,19 +934,16 @@ function KocTray({ kocName, loading, error, items, unavailableCount, selected, c
               {items.map((item) => {
                 const active = selected.includes(item);
                 const similar = item.matchLevel === 'similar';
-                return <PressableScale
+                const source = protectedImageSource(item.product.imageUrl, accessToken, 320);
+                return <GarmentPickCard
                   key={item.position}
-                  accessibilityRole="checkbox"
+                  name={item.label || item.product.title}
                   accessibilityLabel={(item.label || item.product.title) + (similar ? t(', món tương tự') : '')}
-                  accessibilityState={{ checked: active }}
-                  onPress={() => onToggle(item)}
-                  scaleTo={0.94}
-                  style={{ width: 112, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.primary : 'transparent', backgroundColor: colors.groupedBackground }}>
-                  <Image source={protectedImageSource(item.product.imageUrl, accessToken, 320)} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: colors.surface }} contentFit="cover" transition={180}/>
-                  <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, color: active ? brand.primary : colors.label, fontWeight: active ? '700' : '500' }}>{item.label || item.product.title}</AppText>
-                  {similar && <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, fontSize: 11, color: colors.secondaryLabel }}>{t('Món tương tự')}</AppText>}
-                  {active && <CheckBadge animated/>}
-                </PressableScale>;
+                  note={similar ? t('Món tương tự') : undefined}
+                  source={source}
+                  active={active}
+                  cover
+                  onPress={(node) => onToggle(item, node, source)}/>;
               })}
             </ScrollView>}
     {unavailableCount > 0 && items.length > 0 && <AppText variant="caption">{unavailableCount}{' '}{t('món không còn bán nên chưa thử được.')}</AppText>}
@@ -986,6 +988,36 @@ function RemoveBadge({ name, onPress, small = false }: { name: string; onPress: 
     style={({ pressed }) => ({ position: 'absolute', top: small ? 3 : 6, right: small ? 3 : 6, width: small ? 20 : 26, height: small ? 20 : 26, borderRadius: small ? 10 : 13, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary, borderWidth: small ? 1.5 : 2, borderColor: colors.surface, opacity: pressed ? 0.7 : 1, transform: [{ scale: pressed ? 0.92 : 1 }] })}>
     <AppIcon name="close" size={small ? 10 : 13} color={colors.onBrand}/>
   </Pressable>;
+}
+
+/** Thẻ món trong danh sách chọn. `onPress` nhận khung ảnh để hiệu ứng bay biết xuất phát từ đâu. */
+function GarmentPickCard({ name, accessibilityLabel = name, note, source, active, cover = false, onPress }: {
+  name: string;
+  accessibilityLabel?: string;
+  note?: string;
+  source: ImageProps['source'];
+  active: boolean;
+  /** Ảnh sản phẩm trong bài KOC lấp kín khung; món trong tủ thì hiện trọn. */
+  cover?: boolean;
+  onPress: (node: View | null) => void;
+}) {
+  const colors = useColors();
+  const brand = useBrandColors();
+  const imageRef = useRef<View>(null);
+  return <PressableScale
+    accessibilityRole="checkbox"
+    accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ checked: active }}
+    onPress={() => onPress(imageRef.current)}
+    scaleTo={0.94}
+    style={{ width: GARMENT_CARD_WIDTH, gap: spacing.xs, padding: spacing.xs, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 2, borderColor: active ? brand.primary : 'transparent', backgroundColor: cover ? colors.groupedBackground : colors.surface }}>
+    <View ref={imageRef} collapsable={false}>
+      <Image source={source} style={{ width: '100%', height: 112, borderRadius: radius.md, backgroundColor: cover ? colors.surface : colors.groupedBackground }} contentFit={cover ? 'cover' : 'contain'} transition={180}/>
+    </View>
+    <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, color: active ? brand.primary : cover ? colors.label : colors.secondaryLabel, fontWeight: active ? '700' : '500' }}>{name}</AppText>
+    {note && <AppText variant="caption" numberOfLines={1} style={{ paddingHorizontal: 2, fontSize: 11, color: colors.secondaryLabel }}>{note}</AppText>}
+    {active && <CheckBadge animated/>}
+  </PressableScale>;
 }
 
 function CheckBadge({ animated = false }: { animated?: boolean }) {
