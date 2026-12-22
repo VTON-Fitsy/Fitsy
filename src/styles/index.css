@@ -948,6 +948,10 @@ a,
 .stage-tool:active { transform: scale(0.94); }
 .stage-tool.is-on { background: #fff; color: #161b18; }
 .stage-tool:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* Lưới hai cột trên điện thoại: nút nhỏ lại để không che bộ đồ. */
+@media (max-width: 639px) {
+  .outfit-gallery .stage-tool { width: 34px; height: 34px; }
+}
 @media (hover: hover) {
   .stage-tools { opacity: 0; transform: translateX(6px); transition: opacity 200ms ease, transform 200ms ease; }
   .group:hover .stage-tools, .stage-tools:focus-within { opacity: 1; transform: none; }

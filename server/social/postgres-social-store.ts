@@ -11,6 +11,7 @@ import type { OutfitPolicy, PollAudience, SharedOutfit, SocialPerson, SocialPoll
 import { prepareSocialSearch, socialSearchScore } from './search.js'
 import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
 import { KOC_DENIED, KOC_NOT_FRIENDABLE, kocBlocked } from './koc-policy.js'
+import { CREATE_ACTIONS, readClientId } from './client-id.js'
 
 /*
  * Social graph on normalized PostgreSQL tables (migration 009).
@@ -908,6 +909,8 @@ export class PostgresSocialStore implements SocialService {
         const constraint = (error as { constraint?: string }).constraint ?? ''
         if (constraint.includes('username')) fail('Username đã được sử dụng.', 409)
         if (constraint.includes('friend_requests')) fail('Đã có lời mời đang chờ.')
+        const createdId = CREATE_ACTIONS.has(action) ? readClientId(body.clientId) : null
+        if (createdId && await this.ownsCreated(user, action, createdId)) return this.snapshot(user)
         // Đã có báo cáo đang mở về người này: báo cáo thêm một bài vẫn ẩn bài đó với người báo cáo.
         const contentReport = action === 'report' && constraint.includes('user_reports') && Boolean(body.postId || body.pollId)
         if (!contentReport) fail('Thao tác vừa được thực hiện. Vui lòng tải lại.', 409)
@@ -917,9 +920,20 @@ export class PostgresSocialStore implements SocialService {
     return this.snapshot(user)
   }
 
+  private async ownsCreated(user: string, action: string, id: string): Promise<boolean> {
+    const table = action === 'post-create' ? 'social_posts' : 'social_polls'
+    return Boolean((await this.pool.query(`SELECT 1 FROM ${table} WHERE id = $1 AND owner_id = $2`, [id, user])).rows.length)
+  }
+
   private apply(state: State, context: Context, user: string, target: string, action: string, body: Record<string, unknown>) {
     const me = state.profiles.find(profile => profile.id === user) ?? fail('Không tìm thấy người dùng.', 404)
     if (kocBlocked(action, body) && context.users.some(item => item.id === user && item.role === 'koc')) fail(KOC_DENIED, 403)
+    const createdId = CREATE_ACTIONS.has(action) ? readClientId(body.clientId) : null
+    const existing = createdId ? (action === 'post-create' ? state.posts : state.polls).find(item => item.id === createdId) : undefined
+    if (existing) {
+      if (existing.ownerId !== user) fail('Thao tác vừa được thực hiện. Vui lòng tải lại.', 409)
+      return
+    }
     if (action === 'settings') {
       const username = str(body.username, 40).toLowerCase()
       if (!/^[a-z0-9_]{3,40}$/.test(username)) fail('Username cần 3–40 chữ thường, số hoặc dấu _.')
@@ -997,7 +1011,7 @@ export class PostgresSocialStore implements SocialService {
       if (visibility !== 'private' && visibility !== 'friends' && visibility !== 'groups') fail('Quyền xem không hợp lệ.')
       const groupIds = ids(body.groupIds ?? [])
       if (visibility === 'groups' && (!groupIds.length || groupIds.some(id => !state.groups.some(group => group.id === id && group.members.includes(user))))) fail('Hãy chọn nhóm hợp lệ.')
-      state.posts.push({ id: randomUUID(), ownerId: user, caption: str(body.caption ?? '', 500), imageUrls, visibility: visibility as SocialVisibility, groupIds: visibility === 'groups' ? groupIds : groupIds.filter(id => state.groups.some(group => group.id === id)), createdAt: Date.now() })
+      state.posts.push({ id: createdId ?? randomUUID(), ownerId: user, caption: str(body.caption ?? '', 500), imageUrls, visibility: visibility as SocialVisibility, groupIds: visibility === 'groups' ? groupIds : groupIds.filter(id => state.groups.some(group => group.id === id)), createdAt: Date.now() })
     } else if (action === 'post-delete') {
       const post = state.posts.find(item => item.id === body.id) ?? fail('Bài đăng không còn tồn tại.', 404)
       if (post.ownerId !== user) fail('Không có quyền xoá bài đăng.', 403)
@@ -1022,8 +1036,9 @@ export class PostgresSocialStore implements SocialService {
       const publicFollowers = state.follows.filter(([, creator]) => creator === user).map(([follower]) => follower)
       const recipients = uniq(visibility === 'public' ? [...this.friends(state, user), ...publicFollowers] : visibility === 'groups' ? groupMembers : supplied.length ? supplied : this.friends(state, user)).filter(id => !this.isKoc(context, id))
       if (!recipients.length) fail('Bình chọn cần ít nhất một người nhận được.')
+      const toAllFriends = visibility === 'friends' && (!supplied.length || this.friends(state, user).every(id => supplied.includes(id)))
       const options = imageUrls.map(imageUrl => ({ id: randomUUID(), imageUrl }))
-      const poll: Poll = { id: randomUUID(), ownerId: user, title: str(body.title, 120) || 'Mình nên chọn bộ nào?', outfitIds: options.map(option => option.id), imageOptions: options, visibility: visibility as SocialVisibility, groupIds: visibility === 'groups' ? groupIds : [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
+      const poll: Poll = { id: createdId ?? randomUUID(), ownerId: user, title: str(body.title, 120) || 'Mình nên chọn bộ nào?', outfitIds: options.map(option => option.id), imageOptions: options, visibility: visibility as SocialVisibility, ...(toAllFriends ? { audience: 'friends' as const } : {}), groupIds: visibility === 'groups' ? groupIds : [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
       state.polls.push(poll); for (const id of recipients) this.notice(state, id, user, 'poll', poll.id)
     } else if (action === 'poll-create') {
       const outfitIds = ids(body.outfitIds, 3)
@@ -1034,7 +1049,7 @@ export class PostgresSocialStore implements SocialService {
       const { visibility, audience } = resolved
       const recipients = resolved.recipients.filter(id => !this.isKoc(context, id))
       if (!recipients.length) fail('Bình chọn cần ít nhất một người nhận được.')
-      const poll: Poll = { id: randomUUID(), ownerId: user, title: str(body.title ?? '', 120) || 'Mình nên chọn bộ nào?', outfitIds, visibility, audience, groupIds: [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
+      const poll: Poll = { id: createdId ?? randomUUID(), ownerId: user, title: str(body.title ?? '', 120) || 'Mình nên chọn bộ nào?', outfitIds, visibility, audience, groupIds: [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
       state.polls.push(poll); for (const id of recipients) this.notice(state, id, user, 'poll', poll.id)
     } else if (action === 'poll-audience') {
       const poll = state.polls.find(item => item.id === body.id && item.ownerId === user) ?? fail('Bình chọn không khả dụng.', 404)

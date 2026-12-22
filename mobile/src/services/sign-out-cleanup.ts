@@ -13,6 +13,7 @@ import {
   clearWeatherCity,
   clearWeatherPlace,
 } from '@/services/device-store';
+import { clearPublishing } from '@/services/publish-queue';
 import { clearWardrobePhotos } from '@/services/wardrobe-photo-drafts';
 
 /** Tệp xuất dữ liệu tạo ở màn Cài đặt › Dữ liệu (`fitsy-du-lieu-<ngày>.json`). */
@@ -28,7 +29,7 @@ function clearExportFiles() {
  * Dọn dữ liệu riêng của tài khoản còn lưu trên máy khi đăng xuất (kể cả khi phiên bị thu hồi từ xa):
  * vị trí và thành phố thời tiết, tùy chọn thông báo, số món mỗi trang tủ đồ, gợi ý đã lưu, role đã nhớ,
  * bộ đã lưu/lịch sử mặc kiểu cũ chưa tải lên (để không bị tải vào tài khoản đăng nhập sau),
- * ảnh nháp tủ đồ, món đang chọn ở phòng thử và tệp xuất dữ liệu. Giữ lại lựa chọn của máy: giao diện sáng/tối, ngôn ngữ.
+ * bài đang đăng dở, ảnh nháp tủ đồ, món đang chọn ở phòng thử và tệp xuất dữ liệu. Giữ lại lựa chọn của máy: giao diện sáng/tối, ngôn ngữ.
  * Lỗi từng phần không chặn việc đăng xuất.
  */
 export async function clearDeviceDataOnSignOut(userId: string | undefined) {
@@ -40,7 +41,7 @@ export async function clearDeviceDataOnSignOut(userId: string | undefined) {
     clearLocalWornLog(),
     clearLocalSavedLooks(),
   ];
-  if (userId) tasks.push(clearLastRecommendations(userId), clearPendingExtract(userId), clearTryOnSelection(userId), forgetRole(userId));
+  if (userId) tasks.push(clearLastRecommendations(userId), clearPendingExtract(userId), clearTryOnSelection(userId), forgetRole(userId), clearPublishing(userId));
   if (Platform.OS !== 'web') {
     tasks.push(Promise.resolve().then(clearExportFiles));
     if (userId) tasks.push(Promise.resolve().then(() => clearWardrobePhotos(userId)));

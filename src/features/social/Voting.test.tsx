@@ -10,7 +10,7 @@ const poll:SocialPoll={id:'poll',owner:me,title:'Đi chơi mặc gì?',createdAt
 describe('Voting UI',()=>{
  it('requires 2 outfits and an audience; shows a review before POST',async()=>{
   const act=vi.fn().mockResolvedValue(true),done=vi.fn()
-  render(<PollComposer data={data} outfits={outfits} act={act} onDone={done} onCreateOutfit={()=>{}}/>)
+  render(<PollComposer data={data} outfits={outfits} act={act} onDone={done} onCreateOutfit={()=>{}} onSearch={()=>[]}/>)
   expect(screen.getByRole('button',{name:'Xem lại'})).toBeDisabled()
   fireEvent.click(screen.getByRole('checkbox',{name:'Outfit 1'}))
   expect(screen.getByRole('button',{name:'Xem lại'})).toBeDisabled()

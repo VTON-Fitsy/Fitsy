@@ -6,6 +6,7 @@ import type { SocialService } from './social-service.js'
 import type { SharedOutfit, SocialProfileView, SocialSnapshot } from './types.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { KOC_DENIED } from './koc-policy.js'
+import { readClientId } from './client-id.js'
 
 const avatarUpload = createImageUpload(1).single('avatar')
 const postUpload = createImageUpload(3).array('images', 3)
@@ -141,27 +142,37 @@ export function createSocialRouter(
     next()
   }, postUpload, async (req,res,next) => {
     const savedKeys: string[] = []
+    const uploads: Promise<string>[] = []
     try {
       const files = Array.isArray(req.files) ? req.files : []
       const kind = req.body?.kind === 'poll' ? 'poll' : 'post'
+      const clientId = readClientId(req.body?.clientId)
+      const publishedUrls = async () => clientId && store.ownedImageUrls ? await store.ownedImageUrls(req.authUser.id, kind, clientId) : []
+      // Gửi lại một bài đã đăng xong (mất mạng, tải lại trang lúc đang chờ): không xử lý ảnh lần nữa.
+      if ((await publishedUrls()).length) {
+        res.json(await out(await store.snapshot(req.authUser.id)))
+        return
+      }
       if (!files.length || files.length > 3 || (kind === 'poll' && files.length < 2)) {
         res.status(400).json({ message: kind === 'poll' ? 'Chọn 2–3 ảnh để tạo bình chọn.' : 'Chọn 1–3 ảnh để đăng.' })
         return
       }
-      const imageUrls: string[] = []
+      // Nén lần lượt để không tốn RAM, còn tải lên kho ảnh thì chạy song song.
       for (const file of files) {
         await validateImageContent(file)
         const optimized = await sharp(file.buffer).rotate().resize(1600, 1600, { fit:'inside', withoutEnlargement:true }).webp({ quality:86 }).toBuffer()
-        const key = await images.save(optimized, 'image/webp')
-        savedKeys.push(key)
-        imageUrls.push(images.publicUrl(key))
+        const upload = Promise.resolve(images.save(optimized, 'image/webp')).then(key => { savedKeys.push(key); return key })
+        upload.catch(() => undefined)
+        uploads.push(upload)
       }
+      const imageUrls = (await Promise.all(uploads)).map(key => images.publicUrl(key))
       const parseIds = (value: unknown) => {
         if (Array.isArray(value)) return value
         if (typeof value !== 'string' || !value) return []
         try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
       }
       const updated = await store.act(req.authUser.id, kind === 'poll' ? 'image-poll-create' : 'post-create', {
+        ...(clientId ? { clientId } : {}),
         imageUrls,
         caption:req.body?.caption ?? '',
         title:req.body?.title ?? '',
@@ -170,9 +181,13 @@ export function createSocialRouter(
         groupIds:parseIds(req.body?.groupIds),
         recipientIds:parseIds(req.body?.recipientIds),
       })
-      savedKeys.length = 0
+      // Hai lượt gửi cùng mã chạy cùng lúc: lượt sau không tạo bài, ảnh vừa lưu của nó là ảnh thừa.
+      const published = await publishedUrls().catch(() => [])
+      if (!published.length || published.includes(imageUrls[0]!)) savedKeys.length = 0
+      else await discardImages(cleanup, savedKeys.splice(0), 'post_upload_duplicate')
       res.json(await out(updated))
     } catch (error) {
+      await Promise.allSettled(uploads)
       await discardImages(cleanup, savedKeys, 'post_upload_failed')
       next(error)
     }

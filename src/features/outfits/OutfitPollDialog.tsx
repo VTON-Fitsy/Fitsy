@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 import type { SharedOutfit, SocialSnapshot } from '../../../server/social/types'
 import type { Act } from '../social/SocialPage'
 import { PollComposer } from '../social/Voting'
@@ -7,15 +8,15 @@ import { t } from '../../i18n'
 
 type OutfitPollDialogProps = {
   data: SocialSnapshot
-  outfits: SharedOutfit[]
+  outfits: (SharedOutfit & { title?: string })[]
+  onSearch: (query: string) => string[]
   act: Act
-  error: string | null
   onClose: () => void
   onCreateOutfit: () => void
 }
 
 /** "Xin ý kiến bạn bè" từ Bộ đồ của tôi: mở khung tạo bình chọn outfit có sẵn trong một hộp thoại. */
-export function OutfitPollDialog({ data, outfits, act, error, onClose, onCreateOutfit }: OutfitPollDialogProps) {
+export function OutfitPollDialog({ data, outfits, onSearch, act, onClose, onCreateOutfit }: OutfitPollDialogProps) {
   const dialogRef = useRef<HTMLElement>(null)
   const titleId = useId()
   // Giữ hàm đóng mới nhất mà không chạy lại phần đặt con trỏ mỗi lần cha vẽ lại.
@@ -27,9 +28,8 @@ export function OutfitPollDialog({ data, outfits, act, error, onClose, onCreateO
     const focusable = () => Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
       'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
     ) ?? [])
-    // Đưa con trỏ vào nội dung (bỏ qua nút đóng) để dùng bàn phím ngay.
-    const first = focusable()
-    ;(first[1] ?? first[0] ?? dialogRef.current)?.focus()
+    // Vào thẳng outfit đầu tiên; đặt vào ô tìm thì điện thoại bật bàn phím che mất danh sách.
+    ;(dialogRef.current?.querySelector<HTMLElement>('input[type="checkbox"]') ?? dialogRef.current)?.focus({ preventScroll: true })
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { event.preventDefault(); onCloseRef.current(); return }
       if (event.key !== 'Tab') return
@@ -59,12 +59,15 @@ export function OutfitPollDialog({ data, outfits, act, error, onClose, onCreateO
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="max-h-[100dvh] w-full max-w-2xl overflow-y-auto rounded-t-[28px] bg-canvas p-4 shadow-2xl outline-none sm:max-h-[92dvh] sm:rounded-[28px] sm:p-5"
+        className="flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[28px] bg-canvas shadow-2xl outline-none sm:max-h-[90dvh] sm:rounded-[28px]"
       >
-        <h2 id={titleId} className="mb-1 font-display text-lg font-bold text-ink">{t('Xin ý kiến bạn bè')}</h2>
-        <p className="mb-4 text-xs text-ink/55">{t('Chọn 2–3 bộ đồ để bạn bè bình chọn giúp bạn.')}</p>
-        {error && <p className="mb-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700" role="alert">{error}</p>}
-        <PollComposer data={data} outfits={outfits} act={act} onDone={onClose} onCreateOutfit={onCreateOutfit} />
+        <header className="flex shrink-0 items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
+          <h2 id={titleId} className="font-display text-lg font-bold text-ink">{t('Xin ý kiến bạn bè')}</h2>
+          <button type="button" onClick={onClose} aria-label={t('Đóng')} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/55 transition hover:bg-black/[0.06] hover:text-ink">
+            <X size={18} aria-hidden="true" />
+          </button>
+        </header>
+        <PollComposer data={data} outfits={outfits} act={act} onDone={onClose} onCreateOutfit={onCreateOutfit} onSearch={onSearch} />
       </section>
     </div>,
     document.body,

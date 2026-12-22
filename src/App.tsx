@@ -27,6 +27,8 @@ import type { AuthUser } from './types/auth'
 import type { Garment } from './types/fitting-room'
 import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
 import { t } from './i18n'
+import { PublishStatus } from './features/social/PublishStatus'
+import { clearPublishing } from './features/social/publish-queue'
 import { readAuthLinkNotice, VERIFY_EMAIL_PATH, type AuthLinkNotice } from './features/auth/auth-link'
 import { LegalPage, NotFoundPage } from './features/legal/LegalPage'
 import { resolveLegalPage, type LegalPageKind } from './lib/legal-paths'
@@ -262,6 +264,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       garmentApi.clearCache()
       socialApi.clearCache()
       tryOnApi.clearCache()
+      void clearPublishing(user.id)
       resetWorkspace()
       onLoggedOut()
     } catch (error) {
@@ -562,6 +565,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
           />
         </Suspense>
       )}
+      <PublishStatus userId={user.id} onView={activeView === 'feed' ? undefined : () => navigate('feed')} />
       <MobileNavigation activeView={activeView} onNavigate={navigate} onQuickAction={() => setIsQuickActionOpen(true)} />
       <QuickActionSheet
         open={isQuickActionOpen}

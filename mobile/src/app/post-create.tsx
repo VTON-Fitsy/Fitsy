@@ -1,7 +1,7 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router, Stack, useNavigation } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 
@@ -13,13 +13,14 @@ import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
 import { SegmentedControl } from '@/components/segmented-control';
 import { useIsKoc } from '@/hooks/use-account-role';
+import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
+import { startPublishing } from '@/services/publish-queue';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialGroup, SocialPerson, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
-import { storeSocialSnapshot } from '@/services/social-cache';
 
 const MAX_IMAGES = 3;
 type Kind = 'post' | 'poll';
@@ -36,14 +37,13 @@ const POLL_HOURS = [1, 2, 3, 6, 12, 24] as const;
 /**
  * Đăng 1–3 ảnh outfit lên bảng tin, hoặc tạo bình chọn bằng 2–3 ảnh (như PostComposer trên web).
  * Ảnh được thu nhỏ ngay khi chọn rồi mới kiểm dung lượng; máy chủ nén tiếp.
- * Đóng màn (Huỷ, vuốt xuống) khi đang tải sẽ huỷ request.
+ * Bấm đăng thì màn đóng ngay, bài gửi ở nền (publish-queue) và PublishStatus báo khi xong.
  */
 export default function PostCreateRoute() {
   const colors = useColors();
   const brand = useBrandColors();
-  const queryClient = useQueryClient();
   const isKoc = useIsKoc();
-  const navigation = useNavigation();
+  const { user } = useAuth();
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
   const [assets, setAssets] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [kind, setKind] = useState<Kind>('post');
@@ -56,15 +56,10 @@ export default function PostCreateRoute() {
   const [formError, setFormError] = useState('');
   const [preparing, setPreparing] = useState(false);
 
-  // Huỷ request tải ảnh khi màn đóng, và không điều hướng từ một màn đã đóng.
-  const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      abortRef.current?.abort();
-    };
+    return () => { mountedRef.current = false; };
   }, []);
 
   const groups: GroupWithMembers[] = social.data?.groups ?? [];
@@ -128,32 +123,8 @@ export default function PostCreateRoute() {
     setFormError('');
   };
 
-  const publish = useMutation({
-    mutationFn: async () => {
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      const form = new FormData();
-      // Ảnh đã được thu nhỏ lúc chọn; gọi lại chỉ để chắc chắn (ảnh đã nhỏ thì trả nguyên).
-      const prepared = await Promise.all(assets.map(shrinkForUpload));
-      if (controller.signal.aborted) throw new Error(t('Đã huỷ.'));
-      prepared.forEach((asset, index) => form.append('images', imageUploadFile(asset, `outfit-${index + 1}.jpg`)));
-      form.append('kind', kind);
-      form.append(kind === 'poll' ? 'title' : 'caption', caption.trim());
-      form.append('visibility', visibility);
-      form.append('groupIds', JSON.stringify(visibility === 'groups' ? groupIds : []));
-      // Bình chọn gửi bạn bè: để trống thì máy chủ gửi cho mọi bạn bè hiện tại; nhóm thì máy chủ tự lấy thành viên.
-      form.append('recipientIds', '[]');
-      form.append('hours', String(hours));
-      return apiRequest<SocialSnapshot>('/api/social/publish', { method: 'POST', body: form, timeoutMs: 120_000, signal: controller.signal });
-    },
-    onSuccess: (snapshot) => {
-      void storeSocialSnapshot(queryClient, snapshot);
-    },
-  });
-
   const submit = () => {
-    if (isKoc) return;
+    if (isKoc || !user) return;
     if (!assets.length || (kind === 'poll' && assets.length < 2)) {
       setFormError(kind === 'poll' ? t('Bình chọn cần 2–3 ảnh.') : t('Hãy chọn ít nhất một ảnh.'));
       return;
@@ -169,14 +140,20 @@ export default function PostCreateRoute() {
       if (!recipients) { setFormError(t('Bạn cần có bạn bè hoặc thành viên nhóm để tạo bình chọn.')); return; }
     }
     setFormError('');
-    publish.mutate(undefined, {
-      // Chỉ chạy khi màn còn mở: màn đã đóng thì không gọi router.back() (sẽ đóng nhầm màn khác).
-      onSuccess: () => {
-        if (!mountedRef.current || !navigation.isFocused()) return;
-        haptic.success();
-        router.back();
+    startPublishing(user.id, {
+      kind,
+      photos: assets,
+      fields: {
+        [kind === 'poll' ? 'title' : 'caption']: caption.trim(),
+        visibility,
+        groupIds: JSON.stringify(visibility === 'groups' ? groupIds : []),
+        // Bình chọn gửi bạn bè: để trống thì máy chủ gửi cho mọi bạn bè hiện tại; nhóm thì máy chủ tự lấy thành viên.
+        recipientIds: '[]',
+        hours: String(hours),
       },
     });
+    haptic.light();
+    router.back();
   };
 
   if (isKoc) {
@@ -188,7 +165,6 @@ export default function PostCreateRoute() {
     </>;
   }
 
-  const busy = publish.isPending || preparing;
   return <>
     <Stack.Screen options={{ title: kind === 'poll' ? t('Tạo bình chọn') : t('Đăng ảnh') }}/>
     <KeyboardScrollView
@@ -208,7 +184,6 @@ export default function PostCreateRoute() {
             accessibilityRole="button"
             accessibilityLabel={t('Bỏ ảnh outfit {0}', index + 1)}
             hitSlop={8}
-            disabled={publish.isPending}
             onPress={() => removeAsset(index)}
             style={{ position: 'absolute', top: 6, right: 6, width: 30, height: 30, borderRadius: radius.full, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0, 0, 0, 0.6)' }}>
             <AppIcon name="close" size={16} color={colors.onBrand}/>
@@ -218,8 +193,8 @@ export default function PostCreateRoute() {
       {assets.length < MAX_IMAGES && <Pressable
         accessibilityRole="button"
         accessibilityLabel={assets.length ? t('Thêm ảnh ({0}/3)', assets.length) : t('Chọn 1–3 ảnh outfit')}
-        accessibilityState={{ busy: preparing, disabled: busy }}
-        disabled={busy}
+        accessibilityState={{ busy: preparing, disabled: preparing }}
+        disabled={preparing}
         onPress={() => void pick()}
         style={{ minHeight: assets.length ? 72 : 180, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' }}>
         {preparing
@@ -257,11 +232,8 @@ export default function PostCreateRoute() {
         </View>
       </View>}
       {formError ? <Notice tone="error" text={formError}/> : null}
-      {publish.error && <Notice tone="error" text={publish.error instanceof Error ? publish.error.message : t('Không thể đăng outfit.')}/>}
       <AppButton
         title={kind === 'poll' ? t('Đăng bình chọn') : t('Đăng outfit')}
-        loading={publish.isPending}
-        loadingTitle={t('Đang tải…')}
         disabled={!assets.length || preparing}
         onPress={submit}/>
     </KeyboardScrollView>

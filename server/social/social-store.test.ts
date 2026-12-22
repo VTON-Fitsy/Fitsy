@@ -196,6 +196,17 @@ it('requires invite codes for unknown ages and protects private profile data',()
   expect(social.snapshot('alice').polls.some(item=>item.id===poll.id)).toBe(true)
   expect(()=>social.act('alice','vote',{id:poll.id,outfitId:poll.outfits[0]!.id})).not.toThrow()
  })
+ it('creates a post or poll once when the app sends the same client id again',()=>{
+  connect('alice','bob')
+  const clientId='0b9c1f4e-6a55-4d0e-9f0b-2f4a7c1d8e90'
+  const send=()=>social.act('alice','post-create',{clientId,imageUrls:['/uploads/a.webp'],caption:'Một lần',visibility:'friends'})
+  send()
+  expect(send().posts.filter(item=>item.caption==='Một lần').map(item=>item.id)).toEqual([clientId])
+  const poll=()=>social.act('alice','image-poll-create',{clientId,imageUrls:['/uploads/a.webp','/uploads/b.webp'],recipientIds:['bob'],title:'Một lần',hours:24,visibility:'friends'})
+  poll()
+  expect(poll().polls.filter(item=>item.title==='Một lần')).toHaveLength(1)
+  expect(()=>social.act('bob','post-create',{clientId,imageUrls:['/uploads/c.webp'],visibility:'friends'})).toThrow()
+ })
  it('creates a poll directly from uploaded images',()=>{
   connect('alice','bob')
   const result=social.act('alice','image-poll-create',{imageUrls:['/uploads/a.webp','/uploads/b.webp'],recipientIds:['bob'],title:'Chọn ảnh',hours:24,visibility:'friends'})

@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -7,19 +7,21 @@ import Animated, { ZoomIn } from 'react-native-reanimated';
 
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
+import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
 import { Notice } from '@/components/notice';
 import { KocInspirationLink } from '@/components/outfit-garment-list';
 import { AudiencePicker, audienceBody, audienceCount, type AudienceValue } from '@/components/poll-audience';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
+import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
+import { startPublishing } from '@/services/publish-queue';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, SavedOutfit, SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
-import { storeSocialSnapshot } from '@/services/social-cache';
 
 /** Tối đa 1 ngày. Không chọn thì máy chủ dùng mặc định 1 ngày. */
 const DURATIONS = [1, 2, 3, 6, 12, 24] as const;
@@ -39,12 +41,13 @@ const QUICK_QUESTIONS = [
 const MAX_OPTIONS = 3;
 /** Số outfit mỗi trang (máy chủ cho tối đa 100). */
 const OUTFIT_PAGE_SIZE = 60;
+/** Số outfit hiện lúc đầu (3 hàng) và mỗi lần bấm Xem thêm, để các bước dưới không bị đẩy ra xa. */
+const VISIBLE_STEP = 9;
 
 /** Tạo bình chọn từ 2–3 outfit đã lưu, gửi cho bạn bè quẹt chọn giúp. */
 export default function PollCreateRoute() {
   const colors = useColors();
   const brand = useBrandColors();
-  const queryClient = useQueryClient();
   const { session } = useAuth();
   // L27: tải theo trang để chọn được cả outfit cũ hơn 100 bộ mới nhất.
   const outfits = useInfiniteQuery({
@@ -57,6 +60,19 @@ export default function PollCreateRoute() {
     const seen = new Set<string>();
     return (outfits.data?.pages.flatMap((page) => page.items) ?? []).filter((item) => !seen.has(item.id) && Boolean(seen.add(item.id)));
   }, [outfits.data?.pages]);
+  const [query, setQuery] = useState('');
+  const [visible, setVisible] = useState(VISIBLE_STEP);
+  const queryText = query.trim();
+  const debounced = useDebouncedValue(queryText);
+  const search = useQuery({
+    queryKey: ['saved-outfits', 'poll', 'search', session?.user.id, debounced],
+    enabled: Boolean(session && queryText && debounced),
+    placeholderData: keepPreviousData,
+    gcTime: 60_000,
+    queryFn: ({ signal }) => apiRequest<PageResponse<SavedOutfit>>('/api/generations/outfits?' + new URLSearchParams({ q: debounced, limit: String(OUTFIT_PAGE_SIZE), offset: '0' }), { signal }),
+  });
+  const matches = queryText ? search.data?.items ?? [] : outfitItems;
+  const shownOutfits = matches.slice(0, visible);
   const social = useQuery({
     queryKey: ['social'],
     queryFn: () => apiRequest<SocialSnapshot>('/api/social'),
@@ -64,25 +80,21 @@ export default function PollCreateRoute() {
   // KOL/KOC không nhờ bạn bè chọn giúp (máy chủ cũng từ chối).
   const isKoc = useIsKoc();
 
-  const [picked, setPicked] = useState<string[]>([]);
+  // Giữ cả outfit chứ không chỉ id: món đã chọn có thể không nằm trong kết quả tìm đang hiện.
+  const [pickedOutfits, setPickedOutfits] = useState<SavedOutfit[]>([]);
+  const picked = pickedOutfits.map((item) => item.id);
   const [title, setTitle] = useState('');
   const [hours, setHours] = useState<number | null>(null);
   // friends_except: excludedIds là những người bị loại; specific: recipientIds là những người được chọn.
   const [audience, setAudience] = useState<AudienceValue>({ audience: 'friends', excludedIds: [], recipientIds: [] });
 
-  const create = useMutation({
-    mutationFn: (body: Record<string, unknown>) =>
-      apiRequest<SocialSnapshot>('/api/social/poll-create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      }),
-    onSuccess: (snapshot) => {
-      haptic.success();
-      void storeSocialSnapshot(queryClient, snapshot);
-      router.replace('/polls');
-    },
-  });
+  /** Gửi ở nền (publish-queue): rời màn ngay, PublishStatus báo khi xong. */
+  const create = (body: Record<string, unknown>) => {
+    if (!session) return;
+    startPublishing(session.user.id, { kind: 'poll', outfitPoll: body });
+    haptic.light();
+    router.replace('/polls');
+  };
 
   if (isKoc) {
     return <View style={{ flex: 1, padding: spacing.md, backgroundColor: colors.background }}>
@@ -106,18 +118,18 @@ export default function PollCreateRoute() {
   const friends = social.data.friends;
   // Chỉ bạn bè nhận bình chọn; người theo dõi không còn được tính.
   const recipientCount = audienceCount(audience, friends);
-  const toggleOutfit = (id: string) => {
+  const toggleOutfit = (outfit: SavedOutfit) => {
     haptic.select();
-    setPicked((list) =>
-      list.includes(id)
-        ? list.filter((item) => item !== id)
+    setPickedOutfits((list) =>
+      list.some((item) => item.id === outfit.id)
+        ? list.filter((item) => item.id !== outfit.id)
         : list.length >= MAX_OPTIONS
         ? list
-        : [...list, id]
+        : [...list, outfit]
     );
   };
 
-  const canSubmit = picked.length >= 2 && recipientCount > 0 && !create.isPending;
+  const canSubmit = picked.length >= 2 && recipientCount > 0;
 
   return (
     <>
@@ -207,8 +219,40 @@ export default function PollCreateRoute() {
               </Pressable>
             </View>
           ) : (
+            <>
+            {pickedOutfits.length > 0 && <View style={{ flexDirection: 'row', gap: spacing.sm }}>
+              {pickedOutfits.map((outfit, index) => (
+                <Pressable
+                  key={outfit.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('Bỏ chọn {0}', outfit.title || 'Outfit ' + (index + 1))}
+                  onPress={() => toggleOutfit(outfit)}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.xs, padding: 4, paddingRight: spacing.sm, minHeight: 52, borderRadius: radius.md, borderCurve: 'continuous', backgroundColor: colors.groupedBackground }}
+                >
+                  <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 320)} style={{ width: 34, height: 44, borderRadius: radius.sm }} contentFit="cover"/>
+                  <AppText variant="caption" style={{ fontWeight: '700', color: colors.label }}>{index + 1}</AppText>
+                  <AppIcon name="close" size={14} color={colors.secondaryLabel}/>
+                </Pressable>
+              ))}
+            </View>}
+            {(outfitItems.length > VISIBLE_STEP || outfits.hasNextPage) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 46, paddingHorizontal: spacing.md, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
+              <AppIcon name="search" size={18} color={colors.secondaryLabel}/>
+              <TextInput
+                value={query}
+                onChangeText={(value) => { setQuery(value); setVisible(VISIBLE_STEP); }}
+                maxLength={96}
+                accessibilityLabel={t('Tìm bộ đồ đã lưu')}
+                placeholder={t('Tìm theo tên bộ hoặc món trong bộ…')}
+                placeholderTextColor={colors.secondaryLabel}
+                returnKeyType="search"
+                style={{ flex: 1, minHeight: 44, color: colors.label, fontSize: 16 }}
+              />
+              {query.length > 0 && <Pressable accessibilityRole="button" accessibilityLabel={t('Xoá từ khoá')} hitSlop={12} onPress={() => { setQuery(''); setVisible(VISIBLE_STEP); }}><AppIcon name="close" size={18} color={colors.secondaryLabel}/></Pressable>}
+            </View>}
+            {Boolean(queryText) && search.isError && <Notice tone="error" text={search.error instanceof Error ? search.error.message : t('Không thể tải dữ liệu.')}/>}
+            {Boolean(queryText) && debounced === queryText && search.isSuccess && !search.isPlaceholderData && matches.length === 0 && <AppText variant="subhead" style={{ textAlign: 'center', color: colors.secondaryLabel, paddingVertical: spacing.md }}>{t('Chưa tìm thấy bộ đồ phù hợp. Hãy thử tên bộ hoặc tên một món trong bộ.')}</AppText>}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-              {outfitItems.map((outfit) => {
+              {shownOutfits.map((outfit) => {
                 const order = picked.indexOf(outfit.id);
                 const isSelected = order >= 0;
                 // Chỉ hiện khi bạn bè cũng sẽ thấy: bật ghi nguồn và bài KOC còn đăng.
@@ -219,7 +263,7 @@ export default function PollCreateRoute() {
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: isSelected }}
                     accessibilityLabel={(outfit.title || 'Outfit') + (inspiration ? t(', lấy cảm hứng từ ') + (inspiration.kocName ?? 'KOC') : '')}
-                    onPress={() => toggleOutfit(outfit.id)}
+                    onPress={() => toggleOutfit(outfit)}
                     style={{
                       width: '31%',
                       aspectRatio: 4 / 5,
@@ -267,13 +311,17 @@ export default function PollCreateRoute() {
                 );
               })}
             </View>
+            </>
           )}
-          {outfits.hasNextPage && (
+          {(matches.length > visible || (!queryText && outfits.hasNextPage)) && (
             <AppButton
-              title={t('Tải thêm outfit')}
+              title={t('Xem thêm')}
               variant="secondary"
               loading={outfits.isFetchingNextPage}
-              onPress={() => void outfits.fetchNextPage()}
+              onPress={() => {
+                if (!queryText && visible + VISIBLE_STEP > outfitItems.length && outfits.hasNextPage) void outfits.fetchNextPage();
+                setVisible((value) => value + VISIBLE_STEP);
+              }}
             />
           )}
           {outfits.isFetchNextPageError && (
@@ -420,22 +468,13 @@ export default function PollCreateRoute() {
           />
         </View>
 
-        {create.error && (
-          <Notice
-            tone="error"
-            text={create.error instanceof Error ? create.error.message : t('Chưa tạo được bình chọn.')}
-            onDismiss={() => create.reset()}
-          />
-        )}
-
         <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
           <AppButton
             title={t('Đăng bình chọn')}
             icon="people"
-            loading={create.isPending}
             disabled={!canSubmit}
             onPress={() =>
-              create.mutate({
+              create({
                 outfitIds: picked,
                 title: title.trim(),
                 ...(hours ? { hours } : {}),

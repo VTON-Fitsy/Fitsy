@@ -265,6 +265,18 @@ it('requires invite codes for unknown ages and protects private profile data', a
     await expect(social.act(U.alice, 'vote', { id: created.id, outfitId: created.outfits[0]!.id })).resolves.toBeTruthy()
   })
 
+  it('creates a post or poll once when the app sends the same client id again', async () => {
+    await connect('alice', 'bob')
+    const clientId = '0b9c1f4e-6a55-4d0e-9f0b-2f4a7c1d8e90'
+    const send = (user: string, caption: string) => social.act(user, 'post-create', { clientId, imageUrls: ['/uploads/a.webp'], caption, visibility: 'friends' })
+    await send(U.alice, 'Một lần')
+    expect((await send(U.alice, 'Một lần')).posts.filter(item => item.caption === 'Một lần').map(item => item.id)).toEqual([clientId])
+    const poll = () => social.act(U.alice, 'image-poll-create', { clientId, imageUrls: ['/uploads/a.webp', '/uploads/b.webp'], recipientIds: [U.bob], title: 'Một lần', hours: 24, visibility: 'friends' })
+    await poll()
+    expect((await poll()).polls.filter(item => item.title === 'Một lần')).toHaveLength(1)
+    await expect(send(U.bob, 'Mã của người khác')).rejects.toThrow()
+  })
+
   it('creates a poll directly from uploaded images', async () => {
     await connect('alice', 'bob')
     const result = await social.act(U.alice, 'image-poll-create', { imageUrls: ['/uploads/a.webp', '/uploads/b.webp'], recipientIds: [U.bob], title: 'Chọn ảnh', hours: 24, visibility: 'friends' })

@@ -17,6 +17,7 @@ import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { SocialPoll, SocialPost } from '@/types/api';
 import { useFeature } from '@/hooks/use-feature-flags';
 import { t } from '@/i18n';
+import { pollTitle } from '../../../src/shared/social/poll-title';
 
 /**
  * Mục "Bài đăng" trên trang cá nhân: bình chọn (mới nhất trước) rồi lưới ảnh đã đăng.
@@ -111,7 +112,7 @@ export function PollSummaryCard({ poll, now, viewerId, withMenu = false, onBlock
     : poll.myVote ? t('Bạn đã chọn') : ended ? t('Bạn chưa chọn') : isKoc ? t('Đang mở bình chọn') : t('Chạm để chọn giúp');
   return <PressableScale
     accessibilityRole="button"
-    accessibilityLabel={t('Bình chọn {0}. {1}. {2}', poll.title, status, voteLine)}
+    accessibilityLabel={t('Bình chọn {0}. {1}. {2}', pollTitle(poll.title), status, voteLine)}
     onPress={() => router.push({ pathname: '/polls', params: { poll: poll.id } })}
     scaleTo={0.98}
     style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
@@ -127,14 +128,14 @@ export function PollSummaryCard({ poll, now, viewerId, withMenu = false, onBlock
             hitSlop={10}
             disabled={moderation.pending}
             onPress={() => isOwner
-              ? moderation.openOwnPollMenu(poll.id, poll.title, !ended)
+              ? moderation.openOwnPollMenu(poll.id, pollTitle(poll.title), !ended)
               : moderation.openMenu({ ownerId: poll.owner.id, ownerName: poll.owner.name, kind: 'poll', id: poll.id }, onBlocked)}
             style={{ width: 28, height: 22, alignItems: 'flex-end', justifyContent: 'center' }}>
             <AppText style={{ fontSize: 18, lineHeight: 20, fontWeight: '700', color: colors.secondaryLabel }}>…</AppText>
           </Pressable>
         : <AppIcon name="chevronRight" size={14} color={colors.secondaryLabel}/>}
     </View>
-    <AppText variant="headline" numberOfLines={2} style={{ fontSize: 16 }}>{poll.title}</AppText>
+    <AppText variant="headline" numberOfLines={2} style={{ fontSize: 16 }}>{pollTitle(poll.title)}</AppText>
     <View style={{ flexDirection: 'row', gap: spacing.xs }}>
       {poll.outfits.map((outfit) => {
         const winner = ended && poll.winnerId === outfit.id;

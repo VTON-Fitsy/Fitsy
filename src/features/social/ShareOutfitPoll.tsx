@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
+import { ChevronDown, Link2 } from 'lucide-react'
 import { apiFetch } from '../../services/api-client'
-import { thumbnailProps } from '../../services/image-url'
-import { appLocale, t } from '../../i18n'
+import { OutfitPicker, type PickableOutfit } from './OutfitPicker'
+import { appLocale, t, tServer } from '../../i18n'
 
 type Entry = { slug: string; expires: number; totals?: { A: number; B: number } }
-type Outfit = { id: string; frontImageUrl: string; createdAt: string }
-export function ShareOutfitPoll() {
-  const [outfits, setOutfits] = useState<Outfit[] | null>(null)
+
+/** outfits phải dùng ảnh gốc trên máy chủ: đó là ảnh người có liên kết sẽ thấy. */
+export function ShareOutfitPoll({ outfits, onSearch }: { outfits: PickableOutfit[]; onSearch: (query: string) => string[] }) {
   const [open,setOpen]=useState(false)
-  const [selected,setSelected]=useState<string[]>([])
+  const [picked,setSelected]=useState<string[]>([])
+  const selected=picked.filter(id=>outfits.some(outfit=>outfit.id===id))
   const [blind,setBlind]=useState(true)
   const [consent,setConsent]=useState(false)
   const [links,setLinks]=useState<Entry[]>([])
@@ -19,15 +21,7 @@ export function ShareOutfitPoll() {
     const controller=new AbortController()
     setSelected([])
     setConsent(false)
-    setOutfits(null)
     setError('')
-    apiFetch('/api/generations/outfits', { signal: controller.signal }).then(async response => {
-      if (!response.ok) throw new Error()
-      const { items } = await response.json() as { items: Outfit[] }
-      if (!controller.signal.aborted) setOutfits(items)
-    }).catch(() => {
-      if (!controller.signal.aborted) setError(t('Chưa tải được ảnh đã lưu. Đóng rồi mở lại để thử tiếp.'))
-    })
     apiFetch('/api/shared-polls',{signal:controller.signal}).then(async r=>{
       if(!r.ok)throw new Error()
       const data=await r.json()
@@ -41,33 +35,39 @@ export function ShareOutfitPoll() {
       const res=slug ? await apiFetch('/api/shared-polls/'+slug,{method:'DELETE'}) :
         await apiFetch('/api/shared-polls',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({a:selected[0],b:selected[1],blind,shareImages:consent})})
-      if(!res.ok)throw new Error((await res.json().catch(()=>({}))).message ?? t('Chưa cập nhật được liên kết.'))
+      if(!res.ok)throw new Error(tServer((await res.json().catch(()=>({}))).message) ?? t('Chưa cập nhật được liên kết.'))
       if(slug)setLinks(rows=>rows.filter(row=>row.slug!==slug))
       else { const entry=await res.json();setLinks(rows=>[entry,...rows]);setSelected([]);setConsent(false) }
     }catch(e){setError(e instanceof Error?e.message:t('Thao tác chưa thành công.'))}finally{setBusy(false)}
   }
-  return <details className="my-3 rounded-2xl border border-black/10 bg-white p-4" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary className="cursor-pointer text-sm font-bold">{t('Chia sẻ bình chọn A/B')}</summary>
-    {open && <div className="mt-3 space-y-3">
-      {outfits === null ? (!error && <p role="status">{t('Đang tải ảnh đã lưu…')}</p>) : outfits.length<2 ? <p className="text-sm">{t('Lưu hai outfit để tạo bình chọn bằng liên kết.')}</p> :
-      <><p className="text-sm">{t('Chọn hai ảnh mặt trước theo thứ tự A rồi B.')}</p>
-      <div className="flex gap-2 overflow-x-auto">{outfits.map((o,i)=>
-        <button type="button" key={o.id} aria-pressed={selected.includes(o.id)} aria-label={t('Chọn outfit ')+(i+1)} disabled={busy || (!selected.includes(o.id)&&selected.length===2)}
-          onClick={()=>setSelected(selected.includes(o.id)?selected.filter(id=>id!==o.id):[...selected,o.id])}
-          className="w-20 shrink-0 rounded-xl border p-1 text-xs aria-pressed:border-ink disabled:opacity-50">
-          <img {...thumbnailProps(o.frontImageUrl)} alt="" className="aspect-[3/4] w-full rounded-lg object-contain"/>
-          {selected.includes(o.id)?t('Bộ ')+(selected[0]===o.id?'A':'B'):'Outfit '+(i+1)}
-        </button>)}</div>
-      <label className="block text-sm"><input type="checkbox" checked={blind} onChange={e=>setBlind(e.target.checked)}/>{' '}{t('Ẩn kết quả tới khi khách bỏ phiếu')}</label>
-      <label className="block text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{' '}{t('Cho bất kỳ ai có liên kết xem hai ảnh trong 24 giờ')}</label>
-      <button type="button" disabled={busy || !consent || selected.length!==2} onClick={()=>change()} className="rounded-full bg-ink px-4 py-2 text-sm text-white disabled:opacity-40">{t('Tạo liên kết')}</button></>}
-      {links.map(link=><div key={link.slug} className="flex flex-wrap items-center gap-2">
-        <a className="text-sm underline" href={'/p/'+link.slug}>{t('Bình chọn ·')}{' '}{new Date(link.expires).toLocaleString(appLocale())}</a>
-        {link.totals && <span className="text-xs text-ink/55">{t('Bộ')}{' '}A · {link.totals.A}{t(' phiếu')}, {t('Bộ')}{' '}B · {link.totals.B}{t(' phiếu')}</span>}
-        <button type="button" className="text-sm underline" onClick={()=>navigator.clipboard.writeText(location.origin+'/p/'+link.slug).catch(()=>setError(t('Hãy sao chép địa chỉ của liên kết.')))}>{t('Sao chép')}</button>
-        <button type="button" disabled={busy} className="text-sm underline" onClick={()=>change(link.slug)}>{t('Thu hồi')}</button>
-      </div>)}
-      {error&&<p role="alert">{error}</p>}
+  return <details className="group/share my-3 rounded-2xl border border-black/10 bg-white" onToggle={e=>setOpen(e.currentTarget.open)}>
+    <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-3.5 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
+      <Link2 size={16} aria-hidden="true" className="shrink-0 text-ink/60" />
+      <span className="min-w-0 flex-1">{t('Chia sẻ bình chọn A/B')}</span>
+      <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink/50 transition-transform group-open/share:rotate-180" />
+    </summary>
+    {open && <div className="space-y-4 px-4 pb-4">
+      {outfits.length<2 ? <p className="text-sm">{t('Lưu hai outfit để tạo bình chọn bằng liên kết.')}</p> :
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <p className="mb-2 text-xs text-ink/65">{t('Chọn hai ảnh mặt trước theo thứ tự A rồi B.')}</p>
+          <OutfitPicker outfits={outfits} selected={selected} onChange={setSelected} slots={['A','B']} onSearch={onSearch} disabled={busy} />
+        </div>
+        <div className="flex flex-col gap-3 lg:pt-6">
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-ink" checked={blind} onChange={e=>setBlind(e.target.checked)}/>{t('Ẩn kết quả tới khi khách bỏ phiếu')}</label>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-ink" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('Cho bất kỳ ai có liên kết xem hai ảnh trong 24 giờ')}</label>
+          <button type="button" disabled={busy || !consent || selected.length!==2} onClick={()=>change()} className="min-h-11 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition disabled:cursor-not-allowed disabled:opacity-40">{busy?t('Đang tạo liên kết…'):t('Tạo liên kết')}</button>
+        </div>
+      </div>}
+      {links.length>0 && <ul className="divide-y divide-black/[0.07] border-t border-black/[0.07]">{links.map(link=><li key={link.slug} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+        <a className="text-sm font-semibold text-ink underline underline-offset-2" href={'/p/'+link.slug}>{t('Bình chọn ·')}{' '}{new Date(link.expires).toLocaleString(appLocale())}</a>
+        {link.totals && <span className="text-xs text-ink/60">{t('Bộ')}{' '}A · {link.totals.A}{t(' phiếu')}, {t('Bộ')}{' '}B · {link.totals.B}{t(' phiếu')}</span>}
+        <span className="ml-auto flex gap-1">
+          <button type="button" className="min-h-9 rounded-full px-3 text-xs font-semibold text-ink/70 transition hover:bg-black/[0.05] hover:text-ink" onClick={()=>navigator.clipboard.writeText(location.origin+'/p/'+link.slug).catch(()=>setError(t('Hãy sao chép địa chỉ của liên kết.')))}>{t('Sao chép')}</button>
+          <button type="button" disabled={busy} className="min-h-9 rounded-full px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-40" onClick={()=>change(link.slug)}>{t('Thu hồi')}</button>
+        </span>
+      </li>)}</ul>}
+      {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
     </div>}
   </details>
 }

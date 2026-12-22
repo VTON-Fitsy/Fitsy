@@ -1,5 +1,6 @@
 // @vitest-environment node
 import express from 'express'
+import sharp from 'sharp'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -153,5 +154,52 @@ describe('social router /publish (KOC)', () => {
     } finally {
       await new Promise<void>(resolve => server.close(() => resolve()))
     }
+  })
+})
+
+describe('social router /publish (gửi lại cùng mã)', () => {
+  const clientId = '0b9c1f4e-6a55-4d0e-9f0b-2f4a7c1d8e90'
+  const publish = async (owned: () => string[]) => {
+    const store = { snapshot: vi.fn(async () => ({ posts: [] })), act: vi.fn(async () => ({ posts: [] })), ownedImageUrls: vi.fn(async () => owned()) }
+    let saved = 0
+    const images = { save: vi.fn(async () => `new-${++saved}.webp`), publicUrl: (key: string) => `/uploads/${key}` }
+    const cleanup = { enqueue: vi.fn(async () => undefined) }
+    const app = express()
+    app.use((request, _response, next) => { request.authUser = { ...user, role: 'user' }; next() })
+    app.use('/api/social', createSocialRouter(store as unknown as SocialService, images as unknown as ImageStorage, cleanup as unknown as StorageCleanup))
+    const server = app.listen(0)
+    await new Promise<void>(resolve => server.once('listening', () => resolve()))
+    try {
+      const photo = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } }).png().toBuffer()
+      const form = new FormData()
+      form.append('images', new Blob([new Uint8Array(photo)], { type: 'image/png' }), 'outfit.png')
+      form.append('kind', 'post')
+      form.append('clientId', clientId)
+      const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/social/publish`, { method: 'POST', body: form })
+      return { status: response.status, store, images, cleanup }
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()))
+    }
+  }
+
+  it('dùng mã của app làm id bài', async () => {
+    const { status, store, cleanup } = await publish(() => [])
+    expect(status).toBe(200)
+    expect(store.act).toHaveBeenCalledWith('koc-1', 'post-create', expect.objectContaining({ clientId, imageUrls: ['/uploads/new-1.webp'] }))
+    expect(cleanup.enqueue).not.toHaveBeenCalled()
+  })
+
+  it('bài đã đăng rồi thì không xử lý ảnh hay tạo bài lần nữa', async () => {
+    const { status, store, images } = await publish(() => ['/uploads/old.webp'])
+    expect(status).toBe(200)
+    expect(images.save).not.toHaveBeenCalled()
+    expect(store.act).not.toHaveBeenCalled()
+  })
+
+  it('hai lượt chạy cùng lúc: dọn ảnh thừa của lượt sau', async () => {
+    let checks = 0
+    const { status, cleanup } = await publish(() => (++checks === 1 ? [] : ['/uploads/old.webp']))
+    expect(status).toBe(200)
+    expect(cleanup.enqueue).toHaveBeenCalledWith(['new-1.webp'], 'post_upload_duplicate')
   })
 })
