@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions, type HostInstance } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
@@ -971,9 +971,9 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
   </BottomSheet>;
 }
 
-function OutfitCard({ outfit, width, title, onOpen }: { outfit: SavedOutfit; width: number; title: string; onOpen: (node: View | null) => void }) {
+function OutfitCard({ outfit, width, title, onOpen }: { outfit: SavedOutfit; width: number; title: string; onOpen: (node: HostInstance | null) => void }) {
   const colors = useColors();
-  const imageRef = useRef<View>(null);
+  const imageRef = useRef<HostInstance>(null);
   return <PressableScale
     accessibilityRole="button"
     accessibilityLabel={t('Sửa outfit')}

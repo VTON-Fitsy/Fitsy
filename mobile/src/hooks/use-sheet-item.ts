@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { View } from 'react-native';
+import type { HostInstance } from 'react-native';
 
 import { measureRect, type Rect } from '@/utils/measure-rect';
 
@@ -16,7 +16,7 @@ export function useSheetItem<T>() {
     item,
     origin,
     visible: open && item !== null,
-    show: (next: T, from?: View | null) => {
+    show: (next: T, from?: HostInstance | null) => {
       if (!from) { setOrigin(null); setItem(next); setOpen(true); return; }
       void measureRect(from).then((rect) => { setOrigin(rect); setItem(next); setOpen(true); });
     },

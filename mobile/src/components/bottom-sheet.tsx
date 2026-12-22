@@ -1,6 +1,6 @@
 import { Image, type ImageProps } from 'expo-image';
 import { createContext, use, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { KeyboardAvoidingView, Modal as NativeModal, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { KeyboardAvoidingView, Modal as NativeModal, Pressable, ScrollView, View, useWindowDimensions, type HostInstance } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +20,7 @@ const DISMISS_VELOCITY = 900;
 /** Ảnh phóng ra từ thẻ vừa chạm tới chỗ của `HeroAnchor` trong tấm trượt, đóng lại thì thu về thẻ. */
 export type SheetHero = { source: ImageProps['source']; from: Rect; /** Tỉ lệ ngang/dọc của ảnh. */ aspect: number };
 
-type HeroState = { sheet: RefObject<View | null>; anchor: SharedValue<Rect | null>; scrollY: SharedValue<number>; progress: SharedValue<number>; active: boolean };
+type HeroState = { sheet: RefObject<HostInstance | null>; anchor: SharedValue<Rect | null>; scrollY: SharedValue<number>; progress: SharedValue<number>; active: boolean };
 const HeroContext = createContext<HeroState | null>(null);
 
 /**
@@ -29,7 +29,7 @@ const HeroContext = createContext<HeroState | null>(null);
  */
 export function HeroAnchor({ image, children }: { image?: { aspect: number; maxHeight: number }; children: ReactNode }) {
   const hero = use(HeroContext);
-  const ref = useRef<View>(null);
+  const ref = useRef<HostInstance>(null);
   const progress = hero?.progress;
   const anchor = hero?.anchor;
   const active = Boolean(hero?.active);
@@ -80,7 +80,7 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
   const rootHeight = useSharedValue(windowHeight);
   const anchor = useSharedValue<Rect | null>(null);
   const scrollY = useSharedValue(0);
-  const sheetRef = useRef<View>(null);
+  const sheetRef = useRef<HostInstance>(null);
   const heroActive = Boolean(hero) && !reduceMotion;
   const canDismiss = useSharedValue(dismissable);
   useEffect(() => { canDismiss.set(dismissable); }, [dismissable, canDismiss]);

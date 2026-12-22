@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
 import { fetch as expoFetch } from 'expo/fetch';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Platform, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, View, useWindowDimensions, type HostInstance } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
@@ -229,9 +229,9 @@ export function SampleClosetScreen() {
   );
 }
 
-function SampleLookCard({ id, width, name, onOpen }: { id: string; width: number; name: string; onOpen: (node: View | null) => void }) {
+function SampleLookCard({ id, width, name, onOpen }: { id: string; width: number; name: string; onOpen: (node: HostInstance | null) => void }) {
   const colors = useColors();
-  const imageRef = useRef<View>(null);
+  const imageRef = useRef<HostInstance>(null);
   return <PressableScale
     accessibilityRole="button"
     accessibilityLabel={t('Xem bộ phối sẵn {0}', name)}
