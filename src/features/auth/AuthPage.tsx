@@ -342,35 +342,35 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
           </div>
 
           {mode === 'login' && featureEnabled('koc') && <div className="mb-3 grid grid-cols-2 rounded-2xl border border-black/[0.07] bg-white p-1" aria-label={t('Loại tài khoản')}>
-            <button type="button" onClick={()=>setPortal('user')} className={`rounded-xl px-3 py-2.5 text-xs font-bold transition ${portal==='user'?'bg-ink text-white shadow-sm':'text-ink/50 hover:text-[#6E4BF2]'}`}>{t('Người dùng')}</button>
-            <button type="button" onClick={()=>setPortal('creator')} className={`rounded-xl px-3 py-2.5 text-xs font-bold transition ${portal==='creator'?'bg-ink text-white shadow-sm':'text-ink/50 hover:text-[#6E4BF2]'}`}>KOL/KOC</button>
+            <button type="button" onClick={()=>setPortal('user')} className={`rounded-xl px-3 py-2.5 text-xs font-bold transition ${portal==='user'?'bg-ink text-white shadow-sm':'text-ink/65 hover:text-[#6E4BF2]'}`}>{t('Người dùng')}</button>
+            <button type="button" onClick={()=>setPortal('creator')} className={`rounded-xl px-3 py-2.5 text-xs font-bold transition ${portal==='creator'?'bg-ink text-white shadow-sm':'text-ink/65 hover:text-[#6E4BF2]'}`}>KOL/KOC</button>
           </div>}
 
           {(mode === 'login' || mode === 'register') ? (
             <div className="rounded-2xl bg-black/[0.04] p-1" role="tablist" aria-label={t('Đăng nhập hoặc đăng ký')}>
               <div className="grid grid-cols-2">
-                <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => changeMode('login')} className={'rounded-xl px-4 py-2.5 text-sm transition ' + (mode === 'login' ? 'bg-white font-bold text-ink shadow-sm' : 'font-medium text-ink/45 hover:text-[#6E4BF2]')}>{t('Đăng nhập')}</button>
-                <button type="button" role="tab" aria-selected={mode === 'register'} onClick={() => changeMode('register')} className={'rounded-xl px-4 py-2.5 text-sm transition ' + (mode === 'register' ? 'bg-white font-bold text-ink shadow-sm' : 'font-medium text-ink/45 hover:text-[#6E4BF2]')}>{t('Đăng ký')}</button>
+                <button type="button" role="tab" aria-selected={mode === 'login'} onClick={() => changeMode('login')} className={'rounded-xl px-4 py-2.5 text-sm transition ' + (mode === 'login' ? 'bg-white font-bold text-ink shadow-sm' : 'font-medium text-ink/65 hover:text-[#6E4BF2]')}>{t('Đăng nhập')}</button>
+                <button type="button" role="tab" aria-selected={mode === 'register'} onClick={() => changeMode('register')} className={'rounded-xl px-4 py-2.5 text-sm transition ' + (mode === 'register' ? 'bg-white font-bold text-ink shadow-sm' : 'font-medium text-ink/65 hover:text-[#6E4BF2]')}>{t('Đăng ký')}</button>
               </div>
             </div>
           ) : (
-            <button type="button" onClick={() => changeMode('login')} className="flex items-center gap-2 rounded-xl px-2 py-2 text-xs font-bold text-ink/50 transition hover:bg-[#F5F2FF] hover:text-[#6E4BF2]">
+            <button type="button" onClick={() => changeMode('login')} className="flex items-center gap-2 rounded-xl px-2 py-2 text-xs font-bold text-ink/65 transition hover:bg-[#F5F2FF] hover:text-[#6E4BF2]">
               <ArrowLeft size={15} />{' '}{t('Quay lại đăng nhập')}</button>
           )}
 
           <div className="mt-8">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#5334C7]">{content.eyebrow}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-[#5334C7]">{content.eyebrow}</p>
             {content.title && <h2 className="mt-2 font-display text-2xl font-bold leading-tight text-ink">{content.title}</h2>}
-            {content.description && <p className="mt-2 text-sm leading-6 text-ink/50">{content.description}</p>}
+            {content.description && <p className="mt-2 text-sm leading-6 text-ink/65">{content.description}</p>}
           </div>
 
           <form noValidate onSubmit={(event) => void submit(event)} className="mt-7 space-y-4">
             {mode === 'register' && (
-              <label className="block"><span className="mb-2 block text-xs font-bold text-ink/65">{t('Tên hiển thị')}</span><span className="relative block"><UserRound size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/30" /><input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 50))} autoComplete="name" required minLength={2} maxLength={50} placeholder={t('Tên của bạn')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-ink/25 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /></span><span className="mt-1 block text-right text-[11px] font-medium text-ink/40">{t('{0}/50 ký tự', displayName.length)}</span></label>
+              <label className="block"><span className="mb-2 block text-xs font-bold text-ink/65">{t('Tên hiển thị')}</span><span className="relative block"><UserRound size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input value={displayName} onChange={(event) => setDisplayName(event.target.value.slice(0, 50))} autoComplete="name" required minLength={2} maxLength={50} placeholder={t('Tên của bạn')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /></span><span className="mt-1 block text-right text-xs font-medium text-ink/65">{t('{0}/50 ký tự', displayName.length)}</span></label>
             )}
 
             {mode !== 'reset' && (
-              <label className="block"><span className="mb-2 block text-xs font-bold text-ink/65">Email</span><span className="relative block"><Mail size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/30" /><input type="email" value={email} onChange={(event) => { setEmail(event.target.value); setEmailInvalid(false) }} onBlur={() => setEmailInvalid(email.trim() !== '' && !EMAIL_PATTERN.test(email.trim()))} autoComplete="email" required maxLength={254} placeholder={t('ban@example.com')} aria-invalid={emailInvalid || undefined} aria-describedby={emailInvalid ? 'auth-email-error' : undefined} className={'w-full rounded-2xl border bg-white py-3.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-ink/25 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15 ' + (emailInvalid ? 'border-red-400' : 'border-black/10')} /></span>{emailInvalid && <span id="auth-email-error" className="mt-1.5 block text-xs font-semibold text-red-600">{t('Email không hợp lệ.')}</span>}</label>
+              <label className="block"><span className="mb-2 block text-xs font-bold text-ink/65">Email</span><span className="relative block"><Mail size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input type="email" value={email} onChange={(event) => { setEmail(event.target.value); setEmailInvalid(false) }} onBlur={() => setEmailInvalid(email.trim() !== '' && !EMAIL_PATTERN.test(email.trim()))} autoComplete="email" required maxLength={254} placeholder={t('ban@example.com')} aria-invalid={emailInvalid || undefined} aria-describedby={emailInvalid ? 'auth-email-error' : undefined} className={'w-full rounded-2xl border bg-white py-3.5 pl-11 pr-4 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15 ' + (emailInvalid ? 'border-red-400' : 'border-black/10')} /></span>{emailInvalid && <span id="auth-email-error" className="mt-1.5 block text-xs font-semibold text-red-600">{t('Email không hợp lệ.')}</span>}</label>
             )}
 
             {mode !== 'forgot' && (
@@ -379,12 +379,12 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
                   <label htmlFor="auth-password">{mode === 'reset' ? t('Mật khẩu mới') : t('Mật khẩu')}</label>
                   {mode === 'login' && <button type="button" onClick={() => changeMode('forgot')} className="font-semibold text-[#6E4BF2] transition hover:text-[#5334C7] hover:underline">{t('Quên mật khẩu?')}</button>}
                 </span>
-                <span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/30" /><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 8} maxLength={128} placeholder={mode === 'login' ? undefined : t('Tối thiểu 8 ký tự')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/25 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/30 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+                <span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 8} maxLength={128} placeholder={mode === 'login' ? undefined : t('Tối thiểu 8 ký tự')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/60 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
               </div>
             )}
 
             {(mode === 'register' || mode === 'reset') && (
-              <label className="block"><span className="mb-2 block text-xs font-bold text-ink/65">{t('Nhập lại mật khẩu')}</span><span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/30" /><input type={showPassword ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required minLength={8} maxLength={128} placeholder={t('Nhập lại mật khẩu')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/25 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/30 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label>
+              <label className="block"><span className="mb-2 block text-xs font-bold text-ink/65">{t('Nhập lại mật khẩu')}</span><span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input type={showPassword ? 'text' : 'password'} value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required minLength={8} maxLength={128} placeholder={t('Nhập lại mật khẩu')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/60 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label>
             )}
 
             {success && <div className="flex gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs leading-5 text-emerald-800" role="status"><ShieldCheck size={17} className="mt-0.5 shrink-0" />{success}</div>}
@@ -412,9 +412,9 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
                   aria-describedby="auth-email-code-hint"
                   className="w-full rounded-xl border border-black/10 bg-white px-4 py-3 text-center text-lg font-bold tracking-[0.3em] tabular-nums outline-none focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15"
                 />
-                <p id="auth-email-code-hint" className="text-xs leading-5 text-ink/55">{t('Bấm liên kết trong email, hoặc nhập mã ở đây. Chưa thấy thư thì xem mục Thư rác, rồi gửi lại sau một phút.')}</p>
+                <p id="auth-email-code-hint" className="text-xs leading-5 text-ink/70">{t('Bấm liên kết trong email, hoặc nhập mã ở đây. Chưa thấy thư thì xem mục Thư rác, rồi gửi lại sau một phút.')}</p>
                 {/* Supabase không gửi thư khi email đã đăng ký; nói chung chung để không lộ email nào có tài khoản. */}
-                {mode === 'register' && <p className="text-xs leading-5 text-ink/55">{t('Nếu email này đã có tài khoản, bạn sẽ không nhận được thư mới. Hãy đăng nhập hoặc chọn Quên mật khẩu.')}</p>}
+                {mode === 'register' && <p className="text-xs leading-5 text-ink/70">{t('Nếu email này đã có tài khoản, bạn sẽ không nhận được thư mới. Hãy đăng nhập hoặc chọn Quên mật khẩu.')}</p>}
                 <button type="button" onClick={() => void verifyCode()} disabled={isVerifyingCode || !code.trim()} className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink px-5 py-3 text-xs font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-50">
                   {isVerifyingCode && <LoaderCircle size={15} className="animate-spin" />}
                   {t('Xác nhận mã')}
@@ -430,7 +430,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
             )}
 
             {socialProviders.google && (mode === 'login' || mode === 'register') && <>
-              <div className="flex items-center gap-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/30" aria-hidden="true">
+              <div className="flex items-center gap-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/65" aria-hidden="true">
                 <span className="h-px flex-1 bg-black/[0.08]" />{t('hoặc')}<span className="h-px flex-1 bg-black/[0.08]" />
               </div>
               {(['google'] as const).filter(provider => socialProviders[provider]).map(provider => (

@@ -204,8 +204,8 @@ export function FeatureDeck({ night = false, copy }: { night?: boolean; copy: La
               style={style}
             >
               <div className="flex items-start justify-between gap-2 text-white/85 transition-opacity duration-300" style={{ opacity: Math.max(0, 1 - abs * 1.6) }}>
-                <span className="text-[11px] font-medium">{card.tag}</span>
-                <span className="font-mono text-[10px] tracking-wide text-white/70">no. {card.id}</span>
+                <span className="text-xs font-medium">{card.tag}</span>
+                <span className="font-mono text-[11px] tracking-wide text-white/70">no. {card.id}</span>
               </div>
 
               <div className="flex flex-1 items-center justify-center">

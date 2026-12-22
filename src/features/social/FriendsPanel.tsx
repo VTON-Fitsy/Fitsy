@@ -22,7 +22,7 @@ function PersonRow({ person, action }: { person: SocialPerson; action: React.Rea
       <Avatar name={person.name} src={person.avatar} className="size-10 text-xs" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-semibold text-ink">{person.name}</p>
-        {usernameHandle(person.username) && <p className="truncate text-xs text-ink/40">{usernameHandle(person.username)}</p>}
+        {usernameHandle(person.username) && <p className="truncate text-xs text-ink/65">{usernameHandle(person.username)}</p>}
       </div>
       <div className="shrink-0">{action}</div>
     </div>
@@ -117,12 +117,12 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
 
   const btnBase = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition'
   const btnPrimary = `${btnBase} bg-[#16171b] text-white hover:bg-black shadow-sm`
-  const btnGhost = `${btnBase} border border-black/[0.09] bg-white text-ink/60 hover:bg-sage-50 hover:text-ink`
+  const btnGhost = `${btnBase} border border-black/[0.09] bg-white text-ink/70 hover:bg-sage-50 hover:text-ink`
   const btnDanger = `${btnBase} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`
 
   return (
     <div className="flex flex-col gap-4">
-      {koc && <p className="rounded-2xl border border-black/[0.07] bg-sage-50 px-4 py-3 text-xs text-ink/60">{t('Tài khoản KOL/KOC không kết bạn hay tạo nhóm.')}</p>}
+      {koc && <p className="rounded-2xl border border-black/[0.07] bg-sage-50 px-4 py-3 text-xs text-ink/70">{t('Tài khoản KOL/KOC không kết bạn hay tạo nhóm.')}</p>}
       {error && (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">{error}</div>
       )}
@@ -132,10 +132,10 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
           {/* KOL/KOC không kết bạn nên không có ai để tìm (trừ bạn cũ còn giữ). */}
           {(!koc || data.friends.length > 0) && <Card>
             <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
-              <Search size={15} className="text-ink/40" />{' '}{t('Tìm bạn bè')}</h2>
+              <Search size={15} className="text-ink/50" />{' '}{t('Tìm bạn bè')}</h2>
             <form className="flex gap-2" onSubmit={e => { e.preventDefault(); submitSearch() }}>
               <div className="relative min-w-0 flex-1">
-                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/30" />
+                <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/50" />
                 <input
                   aria-label={t('Tìm trong bạn bè theo tên hoặc username')}
                   placeholder={t('Ví dụ: Nguyễn Nam hoặc @nam')}
@@ -143,14 +143,14 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
                   maxLength={50}
                   autoComplete="off"
                   onChange={e => setQuery(e.target.value)}
-                  className="w-full rounded-xl border border-black/[0.09] bg-white py-2 pl-9 pr-9 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/30"
+                  className="w-full rounded-xl border border-black/[0.09] bg-white py-2 pl-9 pr-9 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/65"
                 />
                 {query && (
                   <button
                     type="button"
                     onClick={() => setQuery('')}
                     aria-label={t('Xoá nội dung tìm kiếm')}
-                    className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-ink/35 transition hover:bg-black/[0.05] hover:text-ink"
+                    className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-ink/60 transition hover:bg-black/[0.05] hover:text-ink"
                   >
                     <X size={13} />
                   </button>
@@ -161,18 +161,18 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
             </form>
             <div className="mt-3" aria-live="polite" aria-busy={searching}>
               {searching && results.length === 0 && (
-                <div className="flex items-center justify-center gap-2 rounded-xl bg-sage-50 px-4 py-5 text-xs text-ink/45">
+                <div className="flex items-center justify-center gap-2 rounded-xl bg-sage-50 px-4 py-5 text-xs text-ink/65">
                   <Loader2 size={14} className="animate-spin" />{' '}{t('Đang tìm trong bạn bè…')}</div>
               )}
               {!searching && searched && results.length === 0 && (
                 <div className="rounded-xl border border-dashed border-black/10 px-4 py-5 text-center">
                   <p className="text-sm font-semibold text-ink/65">{t('Không có bạn bè nào khớp')}</p>
-                  <p className="mt-1 text-xs leading-5 text-ink/40">{t('Ô này chỉ tìm trong những người đã kết bạn. Muốn kết bạn mới, dùng mã mời hoặc QR ở tab Lời mời.')}</p>
+                  <p className="mt-1 text-xs leading-5 text-ink/65">{t('Ô này chỉ tìm trong những người đã kết bạn. Muốn kết bạn mới, dùng mã mời hoặc QR ở tab Lời mời.')}</p>
                 </div>
               )}
               {results.length > 0 && (
                 <>
-                  <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink/30">
+                  <p className="mb-1 text-[11px] font-bold uppercase tracking-[0.14em] text-ink/65">
                     {results.length}{' '}{t('kết quả')}</p>
                   <div className="divide-y divide-black/[0.05]">
                     {results.map(person => <PersonRow key={person.id} person={person} action={resultAction(person)} />)}
@@ -184,10 +184,10 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
 
           <Card>
             <h2 className="mb-1 flex items-center gap-2 text-sm font-bold text-ink">
-              <Users size={15} className="text-ink/40" />{' '}{t('Bạn bè')}<span className="ml-auto text-xs font-medium text-ink/35">{data.friends.length}{' '}{t('người')}</span>
+              <Users size={15} className="text-ink/50" />{' '}{t('Bạn bè')}<span className="ml-auto text-xs font-medium text-ink/65">{data.friends.length}{' '}{t('người')}</span>
             </h2>
             {data.friends.length === 0
-              ? <p className="mt-3 text-xs leading-relaxed text-ink/40">{t('Chia sẻ mã mời để bắt đầu vòng kết nối.')}</p>
+              ? <p className="mt-3 text-xs leading-relaxed text-ink/65">{t('Chia sẻ mã mời để bắt đầu vòng kết nối.')}</p>
               : data.friends.map(p => (
                   <PersonRow key={p.id} person={p} action={
                     <button className={btnGhost} onClick={() => onProfile(p.id)}>{t('Xem hồ sơ →')}</button>
@@ -201,8 +201,8 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
       {!koc && (tab === 'requests' || (code && tab === 'friends')) && (
         <Card>
           <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
-            <Link2 size={15} className="text-ink/40" />{' '}{t('Kết nối bằng mã mời')}</h2>
-          <label className="block text-xs font-medium text-ink/50 mb-1">{t('Mã mời hoặc link của bạn bè')}</label>
+            <Link2 size={15} className="text-ink/50" />{' '}{t('Kết nối bằng mã mời')}</h2>
+          <label className="block text-xs font-medium text-ink/65 mb-1">{t('Mã mời hoặc link của bạn bè')}</label>
           <input value={code} onChange={e => setCode(e.target.value)} className="mb-3 w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400" />
           <button disabled={!code} onClick={() => void invite()} className={btnPrimary}>{t('Mở trang cá nhân')}</button>
         </Card>
@@ -213,7 +213,7 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
           <Card>
             <h2 className="mb-3 text-sm font-bold text-ink">{t('Đã nhận ·')}{' '}{data.incoming.length}</h2>
             {data.incoming.length === 0
-              ? <p className="text-xs text-ink/40">{t('Không có lời mời nào.')}</p>
+              ? <p className="text-xs text-ink/65">{t('Không có lời mời nào.')}</p>
               : data.incoming.map(r => (
                   <PersonRow key={r.id} person={r.from} action={
                     <div className="flex gap-1.5">
@@ -225,7 +225,7 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
             }
             <h2 className="mb-3 mt-5 text-sm font-bold text-ink">{t('Đã gửi ·')}{' '}{data.outgoing.length}</h2>
             {data.outgoing.length === 0
-              ? <p className="text-xs text-ink/40">{t('Chưa có lời mời đang chờ.')}</p>
+              ? <p className="text-xs text-ink/65">{t('Chưa có lời mời đang chờ.')}</p>
               : data.outgoing.map(r => (
                   <PersonRow key={r.id} person={r.to} action={
                     <button onClick={() => void act('request-response', { id: r.id, decision: 'cancel' })} className={btnGhost}>{t('Huỷ lời mời')}</button>
@@ -234,9 +234,9 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
             }
           </Card>
           {!koc && <Card>
-            <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-ink"><QrCode size={15} className="text-ink/40" />{' '}{t('Mã mời của bạn')}</h2>
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-ink"><QrCode size={15} className="text-ink/50" />{' '}{t('Mã mời của bạn')}</h2>
             {qr && <img src={qr} alt={t('Mã QR kết bạn')} width={144} height={144} className="mx-auto mb-4 rounded-2xl border border-black/[0.07] bg-white p-2" />}
-            <input aria-label={t('Link mời')} value={link} readOnly onFocus={e => e.target.select()} className="mb-3 w-full rounded-xl border border-black/[0.09] bg-sage-50 px-3 py-2 text-xs text-ink/60 outline-none" />
+            <input aria-label={t('Link mời')} value={link} readOnly onFocus={e => e.target.select()} className="mb-3 w-full rounded-xl border border-black/[0.09] bg-sage-50 px-3 py-2 text-xs text-ink/70 outline-none" />
             <div className="flex gap-2">
               <button onClick={() => void navigator.clipboard.writeText(link).catch(() => setError(t('Hãy chọn và sao chép link phía trên.')))} className={btnPrimary}><Link2 size={12} />{' '}{t('Sao chép')}</button>
               <button className={btnGhost} onClick={() => void act('rotate-invite', {})}>{t('Đổi mã mời')}</button>
@@ -250,9 +250,9 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
           {!koc && <Card>
             <h2 className="mb-3 text-sm font-bold text-ink">{editing ? t('Chỉnh sửa nhóm') : t('Tạo nhóm riêng')}</h2>
             <form onSubmit={e => { e.preventDefault(); void act('group-save', { id: editing ?? undefined, name: groupName, memberIds: members }).then(ok => { if (ok) { setEditing(null); setGroupName(''); setMembers([]) } }) }}>
-              <label className="block text-xs font-medium text-ink/50 mb-1">{t('Tên nhóm')}</label>
+              <label className="block text-xs font-medium text-ink/65 mb-1">{t('Tên nhóm')}</label>
               <input value={groupName} onChange={e => setGroupName(e.target.value)} required maxLength={60} className="mb-3 w-full rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400" />
-              <p className="mb-2 text-xs text-ink/40">{t('Thành viên là bạn bè của bạn:')}</p>
+              <p className="mb-2 text-xs text-ink/65">{t('Thành viên là bạn bè của bạn:')}</p>
               <div className="flex flex-col gap-1 mb-3">
                 {data.friends.map(p => (
                   <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-sage-50 transition">
@@ -271,7 +271,7 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
           {data.groups.map(g => (
             <Card key={g.id}>
               <h2 className="mb-1 text-sm font-bold text-ink">{g.name}</h2>
-              <p className="mb-3 text-xs text-ink/45">{g.members.map(m => m.name).join(', ')}</p>
+              <p className="mb-3 text-xs text-ink/65">{g.members.map(m => m.name).join(', ')}</p>
               <div className="flex flex-wrap gap-2">
                 {!koc && g.ownerId === data.me.id && (
                   <button onClick={() => { setEditing(g.id); setGroupName(g.name); setMembers(g.members.filter(m => m.id !== data.me.id).map(m => m.id)) }} className={btnGhost}>{t('Quản lý')}</button>
@@ -280,7 +280,7 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
                   <summary className="cursor-pointer text-xs font-semibold text-red-600 underline underline-offset-3 list-none">
                     {g.ownerId === data.me.id ? t('Giải tán nhóm') : t('Rời nhóm')}
                   </summary>
-                  <p className="mt-2 mb-2 text-xs text-ink/40">{t('Quyền chia sẻ qua nhóm sẽ bị thu hồi.')}</p>
+                  <p className="mt-2 mb-2 text-xs text-ink/65">{t('Quyền chia sẻ qua nhóm sẽ bị thu hồi.')}</p>
                   <button onClick={() => void act('group-leave', { id: g.id })} className={btnDanger}>{t('Xác nhận')}</button>
                 </details>
               </div>

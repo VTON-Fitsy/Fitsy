@@ -65,20 +65,20 @@ export function KocRemixTray() {
         <div className="min-w-0">
           <h3 id={headingId} className="flex items-center gap-1.5 text-sm font-bold text-ink">
             <Sparkles size={15} className="text-amber-700" aria-hidden="true" />{t('Từ bài KOC')}</h3>
-          <p className="mt-0.5 text-[11px] text-ink/55">{t('Phối lại theo')}{' '}{tray.kocName}{' '}{t('· đã chọn')}{' '}{kocSelected.length}{' '}{t('món. Món ở đây chỉ dùng để thử, không lưu vào tủ đồ.')}</p>
+          <p className="mt-0.5 text-xs text-ink/70">{t('Phối lại theo')}{' '}{tray.kocName}{' '}{t('· đã chọn')}{' '}{kocSelected.length}{' '}{t('món. Món ở đây chỉ dùng để thử, không lưu vào tủ đồ.')}</p>
         </div>
         <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => void reload()}
             disabled={isReloading}
-            className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/85 px-3 py-1.5 text-[11px] font-bold text-ink/70 transition hover:bg-white hover:text-ink disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.06]"
+            className="inline-flex items-center gap-1.5 rounded-full border border-black/[0.08] bg-white/85 px-3 py-1.5 text-xs font-bold text-ink/70 transition hover:bg-white hover:text-ink disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.06]"
           >
             {isReloading ? <LoaderCircle size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}{t('Tải lại bài')}</button>
           <button
             type="button"
             onClick={clearKocTray}
-            className="grid size-8 place-items-center rounded-full text-ink/45 transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
+            className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink dark:hover:bg-white/10"
             aria-label={t('Bỏ các món từ bài KOC')}
             title={t('Bỏ khay này')}
           >
@@ -88,7 +88,7 @@ export function KocRemixTray() {
       </div>
 
       {tray.items.length === 0 ? (
-        <p className="mt-3 rounded-2xl border border-dashed border-black/10 bg-white/60 px-4 py-3 text-xs text-ink/60 dark:border-white/10 dark:bg-white/[0.04]">{t('Các món trong bài hiện không còn bán nên chưa thử được.')}</p>
+        <p className="mt-3 rounded-2xl border border-dashed border-black/10 bg-white/60 px-4 py-3 text-xs text-ink/70 dark:border-white/10 dark:bg-white/[0.04]">{t('Các món trong bài hiện không còn bán nên chưa thử được.')}</p>
       ) : (
         <ul className="mt-3 flex gap-2.5 overflow-x-auto pb-1 scrollbar-none" aria-label={t('Món từ bài KOC')}>
           {tray.items.map((item) => {
@@ -116,16 +116,16 @@ export function KocRemixTray() {
                     </span>
                   )}
                   <span className="block px-2.5 pb-2 pt-1.5">
-                    <span className="block truncate text-[11px] font-bold text-ink">{item.label}</span>
-                    <span className="block truncate text-[10px] text-ink/50">{item.product.title}</span>
+                    <span className="block truncate text-xs font-bold text-ink">{item.label}</span>
+                    <span className="block truncate text-xs text-ink/65">{item.product.title}</span>
                     <span className="mt-1 flex flex-wrap gap-1">
                       {item.category && (
-                        <span className="rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[9px] font-bold text-ink/60 dark:bg-white/10">{garmentCategoryLabels[item.category]}</span>
+                        <span className="rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[11px] font-bold text-ink/70 dark:bg-white/10">{garmentCategoryLabels[item.category]}</span>
                       )}
                       {item.matchLevel === 'similar' && (
-                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">{t('Món tương tự')}</span>
+                        <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">{t('Món tương tự')}</span>
                       )}
-                      {price && <span className="text-[9px] font-semibold text-ink/50">{price}</span>}
+                      {price && <span className="text-xs font-semibold text-ink/65">{price}</span>}
                     </span>
                   </span>
                 </button>
@@ -136,18 +136,18 @@ export function KocRemixTray() {
       )}
 
       {tray.unavailableCount > 0 && (
-        <p className="mt-2 text-[11px] text-ink/50">{tray.unavailableCount}{' '}{t('món trong bài không còn bán nên không thử được.')}</p>
+        <p className="mt-2 text-xs text-ink/65">{tray.unavailableCount}{' '}{t('món trong bài không còn bán nên không thử được.')}</p>
       )}
       {overLimit && (
-        <p className="mt-2 text-[11px] font-semibold text-amber-800" role="status">{t('Đang chọn')}{' '}{total}{' '}{t('món, gói hiện tại cho tối đa')}{' '}{selectionLimit}{' '}{t('món mỗi lần tạo. Bỏ bớt món để tạo ảnh.')}</p>
+        <p className="mt-2 text-xs font-semibold text-amber-800" role="status">{t('Đang chọn')}{' '}{total}{' '}{t('món, gói hiện tại cho tối đa')}{' '}{selectionLimit}{' '}{t('món mỗi lần tạo. Bỏ bớt món để tạo ảnh.')}</p>
       )}
-      {notice && <p className="mt-2 text-[11px] text-ink/60" role="status">{notice}</p>}
-      {error && <p className="mt-2 text-[11px] font-semibold text-red-700" role="alert">{error}</p>}
+      {notice && <p className="mt-2 text-xs text-ink/70" role="status">{notice}</p>}
+      {error && <p className="mt-2 text-xs font-semibold text-red-700" role="alert">{error}</p>}
 
       <div className="mt-3 flex items-start justify-between gap-3 rounded-2xl border border-black/[0.06] bg-white/70 px-3.5 py-2.5 dark:border-white/10 dark:bg-white/[0.04]">
         <div className="min-w-0">
           <p className="text-xs font-bold text-ink">{t('Ghi nguồn cảm hứng')}</p>
-          <p id={hintId} className="mt-0.5 text-[11px] leading-4 text-ink/50">{t('Khi nhờ bạn bè chọn, bình chọn sẽ hiện “Lấy cảm hứng từ')}{' '}{tray.kocName}”.
+          <p id={hintId} className="mt-0.5 text-xs leading-4 text-ink/65">{t('Khi nhờ bạn bè chọn, bình chọn sẽ hiện “Lấy cảm hứng từ')}{' '}{tray.kocName}”.
           </p>
         </div>
         <button

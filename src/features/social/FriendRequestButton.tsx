@@ -55,7 +55,7 @@ export function FriendRequestButton({ className, children, confirmLabel, disable
           <span className="flex justify-end gap-1.5">
             <button
               type="button"
-              className="rounded-full border border-black/[0.09] bg-white px-3 py-1.5 text-xs font-semibold text-ink/60 hover:bg-sage-50"
+              className="rounded-full border border-black/[0.09] bg-white px-3 py-1.5 text-xs font-semibold text-ink/70 hover:bg-sage-50"
               onClick={() => setOpen(false)}
             >{t('Huỷ')}</button>
             <button

@@ -8,7 +8,7 @@ import { safeExternalHref } from '../../lib/safe-url'
 /** Công bố tiếp thị liên kết, hiện ngay dưới tên KOC. */
 export function KocDisclosure({ koc }: { koc: KocPublicPost }) {
   if (!koc.affiliateDisclosed) return null
-  return <p className="text-[11px] font-semibold text-amber-800">{t('Bài có link tiếp thị liên kết')}</p>
+  return <p className="text-xs font-semibold text-amber-800">{t('Bài có link tiếp thị liên kết')}</p>
 }
 
 /** Thẻ phong cách/dịp và các món trong outfit của bài KOC, có nhãn "Món tương tự" và link mua. */
@@ -24,7 +24,7 @@ export function KocPostDetails({ koc, imageCount }: { koc: KocPublicPost; imageC
       )}
       {koc.items.length > 0 && (
         <div>
-          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink/50"><ShoppingBag size={14} aria-hidden="true" />{t('Món trong outfit')}</h3>
+          <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink/65"><ShoppingBag size={14} aria-hidden="true" />{t('Món trong outfit')}</h3>
           <ul className="space-y-2">
             {koc.items.map((item, index) => {
               const price = item.product ? formatVnd(item.product.priceVnd) : null
@@ -36,9 +36,9 @@ export function KocPostDetails({ koc, imageCount }: { koc: KocPublicPost; imageC
                   <div className="min-w-0 flex-1">
                     <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
                       <span className="min-w-0 break-words">{item.label}</span>
-                      {item.matchLevel === 'similar' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Món tương tự')}</span>}
+                      {item.matchLevel === 'similar' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Món tương tự')}</span>}
                     </p>
-                    <p className="truncate text-xs text-ink/55">
+                    <p className="truncate text-xs text-ink/70">
                       {item.product ? item.product.title : t('Sản phẩm tạm hết')}
                       {price ? ` · ${price}` : ''}
                       {imageCount > 1 ? t(' · Ảnh {0}', item.imageIndex + 1) : ''}
@@ -49,7 +49,7 @@ export function KocPostDetails({ koc, imageCount }: { koc: KocPublicPost; imageC
                       href={safeExternalHref(item.product.buyUrl)}
                       target="_blank"
                       rel="noopener noreferrer sponsored"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-[11px] font-bold text-white hover:bg-black"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white hover:bg-black"
                       aria-label={`Mua ${item.label}`}
                     >
                       Mua <ExternalLink size={11} aria-hidden="true" />

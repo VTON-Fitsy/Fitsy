@@ -272,7 +272,7 @@ export function SettingsPage({
             const Icon = item.icon
             const active = section === item.id
             return (
-              <button key={item.id} type="button" onClick={() => selectSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-bold transition ${active ? 'bg-[#111114] text-white' : 'border border-black/[0.06] bg-white/70 text-ink/55 hover:bg-white hover:text-ink'}`}>
+              <button key={item.id} type="button" onClick={() => selectSection(item.id)} aria-current={active ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm font-bold transition ${active ? 'bg-[#111114] text-white' : 'border border-black/[0.06] bg-white/70 text-ink/70 hover:bg-white hover:text-ink'}`}>
                 <Icon size={17} /> {item.label}
               </button>
             )
@@ -284,20 +284,20 @@ export function SettingsPage({
             <section className="grid gap-5 lg:grid-cols-2">
               <SettingsCard icon={UserRound} title={t('Thông tin cá nhân')}>
                 <form onSubmit={(event) => void saveName(event)}>
-                  <label className="text-xs font-bold text-ink/55">{t('Tên hiển thị')}<input value={displayName} onChange={(event) => { setNameMessage(null); setDisplayName(event.target.value.slice(0, 50)) }} minLength={2} maxLength={50} required aria-describedby="display-name-count" className={fieldClass} />
-                    <span id="display-name-count" className="mt-1 block text-right text-[11px] font-medium text-ink/40">{t('{0}/50 ký tự', displayName.length)}</span>
+                  <label className="text-xs font-bold text-ink/70">{t('Tên hiển thị')}<input value={displayName} onChange={(event) => { setNameMessage(null); setDisplayName(event.target.value.slice(0, 50)) }} minLength={2} maxLength={50} required aria-describedby="display-name-count" className={fieldClass} />
+                    <span id="display-name-count" className="mt-1 block text-right text-xs font-medium text-ink/65">{t('{0}/50 ký tự', displayName.length)}</span>
                   </label>
                   <Feedback message={nameMessage} />
                   <button type="submit" disabled={savingName || displayName.trim() === user.displayName} className={`${buttonClass} mt-4`}>{savingName && <Loader2 size={13} className="animate-spin" />}{' '}{t('Lưu tên')}</button>
                 </form>
 
                 <div className="my-5 border-t border-black/[0.06]" />
-                {socialLoading ? <Loader2 size={18} className="animate-spin text-ink/35" /> : social && (
+                {socialLoading ? <Loader2 size={18} className="animate-spin text-ink/65" /> : social && (
                   <form noValidate key={`${social.me.id}-${social.me.birthDate ?? 'none'}`} onSubmit={(event) => void saveSocialProfile(event)}>
-                    <label className="text-xs font-bold text-ink/55">{t('Tên người dùng')}
+                    <label className="text-xs font-bold text-ink/70">{t('Tên người dùng')}
                       <input name="username" defaultValue={social.me.username} maxLength={40} required onChange={() => setSocialMessage(null)} className={fieldClass} />
                     </label>
-                    <label className="mt-3 block text-xs font-bold text-ink/55">{t('Ngày sinh')}<input type="date" name="birthDate" defaultValue={social.me.birthDate ?? ''} disabled={Boolean(social.me.birthDate)} max={new Date().toISOString().slice(0, 10)} className={`${fieldClass} disabled:opacity-50`} />
+                    <label className="mt-3 block text-xs font-bold text-ink/70">{t('Ngày sinh')}<input type="date" name="birthDate" defaultValue={social.me.birthDate ?? ''} disabled={Boolean(social.me.birthDate)} max={new Date().toISOString().slice(0, 10)} className={`${fieldClass} disabled:opacity-50`} />
                     </label>
                     <Feedback message={socialMessage} />
                     <button type="submit" disabled={socialBusy} className={`${buttonClass} mt-4`}>{socialBusy && <Loader2 size={13} className="animate-spin" />}{' '}{t('Lưu thông tin')}</button>
@@ -307,15 +307,15 @@ export function SettingsPage({
 
               {user.hasPassword === false ? (
                 <SettingsCard icon={KeyRound} title={t('Đăng nhập bằng Google')} className="lg:col-span-2">
-                  <p className="text-xs text-ink/60">{t('Tài khoản Google quản lý đăng nhập.')}</p>
+                  <p className="text-xs text-ink/70">{t('Tài khoản Google quản lý đăng nhập.')}</p>
                 </SettingsCard>
               ) : <>
               <SettingsCard icon={Mail} title={t('Địa chỉ email')}>
-                <p className="mb-4 truncate text-sm font-semibold text-ink/60">{user.email}</p>
+                <p className="mb-4 truncate text-sm font-semibold text-ink/70">{user.email}</p>
                 <form onSubmit={(event) => void saveEmail(event)}>
-                  <label className="text-xs font-bold text-ink/55">{t('Email mới')}<input type="email" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} required autoComplete="email" className={fieldClass} />
+                  <label className="text-xs font-bold text-ink/70">{t('Email mới')}<input type="email" value={newEmail} onChange={(event) => setNewEmail(event.target.value)} required autoComplete="email" className={fieldClass} />
                   </label>
-                  <label className="mt-3 block text-xs font-bold text-ink/55">{t('Mật khẩu hiện tại')}<input type="password" value={emailPassword} onChange={(event) => setEmailPassword(event.target.value)} required autoComplete="current-password" className={fieldClass} />
+                  <label className="mt-3 block text-xs font-bold text-ink/70">{t('Mật khẩu hiện tại')}<input type="password" value={emailPassword} onChange={(event) => setEmailPassword(event.target.value)} required autoComplete="current-password" className={fieldClass} />
                   </label>
                   <Feedback message={emailMessage} />
                   <button type="submit" disabled={savingEmail || !newEmail || !emailPassword} className={`${buttonClass} mt-4`}>{savingEmail && <Loader2 size={13} className="animate-spin" />}{' '}{t('Đổi email')}</button>
@@ -325,12 +325,12 @@ export function SettingsPage({
               <SettingsCard icon={KeyRound} title={t('Mật khẩu')} className="lg:col-span-2">
                 <form onSubmit={(event) => void savePassword(event)}>
                   <div className="mb-2 flex justify-end">
-                    <button type="button" onClick={() => setShowPasswords(value => !value)} className="flex items-center gap-1.5 text-[10px] font-semibold text-ink/45 hover:text-ink">{showPasswords ? <EyeOff size={12} /> : <Eye size={12} />}{showPasswords ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}</button>
+                    <button type="button" onClick={() => setShowPasswords(value => !value)} className="flex items-center gap-1.5 text-xs font-semibold text-ink/65 hover:text-ink">{showPasswords ? <EyeOff size={12} /> : <Eye size={12} />}{showPasswords ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}</button>
                   </div>
                   <div className="grid gap-3 md:grid-cols-3">
-                    <label className="text-xs font-bold text-ink/55">{t('Mật khẩu hiện tại')}<input type={showPasswords ? 'text' : 'password'} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required autoComplete="current-password" className={fieldClass} /></label>
-                    <label className="text-xs font-bold text-ink/55">{t('Mật khẩu mới')}<input type={showPasswords ? 'text' : 'password'} value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={8} required autoComplete="new-password" className={fieldClass} /></label>
-                    <label className="text-xs font-bold text-ink/55">{t('Nhập lại mật khẩu')}<input type={showPasswords ? 'text' : 'password'} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} minLength={8} required autoComplete="new-password" className={fieldClass} /></label>
+                    <label className="text-xs font-bold text-ink/70">{t('Mật khẩu hiện tại')}<input type={showPasswords ? 'text' : 'password'} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required autoComplete="current-password" className={fieldClass} /></label>
+                    <label className="text-xs font-bold text-ink/70">{t('Mật khẩu mới')}<input type={showPasswords ? 'text' : 'password'} value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={8} required autoComplete="new-password" className={fieldClass} /></label>
+                    <label className="text-xs font-bold text-ink/70">{t('Nhập lại mật khẩu')}<input type={showPasswords ? 'text' : 'password'} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} minLength={8} required autoComplete="new-password" className={fieldClass} /></label>
                   </div>
                   <Feedback message={passwordMessage} />
                   <button type="submit" disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword} className={`${buttonClass} mt-4`}>{savingPassword && <Loader2 size={13} className="animate-spin" />}{' '}{t('Lưu mật khẩu')}</button>
@@ -342,12 +342,12 @@ export function SettingsPage({
                 <div>
                   <h2 className="text-sm font-bold text-red-900">{t('Tài khoản')}</h2>
                   {user.hasPassword === false ? (
-                    <p className="mt-1 text-xs text-red-900/70">
+                    <p className="mt-1 text-xs text-red-900/80">
                       {t('Để xoá tài khoản, hãy đăng nhập lại bằng Google rồi xoá trong vòng 10 phút.')}{' '}
                       <a href="/api/auth/oauth/google?next=%2Fcai-dat" className="font-bold underline">{t('Đăng nhập lại bằng Google')}</a>
                     </p>
                   ) : (
-                    <label className="mt-2 block text-xs font-bold text-red-900/70">{t('Mật khẩu để xoá tài khoản')}
+                    <label className="mt-2 block text-xs font-bold text-red-900/80">{t('Mật khẩu để xoá tài khoản')}
                       <input type="password" value={deletePassword} onChange={event => setDeletePassword(event.target.value)} autoComplete="current-password" className={`${fieldClass} max-w-xs`} />
                     </label>
                   )}
@@ -366,27 +366,27 @@ export function SettingsPage({
           {section === 'privacy' && (
             <section className="space-y-5">
               {socialLoading ? (
-                <div className="grid min-h-48 place-items-center"><Loader2 size={24} className="animate-spin text-ink/35" /></div>
+                <div className="grid min-h-48 place-items-center"><Loader2 size={24} className="animate-spin text-ink/65" /></div>
               ) : social ? (
                 <>
                   <div className="grid gap-5 lg:grid-cols-2">
                     <SettingsCard icon={Shield} title={t('Quyền riêng tư')}>
                       <form key={`${social.me.id}-${social.me.invitePolicy}-${social.me.defaultVisibility}-${social.me.profileVisibility}`} onSubmit={(event) => void savePrivacy(event)}>
-                        <label className="block text-xs font-bold text-ink/55">{t('Ai được gửi lời mời?')}<select name="invitePolicy" defaultValue={social.me.invitePolicy} className={fieldClass}>
+                        <label className="block text-xs font-bold text-ink/70">{t('Ai được gửi lời mời?')}<select name="invitePolicy" defaultValue={social.me.invitePolicy} className={fieldClass}>
                             <option value="known">{t('Bạn chung hoặc có mã mời')}</option>
                             <option value="code">{t('Chỉ người có mã mời')}</option>
                             <option value="everyone">{t('Mọi người')}</option>
                           </select>
                         </label>
                         {!social.me.creator && (
-                          <label className="mt-4 block text-xs font-bold text-ink/55">{t('Ai được xem trang cá nhân?')}<select name="profileVisibility" defaultValue={social.me.profileVisibility ?? 'friends'} className={fieldClass}>
+                          <label className="mt-4 block text-xs font-bold text-ink/70">{t('Ai được xem trang cá nhân?')}<select name="profileVisibility" defaultValue={social.me.profileVisibility ?? 'friends'} className={fieldClass}>
                               <option value="everyone">{t('Mọi người')}</option>
                               <option value="friends">{t('Bạn bè')}</option>
                               <option value="private">{t('Chỉ mình tôi')}</option>
                             </select>
                           </label>
                         )}
-                        <label className="mt-4 block text-xs font-bold text-ink/55">{t('Quyền xem outfit mặc định')}<select name="defaultVisibility" defaultValue={social.me.defaultVisibility} className={fieldClass}>
+                        <label className="mt-4 block text-xs font-bold text-ink/70">{t('Quyền xem outfit mặc định')}<select name="defaultVisibility" defaultValue={social.me.defaultVisibility} className={fieldClass}>
                             <option value="private">{t('Chỉ mình tôi')}</option>
                             <option value="friends">{t('Bạn bè')}</option>
                           </select>
@@ -398,14 +398,14 @@ export function SettingsPage({
 
                     <SettingsCard icon={UserX} title={t('Danh sách đã chặn')}>
                       {social.blocked.length === 0 ? (
-                        <p className="text-sm text-ink/40">{t('Chưa chặn ai.')}</p>
+                        <p className="text-sm text-ink/65">{t('Chưa chặn ai.')}</p>
                       ) : (
                         <div className="divide-y divide-black/[0.06]">
                           {social.blocked.map(person => (
                             <div key={person.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
                               <Avatar name={person.name} src={person.avatar} className="size-10 text-xs" />
-                              <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-ink">{person.name}</p>{usernameHandle(person.username) && <p className="truncate text-xs text-ink/40">{usernameHandle(person.username)}</p>}</div>
-                              <button type="button" disabled={socialBusy} onClick={() => void socialAct('unblock', { targetId: person.id })} className="min-h-[44px] sm:min-h-0 inline-flex items-center rounded-full border border-black/[0.09] bg-white px-3 py-1.5 text-xs font-bold text-ink/60 hover:bg-black/5 dark:hover:bg-white/5">{t('Bỏ chặn')}</button>
+                              <div className="min-w-0 flex-1"><p className="truncate text-sm font-bold text-ink">{person.name}</p>{usernameHandle(person.username) && <p className="truncate text-xs text-ink/65">{usernameHandle(person.username)}</p>}</div>
+                              <button type="button" disabled={socialBusy} onClick={() => void socialAct('unblock', { targetId: person.id })} className="min-h-[44px] sm:min-h-0 inline-flex items-center rounded-full border border-black/[0.09] bg-white px-3 py-1.5 text-xs font-bold text-ink/70 hover:bg-black/5 dark:hover:bg-white/5">{t('Bỏ chặn')}</button>
                             </div>
                           ))}
                         </div>

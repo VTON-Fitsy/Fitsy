@@ -91,7 +91,7 @@ export function ModerationMenu({ ownerId, ownerName, me, subject, act, onDelete,
   // khiến nút "…" rơi ra ngoài thẻ, nằm ở góc trái bên dưới. Chỉ thêm relative khi nơi gọi chưa tự đặt vị trí.
   const positioned = /(^|\s)(absolute|fixed|sticky)(\s|$)/.test(className)
   return <div ref={wrapper} className={`${positioned ? '' : 'relative '}${className}`}>
-    <button type="button" onClick={() => setOpen(value => !value)} aria-haspopup="menu" aria-expanded={open} aria-label={t('Tuỳ chọn khác')} className={buttonClassName ?? 'grid size-9 place-items-center rounded-full text-ink/45 hover:bg-black/[0.05] hover:text-ink'}>
+    <button type="button" onClick={() => setOpen(value => !value)} aria-haspopup="menu" aria-expanded={open} aria-label={t('Tuỳ chọn khác')} className={buttonClassName ?? 'grid size-9 place-items-center rounded-full text-ink/60 hover:bg-black/[0.05] hover:text-ink'}>
       <MoreHorizontal size={18}/>
     </button>
     {open && createPortal(<div ref={menu} role="menu" style={place} className="z-[95] w-56 rounded-2xl border border-black/[0.08] bg-white p-1.5 text-ink shadow-xl">
@@ -176,7 +176,7 @@ function ReportDialog({ ownerName, onCancel, onSubmit }: {
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h2 id="report-title" className="font-display text-lg font-bold">{t('Báo cáo nội dung')}</h2>
-          <p className="mt-1 text-xs text-ink/50">{t('{0} sẽ không biết ai đã báo cáo.', ownerName)}</p>
+          <p className="mt-1 text-xs text-ink/65">{t('{0} sẽ không biết ai đã báo cáo.', ownerName)}</p>
         </div>
         <button type="button" onClick={onCancel} disabled={busy} className="grid size-9 place-items-center rounded-full bg-black/[0.05]" aria-label={t('Đóng')}><X size={18}/></button>
       </div>
@@ -187,7 +187,7 @@ function ReportDialog({ ownerName, onCancel, onSubmit }: {
           {t(value)}
         </label>)}
       </fieldset>
-      <label className="mt-3 block text-xs font-semibold text-ink/60">{t('Thêm chi tiết (không bắt buộc)')}
+      <label className="mt-3 block text-xs font-semibold text-ink/70">{t('Thêm chi tiết (không bắt buộc)')}
         <textarea value={detail} onChange={event => setDetail(event.target.value)} maxLength={800} rows={2} className="mt-1 w-full resize-none rounded-2xl border border-black/10 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-sage-400"/>
       </label>
       <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm font-semibold">

@@ -123,7 +123,7 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
       <div className="flex min-h-0 items-center justify-between px-1 pt-1">
         {hasBack ? (
           <div
-            className="inline-flex items-center rounded-lg border border-black/[0.08] bg-black/[0.04] p-0.5 text-[10px]"
+            className="inline-flex items-center rounded-lg border border-black/[0.08] bg-black/[0.04] p-0.5 text-xs"
             role="group"
             aria-label={t('Chọn mặt hiển thị')}
           >
@@ -134,10 +134,10 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
                 setViewSide('front')
               }}
               className={
-                'rounded-md px-2.5 py-0.5 text-[10px] transition-all ' +
+                'rounded-md px-2.5 py-0.5 text-xs transition-all ' +
                 (viewSide === 'front'
                   ? 'bg-white font-bold text-ink shadow-xs border border-black/[0.06]'
-                  : 'font-medium text-ink/45 hover:text-ink')
+                  : 'font-medium text-ink/65 hover:text-ink')
               }
               aria-pressed={viewSide === 'front'}
             >{t('Trước')}</button>
@@ -148,10 +148,10 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
                 setViewSide('back')
               }}
               className={
-                'rounded-md px-2.5 py-0.5 text-[10px] transition-all ' +
+                'rounded-md px-2.5 py-0.5 text-xs transition-all ' +
                 (viewSide === 'back'
                   ? 'bg-white font-bold text-ink shadow-xs border border-black/[0.06]'
-                  : 'font-medium text-ink/45 hover:text-ink')
+                  : 'font-medium text-ink/65 hover:text-ink')
               }
               aria-pressed={viewSide === 'back'}
             >
@@ -363,7 +363,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3.5 pt-5 sm:px-6">
         <div className="flex items-center gap-2.5">
           <h2 className={'font-display font-bold tracking-tight text-ink ' + (mode === 'page' ? 'text-3xl' : 'text-2xl')}>{t('Tủ đồ')}</h2>
-          <span className="rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-semibold text-ink/60">
+          <span className="rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-semibold text-ink/70">
             {garments.length}{' '}{t('món')}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -440,7 +440,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 aria-selected={view === value}
                 onClick={() => setView(value)}
                 className={'min-h-[40px] rounded-full px-4 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:min-h-8 ' + (
-                  view === value ? 'bg-white text-ink shadow-xs dark:bg-white/15' : 'text-ink/55 hover:text-ink'
+                  view === value ? 'bg-white text-ink shadow-xs dark:bg-white/15' : 'text-ink/70 hover:text-ink'
                 )}
               >
                 {label}
@@ -486,7 +486,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 setPage(1)
               }}
               className={'wardrobe-tab-button relative z-[1] whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' + (
-                currentTab === category ? 'wardrobe-tab-button-active font-bold text-white' : 'text-ink/55 hover:text-ink'
+                currentTab === category ? 'wardrobe-tab-button-active font-bold text-white' : 'text-ink/70 hover:text-ink'
               )}
             >
               {category === 'all' ? t('Tất cả') : garmentCategoryLabels[category]}
@@ -519,7 +519,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                   <ImagePlus size={18} />
                 </span>
                 <p className="text-xs font-bold text-ink">{searching ? t('Không tìm thấy món phù hợp') : t('Chưa có {0}', garmentCategoryLabels[activeCategory].toLowerCase())}</p>
-                <p className="mt-0.5 text-xs text-ink/45">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : t('Tải ảnh trang phục lên.')}</p>
+                <p className="mt-0.5 text-xs text-ink/65">{searching ? t('Đổi từ khóa hoặc chọn Tất cả để tìm trong các nhóm.') : t('Tải ảnh trang phục lên.')}</p>
                 {!searching && (
                 <div className="mt-3 flex flex-wrap justify-center gap-2">
                   <button

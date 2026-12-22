@@ -310,7 +310,7 @@ export function Header({
                       'group flex h-full w-full items-center justify-center rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ' +
                       (isActive
                         ? 'text-[#111114] dark:text-white'
-                        : 'text-[#111114]/45 hover:text-[#111114]/80 dark:text-white/45 dark:hover:text-white/80')
+                        : 'text-[#111114]/60 hover:text-[#111114]/80 dark:text-white/60 dark:hover:text-white/80')
                     }
                   >
                     <span className="relative flex items-center justify-center">
@@ -322,7 +322,7 @@ export function Header({
                       {count > 0 && (
                         <span
                           className={
-                            'absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[9px] font-bold shadow-xs transition-transform duration-300 ' +
+                            'absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold shadow-xs transition-transform duration-300 ' +
                             (isActive
                               ? 'bg-[#111114] text-white ring-2 ring-white/80 dark:bg-white dark:text-[#16171a] dark:ring-[#16171a]'
                               : 'bg-[#111114]/85 text-white ring-1 ring-white/70 dark:bg-white/90 dark:text-[#16171a] dark:ring-[#16171a]')
@@ -353,12 +353,12 @@ export function Header({
               <span className="absolute bottom-0 right-0 size-2.5 rounded-full border-2 border-white bg-emerald-500" />
             </button>
             <div className="hidden min-w-0 pr-1 sm:block">
-              <p className="max-w-28 truncate text-[11px] font-bold text-ink leading-tight">{user.displayName}</p>
-              <p className="max-w-28 truncate text-[8.5px] font-medium text-ink/40">{user.email}</p>
+              <p className="max-w-28 truncate text-xs font-bold text-ink leading-tight">{user.displayName}</p>
+              <p className="max-w-28 truncate text-[11px] font-medium text-ink/65">{user.email}</p>
             </div>
-            <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/35 hover:bg-amber-50 hover:text-amber-700'}`} aria-label={tx('Xem gói đăng ký')} title={tx('Gói đăng ký')}><Crown size={13} /></button>
-            <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'settings' ? 'bg-black/10 text-ink' : 'text-ink/35 hover:bg-black/5 hover:text-ink/70'}`} aria-label={tx('Mở cài đặt')} title={tx('Cài đặt')}><Settings size={13} /></button>
-            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Đăng xuất')} title={tx('Đăng xuất')}><LogOut size={13} /></button>
+            <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/65 hover:bg-amber-50 hover:text-amber-700'}`} aria-label={tx('Xem gói đăng ký')} title={tx('Gói đăng ký')}><Crown size={13} /></button>
+            <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'settings' ? 'bg-black/10 text-ink' : 'text-ink/65 hover:bg-black/5 hover:text-ink/70'}`} aria-label={tx('Mở cài đặt')} title={tx('Cài đặt')}><Settings size={13} /></button>
+            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Đăng xuất')} title={tx('Đăng xuất')}><LogOut size={13} /></button>
           </div>
         </div>
       </div>

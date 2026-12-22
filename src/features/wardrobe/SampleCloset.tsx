@@ -1,5 +1,6 @@
 import { Check, LoaderCircle, Plus, Sparkles, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SampleClosetFilter, type SampleFilterSection } from './SampleClosetFilter'
 import { WardrobePagination } from './WardrobePagination'
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, wardrobePageSlice, WARDROBE_PAGE_SIZES, type WardrobePageSize } from '../../shared/wardrobe/pagination'
 import { createPortal } from 'react-dom'
@@ -7,8 +8,8 @@ import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, type GarmentCategory } from '../../types/fitting-room'
 import {
-  ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
-  sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem,
+  ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
+  sampleLookCollectionsOf, sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem, type SampleLookGroup,
 } from '../../shared/sample-closet/catalog'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
 import { t } from '../../i18n'
@@ -59,6 +60,17 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
     />
   )
 
+  const lookOptions = (group: SampleLookGroup) => sampleLookCollectionsOf(group)
+    .map((collection) => ({ id: collection.id, label: collection.label[language], count: sampleLooksOf(collection.id).length }))
+  const filterSections: SampleFilterSection[] = tab === LOOKS
+    ? [
+        { id: 'all', options: [{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả'), count: sampleLooksOf(ALL_LOOK_COLLECTIONS).length }] },
+        { id: 'men', label: t('Nam'), options: lookOptions('men') },
+        { id: 'women', label: t('Nữ'), options: lookOptions('women') },
+        { id: 'style', label: t('Phong cách'), options: lookOptions('style') },
+      ]
+    : [{ id: 'packs', options: SAMPLE_CLOSET_PACKS.map((pack) => ({ id: pack.id, label: pack.label[language], count: sampleItemsOfPack(pack.id).length })) }]
+
   const addToWardrobe = async (item: SampleClosetItem) => {
     if (adding) return
     setAdding(item.id)
@@ -95,23 +107,27 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
 
   return (
     <div className="px-4 pb-4">
-      <div className="scrollbar-thin-x -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-2" role="tablist" aria-label={t('Gói đồ mẫu')}>
-        {[{ id: LOOKS, label: t('Bộ phối sẵn') }, ...SAMPLE_CLOSET_PACKS.map((pack) => ({ id: pack.id, label: pack.label[language] }))].map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === entry.id}
-            onClick={() => { setTab(entry.id); setError(null); setPage(1) }}
-            className={'inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:min-h-8 ' + (
-              tab === entry.id
-                ? 'border-[#111114] bg-[#111114] text-white dark:border-white dark:bg-white dark:text-black'
-                : 'border-black/10 bg-white text-ink/65 hover:text-ink dark:bg-white/[0.04]'
-            )}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="relative mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex shrink-0 rounded-full bg-ink/[0.06] p-1" role="tablist" aria-label={t('Gói đồ mẫu')}>
+          {[{ id: LOOKS, label: t('Bộ phối sẵn'), active: tab === LOOKS }, { id: SAMPLE_CLOSET_PACKS[0]!.id, label: t('Món lẻ'), active: tab !== LOOKS }].map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              aria-selected={entry.active}
+              onClick={() => { if (!entry.active) { setTab(entry.id); setError(null); setPage(1) } }}
+              className={'min-h-9 whitespace-nowrap rounded-full px-3.5 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' + (entry.active ? 'bg-ink text-canvas' : 'text-ink/65 hover:text-ink')}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <SampleClosetFilter
+          key={tab === LOOKS ? 'looks' : 'items'}
+          sections={filterSections}
+          value={tab === LOOKS ? lookCollection : tab}
+          onChange={(id) => { if (tab === LOOKS) setLookCollection(id); else setTab(id); setError(null); setPage(1) }}
+        />
       </div>
 
       {error && (
@@ -120,25 +136,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
 
       {tab === LOOKS ? (
         <>
-          <div className="scrollbar-thin-x -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-2" role="tablist" aria-label={t('Phong cách bộ phối')}>
-            {[{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả') }, ...SAMPLE_LOOK_COLLECTIONS.map((collection) => ({ id: collection.id, label: collection.label[language] }))].map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                role="tab"
-                aria-selected={lookCollection === entry.id}
-                onClick={() => { setLookCollection(entry.id); setPage(1) }}
-                className={'inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:min-h-7 ' + (
-                  lookCollection === entry.id
-                    ? 'bg-sage-100 text-sage-800 dark:bg-white/15 dark:text-white'
-                    : 'text-ink/60 hover:bg-black/[0.04] hover:text-ink dark:hover:bg-white/[0.06]'
-                )}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
-          <p className="mb-3 text-xs leading-5 text-ink/55">{t('Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.')}</p>
+          <p className="mb-3 text-xs leading-5 text-ink/70">{t('Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.')}</p>
           <div ref={gridTopRef} className="grid scroll-mt-24 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
             {visibleLooks.map((id) => {
               const name = sampleLookName(id, language)
@@ -151,7 +149,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
                   aria-label={t('Xem bộ phối sẵn {0}', name)}
                 >
                   <img src={sampleLookImagePath(id)} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]" />
-                  <span className="block truncate border-t border-black/[0.05] bg-white px-3 py-2 text-[11px] font-bold text-ink dark:bg-white/[0.04]">{name}</span>
+                  <span className="block truncate border-t border-black/[0.05] bg-white px-3 py-2 text-xs font-bold text-ink dark:bg-white/[0.04]">{name}</span>
                 </button>
               )
             })}
@@ -160,7 +158,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
         </>
       ) : (
         <>
-          {isWardrobeFull && <p className="mb-3 text-xs leading-5 text-ink/55">{t('Tủ đồ đã đầy. Xoá bớt món để thêm món mẫu.')}</p>}
+          {isWardrobeFull && <p className="mb-3 text-xs leading-5 text-ink/70">{t('Tủ đồ đã đầy. Xoá bớt món để thêm món mẫu.')}</p>}
           <div ref={gridTopRef} className="grid scroll-mt-24 grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
             {visibleItems.map((item) => {
               const isAdded = added.has(item.id)
@@ -170,13 +168,13 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
                   <div className="bg-[#f4f2ec] p-2 dark:bg-white/[0.05]">
                     <img src={sampleItemImagePath(item)} alt={sampleItemNames(item)[language]} loading="lazy" decoding="async" className="aspect-square w-full object-contain" />
                   </div>
-                  <div className="flex flex-1 items-center justify-between gap-2 px-3 py-2">
-                    <span className="truncate text-[11px] font-semibold text-ink/70">{garmentCategoryLabels[item.category]}</span>
+                  <div className="flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2">
+                    <span className="truncate text-xs font-semibold text-ink/70">{garmentCategoryLabels[item.category]}</span>
                     <button
                       type="button"
                       onClick={() => void addToWardrobe(item)}
                       disabled={isAdded || isWardrobeFull || Boolean(adding)}
-                      className={'inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition disabled:cursor-not-allowed sm:min-h-7 ' + (
+                      className={'inline-flex min-h-[36px] shrink-0 grow items-center justify-center gap-1 rounded-full px-2.5 text-xs font-bold transition disabled:cursor-not-allowed sm:min-h-7 ' + (
                         isAdded ? 'bg-sage-100 text-sage-800' : 'bg-[#111114] text-white hover:bg-black disabled:opacity-45 dark:bg-white dark:text-black'
                       )}
                       aria-label={isAdded ? t('Đã thêm vào tủ') : t('Thêm {0} vào tủ', sampleItemNames(item)[language])}
@@ -228,7 +226,7 @@ function SampleLookDialog({ id, name, onClose, onWear }: { id: string; name: str
         <div className="space-y-3 p-5">
           <div>
             <p className="font-display text-lg font-bold text-ink">{name}</p>
-            <p className="mt-0.5 text-xs leading-5 text-ink/55">{t('Mặc thử cả bộ (áo, quần/váy, giày, phụ kiện) lên ảnh của bạn. Tạo ảnh trừ 1 lượt như bình thường.')}</p>
+            <p className="mt-0.5 text-xs leading-5 text-ink/70">{t('Mặc thử cả bộ (áo, quần/váy, giày, phụ kiện) lên ảnh của bạn. Tạo ảnh trừ 1 lượt như bình thường.')}</p>
           </div>
           <button
             type="button"

@@ -24,16 +24,16 @@ export function FollowListModal({ following = [], onClose }: { following?: Socia
         className="flex max-h-[80dvh] w-full max-w-md flex-col rounded-t-[28px] bg-white p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px]">
         <header className="mb-3 flex items-center justify-between">
           <h2 className="font-bold text-ink">{t('Đang theo dõi ·')}{' '}{following.length}</h2>
-          <button autoFocus onClick={onClose} className="grid size-8 place-items-center rounded-full bg-black/[0.06] text-ink/50 hover:bg-black/10" aria-label={t('Đóng')}><X size={15} /></button>
+          <button autoFocus onClick={onClose} className="grid size-8 place-items-center rounded-full bg-black/[0.06] text-ink/60 hover:bg-black/10" aria-label={t('Đóng')}><X size={15} /></button>
         </header>
         <input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('Tìm theo tên')} aria-label={t('Tìm theo tên')}
           className="mb-3 w-full rounded-xl border border-black/[0.09] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-sage-400" />
         <div className="min-h-0 flex-1 overflow-auto">
-          {shown.length === 0 && <p className="py-8 text-center text-sm text-ink/40">{needle ? t('Không tìm thấy.') : t('Chưa có ai.')}</p>}
+          {shown.length === 0 && <p className="py-8 text-center text-sm text-ink/65">{needle ? t('Không tìm thấy.') : t('Chưa có ai.')}</p>}
           {shown.map(person => (
             <div key={person.id} className="flex items-center gap-3 rounded-xl px-2 py-2">
               <Avatar name={person.name} src={person.avatar} className="size-9 text-[10px]" />
-              <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{person.name}</p>{usernameHandle(person.username) && <p className="truncate text-xs text-ink/45">{usernameHandle(person.username)}</p>}</div>
+              <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{person.name}</p>{usernameHandle(person.username) && <p className="truncate text-xs text-ink/65">{usernameHandle(person.username)}</p>}</div>
             </div>
           ))}
         </div>

@@ -15,7 +15,7 @@ export function ProductThumb({ product, size = 'size-12' }: { product: KocItemPr
 export function ProductStatusBadge({ product }: { product: KocItemProduct }) {
   if (product.status === 'active') return null
   const tone = product.status === 'pending' ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-red-50 text-red-700 ring-red-200'
-  return <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${tone}`}>{productStatusLabel[product.status]}</span>
+  return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${tone}`}>{productStatusLabel[product.status]}</span>
 }
 
 type PickerProps = {
@@ -56,7 +56,7 @@ export function KocProductPicker({ products, loadError, onRetry, onSelect, onCre
           <button type="button" onClick={onRetry} className="font-bold underline">{t('Thử lại')}</button>
         </div>
       ) : !products ? (
-        <p className="flex items-center gap-2 px-1 py-3 text-sm text-ink/55" role="status"><Loader2 size={16} className="animate-spin" />{t('Đang tải sản phẩm…')}</p>
+        <p className="flex items-center gap-2 px-1 py-3 text-sm text-ink/70" role="status"><Loader2 size={16} className="animate-spin" />{t('Đang tải sản phẩm…')}</p>
       ) : visible.length ? (
         <ul id={listId} className="max-h-72 space-y-1.5 overflow-y-auto" aria-label={t('Sản phẩm gắn được')}>
           {visible.map((product) => (
@@ -69,7 +69,7 @@ export function KocProductPicker({ products, loadError, onRetry, onSelect, onCre
                 <ProductThumb product={product} size="size-10" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{product.title}</span>
-                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink/55">
+                  <span className="flex flex-wrap items-center gap-1.5 text-xs text-ink/70">
                     {formatVnd(product.priceVnd) ?? t('Chưa có giá')}
                     {product.ownedByAdmin ? <span>· Fitsy</span> : <span>{t('· Của bạn')}</span>}
                     <ProductStatusBadge product={product} />
@@ -80,7 +80,7 @@ export function KocProductPicker({ products, loadError, onRetry, onSelect, onCre
           ))}
         </ul>
       ) : (
-        <p className="px-1 py-3 text-sm text-ink/55">
+        <p className="px-1 py-3 text-sm text-ink/70">
           {products.length ? t('Không thấy sản phẩm khớp từ khoá.') : t('Chưa có sản phẩm nào để gắn. Hãy đề xuất sản phẩm mới bên dưới.')}
         </p>
       )}
@@ -141,20 +141,20 @@ function NewProductForm({ onCancel, onCreated }: { onCancel: () => void; onCreat
 
   return (
     <div className="mt-3 rounded-2xl border border-black/10 bg-white p-3" role="group" aria-label={t('Đề xuất sản phẩm mới')}>
-      <p className="mb-2 text-xs leading-5 text-ink/60">{t('Sản phẩm mới cần được duyệt trước khi bán. Bạn vẫn gắn được vào bài ngay, bài chỉ đăng khi sản phẩm đã duyệt.')}</p>
+      <p className="mb-2 text-xs leading-5 text-ink/70">{t('Sản phẩm mới cần được duyệt trước khi bán. Bạn vẫn gắn được vào bài ngay, bài chỉ đăng khi sản phẩm đã duyệt.')}</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-ink/60 sm:col-span-2">{t('Link tiếp thị Shopee')}<input value={affiliateUrl} onChange={(event) => setAffiliateUrl(event.target.value)} inputMode="url" placeholder="https://s.shopee.vn/…" className={field} />
+        <label className="text-xs font-semibold text-ink/70 sm:col-span-2">{t('Link tiếp thị Shopee')}<input value={affiliateUrl} onChange={(event) => setAffiliateUrl(event.target.value)} inputMode="url" placeholder="https://s.shopee.vn/…" className={field} />
         </label>
-        <label className="text-xs font-semibold text-ink/60">{t('Tên sản phẩm')}<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className={field} />
+        <label className="text-xs font-semibold text-ink/70">{t('Tên sản phẩm')}<input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} className={field} />
         </label>
-        <label className="text-xs font-semibold text-ink/60">{t('Giá (đồng, không bắt buộc)')}<input value={priceVnd} onChange={(event) => setPriceVnd(event.target.value)} inputMode="numeric" className={field} />
+        <label className="text-xs font-semibold text-ink/70">{t('Giá (đồng, không bắt buộc)')}<input value={priceVnd} onChange={(event) => setPriceVnd(event.target.value)} inputMode="numeric" className={field} />
         </label>
-        <label className="text-xs font-semibold text-ink/60 sm:col-span-2">{t('Link ảnh sản phẩm (không bắt buộc)')}<input value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} inputMode="url" className={field} />
+        <label className="text-xs font-semibold text-ink/70 sm:col-span-2">{t('Link ảnh sản phẩm (không bắt buộc)')}<input value={imageUrl} onChange={(event) => setImageUrl(event.target.value)} inputMode="url" className={field} />
         </label>
       </div>
       {error && <p role="alert" className="mt-2 text-sm font-medium text-red-600">{error}</p>}
       <div className="mt-3 flex justify-end gap-2">
-        <button type="button" onClick={onCancel} disabled={busy} className="rounded-full px-4 py-2 text-xs font-bold text-ink/60 hover:bg-black/5">{t('Huỷ')}</button>
+        <button type="button" onClick={onCancel} disabled={busy} className="rounded-full px-4 py-2 text-xs font-bold text-ink/70 hover:bg-black/5">{t('Huỷ')}</button>
         <button type="button" onClick={() => void save()} disabled={busy} className="flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} aria-hidden="true" />}{t('Thêm và chọn')}</button>
       </div>

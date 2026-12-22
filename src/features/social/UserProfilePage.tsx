@@ -143,9 +143,9 @@ export function UserProfilePage({
         <ArrowLeft size={14} />{t('Quay lại')}</button>
 
       {!view ? (
-        <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center text-sm text-ink/45" role="status">
+        <div className="flex min-h-72 flex-col items-center justify-center gap-3 text-center text-sm text-ink/65" role="status">
           {error
-            ? <><Lock size={30} className="text-ink/25" /><p className="mt-1 font-semibold text-ink">{error}</p></>
+            ? <><Lock size={30} className="text-ink/50" /><p className="mt-1 font-semibold text-ink">{error}</p></>
             : <><Loader2 size={26} className="animate-spin" /><p>{t('Đang tải hồ sơ…')}</p></>}
         </div>
       ) : (
@@ -186,7 +186,7 @@ export function UserProfilePage({
                       {followEnabled && view.followerCount !== undefined && (
                         <div className="inline-flex items-baseline gap-1.5">
                           <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followerCount}</strong>
-                          <span className="text-xs font-medium text-ink/50">{t('người theo dõi')}</span>
+                          <span className="text-xs font-medium text-ink/65">{t('người theo dõi')}</span>
                         </div>
                       )}
                       {(!view.locked || creator) && (
@@ -194,12 +194,12 @@ export function UserProfilePage({
                           {followEnabled && view.followingCount !== undefined && (
                             <div className="inline-flex items-baseline gap-1.5">
                               <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{view.followingCount}</strong>
-                              <span className="text-xs font-medium text-ink/50">{t('đang theo dõi')}</span>
+                              <span className="text-xs font-medium text-ink/65">{t('đang theo dõi')}</span>
                             </div>
                           )}
                           <div className="inline-flex items-baseline gap-1.5">
                             <strong className="font-display text-base font-extrabold text-ink sm:text-lg">{postCount}</strong>
-                            <span className="text-xs font-medium text-ink/50">{t('bài đăng')}</span>
+                            <span className="text-xs font-medium text-ink/65">{t('bài đăng')}</span>
                           </div>
                         </>
                       )}
@@ -240,9 +240,9 @@ export function UserProfilePage({
 
           {view.locked && !creator ? (
             <div className="mt-8 flex flex-col items-center gap-3 rounded-[28px] border border-dashed border-black/[0.1] bg-panel/60 px-6 py-16 text-center">
-              <Lock size={30} className="text-ink/25" />
+              <Lock size={30} className="text-ink/50" />
               <p className="font-bold text-ink">{t('Trang cá nhân này đã được giới hạn')}</p>
-              <p className="max-w-xs text-xs leading-5 text-ink/45">{koc ? t('Người này giới hạn ai được xem trang cá nhân.') : t('Kết bạn với {0} để xem bài đăng và outfit.', view.person.name)}</p>
+              <p className="max-w-xs text-xs leading-5 text-ink/65">{koc ? t('Người này giới hạn ai được xem trang cá nhân.') : t('Kết bạn với {0} để xem bài đăng và outfit.', view.person.name)}</p>
             </div>
           ) : (
             <section className="mt-7">
@@ -252,7 +252,7 @@ export function UserProfilePage({
                     key={key}
                     aria-pressed={tab === key}
                     onClick={() => setTab(key)}
-                    className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}
+                    className={`-mb-px border-b-2 px-5 py-2.5 text-sm font-bold transition ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/65 hover:text-ink/70'}`}
                   >
                     {label}
                   </button>
@@ -266,7 +266,7 @@ export function UserProfilePage({
                       <Images size={26} strokeWidth={1.7} />
                     </span>
                     <p className="mt-4 font-display text-base font-bold text-ink">{t('Chưa có outfit nào')}</p>
-                    <p className="mt-1.5 text-xs text-ink/45">{view.person.name}{' '}{t('chưa chia sẻ outfit nào.')}</p>
+                    <p className="mt-1.5 text-xs text-ink/65">{view.person.name}{' '}{t('chưa chia sẻ outfit nào.')}</p>
                   </div>
                 ) : (
                   <OutfitGrid outfits={view.outfits} onZoom={setZoom} />
@@ -296,7 +296,7 @@ export function UserProfilePage({
               <UserMinus size={22} />
             </div>
             <h3 className="font-display text-lg font-bold text-ink">{t('Huỷ kết bạn')}</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn huỷ kết bạn với')}{' '}
+            <p className="mt-2 text-xs leading-5 text-ink/70">{t('Bạn có chắc chắn muốn huỷ kết bạn với')}{' '}
               <strong className="font-semibold text-ink">{view.person.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button
@@ -334,7 +334,7 @@ export function UserProfilePage({
               <UserMinus size={22} />
             </div>
             <h3 className="font-display text-lg font-bold text-ink">{t('Bỏ theo dõi')}</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
+            <p className="mt-2 text-xs leading-5 text-ink/70">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
               <strong className="font-semibold text-ink">{view.person.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button

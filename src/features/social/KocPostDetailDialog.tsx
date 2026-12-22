@@ -170,15 +170,15 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
 
         {error ? (
           <div className="flex min-h-64 flex-col items-center justify-center gap-3 px-6 py-10 text-center" role="status">
-            <AlertCircle size={28} className={error.gone ? 'text-ink/30' : 'text-red-500'} aria-hidden="true" />
+            <AlertCircle size={28} className={error.gone ? 'text-ink/50' : 'text-red-500'} aria-hidden="true" />
             <div>
               <p className="font-bold text-ink">{error.message}</p>
-              <p className="mt-1 text-xs leading-5 text-ink/50">{error.gone ? t('Bài có thể đã bị gỡ hoặc đang được kiểm tra lại.') : t('Kiểm tra kết nối rồi thử lại nhé.')}</p>
+              <p className="mt-1 text-xs leading-5 text-ink/65">{error.gone ? t('Bài có thể đã bị gỡ hoặc đang được kiểm tra lại.') : t('Kiểm tra kết nối rồi thử lại nhé.')}</p>
             </div>
             {!error.gone && <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white hover:bg-black">{t('Thử lại')}</button>}
           </div>
         ) : !post ? (
-          <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-ink/40" role="status">
+          <div className="flex min-h-64 flex-col items-center justify-center gap-3 text-ink/65" role="status">
             <Loader2 size={26} className="animate-spin" aria-hidden="true" />
             <p className="text-sm font-medium">{t('Đang tải bài…')}</p>
           </div>
@@ -194,9 +194,9 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                       : <span className="min-w-0 truncate">{post.owner.name}</span>}
                     <BadgeCheck size={15} className="shrink-0 text-violet-500" aria-label="KOL/KOC" />
                   </p>
-                  {handle && <p className="truncate text-[11px] text-ink/45">{handle}</p>}
+                  {handle && <p className="truncate text-xs text-ink/65">{handle}</p>}
                 </div>
-                {post.hasCommission && <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Có hoa hồng')}</span>}
+                {post.hasCommission && <span className="shrink-0 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Có hoa hồng')}</span>}
               </div>
 
               <div className={`grid gap-0.5 bg-black/[0.04] ${post.imageUrls.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -215,13 +215,13 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                   </ul>
                 )}
                 {post.affiliateDisclosed && (
-                  <p className="rounded-2xl bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-800">
+                  <p className="rounded-2xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
                     <b>{t('Có hoa hồng:')}</b>{' '}{t('KOC có thể nhận hoa hồng khi bạn mua qua link trong bài. Giá của bạn không đổi.')}</p>
                 )}
 
                 <div>
-                  <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink/50"><ShoppingBag size={14} aria-hidden="true" />{t('Món trong outfit')}</h3>
-                  {post.items.length === 0 ? <p className="text-sm text-ink/50">{t('Bài chưa gắn món nào.')}</p> : (
+                  <h3 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink/65"><ShoppingBag size={14} aria-hidden="true" />{t('Món trong outfit')}</h3>
+                  {post.items.length === 0 ? <p className="text-sm text-ink/65">{t('Bài chưa gắn món nào.')}</p> : (
                     <ul className="space-y-2">
                       {post.items.map((item) => {
                         const price = item.product ? formatVnd(item.product.priceVnd) : null
@@ -234,9 +234,9 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                             <div className="min-w-0 flex-1">
                               <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-ink">
                                 <span className="min-w-0 break-words">{item.label}</span>
-                                {item.matchLevel === 'similar' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Món tương tự')}</span>}
+                                {item.matchLevel === 'similar' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Món tương tự')}</span>}
                               </p>
-                              <p className="truncate text-xs text-ink/55">
+                              <p className="truncate text-xs text-ink/70">
                                 {item.product ? item.product.title : t('Sản phẩm tạm hết')}
                                 {price ? ` · ${price}` : ''}
                                 {post.imageUrls.length > 1 ? t(' · Ảnh {0}', item.imageIndex + 1) : ''}
@@ -249,7 +249,7 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                                     aria-label={t('Lưu {0} vào Muốn mua', item.label)}
                                     disabled={savingItem !== null || hiddenNotice}
                                     onClick={() => void toggleWishlist(item)}
-                                    className={`${pill} min-h-8 px-3 text-[11px] ${wishlisted ? 'bg-sage-700 text-white' : 'border border-black/[0.1] bg-white text-ink/75 hover:border-black/25'}`}
+                                    className={`${pill} min-h-8 px-3 text-xs ${wishlisted ? 'bg-sage-700 text-white' : 'border border-black/[0.1] bg-white text-ink/75 hover:border-black/25'}`}
                                   >
                                     {savingItem === item.position ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <Heart size={12} aria-hidden="true" className={wishlisted ? 'fill-current' : undefined} />}
                                     {wishlisted ? t('Đã lưu') : t('Lưu')}
@@ -260,7 +260,7 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                                     href={safeExternalHref(item.product.buyUrl)}
                                     target="_blank"
                                     rel="noopener noreferrer sponsored"
-                                    className={`${pill} min-h-8 bg-ink px-3 text-[11px] text-white hover:bg-black`}
+                                    className={`${pill} min-h-8 bg-ink px-3 text-xs text-white hover:bg-black`}
                                     aria-label={t('Mua {0} (mở tab mới)', item.label)}
                                   >
                                     {t('Mua')} <ExternalLink size={11} aria-hidden="true" />
@@ -277,7 +277,7 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
                                   aria-haspopup="menu"
                                   aria-expanded={menuFor === item.position}
                                   onClick={() => setMenuFor(menuFor === item.position ? null : item.position)}
-                                  className="grid size-8 place-items-center rounded-full text-ink/45 hover:bg-black/[0.06] hover:text-ink"
+                                  className="grid size-8 place-items-center rounded-full text-ink/50 hover:bg-black/[0.06] hover:text-ink"
                                 >
                                   <MoreHorizontal size={17} />
                                 </button>
@@ -310,8 +310,8 @@ export function KocPostDetailDialog({ postId, onClose, onRemix, onOpenProfile, o
             <footer className="space-y-2 border-t border-black/[0.06] px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
               {hiddenNotice && <p role="status" className="rounded-2xl bg-sage-50 px-3 py-2 text-xs font-semibold text-sage-700">{t('Cảm ơn bạn, Fitsy sẽ kiểm tra. Bài tạm ẩn trong lúc chờ duyệt lại.')}</p>}
               {actionError && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</p>}
-              {post.isOwner && <p className="text-xs leading-5 text-ink/50">{t('Đây là bài của bạn. Người xem có thể lưu bài, lưu món và báo nếu sản phẩm không đúng.')}</p>}
-              {!remixable && onRemix && <p className="text-xs text-ink/50">{t('Các món trong bài đang tạm hết, chưa phối lại được.')}</p>}
+              {post.isOwner && <p className="text-xs leading-5 text-ink/65">{t('Đây là bài của bạn. Người xem có thể lưu bài, lưu món và báo nếu sản phẩm không đúng.')}</p>}
+              {!remixable && onRemix && <p className="text-xs text-ink/65">{t('Các món trong bài đang tạm hết, chưa phối lại được.')}</p>}
               <div className="flex flex-wrap items-center justify-end gap-2">
                 {!post.isOwner && (
                   <button

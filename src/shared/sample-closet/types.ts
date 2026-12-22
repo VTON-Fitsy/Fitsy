@@ -2,8 +2,9 @@ import type { GarmentCategory } from '../../types/fitting-room'
 
 export type SampleClosetPack = { id: string; label: { vi: string; en: string } }
 
-/** Nhóm phong cách của Bộ phối sẵn (Hàn Quốc, Thu Đông...). */
-export type SampleLookCollection = { id: string; label: { vi: string; en: string } }
+/** Nhóm của Bộ phối sẵn (Nam lịch lãm, Hàn Quốc, Thu Đông...); group là mục lớn trong bảng lọc. */
+export type SampleLookGroup = 'men' | 'women' | 'style'
+export type SampleLookCollection = { id: string; group: SampleLookGroup; label: { vi: string; en: string } }
 
 export type SampleClosetItem = {
   id: string

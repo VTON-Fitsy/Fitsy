@@ -89,13 +89,13 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               </span>
               <div>
                 <h3 id="edit-garment-title" className="text-sm font-bold text-ink">{t('Chỉnh sửa món đồ')}</h3>
-                <p className="text-[11px] text-ink/45">{t('Cập nhật tên và phân loại tủ đồ')}</p>
+                <p className="text-xs text-ink/65">{t('Cập nhật tên và phân loại tủ đồ')}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="grid size-8 place-items-center rounded-full text-ink/40 transition hover:bg-black/5 hover:text-ink"
+              className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink"
               aria-label={t('Đóng')}
             >
               <X size={16} />
@@ -117,25 +117,25 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
               </div>
 
               {hasBack && (
-                <div className="mt-2.5 inline-flex items-center rounded-lg border border-black/[0.08] bg-black/[0.04] p-0.5 text-[10px]">
+                <div className="mt-2.5 inline-flex items-center rounded-lg border border-black/[0.08] bg-black/[0.04] p-0.5 text-xs">
                   <button
                     type="button"
                     onClick={() => setViewSide('front')}
                     className={
-                      'rounded-md px-2.5 py-0.5 text-[10px] transition ' +
+                      'rounded-md px-2.5 py-0.5 text-xs transition ' +
                       (viewSide === 'front'
                         ? 'bg-white font-bold text-ink shadow-xs border border-black/[0.06]'
-                        : 'font-medium text-ink/50 hover:text-ink')
+                        : 'font-medium text-ink/65 hover:text-ink')
                     }
                   >{t('Mặt trước')}</button>
                   <button
                     type="button"
                     onClick={() => setViewSide('back')}
                     className={
-                      'rounded-md px-2.5 py-0.5 text-[10px] transition ' +
+                      'rounded-md px-2.5 py-0.5 text-xs transition ' +
                       (viewSide === 'back'
                         ? 'bg-white font-bold text-ink shadow-xs border border-black/[0.06]'
-                        : 'font-medium text-ink/50 hover:text-ink')
+                        : 'font-medium text-ink/65 hover:text-ink')
                     }
                   >{t('Mặt sau')}</button>
                 </div>
@@ -143,7 +143,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
             </div>
 
             <div>
-              <label htmlFor="edit-name" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">{t('Tên món đồ')}</label>
+              <label htmlFor="edit-name" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink/65">{t('Tên món đồ')}</label>
               <input
                 id="edit-name"
                 type="text"
@@ -157,7 +157,7 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
             </div>
 
             <div>
-              <label htmlFor="edit-category" className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-ink/50">{t('Phân loại tủ đồ')}</label>
+              <label htmlFor="edit-category" className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-ink/65">{t('Phân loại tủ đồ')}</label>
               <select
                 id="edit-category"
                 value={category}

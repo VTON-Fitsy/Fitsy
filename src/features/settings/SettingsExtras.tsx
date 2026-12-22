@@ -126,7 +126,7 @@ export function DataSection({ email }: { email: string }) {
   return (
     <section className="space-y-5">
       <SettingsCard icon={Download} title={t('Tải dữ liệu của bạn')}>
-        <p className="text-xs leading-relaxed text-ink/55">{t('Tạo một tệp JSON gồm hồ sơ, tủ đồ, outfit đã lưu, bạn bè, nhóm, bình chọn và bài đăng của bạn. Ảnh được ghi dưới dạng đường dẫn, không đính kèm trong tệp.')}</p>
+        <p className="text-xs leading-relaxed text-ink/70">{t('Tạo một tệp JSON gồm hồ sơ, tủ đồ, outfit đã lưu, bạn bè, nhóm, bình chọn và bài đăng của bạn. Ảnh được ghi dưới dạng đường dẫn, không đính kèm trong tệp.')}</p>
         <Feedback message={message} />
         <button type="button" onClick={() => void download()} disabled={busy} className={`${buttonClass} mt-4`}>
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}{' '}{t('Tải tệp dữ liệu')}</button>
@@ -165,8 +165,8 @@ export function AboutSection() {
       <FeedbackForm className="lg:col-span-2" />
       <SettingsCard icon={Info} title={t('Phiên bản')}>
         <dl className="space-y-2 text-sm">
-          <div className="flex justify-between gap-4"><dt className="text-ink/55">{t('Phiên bản')}</dt><dd className="font-semibold text-ink">{appVersion}</dd></div>
-          {buildTime && <div className="flex justify-between gap-4"><dt className="text-ink/55">{t('Bản dựng')}</dt><dd className="font-semibold text-ink">{new Date(buildTime).toLocaleString(appLocale())}</dd></div>}
+          <div className="flex justify-between gap-4"><dt className="text-ink/70">{t('Phiên bản')}</dt><dd className="font-semibold text-ink">{appVersion}</dd></div>
+          {buildTime && <div className="flex justify-between gap-4"><dt className="text-ink/70">{t('Bản dựng')}</dt><dd className="font-semibold text-ink">{new Date(buildTime).toLocaleString(appLocale())}</dd></div>}
         </dl>
       </SettingsCard>
       {links.length > 0 && (
@@ -176,7 +176,7 @@ export function AboutSection() {
               <li key={link.key}>
                 <a href={link.href} {...(link.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})} className="flex min-h-[44px] items-center justify-between gap-3 py-2 text-sm font-bold text-ink transition hover:text-[#6E4BF2]">
                   {link.label}
-                  <ExternalLink size={14} className="text-ink/35" aria-hidden="true" />
+                  <ExternalLink size={14} className="text-ink/50" aria-hidden="true" />
                 </a>
               </li>
             ))}

@@ -264,12 +264,12 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
 
                     <div className="absolute top-4 left-4 z-10 flex items-center gap-1.5 rounded-full bg-[#FFF1F3]/95 border border-[#FF5A6E]/30 px-3 py-1 shadow-md backdrop-blur-md">
                       <span className="size-1.5 rounded-full bg-[#FF5A6E]" />
-                      <span className="text-[10px] font-bold text-[#111114] tracking-wide">{t('Tạo bởi AI')}</span>
+                      <span className="text-[11px] font-bold text-[#111114] tracking-wide">{t('Tạo bởi AI')}</span>
                     </div>
 
                     <div className="absolute top-4 right-4 z-10 flex items-center gap-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 px-3 py-1 text-white shadow-md">
                       <span className="size-1.5 rounded-full bg-[#6E4BF2]" />
-                      <span className="text-[10px] font-semibold tracking-wider">{t('Mẫu thử')}{' '}{currentLook.id} / 0{CURATED_LOOKS.length}
+                      <span className="text-[11px] font-semibold tracking-wider">{t('Mẫu thử')}{' '}{currentLook.id} / 0{CURATED_LOOKS.length}
                       </span>
                     </div>
                   </div>
@@ -282,7 +282,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                     isTransitioning ? 'opacity-30 translate-y-1' : 'opacity-100 translate-y-0'
                   }`}
                 >
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[10px] font-bold tracking-wider text-white uppercase backdrop-blur-md">
+                  <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-bold tracking-wider text-white uppercase backdrop-blur-md">
                     <span>{t('Gợi ý phối đồ')}</span>
                   </div>
 
@@ -294,21 +294,21 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
 
                   <div className="space-y-4">
                     <div>
-                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Dịp Mặc Phù Hợp')}</p>
+                      <p className="text-[11px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Dịp Mặc Phù Hợp')}</p>
                       <p className="mt-1 text-[14px] font-medium text-white/90 leading-normal">
                         {currentLook.occasion}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Chất Liệu Trang Phục')}</p>
+                      <p className="text-[11px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Chất Liệu Trang Phục')}</p>
                       <p className="mt-1 text-[13px] font-light text-white/80 leading-normal">
                         {currentLook.material}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-[10px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Gợi Ý Mặc Đẹp')}</p>
+                      <p className="text-[11px] font-bold tracking-wider text-[#a38dfc] uppercase">{t('Gợi Ý Mặc Đẹp')}</p>
                       <p className="mt-1 text-[13px] font-light leading-relaxed text-white/70">
                         {currentLook.note}
                       </p>
@@ -322,7 +322,7 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-bold tracking-wider text-white/70 uppercase">{t('Danh Sách Mẫu Thử (5 Trang Phục)')}</span>
-                  <span className="hidden sm:inline-block rounded-md bg-white/10 border border-white/15 px-2 py-0.5 text-[9px] font-semibold tracking-wider text-white/80 uppercase">{t('Phím ← / →')}</span>
+                  <span className="hidden sm:inline-block rounded-md bg-white/10 border border-white/15 px-2 py-0.5 text-[11px] font-semibold tracking-wider text-white/80 uppercase">{t('Phím ← / →')}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -402,8 +402,8 @@ export function TryOnMuseumShowcase({ onTryNow }: TryOnMuseumShowcaseProps = {})
                       </div>
 
                       <span
-                        className={`mt-1.5 text-[10px] font-semibold transition-colors truncate max-w-[80px] text-center ${
-                          isActive ? 'text-white' : 'text-white/40 group-hover:text-white/70'
+                        className={`mt-1.5 text-xs font-semibold transition-colors truncate max-w-[80px] text-center ${
+                          isActive ? 'text-white' : 'text-white/65 group-hover:text-white/70'
                         }`}
                       >
                         {look.shortName}

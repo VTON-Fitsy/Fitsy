@@ -42,7 +42,7 @@ export function ShareOutfitPoll({ outfits, onSearch }: { outfits: PickableOutfit
   }
   return <details className="group/share my-3 rounded-2xl border border-black/10 bg-white" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-3.5 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
-      <Link2 size={16} aria-hidden="true" className="shrink-0 text-ink/60" />
+      <Link2 size={16} aria-hidden="true" className="shrink-0 text-ink/70" />
       <span className="min-w-0 flex-1">{t('Chia sẻ bình chọn A/B')}</span>
       <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink/50 transition-transform group-open/share:rotate-180" />
     </summary>
@@ -61,7 +61,7 @@ export function ShareOutfitPoll({ outfits, onSearch }: { outfits: PickableOutfit
       </div>}
       {links.length>0 && <ul className="divide-y divide-black/[0.07] border-t border-black/[0.07]">{links.map(link=><li key={link.slug} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
         <a className="text-sm font-semibold text-ink underline underline-offset-2" href={'/p/'+link.slug}>{t('Bình chọn ·')}{' '}{new Date(link.expires).toLocaleString(appLocale())}</a>
-        {link.totals && <span className="text-xs text-ink/60">{t('Bộ')}{' '}A · {link.totals.A}{t(' phiếu')}, {t('Bộ')}{' '}B · {link.totals.B}{t(' phiếu')}</span>}
+        {link.totals && <span className="text-xs text-ink/70">{t('Bộ')}{' '}A · {link.totals.A}{t(' phiếu')}, {t('Bộ')}{' '}B · {link.totals.B}{t(' phiếu')}</span>}
         <span className="ml-auto flex gap-1">
           <button type="button" className="min-h-9 rounded-full px-3 text-xs font-semibold text-ink/70 transition hover:bg-black/[0.05] hover:text-ink" onClick={()=>navigator.clipboard.writeText(location.origin+'/p/'+link.slug).catch(()=>setError(t('Hãy sao chép địa chỉ của liên kết.')))}>{t('Sao chép')}</button>
           <button type="button" disabled={busy} className="min-h-9 rounded-full px-3 text-xs font-semibold text-red-700 transition hover:bg-red-50 disabled:opacity-40" onClick={()=>change(link.slug)}>{t('Thu hồi')}</button>

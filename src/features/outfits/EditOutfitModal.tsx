@@ -182,13 +182,13 @@ export function EditOutfitModal({
             </span>
             <div>
               <h2 className="font-display text-base font-bold text-ink sm:text-lg">{t('Chỉnh sửa bộ thử')}</h2>
-              <p className="text-[11px] text-ink/45">{currentTitle || defaultTitle}</p>
+              <p className="text-xs text-ink/65">{currentTitle || defaultTitle}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="grid size-8 place-items-center rounded-full text-ink/40 transition hover:bg-black/5 hover:text-ink"
+            className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink"
             aria-label={t('Đóng')}
           >
             <X size={16} />
@@ -205,7 +205,7 @@ export function EditOutfitModal({
           <div className="mb-5">
             <div className="mb-2 flex items-center justify-between">
               <label className="text-xs font-bold text-ink/70">{t('Góc nhìn ảnh')}</label>
-              <span className="text-[11px] text-ink/40">
+              <span className="text-xs text-ink/65">
                 {hasBack ? t('Bộ 2 góc đầy đủ') : t('Bộ 1 góc')}
               </span>
             </div>
@@ -217,7 +217,7 @@ export function EditOutfitModal({
                   alt={t('Góc trước')}
                   className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
                 />
-                <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
+                <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
 
                 <div className="absolute right-2 top-2 flex items-center gap-1.5 opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity">
                   {onZoom && (
@@ -250,7 +250,7 @@ export function EditOutfitModal({
                     alt={t('Góc sau')}
                     className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
                   />
-                  <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
+                  <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-0.5 text-[11px] font-bold tracking-wider text-white backdrop-blur-md">
                     {t('SAU')}
                   </span>
 
@@ -324,7 +324,7 @@ export function EditOutfitModal({
                     <span>{group.name}</span>
                   </label>
                 )) : (
-                  <p className="rounded-2xl bg-black/[0.035] px-4 py-3 text-xs font-semibold text-ink/55">{t('Chưa có nhóm bạn bè.')}</p>
+                  <p className="rounded-2xl bg-black/[0.035] px-4 py-3 text-xs font-semibold text-ink/70">{t('Chưa có nhóm bạn bè.')}</p>
                 )}
               </div>
             )}
@@ -332,7 +332,7 @@ export function EditOutfitModal({
 
           {/* Số món, ngày tạo và các món đã phối: chỉ hiện ở màn sửa, không hiện trên thẻ ngoài. */}
           <div className="mb-5 shrink-0 overflow-hidden rounded-2xl border border-black/[0.06] bg-white/70">
-            <p className="px-4 pt-3 text-[11px] font-semibold text-ink/55">
+            <p className="px-4 pt-3 text-xs font-semibold text-ink/70">
               {t('{0} món', currentOutfit.garmentIds.length + (currentOutfit.kocItems?.length ?? 0))}
               {' · '}
               {new Intl.DateTimeFormat(appLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(currentOutfit.createdAt))}

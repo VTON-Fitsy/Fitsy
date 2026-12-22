@@ -215,7 +215,7 @@ export function KocWorkspace({ user, onNavigate }: { user: AuthUser; onNavigate:
             <ArrowLeft size={18} />
           </button>
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy creator</p>
+            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy creator</p>
             <h1 className="font-display text-2xl font-bold sm:text-3xl">KOC Studio</h1>
           </div>
         </div>
@@ -237,13 +237,13 @@ export function KocWorkspace({ user, onNavigate }: { user: AuthUser; onNavigate:
           <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-sm">
             <Users className="mb-5 text-sage-300" aria-hidden="true" />
             <b className="text-3xl">{snapshot ? snapshot.followerCount : '–'}</b>
-            <p className="text-xs text-white/55">{t('Người theo dõi')}</p>
+            <p className="text-xs text-white/65">{t('Người theo dõi')}</p>
           </div>
         )}
         <div className="rounded-3xl bg-sage-100 p-5 shadow-sm">
           <Images className="mb-5 text-sage-700" aria-hidden="true" />
           <b className="text-3xl">{posts ? counts.published : '–'}</b>
-          <p className="text-xs text-ink/55">{t('Bài đã đăng')}</p>
+          <p className="text-xs text-ink/70">{t('Bài đã đăng')}</p>
         </div>
       </section>
 
@@ -290,7 +290,7 @@ export function KocWorkspace({ user, onNavigate }: { user: AuthUser; onNavigate:
             <button type="button" onClick={loadPosts} className="font-bold underline">{t('Thử lại')}</button>
           </div>
         ) : !posts ? (
-          <div className="grid min-h-48 place-items-center text-ink/40" role="status" aria-label={t('Đang tải bài đăng')}>
+          <div className="grid min-h-48 place-items-center text-ink/50" role="status" aria-label={t('Đang tải bài đăng')}>
             <Loader2 className="animate-spin" />
           </div>
         ) : (
@@ -317,7 +317,7 @@ export function KocWorkspace({ user, onNavigate }: { user: AuthUser; onNavigate:
             {showLegacy && legacyPosts.length > 0 && (
               <div className="mt-6">
                 <h2 className="mb-1 font-display text-lg font-bold">{t('Bài đăng trước đây')}</h2>
-                <p className="mb-3 text-xs text-ink/55">{t('Các bài này đăng trước khi có KOC Studio nên vẫn giữ nguyên. Bạn chỉ có thể xoá.')}</p>
+                <p className="mb-3 text-xs text-ink/70">{t('Các bài này đăng trước khi có KOC Studio nên vẫn giữ nguyên. Bạn chỉ có thể xoá.')}</p>
                 {legacyPosts.map((post) => (
                   <PostCard
                     key={post.id}
@@ -338,7 +338,7 @@ export function KocWorkspace({ user, onNavigate }: { user: AuthUser; onNavigate:
             )}
 
             {visiblePosts.length === 0 && !(showLegacy && legacyPosts.length > 0) && (
-              <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/50">
+              <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/65">
                 {emptyText[tab]}
               </div>
             )}
@@ -401,7 +401,7 @@ function KocPostCard({ post, highlighted, busy, onZoom, onEdit, onWithdraw, onPr
       <div className="flex gap-3 p-3">
         <button type="button" onClick={() => onZoom(post.imageUrls[0])} aria-label={t('Phóng to ảnh bài {0}', title)} className="relative size-24 shrink-0 overflow-hidden rounded-2xl bg-sage-50">
           {post.imageUrls[0] && <img src={post.imageUrls[0]} alt="" loading="lazy" className="size-full object-cover" />}
-          {post.imageUrls.length > 1 && <span className="absolute bottom-1 right-1 rounded-full bg-black/60 px-1.5 text-[10px] font-bold text-white">+{post.imageUrls.length - 1}</span>}
+          {post.imageUrls.length > 1 && <span className="absolute bottom-1 right-1 rounded-full bg-black/60 px-1.5 text-[11px] font-bold text-white">+{post.imageUrls.length - 1}</span>}
         </button>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -409,8 +409,8 @@ function KocPostCard({ post, highlighted, busy, onZoom, onEdit, onWithdraw, onPr
             {post.status === 'scheduled' && <CalendarClock size={14} className="text-blue-700" aria-hidden="true" />}
           </div>
           <h3 className="mt-1 line-clamp-2 text-sm font-bold">{title}</h3>
-          <p className="mt-0.5 text-[11px] text-ink/50">{meta}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-ink/60">
+          <p className="mt-0.5 text-xs text-ink/65">{meta}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-ink/70">
             <ShoppingBag size={12} aria-hidden="true" />{post.items.length}{' '}{t('món')}{similar ? t(' · {0} món tương tự', similar) : ''}
             {[...post.styleTags, ...post.occasionTags].slice(0, 3).map((tag) => <span key={tag} className="rounded-full bg-sage-50 px-1.5 text-sage-700">#{tagLabel(tag)}</span>)}
           </p>
@@ -423,7 +423,7 @@ function KocPostCard({ post, highlighted, busy, onZoom, onEdit, onWithdraw, onPr
         </div>
       )}
       {post.status === 'draft' && post.rejectionReason && (
-        <p className="mx-3 mb-3 text-[11px] text-ink/55">{t('Lần trước bị từ chối vì:')}{' '}{post.rejectionReason}</p>
+        <p className="mx-3 mb-3 text-xs text-ink/70">{t('Lần trước bị từ chối vì:')}{' '}{post.rejectionReason}</p>
       )}
 
       <div className="mt-auto flex flex-wrap gap-2 border-t border-black/[0.05] px-3 py-2.5">

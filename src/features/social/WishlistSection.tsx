@@ -46,7 +46,7 @@ export function WishlistSection({ reloadKey = 0, onOpenPost }: { reloadKey?: num
       <div className="mb-3 flex items-center gap-2">
         <Heart size={16} className="text-ink/60" aria-hidden="true" />
         <h2 id="wishlist-heading" className="font-display text-base font-bold text-ink">{t('Muốn mua')}</h2>
-        {items && items.length > 0 && <span className="text-xs font-semibold text-ink/45">{items.length}{' '}{t('món')}</span>}
+        {items && items.length > 0 && <span className="text-xs font-semibold text-ink/65">{items.length}{' '}{t('món')}</span>}
       </div>
 
       {error ? (
@@ -56,10 +56,10 @@ export function WishlistSection({ reloadKey = 0, onOpenPost }: { reloadKey?: num
           <button type="button" onClick={() => setRetry((value) => value + 1)} className="rounded-full bg-white px-3 py-1.5 text-xs font-bold text-red-700 shadow-sm">{t('Thử lại')}</button>
         </div>
       ) : !items ? (
-        <div role="status" className="flex items-center gap-2 py-6 text-sm text-ink/45">
+        <div role="status" className="flex items-center gap-2 py-6 text-sm text-ink/65">
           <Loader2 size={16} className="animate-spin" aria-hidden="true" />{' '}{t('Đang tải danh sách muốn mua…')}</div>
       ) : items.length === 0 ? (
-        <p role="status" className="rounded-2xl border border-dashed border-black/10 bg-panel/60 px-4 py-5 text-center text-xs leading-5 text-ink/50">{t('Chưa có món nào. Bấm "Lưu" ở món trong bài KOC để xem lại ở đây.')}</p>
+        <p role="status" className="rounded-2xl border border-dashed border-black/10 bg-panel/60 px-4 py-5 text-center text-xs leading-5 text-ink/65">{t('Chưa có món nào. Bấm "Lưu" ở món trong bài KOC để xem lại ở đây.')}</p>
       ) : (
         <>
           {actionError && <p role="alert" className="mb-2 rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{actionError}</p>}
@@ -68,7 +68,7 @@ export function WishlistSection({ reloadKey = 0, onOpenPost }: { reloadKey?: num
               <li key={item.productId} className="flex flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
                 <div className="relative aspect-square bg-sage-50">
                   <ProductImage src={item.imageUrl} />
-                  {!item.available && <span className="absolute left-2 top-2 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-white">{t('Hết hàng')}</span>}
+                  {!item.available && <span className="absolute left-2 top-2 rounded-full bg-black/65 px-2 py-0.5 text-[11px] font-bold text-white">{t('Hết hàng')}</span>}
                   <button
                     type="button"
                     onClick={() => void remove(item)}
@@ -89,13 +89,13 @@ export function WishlistSection({ reloadKey = 0, onOpenPost }: { reloadKey?: num
                         target="_blank"
                         rel="noopener noreferrer sponsored"
                         aria-label={t('Mua {0} (mở tab mới)', item.title)}
-                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-ink px-3 text-[11px] font-bold text-white hover:bg-black"
+                        className="inline-flex min-h-8 items-center gap-1 rounded-full bg-ink px-3 text-xs font-bold text-white hover:bg-black"
                       >
                         Mua <ExternalLink size={11} aria-hidden="true" />
                       </a>
                     )}
                     {item.sourcePostId && onOpenPost && (
-                      <button type="button" onClick={() => onOpenPost(item.sourcePostId!)} className="min-h-8 rounded-full px-2 text-[11px] font-semibold text-sage-700 underline underline-offset-4">{t('Xem bài')}</button>
+                      <button type="button" onClick={() => onOpenPost(item.sourcePostId!)} className="min-h-8 rounded-full px-2 text-xs font-semibold text-sage-700 underline underline-offset-4">{t('Xem bài')}</button>
                     )}
                   </div>
                 </div>
@@ -110,6 +110,6 @@ export function WishlistSection({ reloadKey = 0, onOpenPost }: { reloadKey?: num
 
 function ProductImage({ src }: { src: string | null }) {
   const [failed, setFailed] = useState(false)
-  if (!src || failed) return <span className="grid size-full place-items-center text-ink/30"><ImageOff size={22} aria-hidden="true" /></span>
+  if (!src || failed) return <span className="grid size-full place-items-center text-ink/65"><ImageOff size={22} aria-hidden="true" /></span>
   return <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
 }

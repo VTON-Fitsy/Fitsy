@@ -258,12 +258,12 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             <h3 className="font-display text-base sm:text-lg font-bold text-ink flex items-center gap-2">
               <span>{t('Chỉnh kích thước ảnh đại diện')}</span>
             </h3>
-            <p className="text-xs text-ink/45">{t('Kéo để di chuyển, dùng thanh trượt hoặc lăn chuột để phóng to/thu nhỏ')}</p>
+            <p className="text-xs text-ink/65">{t('Kéo để di chuyển, dùng thanh trượt hoặc lăn chuột để phóng to/thu nhỏ')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="grid size-8 place-items-center rounded-full text-ink/50 hover:bg-black/[0.05] hover:text-ink transition"
+            className="grid size-8 place-items-center rounded-full text-ink/60 hover:bg-black/[0.05] hover:text-ink transition"
             aria-label={t('Đóng')}
           >
             <X size={17} />
@@ -288,14 +288,14 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
             />
 
             {!imageLoaded && (
-              <div className="absolute inset-0 grid place-items-center bg-neutral-900 text-white/50 text-xs">
+              <div className="absolute inset-0 grid place-items-center bg-neutral-900 text-white/65 text-xs">
                 <Loader2 size={24} className="animate-spin text-sage-400" />
                 <span className="mt-2">{t('Đang tải ảnh...')}</span>
               </div>
             )}
           </div>
 
-          <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink/40">
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-ink/65">
             <Move size={12} />
             <span>{t('Kéo thả để căn góc mặt phù hợp')}</span>
           </div>
@@ -304,7 +304,7 @@ export function AvatarCropModal({ open, file, onClose, onApply }: AvatarCropModa
         <div className="space-y-2 pt-1">
           <div className="flex items-center justify-between text-xs font-semibold text-ink/75">
             <span className="flex items-center gap-1">
-              <ZoomOut size={13} className="text-ink/40" />
+              <ZoomOut size={13} className="text-ink/50" />
               <span>{t('Kích thước / Thu phóng')}</span>
             </span>
             <span className="font-mono text-sage-800 text-[11px]">{Math.round(zoom * 100)}%</span>

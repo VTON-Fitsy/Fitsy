@@ -104,7 +104,7 @@ export default function CompareRoute() {
                   </View>
                 </Animated.View>
                 <Label text={t('Trước')} side="left"/>
-                <Label text="Sau" side="right"/>
+                <Label text={t('Trước / Sau').split(' / ')[1] ?? ''} side="right"/>
               </>}
             </View>
           </GestureDetector>

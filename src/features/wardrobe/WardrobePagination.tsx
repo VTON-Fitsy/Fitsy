@@ -17,7 +17,7 @@ export function WardrobePagination({ total, page, pageSize, onPageChange, onPage
   const count = wardrobePageCount(total, pageSize)
   const chip = (active: boolean) =>
     'min-h-[36px] min-w-[36px] rounded-xl px-2.5 text-xs font-semibold tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' +
-    (active ? 'bg-white text-ink shadow-xs dark:bg-white/15 dark:text-white' : 'text-ink/55 hover:text-ink dark:text-white/55 dark:hover:text-white')
+    (active ? 'bg-white text-ink shadow-xs dark:bg-white/15 dark:text-white' : 'text-ink/70 hover:text-ink dark:text-white/70 dark:hover:text-white')
 
   return (
     <div className="col-span-full mt-2 flex flex-wrap items-center justify-between gap-2">
@@ -41,7 +41,7 @@ export function WardrobePagination({ total, page, pageSize, onPageChange, onPage
             <ChevronLeft size={16} />
           </button>
           {wardrobePageButtons(page, count).map((value, index) => value === 'gap'
-            ? <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-xs text-ink/35">…</span>
+            ? <span key={`gap-${index}`} aria-hidden="true" className="px-1 text-xs text-ink/65">…</span>
             : (
               <button
                 key={value}

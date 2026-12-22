@@ -37,7 +37,7 @@ export function FeatureFlagsPanel() {
   if (!items) {
     return error
       ? <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-      : <div className="grid min-h-40 place-items-center text-ink/35"><Loader2 className="animate-spin" /></div>
+      : <div className="grid min-h-40 place-items-center text-ink/50"><Loader2 className="animate-spin" /></div>
   }
 
   return (
@@ -50,10 +50,10 @@ export function FeatureFlagsPanel() {
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold text-ink">
                 {t(item.label)}
-                {item.enabled !== item.defaultEnabled && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">{t('Đã đổi')}</span>}
+                {item.enabled !== item.defaultEnabled && <span className="ml-2 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800">{t('Đã đổi')}</span>}
               </p>
-              <p className="mt-0.5 text-xs text-ink/45">{t(item.description)}</p>
-              {item.updatedAt && <p className="mt-1 text-[10px] text-ink/30">{t('Đổi lúc')}{' '}{new Date(item.updatedAt).toLocaleString(appLocale())}</p>}
+              <p className="mt-0.5 text-xs text-ink/65">{t(item.description)}</p>
+              {item.updatedAt && <p className="mt-1 text-xs text-ink/65">{t('Đổi lúc')}{' '}{new Date(item.updatedAt).toLocaleString(appLocale())}</p>}
             </div>
             <button
               type="button"

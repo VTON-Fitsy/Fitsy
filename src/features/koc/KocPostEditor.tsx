@@ -181,7 +181,7 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
     <section className="mb-6 rounded-[28px] border border-black/[0.07] bg-white p-4 shadow-sm sm:p-6" aria-labelledby="koc-editor-title">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">{post ? t('Sửa bài') : t('Tạo bài')}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">{post ? t('Sửa bài') : t('Tạo bài')}</p>
           <h2 id="koc-editor-title" ref={heading} tabIndex={-1} className="font-display text-xl font-bold outline-none">{t('Bước')}{' '}{step}/3 · {steps[step - 1].label}
           </h2>
         </div>
@@ -197,9 +197,9 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
               type="button"
               onClick={() => (item.id === 1 || imageUrls.length ? setStep(item.id) : goNext())}
               aria-current={step === item.id ? 'step' : undefined}
-              className={`w-full rounded-2xl px-3 py-2 text-left text-xs font-bold transition ${step === item.id ? 'bg-ink text-white' : 'bg-black/[0.04] text-ink/60 hover:bg-black/[0.07]'}`}
+              className={`w-full rounded-2xl px-3 py-2 text-left text-xs font-bold transition ${step === item.id ? 'bg-ink text-white' : 'bg-black/[0.04] text-ink/70 hover:bg-black/[0.07]'}`}
             >
-              <span className="block text-[10px] font-semibold opacity-70">{t('Bước')}{' '}{item.id}</span>{item.label}
+              <span className="block text-xs font-semibold opacity-70">{t('Bước')}{' '}{item.id}</span>{item.label}
             </button>
           </li>
         ))}
@@ -218,7 +218,7 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
               <div className={`grid gap-2 ${imageUrls.length > 1 ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-1'}`}>
                 {imageUrls.map((src, index) => <img key={src} src={src} alt={t('Ảnh {0}', index + 1)} className="h-48 w-full rounded-2xl bg-sage-50 object-contain" />)}
               </div>
-              <p className="mt-3 text-xs text-ink/55">{t('Ảnh không đổi được sau khi đã lưu. Muốn dùng ảnh khác, hãy tạo bài mới.')}</p>
+              <p className="mt-3 text-xs text-ink/70">{t('Ảnh không đổi được sau khi đã lưu. Muốn dùng ảnh khác, hãy tạo bài mới.')}</p>
             </>
           ) : (
             <>
@@ -237,7 +237,7 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
               {previews.length < KOC_LIMITS.images && (
                 <label className="grid min-h-36 cursor-pointer place-items-center rounded-2xl border-2 border-dashed border-black/10 bg-sage-50 p-4 text-center transition focus-within:ring-2 focus-within:ring-sage-500 hover:border-sage-500">
                   <input className="sr-only" type="file" accept="image/*" multiple aria-label={t('Chọn ảnh outfit')} onChange={(event) => { chooseFiles(event.target.files); event.target.value = '' }} />
-                  <span><ImagePlus className="mx-auto mb-2 text-sage-700" aria-hidden="true" /><b className="block text-sm">{t('Chọn 1–')}{KOC_LIMITS.images}{' '}{t('ảnh outfit')}</b><span className="text-xs text-ink/50">{t('Đã chọn')}{' '}{previews.length}/{KOC_LIMITS.images}</span></span>
+                  <span><ImagePlus className="mx-auto mb-2 text-sage-700" aria-hidden="true" /><b className="block text-sm">{t('Chọn 1–')}{KOC_LIMITS.images}{' '}{t('ảnh outfit')}</b><span className="text-xs text-ink/65">{t('Đã chọn')}{' '}{previews.length}/{KOC_LIMITS.images}</span></span>
                 </label>
               )}
             </>
@@ -247,23 +247,23 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
 
       {step === 2 && (
         <div>
-          <p className="mb-3 text-sm text-ink/60">{t('Gắn từng món trong outfit với một sản phẩm trong cửa hàng để người xem bấm mua được. Chọn thêm “Loại món” để người xem phối lại outfit đúng hơn.')}</p>
+          <p className="mb-3 text-sm text-ink/70">{t('Gắn từng món trong outfit với một sản phẩm trong cửa hàng để người xem bấm mua được. Chọn thêm “Loại món” để người xem phối lại outfit đúng hơn.')}</p>
           {form.items.length === 0 && (
-            <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-6 text-center text-sm text-ink/50">{t('Chưa có món nào. Bấm “Thêm món” để bắt đầu.')}</div>
+            <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-6 text-center text-sm text-ink/65">{t('Chưa có món nào. Bấm “Thêm món” để bắt đầu.')}</div>
           )}
           <ol className="space-y-3">
             {form.items.map((item, index) => (
               <li key={item.key} className="rounded-2xl border border-black/[0.08] p-3 sm:p-4" aria-label={t('Món {0}', index + 1)}>
                 <div className="flex items-start gap-2">
                   <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[1fr_auto_auto]">
-                    <label className="text-xs font-semibold text-ink/60">{t('Tên món')}{' '}{index + 1}
+                    <label className="text-xs font-semibold text-ink/70">{t('Tên món')}{' '}{index + 1}
                       <input value={item.label} maxLength={KOC_LIMITS.label} onChange={(event) => patchItem(item.key, { label: event.target.value })} placeholder={t('Ví dụ: Áo sơ mi trắng')} className={field} />
                     </label>
-                    <label className="text-xs font-semibold text-ink/60">{t('Nằm ở ảnh')}<select value={item.imageIndex} disabled={imageUrls.length < 2} onChange={(event) => patchItem(item.key, { imageIndex: Number(event.target.value) })} className={`${field} sm:w-32`}>
+                    <label className="text-xs font-semibold text-ink/70">{t('Nằm ở ảnh')}<select value={item.imageIndex} disabled={imageUrls.length < 2} onChange={(event) => patchItem(item.key, { imageIndex: Number(event.target.value) })} className={`${field} sm:w-32`}>
                         {imageUrls.map((_, position) => <option key={position} value={position}>{t('Ảnh')}{' '}{position + 1}</option>)}
                       </select>
                     </label>
-                    <label className="text-xs font-semibold text-ink/60">{t('Loại món')}<select
+                    <label className="text-xs font-semibold text-ink/70">{t('Loại món')}<select
                         value={item.category ?? ''}
                         onChange={(event) => patchItem(item.key, { category: isKocCategory(event.target.value) ? event.target.value : null })}
                         className={`${field} sm:w-36`}
@@ -273,19 +273,19 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
                       </select>
                     </label>
                   </div>
-                  <button type="button" onClick={() => setForm((current) => ({ ...current, items: current.items.filter((entry) => entry.key !== item.key) }))} aria-label={t('Xoá món {0}', index + 1)} className="mt-5 grid size-9 shrink-0 place-items-center rounded-full text-ink/40 hover:bg-red-50 hover:text-red-600">
+                  <button type="button" onClick={() => setForm((current) => ({ ...current, items: current.items.filter((entry) => entry.key !== item.key) }))} aria-label={t('Xoá món {0}', index + 1)} className="mt-5 grid size-9 shrink-0 place-items-center rounded-full text-ink/60 hover:bg-red-50 hover:text-red-600">
                     <Trash2 size={16} />
                   </button>
                 </div>
 
                 <div className="mt-3">
-                  <p className="text-xs font-semibold text-ink/60">{t('Sản phẩm gắn')}</p>
+                  <p className="text-xs font-semibold text-ink/70">{t('Sản phẩm gắn')}</p>
                   {item.product ? (
                     <div className="mt-1 flex items-center gap-3 rounded-2xl bg-black/[0.03] p-2">
                       <ProductThumb product={item.product} size="size-10" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{item.product.title}</p>
-                        <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink/55">{formatVnd(item.product.priceVnd) ?? t('Chưa có giá')}<ProductStatusBadge product={item.product} /></p>
+                        <p className="flex flex-wrap items-center gap-1.5 text-xs text-ink/70">{formatVnd(item.product.priceVnd) ?? t('Chưa có giá')}<ProductStatusBadge product={item.product} /></p>
                       </div>
                       <button type="button" onClick={() => setPickerFor(pickerFor === item.key ? null : item.key)} className="rounded-full border border-black/10 px-3 py-1.5 text-xs font-bold hover:bg-black/5">{t('Đổi')}</button>
                     </div>
@@ -311,16 +311,16 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
                 </div>
 
                 <fieldset className="mt-3">
-                  <legend className="text-xs font-semibold text-ink/60">{t('Mức độ giống')}</legend>
+                  <legend className="text-xs font-semibold text-ink/70">{t('Mức độ giống')}</legend>
                   <div className="mt-1 grid grid-cols-2 gap-1 rounded-2xl bg-black/[0.04] p-1">
                     {(['exact', 'similar'] as const).map((level) => (
-                      <label key={level} className={`cursor-pointer rounded-xl px-3 py-2 text-center text-xs font-bold transition focus-within:ring-2 focus-within:ring-sage-500 ${item.matchLevel === level ? 'bg-white shadow-sm' : 'text-ink/55'}`}>
+                      <label key={level} className={`cursor-pointer rounded-xl px-3 py-2 text-center text-xs font-bold transition focus-within:ring-2 focus-within:ring-sage-500 ${item.matchLevel === level ? 'bg-white shadow-sm' : 'text-ink/70'}`}>
                         <input type="radio" className="sr-only" name={`match-${item.key}`} value={level} checked={item.matchLevel === level} onChange={() => patchItem(item.key, { matchLevel: level })} />
                         {level === 'exact' ? t('Đúng sản phẩm') : t('Món tương tự')}
                       </label>
                     ))}
                   </div>
-                  <p className="mt-1 text-[11px] leading-5 text-ink/50">{t('Chọn “Món tương tự” khi sản phẩm chỉ giống món trong ảnh. Người xem sẽ thấy rõ nhãn này.')}</p>
+                  <p className="mt-1 text-xs leading-5 text-ink/65">{t('Chọn “Món tương tự” khi sản phẩm chỉ giống món trong ảnh. Người xem sẽ thấy rõ nhãn này.')}</p>
                 </fieldset>
               </li>
             ))}
@@ -332,16 +332,16 @@ export function KocPostEditor({ post: initialPost, ownerName, onSaved, onCancel 
 
       {step === 3 && (
         <div className="space-y-4">
-          <label className="block text-xs font-semibold text-ink/60">{t('Tiêu đề')}<input value={form.title} maxLength={KOC_LIMITS.title} onChange={(event) => patch({ title: event.target.value })} placeholder={t('Ví dụ: Outfit công sở thứ Hai')} className={field} />
+          <label className="block text-xs font-semibold text-ink/70">{t('Tiêu đề')}<input value={form.title} maxLength={KOC_LIMITS.title} onChange={(event) => patch({ title: event.target.value })} placeholder={t('Ví dụ: Outfit công sở thứ Hai')} className={field} />
           </label>
-          <label className="block text-xs font-semibold text-ink/60">{t('Nội dung')}<textarea value={form.caption} maxLength={KOC_LIMITS.caption} rows={3} onChange={(event) => patch({ caption: event.target.value })} placeholder={t('Kể vài dòng về outfit…')} className={`${field} resize-none`} />
-            <span className={`mt-1 block text-right text-[11px] font-normal ${publishedLength > KOC_PUBLISHED_TEXT_LIMIT ? 'text-red-700' : 'text-ink/40'}`}>{t('Tiêu đề + nội dung:')}{' '}{publishedLength}/{KOC_PUBLISHED_TEXT_LIMIT}
+          <label className="block text-xs font-semibold text-ink/70">{t('Nội dung')}<textarea value={form.caption} maxLength={KOC_LIMITS.caption} rows={3} onChange={(event) => patch({ caption: event.target.value })} placeholder={t('Kể vài dòng về outfit…')} className={`${field} resize-none`} />
+            <span className={`mt-1 block text-right text-xs font-normal ${publishedLength > KOC_PUBLISHED_TEXT_LIMIT ? 'text-red-700' : 'text-ink/65'}`}>{t('Tiêu đề + nội dung:')}{' '}{publishedLength}/{KOC_PUBLISHED_TEXT_LIMIT}
             </span>
           </label>
           <TagGroup legend={t('Phong cách (tối đa {0})', KOC_LIMITS.styleTags)} tags={KOC_STYLE_TAGS} selected={form.styleTags} limit={KOC_LIMITS.styleTags} onToggle={(id) => toggleTag('styleTags', id)} />
           <TagGroup legend={t('Dịp mặc (tối đa {0})', KOC_LIMITS.occasionTags)} tags={KOC_OCCASION_TAGS} selected={form.occasionTags} limit={KOC_LIMITS.occasionTags} onToggle={(id) => toggleTag('occasionTags', id)} />
-          <label className="block text-xs font-semibold text-ink/60">{t('Hẹn giờ đăng (không bắt buộc)')}<input type="datetime-local" value={form.scheduledAt} min={minSchedule} max={maxSchedule} onChange={(event) => patch({ scheduledAt: event.target.value })} className={`${field} sm:w-64`} />
-            <span className="mt-1 block font-normal text-ink/45">{t('Để trống thì bài đăng ngay khi được duyệt. Hẹn tối đa')}{' '}{KOC_LIMITS.scheduleDays}{' '}{t('ngày.')}</span>
+          <label className="block text-xs font-semibold text-ink/70">{t('Hẹn giờ đăng (không bắt buộc)')}<input type="datetime-local" value={form.scheduledAt} min={minSchedule} max={maxSchedule} onChange={(event) => patch({ scheduledAt: event.target.value })} className={`${field} sm:w-64`} />
+            <span className="mt-1 block font-normal text-ink/65">{t('Để trống thì bài đăng ngay khi được duyệt. Hẹn tối đa')}{' '}{KOC_LIMITS.scheduleDays}{' '}{t('ngày.')}</span>
           </label>
           <div className="space-y-2 rounded-2xl bg-black/[0.03] p-3">
             <label className="flex cursor-pointer items-start gap-3 text-sm">
@@ -417,7 +417,7 @@ function TagGroup({ legend, tags, selected, limit, onToggle }: {
 }) {
   return (
     <fieldset>
-      <legend className="text-xs font-semibold text-ink/60">{legend}</legend>
+      <legend className="text-xs font-semibold text-ink/70">{legend}</legend>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {tags.map((tag) => {
           const active = selected.includes(tag.id)

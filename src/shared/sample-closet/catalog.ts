@@ -1,9 +1,9 @@
 import type { GarmentCategory } from '../../types/fitting-room'
 import { SAMPLE_CLOSET_ITEMS, SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_LOOKS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS } from './catalog.generated'
-import type { SampleClosetItem } from './types'
+import type { SampleClosetItem, SampleLookGroup } from './types'
 
 export { SAMPLE_CLOSET_ITEMS, SAMPLE_CLOSET_LOOK_IDS, SAMPLE_CLOSET_PACKS, SAMPLE_LOOK_COLLECTIONS }
-export type { SampleClosetItem, SampleClosetPack, SampleLookCollection } from './types'
+export type { SampleClosetItem, SampleClosetPack, SampleLookCollection, SampleLookGroup } from './types'
 export type SampleLookId = (typeof SAMPLE_CLOSET_LOOK_IDS)[number]
 
 type Language = 'vi' | 'en'
@@ -42,8 +42,17 @@ export const sampleItemsOfPack = (packId: string) => SAMPLE_CLOSET_ITEMS.filter(
 /** Giá trị lọc nhóm "Tất cả" của Bộ phối sẵn. */
 export const ALL_LOOK_COLLECTIONS = 'all'
 
+const looksByCollection = new Map(SAMPLE_LOOK_COLLECTIONS.map(({ id }) =>
+  [id, SAMPLE_CLOSET_LOOKS.filter((look) => look.collection === id).map((look) => look.id)]))
+
+/** "Tất cả" xen kẽ các nhóm để trang đầu có đủ đồ nam, nữ và các phong cách. */
+const allLooks = Array.from({ length: Math.max(...[...looksByCollection.values()].map((ids) => ids.length)) },
+  (_, index) => [...looksByCollection.values()].flatMap((ids) => ids[index] ?? [])).flat()
+
 export const sampleLooksOf = (collectionId: string): string[] =>
-  SAMPLE_CLOSET_LOOKS.filter((look) => collectionId === ALL_LOOK_COLLECTIONS || look.collection === collectionId).map((look) => look.id)
+  collectionId === ALL_LOOK_COLLECTIONS ? allLooks : looksByCollection.get(collectionId) ?? []
+
+export const sampleLookCollectionsOf = (group: SampleLookGroup) => SAMPLE_LOOK_COLLECTIONS.filter((collection) => collection.group === group)
 
 /** Tên hiển thị của bộ phối sẵn theo nhóm và thứ tự trong nhóm, vd. "Thu Đông 4". */
 export const sampleLookName = (id: string, language: Language) => {

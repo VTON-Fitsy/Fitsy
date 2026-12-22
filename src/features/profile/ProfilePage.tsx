@@ -258,25 +258,25 @@ export function ProfilePage({
                 <div className="mt-4 flex w-full max-w-[320px] items-stretch divide-x divide-black/[0.08] sm:mx-auto">
                   <div className="flex flex-1 flex-col items-center gap-1 px-3 text-ink">
                     <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{polls.length + posts.length}</strong>
-                    <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50">{t('bài đăng')}</span>
+                    <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65">{t('bài đăng')}</span>
                   </div>
                   {isSpecialRole ? (followEnabled && (
                     // Chỉ tổng số, không có danh sách người theo dõi.
                     <div className="flex flex-1 flex-col items-center gap-1 px-3 text-ink" title={t('Người theo dõi là người theo dõi bài của bạn, khác với bạn bè (hai bên cùng đồng ý kết bạn).')}>
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{followersCount}</strong>
-                      <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50">{t('người theo dõi')}</span>
+                      <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65">{t('người theo dõi')}</span>
                     </div>
                   )) : (
                     <button type="button" onClick={() => onNavigate('friends')} className="group flex flex-1 flex-col items-center gap-1 px-3 text-ink transition hover:opacity-80">
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{friendsCount}</strong>
-                      <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50 group-hover:text-ink">{t('bạn bè')}</span>
+                      <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65 group-hover:text-ink">{t('bạn bè')}</span>
                     </button>
                   )}
                   {/* KOL/KOC chỉ thấy khi còn theo dõi ai đó từ trước, để bỏ theo dõi. */}
                   {followEnabled && (!isKoc || followingCount > 0) && (
                     <button type="button" onClick={() => setFollowList(true)} className="group flex flex-1 flex-col items-center gap-1 px-3 text-ink transition hover:opacity-80">
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{followingCount}</strong>
-                      <span className="whitespace-nowrap text-center text-[11px] font-medium text-ink/50 group-hover:text-ink">{t('đang theo dõi')}</span>
+                      <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65 group-hover:text-ink">{t('đang theo dõi')}</span>
                     </button>
                   )}
                 </div>
@@ -298,7 +298,7 @@ export function ProfilePage({
             <nav className="flex" aria-label={t('Nội dung trang cá nhân')}>
               {([['posts', t('Bài đăng')], ['outfits', t('Các bộ phối đồ')]] as const).map(([key, label]) => (
                 <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}
-                  className={`-mb-px border-b-2 px-4 sm:px-5 py-2.5 min-h-[44px] inline-flex items-center font-display text-sm font-bold transition sm:text-base ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}>
+                  className={`-mb-px border-b-2 px-4 sm:px-5 py-2.5 min-h-[44px] inline-flex items-center font-display text-sm font-bold transition sm:text-base ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/65 hover:text-ink/70'}`}>
                   {label}
                 </button>
               ))}
@@ -323,7 +323,7 @@ export function ProfilePage({
                 <Images size={22} strokeWidth={1.8} />
               </span>
               <h3 className="mt-3 font-display text-sm font-bold text-ink">{t('Chưa chia sẻ outfit nào')}</h3>
-              <p className="mt-1 max-w-sm text-xs text-ink/45">{t('Outfit riêng tư không hiển thị tại đây.')}</p>
+              <p className="mt-1 max-w-sm text-xs text-ink/65">{t('Outfit riêng tư không hiển thị tại đây.')}</p>
               <button
                 type="button"
                 onClick={() => onNavigate('fitting')}
@@ -348,7 +348,7 @@ export function ProfilePage({
                   />
 
                   {outfit.backImageUrl && (
-                    <span className="absolute left-2.5 top-2.5 rounded-full border border-black/10 bg-black/60 px-2 py-0.5 text-[9px] font-bold text-white backdrop-blur-md">{t('2 góc nhìn')}</span>
+                    <span className="absolute left-2.5 top-2.5 rounded-full border border-black/10 bg-black/60 px-2 py-0.5 text-[11px] font-bold text-white backdrop-blur-md">{t('2 góc nhìn')}</span>
                   )}
 
                   <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-black/80 via-black/20 to-transparent p-3 opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100">
@@ -369,7 +369,7 @@ export function ProfilePage({
                     </div>
 
                     <div className="text-white">
-                      <p className="text-[10px] text-white/70">{formatOutfitDate(outfit.createdAt)}</p>
+                      <p className="text-xs text-white/70">{formatOutfitDate(outfit.createdAt)}</p>
                       <p className="text-xs font-bold">{t('Bộ đồ')}{' '}{index + 1}</p>
                     </div>
                   </div>

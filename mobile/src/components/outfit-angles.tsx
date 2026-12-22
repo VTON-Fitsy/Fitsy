@@ -115,6 +115,9 @@ export function OutfitAngles({
           backgroundColor: colors.groupedBackground,
         }}
         contentFit="contain"
+        // Ảnh nhỏ đã có sẵn từ lưới: hiện ngay trong lúc tải ảnh lớn.
+        placeholder={compact ? undefined : protectedImageSource(imageUri, session?.access_token, 320)}
+        placeholderContentFit="contain"
         transition={0}
         onLoad={(event) => {
           const { width, height } = event.source;

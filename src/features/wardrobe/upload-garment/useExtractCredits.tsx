@@ -28,5 +28,5 @@ export function ExtractCreditsLine({ credits }: { credits: CreditStatus | null |
       : empty ? copy.noCredits
         : copy.credits(credits.remaining ?? 0)
   // Không dùng role="status": hộp đã có vùng thông báo riêng (ảnh chờ, lỗi); hai vùng status làm trình đọc màn hình đọc chồng.
-  return <p className={'text-xs ' + (empty ? 'font-semibold text-red-700' : 'text-ink/55')}>{text}</p>
+  return <p className={'text-xs ' + (empty ? 'font-semibold text-red-700' : 'text-ink/70')}>{text}</p>
 }

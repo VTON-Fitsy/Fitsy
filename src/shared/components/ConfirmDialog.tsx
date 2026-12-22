@@ -61,7 +61,7 @@ export function ConfirmDialog({
           type="button"
           onClick={onCancel}
           disabled={isBusy}
-          className="absolute right-4 top-4 grid size-9 place-items-center rounded-full text-ink/35 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
+          className="absolute right-4 top-4 grid size-9 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
           aria-label={t('Đóng')}
         >
           <X size={18} />
@@ -74,7 +74,7 @@ export function ConfirmDialog({
           <h2 id="confirm-dialog-title" className="pr-8 font-display text-xl font-bold leading-tight text-ink">
             {title}
           </h2>
-          <p id="confirm-dialog-description" className="mt-2 text-xs leading-6 text-ink/55 sm:text-sm">
+          <p id="confirm-dialog-description" className="mt-2 text-xs leading-6 text-ink/70 sm:text-sm">
             {description}
           </p>
 
@@ -97,7 +97,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={isBusy}
-            className="rounded-full px-5 py-2.5 text-xs font-bold text-ink/60 transition hover:bg-black/5 hover:text-ink disabled:opacity-40"
+            className="rounded-full px-5 py-2.5 text-xs font-bold text-ink/70 transition hover:bg-black/5 hover:text-ink disabled:opacity-40"
           >
             {cancelLabel}
           </button>

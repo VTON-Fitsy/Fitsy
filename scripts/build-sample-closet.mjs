@@ -13,9 +13,11 @@ if (!source || !fs.existsSync(path.join(source, 'manifest.json'))) {
 const out = path.resolve('public/sample-closet')
 const manifest = JSON.parse(fs.readFileSync(path.join(source, 'manifest.json'), 'utf8'))
 
-fs.rmSync(out, { recursive: true, force: true })
-fs.mkdirSync(path.join(out, 'items'), { recursive: true })
-fs.mkdirSync(path.join(out, 'looks'), { recursive: true })
+// Giữ lại recommend/: ảnh tủ gợi ý (server/recommendations/sample-wardrobe.ts) không nằm trong bộ flatlay.
+for (const folder of ['items', 'looks']) {
+  fs.rmSync(path.join(out, folder), { recursive: true, force: true })
+  fs.mkdirSync(path.join(out, folder), { recursive: true })
+}
 const queue = [
   ...manifest.items.map((item) => [path.join(source, item.file), path.join(out, 'items', `${item.id}.webp`), 640, 80]),
   ...manifest.lookbooks.map((look) => [path.join(source, look.file), path.join(out, 'looks', `${look.id}.webp`), 1024, 84]),
@@ -29,7 +31,7 @@ await Promise.all(Array.from({ length: 4 }, async () => {
 
 const packs = manifest.packs.map(({ id, label }) => ({ id, label }))
 const items = manifest.items.map(({ id, pack, category, featured, dominantHex }) => ({ id, pack, category, ...(featured ? { featured: true } : {}), hex: dominantHex }))
-const collections = manifest.lookCollections.map(({ id, label }) => ({ id, label }))
+const collections = manifest.lookCollections.map(({ id, group, label }) => ({ id, group, label }))
 const looks = manifest.lookbooks.map(({ id, collection }) => ({ id, collection }))
 const lookIds = JSON.stringify(looks.map(({ id }) => id))
 fs.writeFileSync('src/shared/sample-closet/catalog.generated.ts', `// Tự sinh từ bộ ảnh flatlay đã xếp loại (manifest.json) bằng scripts/build-sample-closet.mjs. Không sửa tay.

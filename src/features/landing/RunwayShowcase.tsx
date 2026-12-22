@@ -555,7 +555,7 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
                   onClick={(event) => { event.stopPropagation(); onTryNow?.(shown) }}
                   onPointerEnter={() => setInteracting(true)}
                   onPointerLeave={() => { if (!stageRef.current?.contains(document.activeElement)) setInteracting(false) }}
-                  className="min-h-8 text-[9px] font-semibold uppercase tracking-[0.2em] underline underline-offset-4 hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black sm:min-h-0"
+                  className="min-h-8 text-[11px] font-semibold uppercase tracking-[0.2em] underline underline-offset-4 hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-black sm:min-h-0"
                 >
                   {copy.tryLook}
                 </button>

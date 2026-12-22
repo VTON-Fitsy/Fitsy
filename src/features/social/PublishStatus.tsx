@@ -44,11 +44,11 @@ function PublishCard({ entry, onView }: { entry: PublishEntry; onView?: () => vo
           <Icon size={15} aria-hidden="true" className={status === 'sending' ? 'shrink-0 animate-spin' : status === 'done' ? 'shrink-0 text-emerald-600' : 'shrink-0 text-red-600'} />
           {title}
         </p>
-        {status !== 'done' && <p className="mt-0.5 text-xs leading-5 text-ink/60">{status === 'failed' ? error : t('Bạn cứ dùng Fitsy tiếp, xong sẽ báo ở đây.')}</p>}
+        {status !== 'done' && <p className="mt-0.5 text-xs leading-5 text-ink/70">{status === 'failed' ? error : t('Bạn cứ dùng Fitsy tiếp, xong sẽ báo ở đây.')}</p>}
       </div>
       {status === 'done' && onView && <button type="button" onClick={() => { dismissPublishing(job.id); onView() }} className="min-h-9 shrink-0 rounded-full bg-ink px-3.5 text-xs font-bold text-white">{t('Xem')}</button>}
       {status === 'failed' && <button type="button" onClick={() => retryPublishing(job.id)} className="min-h-9 shrink-0 rounded-full bg-ink px-3.5 text-xs font-bold text-white">{t('Thử lại')}</button>}
-      {status !== 'sending' && <button type="button" onClick={() => dismissPublishing(job.id)} aria-label={status === 'failed' ? t('Bỏ bài này') : t('Đóng')} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/50 hover:bg-black/[0.05]"><X size={16} /></button>}
+      {status !== 'sending' && <button type="button" onClick={() => dismissPublishing(job.id)} aria-label={status === 'failed' ? t('Bỏ bài này') : t('Đóng')} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/60 hover:bg-black/[0.05]"><X size={16} /></button>}
     </div>
   )
 }

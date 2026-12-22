@@ -14,7 +14,7 @@ import { pollTitle } from '../../shared/social/poll-title'
 
 const btnBase = 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition'
 const btnPrimary = `${btnBase} bg-[#16171b] text-white hover:bg-black shadow-sm`
-const btnGhost = `${btnBase} border border-black/[0.09] bg-white/70 text-ink/60 hover:bg-white hover:text-ink`
+const btnGhost = `${btnBase} border border-black/[0.09] bg-white/70 text-ink/70 hover:bg-white hover:text-ink`
 const btnSuccess = `${btnBase} border border-sage-300 bg-sage-50 text-sage-800 hover:bg-sage-100`
 
 const inspirationHref = (postId: string) => `/bang-tin?koc=${encodeURIComponent(postId)}`
@@ -25,7 +25,7 @@ const inspirationHref = (postId: string) => `/bang-tin?koc=${encodeURIComponent(
  */
 export function InspirationCredit({ inspiration, onOpen, link = true }: { inspiration: NonNullable<SharedOutfit['inspiration']>; onOpen?: (postId: string) => void; link?: boolean }) {
   const content = <><Sparkles size={11} aria-hidden="true" className="shrink-0" /><span className="truncate">{t('Lấy cảm hứng từ')}{' '}<b className="font-bold">{inspiration.koc.name}</b></span></>
-  const className = 'inline-flex max-w-full items-center gap-1 text-[11px] font-semibold text-sage-700'
+  const className = 'inline-flex max-w-full items-center gap-1 text-xs font-semibold text-sage-700'
   if (!link) return <span className={className}>{content}</span>
   return (
     <a
@@ -73,17 +73,17 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSea
               {selected.flatMap(id => pickable.find(outfit => outfit.id === id) ?? []).map(outfit => (
                 <figure key={outfit.id} className="w-24 min-w-0">
                   <img {...thumbnailProps(outfit.frontImageUrl)} alt="" className="aspect-[3/4] w-full rounded-xl bg-white object-contain" />
-                  <figcaption className="mt-1 truncate text-center text-[11px] font-semibold text-ink/70">{outfit.title}</figcaption>
+                  <figcaption className="mt-1 truncate text-center text-xs font-semibold text-ink/70">{outfit.title}</figcaption>
                 </figure>
               ))}
             </div>
-            <p className="text-xs text-ink/60">{t('{0} outfit', selected.length)} · {durationLabel(duration)}</p>
+            <p className="text-xs text-ink/70">{t('{0} outfit', selected.length)} · {durationLabel(duration)}</p>
             <p className="mt-1 text-xs"><span className="font-semibold text-ink">{audienceOption(audience.audience).label.replace('…', '')}: </span>{audienceSummary()}</p>
           </div>
         ) : (
           <>
             <div>
-              <h3 className="mb-2 text-xs font-semibold text-ink/60">{t('1. Chọn 2–3 outfit')}</h3>
+              <h3 className="mb-2 text-xs font-semibold text-ink/70">{t('1. Chọn 2–3 outfit')}</h3>
               {outfits.length === 0 ? (
                 <button onClick={onCreateOutfit} className={`${btnGhost} w-full justify-center border-dashed py-6`}>
                   <Plus size={14} />{' '}{t('Tạo outfit mới trong Phòng thử')}</button>
@@ -91,16 +91,16 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSea
             </div>
 
             <div>
-              <label htmlFor={noteId} className="mb-1.5 block text-xs font-semibold text-ink/60">{t('2. Ghi chú')}</label>
-              <input id={noteId} value={title} maxLength={120} placeholder={t('Mình nên chọn bộ nào?')} onChange={e => setTitle(e.target.value)} className="min-h-11 w-full rounded-2xl border border-black/15 bg-white px-3.5 text-base text-ink outline-none placeholder:text-ink/45 focus:ring-2 focus:ring-sage-400 sm:text-sm" />
+              <label htmlFor={noteId} className="mb-1.5 block text-xs font-semibold text-ink/70">{t('2. Ghi chú')}</label>
+              <input id={noteId} value={title} maxLength={120} placeholder={t('Mình nên chọn bộ nào?')} onChange={e => setTitle(e.target.value)} className="min-h-11 w-full rounded-2xl border border-black/15 bg-white px-3.5 text-base text-ink outline-none placeholder:text-ink/65 focus:ring-2 focus:ring-sage-400 sm:text-sm" />
             </div>
 
             <div>
-              <h3 className="mb-1.5 text-xs font-semibold text-ink/60">{t('3. Thời hạn nhận bình chọn')}{' '}<span className="font-normal">{t('(bỏ trống: 1 ngày)')}</span></h3>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink/70">{t('3. Thời hạn nhận bình chọn')}{' '}<span className="font-normal">{t('(bỏ trống: 1 ngày)')}</span></h3>
               <div className="flex flex-wrap gap-1.5">
                 {[1, 2, 3, 6, 12, 24].map(value => (
                   <button key={value} type="button" aria-pressed={hours === value} onClick={() => setHours(hours === value ? null : value)}
-                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${hours === value ? 'border-ink bg-ink text-canvas' : 'border-black/[0.09] bg-white text-ink/60 hover:border-black/20'}`}>
+                    className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${hours === value ? 'border-ink bg-ink text-canvas' : 'border-black/[0.09] bg-white text-ink/70 hover:border-black/20'}`}>
                     {durationLabel(value)}
                   </button>
                 ))}
@@ -108,7 +108,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSea
             </div>
 
             <div>
-              <h3 className="mb-1.5 text-xs font-semibold text-ink/60">{t('4. Gửi cho ai')}</h3>
+              <h3 className="mb-1.5 text-xs font-semibold text-ink/70">{t('4. Gửi cho ai')}</h3>
               <AudiencePicker value={audience} onChange={setAudience} friends={data.friends} />
             </div>
           </>
@@ -167,13 +167,13 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
           {onProfile
             ? <button type="button" onClick={() => onProfile(poll.owner.id)} className="block max-w-full truncate text-left text-sm font-bold text-ink hover:underline">{poll.owner.name}</button>
             : <p className="truncate text-sm font-bold text-ink">{poll.owner.name}</p>}
-          <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink/40">
+          <p className="mt-0.5 flex items-center gap-1 text-xs text-ink/65">
             {/* L18: trạng thái "Đã kết thúc" đã có ở nhãn bên phải; ở đây chỉ còn thời gian và số phiếu. */}
             {!poll.closed && <><Clock size={11} />{t('Còn {0}', remainingText)}<span aria-hidden="true">·</span></>}
             {total}{' '}{t('phiếu')}</p>
         </div>
-        <span className={`shrink-0 rounded-full px-3 py-1.5 text-[10px] font-bold ${
-          poll.closed ? 'bg-black/[0.055] text-ink/55' : poll.myVote ? 'bg-sage-100 text-sage-700' : owner ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-600'
+        <span className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-bold ${
+          poll.closed ? 'bg-black/[0.055] text-ink/70' : poll.myVote ? 'bg-sage-100 text-sage-700' : owner ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-600'
         }`}>
           {status}
         </span>
@@ -205,7 +205,7 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
 
               <div className="mb-2 flex items-center gap-2">
                 <h3 className="text-sm font-bold text-ink">{t('Phương án')}{' '}{i + 1}</h3>
-                {isWinner && <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-700"><Trophy size={9} />{' '}{t('Chính thức')}</span>}
+                {isWinner && <span className="flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-700"><Trophy size={9} />{' '}{t('Chính thức')}</span>}
               </div>
               {o.inspiration && <p className="-mt-1 mb-2 min-w-0"><InspirationCredit inspiration={o.inspiration} onOpen={onOpenKocPost} /></p>}
 
@@ -221,14 +221,14 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
 
               {show && (
                 <div className="mt-3">
-                  <div className="mb-1 flex items-center justify-between text-xs font-semibold text-ink/60">
+                  <div className="mb-1 flex items-center justify-between text-xs font-semibold text-ink/70">
                     <span>{percent}%</span>
                     <span>{voters.length}{' '}{t('phiếu')}</span>
                   </div>
                   <progress value={voters.length} max={Math.max(total, 1)} aria-label={t('Kết quả phương án {0}', i + 1)} className="w-full accent-sage-600 h-1.5 rounded-full" />
                   <div className="mt-2 flex flex-wrap gap-1">
                     {voters.map(v => (
-                      <span key={v.user.id} title={usernameHandle(v.user.username) ?? v.user.name} className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[10px] text-ink/60">
+                      <span key={v.user.id} title={usernameHandle(v.user.username) ?? v.user.name} className="flex items-center gap-1 rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] text-ink/70">
                         <Avatar name={v.user.name} src={v.user.avatar} className="size-4 text-[6px]" /> {v.user.name}
                       </span>
                     ))}
@@ -245,7 +245,7 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
         </div>
 
         {!show && canVote && (
-          <p className="mt-3 text-center text-xs text-ink/40">{t('Chọn một bộ để xem kết quả. Bạn có thể đổi lựa chọn trước khi hết hạn.')}</p>
+          <p className="mt-3 text-center text-xs text-ink/65">{t('Chọn một bộ để xem kết quả. Bạn có thể đổi lựa chọn trước khi hết hạn.')}</p>
         )}
 
         <footer className="mt-5 flex flex-col gap-2 border-t border-black/[0.055] pt-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
@@ -253,7 +253,7 @@ export function PollCard({ poll, me, act, onZoom, friends = [], onProfile, canVo
 
           {owner && (
             <details className="text-xs sm:text-right">
-              <summary className="cursor-pointer list-none font-semibold text-ink/45 transition hover:text-ink">{t('Quản lý')}</summary>
+              <summary className="cursor-pointer list-none font-semibold text-ink/65 transition hover:text-ink">{t('Quản lý')}</summary>
               <div className="mt-2 flex flex-wrap gap-2 sm:justify-end">
                 {!poll.closed && (
                   <button onClick={() => void act('poll-close', { id: poll.id })} className={btnGhost}>{t('Đóng bình chọn')}</button>

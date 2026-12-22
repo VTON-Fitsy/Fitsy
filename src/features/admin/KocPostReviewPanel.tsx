@@ -52,9 +52,9 @@ export function KocPostReviewPanel({ queue, onQueue, pending, sampled, loading, 
     <section className="rounded-[28px] border border-black/[0.06] bg-panel p-5 shadow-sm sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-sage-700">KOC Studio</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-sage-700">KOC Studio</p>
           <h2 className="mt-1 font-display text-xl font-bold text-ink">{t('Duyệt bài KOC')}</h2>
-          <p className="mt-1 max-w-2xl text-xs text-ink/45">
+          <p className="mt-1 max-w-2xl text-xs text-ink/65">
             {queue === 'pending'
               ? t('Đối chiếu ảnh KOC với ảnh sản phẩm trong cửa hàng. Bài chỉ được đăng khi mọi sản phẩm đã được duyệt.')
               : t('Bài của KOC tin cậy đã tự đăng. Kiểm tra lại một phần ngẫu nhiên; bài không đạt sẽ bị gỡ và KOC được báo lý do.')}
@@ -67,7 +67,7 @@ export function KocPostReviewPanel({ queue, onQueue, pending, sampled, loading, 
               type="button"
               aria-pressed={queue === item.id}
               onClick={() => onQueue(item.id)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${queue === item.id ? 'bg-white text-ink shadow-sm' : 'text-ink/50 hover:text-ink'}`}
+              className={`rounded-xl px-3.5 py-2 text-xs font-bold transition ${queue === item.id ? 'bg-white text-ink shadow-sm' : 'text-ink/65 hover:text-ink'}`}
             >
               {item.label}{item.count ? ` (${item.count})` : ''}
             </button>
@@ -147,11 +147,11 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-bold text-ink">
             {post.owner.name || 'KOC'}
-            {post.owner.trusted && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700"><BadgeCheck size={11} />{t('KOC tin cậy')}</span>}
+            {post.owner.trusted && <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-bold text-violet-700"><BadgeCheck size={11} />{t('KOC tin cậy')}</span>}
           </p>
-          <p className="truncate text-xs text-ink/40">{post.owner.email}</p>
+          <p className="truncate text-xs text-ink/65">{post.owner.email}</p>
         </div>
-        <div className="text-right text-[11px] text-ink/40">
+        <div className="text-right text-xs text-ink/65">
           {sampledScheduled
             ? <p>{t('Sẽ tự đăng lúc')}{' '}{formatDateTime(post.scheduledAt)}</p>
             : mode === 'sampled'
@@ -192,10 +192,10 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
           {(post.styleTags.length > 0 || post.occasionTags.length > 0) && (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {post.styleTags.map(id => <span key={`s-${id}`} className="rounded-full bg-sage-50 px-2.5 py-1 text-[11px] font-semibold text-sage-700">{tagLabel(KOC_STYLE_TAGS, id)}</span>)}
-              {post.occasionTags.map(id => <span key={`o-${id}`} className="rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/60">{tagLabel(KOC_OCCASION_TAGS, id)}</span>)}
+              {post.occasionTags.map(id => <span key={`o-${id}`} className="rounded-full bg-black/[0.04] px-2.5 py-1 text-[11px] font-semibold text-ink/70">{tagLabel(KOC_OCCASION_TAGS, id)}</span>)}
             </div>
           )}
-          <ul className="mt-3 space-y-1 text-[11px] text-ink/50">
+          <ul className="mt-3 space-y-1 text-xs text-ink/65">
             <li>{post.rightsConfirmed ? '✓' : '✗'}{' '}{t('KOC xác nhận có quyền dùng ảnh')}</li>
             <li>{post.affiliateDisclosed ? '✓' : '✗'}{' '}{t('KOC đã công bố link tiếp thị liên kết')}</li>
           </ul>
@@ -212,11 +212,11 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
                 <li key={item.position} className="rounded-2xl border border-black/[0.06] bg-white p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold text-ink">{item.label}</p>
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${item.matchLevel === 'exact' ? 'bg-sage-100 text-sage-700' : 'bg-amber-50 text-amber-800'}`}>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${item.matchLevel === 'exact' ? 'bg-sage-100 text-sage-700' : 'bg-amber-50 text-amber-800'}`}>
                       {item.matchLevel === 'exact' ? t('Đúng sản phẩm') : t('Món tương tự')}
                     </span>
-                    {kocCategoryLabel(item.category) && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[10px] font-semibold text-ink/55">{kocCategoryLabel(item.category)}</span>}
-                    <span className="text-[10px] text-ink/35">{t('Ảnh')}{' '}{item.imageIndex + 1}</span>
+                    {kocCategoryLabel(item.category) && <span className="rounded-full bg-black/[0.04] px-2 py-0.5 text-[11px] font-semibold text-ink/70">{kocCategoryLabel(item.category)}</span>}
+                    <span className="text-xs text-ink/65">{t('Ảnh')}{' '}{item.imageIndex + 1}</span>
                   </div>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <figure>
@@ -226,7 +226,7 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
                         onOpen={post.imageUrls[item.imageIndex] ? () => setZoom({ src: post.imageUrls[item.imageIndex], alt: t('Ảnh KOC của {0}', item.label) }) : undefined}
                         className="aspect-square w-full rounded-xl"
                       />
-                      <figcaption className="mt-1 text-center text-[10px] text-ink/40">{t('Ảnh KOC')}</figcaption>
+                      <figcaption className="mt-1 text-center text-xs text-ink/65">{t('Ảnh KOC')}</figcaption>
                     </figure>
                     <figure>
                       <ReviewImage
@@ -235,7 +235,7 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
                         onOpen={product?.imageUrl ? () => setZoom({ src: product.imageUrl as string, alt: t('Ảnh sản phẩm {0}', product.title) }) : undefined}
                         className="aspect-square w-full rounded-xl"
                       />
-                      <figcaption className="mt-1 text-center text-[10px] text-ink/40">{t('Ảnh sản phẩm')}</figcaption>
+                      <figcaption className="mt-1 text-center text-xs text-ink/65">{t('Ảnh sản phẩm')}</figcaption>
                     </figure>
                   </div>
                   {product ? (
@@ -249,13 +249,13 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
                           disabled={productBusy === product.id}
                           onClick={() => void approveProduct(product)}
                           aria-label={t('Duyệt sản phẩm {0}', product.title)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-ink px-2.5 py-1.5 text-[10px] font-bold text-white disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg bg-ink px-2.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                         >
                           {productBusy === product.id ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />}{t('Duyệt sản phẩm')}</button>
                       )}
                     </div>
                   ) : (
-                    <p className="mt-2 rounded-lg bg-red-50 px-2 py-1.5 text-[11px] text-red-700">{t('Món này chưa gắn sản phẩm hoặc sản phẩm đã bị xoá.')}</p>
+                    <p className="mt-2 rounded-lg bg-red-50 px-2 py-1.5 text-xs text-red-700">{t('Món này chưa gắn sản phẩm hoặc sản phẩm đã bị xoá.')}</p>
                   )}
                   {reportsAt(item.position) && <ItemReports report={reportsAt(item.position) as KocQueueReport} />}
                 </li>
@@ -266,7 +266,7 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
             <div className="mt-2.5 space-y-2">
               {orphanReports.map(report => (
                 <div key={report.position} className="rounded-2xl border border-black/[0.06] bg-white p-3">
-                  <p className="text-sm font-semibold text-ink">{report.label || t('Món {0}', report.position + 1)} <span className="text-[10px] font-normal text-ink/40">{t('(không còn trong bài)')}</span></p>
+                  <p className="text-sm font-semibold text-ink">{report.label || t('Món {0}', report.position + 1)} <span className="text-xs font-normal text-ink/65">{t('(không còn trong bài)')}</span></p>
                   <ItemReports report={report} />
                 </div>
               ))}
@@ -294,7 +294,7 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
       </fieldset>
 
       <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-[11px] text-ink/45">
+        <p className="text-xs text-ink/65">
           {!allChecked
             ? t('Đánh dấu đủ 4 mục đối chiếu để duyệt.')
             : mode === 'pending' && productsBlocked
@@ -343,16 +343,16 @@ function ItemReports({ report }: { report: KocQueueReport }) {
   const reasons = KOC_REPORT_REASONS.filter(reason => (report.reasons[reason.id] ?? 0) > 0)
   return (
     <div className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-red-700">
-      <p className="flex items-center gap-1.5 text-[11px] font-bold"><Flag size={11} aria-hidden="true" />{report.count}{' '}{t('lượt báo sản phẩm không đúng')}</p>
+      <p className="flex items-center gap-1.5 text-xs font-bold"><Flag size={11} aria-hidden="true" />{report.count}{' '}{t('lượt báo sản phẩm không đúng')}</p>
       {reasons.length > 0 && (
         <ul aria-label={t('Lý do báo')} className="mt-1.5 flex flex-wrap gap-1">
           {reasons.map(reason => (
-            <li key={reason.id} className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold">{reason.label} · {report.reasons[reason.id]}</li>
+            <li key={reason.id} className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold">{reason.label} · {report.reasons[reason.id]}</li>
           ))}
         </ul>
       )}
       {report.notes.length > 0 && (
-        <ul aria-label={t('Ghi chú của người báo')} className="mt-1.5 space-y-1 text-[11px] font-normal text-red-700">
+        <ul aria-label={t('Ghi chú của người báo')} className="mt-1.5 space-y-1 text-xs font-normal text-red-700">
           {report.notes.map((note, index) => <li key={index} className="whitespace-pre-wrap break-words">“{note}”</li>)}
         </ul>
       )}

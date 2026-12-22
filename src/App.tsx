@@ -73,7 +73,7 @@ const runViewTransition = (update: () => void) => {
 function PageFallback() {
   return (
     <div className="grid min-h-[45dvh] place-items-center" role="status" aria-live="polite">
-      <div className="text-center text-ink/45">
+      <div className="text-center text-ink/65">
         <LoaderCircle size={22} className="mx-auto animate-spin" />
         <p className="mt-3 text-xs font-semibold">{t('Đang tải…')}</p>
       </div>
@@ -343,7 +343,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             <section className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Tạo ảnh thử đồ')}</h2>
-                <p className="mt-1 text-xs text-ink/45 sm:text-sm">{t('Hoàn thành lần lượt ba bước dưới đây.')}</p>
+                <p className="mt-1 text-xs text-ink/65 sm:text-sm">{t('Hoàn thành lần lượt ba bước dưới đây.')}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
               {livePreviewEnabled && featureEnabled('live_preview') && (
@@ -371,7 +371,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               >
                 <Shirt size={15} className="text-ink/60 transition-transform group-hover:scale-110" />
                 <span>{t('Chọn đồ')}</span>
-                <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[10px] font-bold text-ink dark:bg-white/10">
+                <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] font-bold text-ink dark:bg-white/10">
                   {selectedCount}/{selectionLimit}
                 </span>
               </button>
@@ -395,8 +395,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   {personImage && privacyConsent ? '✓' : '1'}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Ảnh của bạn')}</span>
-                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">
+                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink sm:text-xs">{t('Ảnh của bạn')}</span>
+                  <span className="hidden truncate text-xs text-ink/65 sm:block">
                     {!personImage ? t('Chưa tải ảnh') : !privacyConsent ? t('Cần xác nhận') : t('Đã sẵn sàng')}
                   </span>
                 </span>
@@ -406,12 +406,12 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                 onClick={() => navigate('wardrobe')}
                 className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
               >
-                <span data-done={selectedCount > 0} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>
+                <span data-done={selectedCount > 0} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/70 dark:bg-white/10')}>
                   {selectedCount > 0 ? '✓' : '2'}
                 </span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Chọn đồ')}</span>
-                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">{selectedCount}/{selectionLimit}{' '}{t('món')}</span>
+                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink sm:text-xs">{t('Chọn đồ')}</span>
+                  <span className="hidden truncate text-xs text-ink/65 sm:block">{selectedCount}/{selectionLimit}{' '}{t('món')}</span>
                 </span>
               </button>
               <button
@@ -419,10 +419,10 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                 onClick={() => document.getElementById('generate-try-on')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
                 className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
               >
-                <span data-done={Boolean(personImage && privacyConsent && selectedCount > 0)} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/55 dark:bg-white/10')}>3</span>
+                <span data-done={Boolean(personImage && privacyConsent && selectedCount > 0)} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/70 dark:bg-white/10')}>3</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-[11px] font-bold text-ink sm:text-xs">{t('Tạo ảnh')}</span>
-                  <span className="hidden truncate text-[10px] text-ink/40 sm:block">{personImage && privacyConsent && selectedCount > 0 ? t('Sẵn sàng') : t('Chưa sẵn sàng')}</span>
+                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink sm:text-xs">{t('Tạo ảnh')}</span>
+                  <span className="hidden truncate text-xs text-ink/65 sm:block">{personImage && privacyConsent && selectedCount > 0 ? t('Sẵn sàng') : t('Chưa sẵn sàng')}</span>
                 </span>
               </button>
             </nav>
@@ -717,7 +717,7 @@ function AccountApp() {
   }
 
   if (user === undefined) {
-    return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/40"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
+    return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/65"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
   }
 
   // Chính sách/điều khoản mở được cả khi đã đăng nhập; trang 404 cho đường dẫn lạ (T9, T10, L19).

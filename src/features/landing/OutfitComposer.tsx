@@ -147,7 +147,7 @@ function StageSlot({ item, label, slotIndex, shuffleKey, changedSlotKey }: Stage
         animationDelay: `${slotIndex * 120}ms`,
       }}
     >
-      <span className="pointer-events-none absolute top-1.5 left-2.5 z-10 text-[9px] font-bold text-ink/50 uppercase tracking-wider select-none">
+      <span className="pointer-events-none absolute top-1.5 left-2.5 z-10 text-[11px] font-bold text-ink/65 uppercase tracking-wider select-none">
         {label}
       </span>
 
@@ -295,7 +295,7 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
         role="group"
         aria-label={tx('Chọn bộ theo dịp')}
       >
-        <span className="text-[11px] font-semibold text-white/50 uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">{tx('Gợi ý dịp:')}</span>
+        <span className="text-[11px] font-semibold text-white/65 uppercase tracking-wider shrink-0 mr-1 hidden sm:inline">{tx('Gợi ý dịp:')}</span>
         {COMPOSER_OCCASIONS.map((occ) => {
           const isSelected = selectedOccasionId === occ.id
           return (
@@ -329,7 +329,7 @@ export function OutfitComposer({ onTryNow }: OutfitComposerProps) {
           {isAiGenerated && (
             <div className="absolute top-3.5 left-3.5 z-20 flex items-center gap-1.5 rounded-full bg-[#FFF1F3] border border-[#FF5A6E]/30 px-3 py-1 shadow-2xs">
               <span className="size-1.5 rounded-full bg-[#FF5A6E] motion-safe:animate-pulse" />
-              <span className="text-[10px] sm:text-[11px] font-bold text-[#FF5A6E] tracking-wide">{tx('Tạo bởi AI')}</span>
+              <span className="text-[11px] sm:text-[11px] font-bold text-[#FF5A6E] tracking-wide">{tx('Tạo bởi AI')}</span>
             </div>
           )}
 
