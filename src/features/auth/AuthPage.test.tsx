@@ -1,9 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authApi } from '../../services/auth-api'
 import { AuthPage } from './AuthPage'
 
 vi.mock('../../services/auth-api', () => ({
+  isEmailConfirmationRequired: (error: { code?: string }) => error.code === 'email_confirmation_required',
   authApi: {
     providers: vi.fn(),
     login: vi.fn(),
@@ -12,6 +13,8 @@ vi.mock('../../services/auth-api', () => ({
     requestPasswordReset: vi.fn(),
     resetPassword: vi.fn(),
     resendSignupConfirmation: vi.fn(),
+    verifyEmail: vi.fn(),
+    verifyRecovery: vi.fn(),
   },
 }))
 
@@ -52,5 +55,36 @@ describe('AuthPage', () => {
     render(<AuthPage onAuthenticated={vi.fn()} />)
     expect(screen.getByText('Bảo mật tài khoản')).toBeInTheDocument()
     expect(screen.getByText('Đặt mật khẩu mới')).toBeInTheDocument()
+  })
+
+  it('asks for the emailed code after sign-up and signs in with it', async () => {
+    const user = { id: 'u1' } as never
+    const onAuthenticated = vi.fn()
+    vi.mocked(authApi.register).mockRejectedValue(Object.assign(new Error('Check your inbox'), { code: 'email_confirmation_required' }))
+    vi.mocked(authApi.verifyEmail).mockResolvedValue(user)
+    render(<AuthPage onAuthenticated={onAuthenticated} initialMode="register" />)
+    fireEvent.change(screen.getByPlaceholderText('Tên của bạn'), { target: { value: 'Lan' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'lan@example.com' } })
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'password-1' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập lại mật khẩu'), { target: { value: 'password-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo tài khoản' }))
+
+    fireEvent.change(await screen.findByLabelText('Mã trong email'), { target: { value: '123 456' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận mã' }))
+    await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(user, 'user'))
+    expect(authApi.verifyEmail).toHaveBeenCalledWith({ type: 'signup', email: 'lan@example.com', code: '123456' })
+  })
+
+  it('redeems the emailed reset link only when the new password is submitted', async () => {
+    window.history.replaceState(null, '', '/reset-password#type=recovery&token_hash=reset-hash-1')
+    vi.mocked(authApi.verifyRecovery).mockResolvedValue({ accessToken: 'a', refreshToken: 'r' })
+    vi.mocked(authApi.resetPassword).mockResolvedValue({ id: 'u1' } as never)
+    render(<AuthPage onAuthenticated={vi.fn()} />)
+    expect(window.location.hash).toBe('')
+    expect(authApi.verifyRecovery).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'password-2' } })
+    fireEvent.change(screen.getByPlaceholderText('Nhập lại mật khẩu'), { target: { value: 'password-2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu mật khẩu mới' }))
+    await waitFor(() => expect(authApi.resetPassword).toHaveBeenCalledWith({ accessToken: 'a', refreshToken: 'r', password: 'password-2' }))
   })
 })

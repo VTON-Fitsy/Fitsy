@@ -481,7 +481,7 @@ export function createApp(
       return
     }
     if (error instanceof AuthError) {
-      response.status(error.statusCode).json({ message: error.publicMessage })
+      response.status(error.statusCode).json({ message: error.publicMessage, code: error.code })
       return
     }
     const detail = (error ?? {}) as { type?: string; status?: number; statusCode?: number; expose?: boolean; code?: string }

@@ -67,6 +67,9 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   });
   const [resending, setResending] = useState(false);
   const [awaitingConfirmation, setAwaitingConfirmation] = useState(false);
+  const [resetRequested, setResetRequested] = useState(false);
+  const [code, setCode] = useState('');
+  const [verifyingCode, setVerifyingCode] = useState(false);
   const [error, setError] = useState<string | null>(auth.configurationError);
   const [notice, setNotice] = useState<string | null>(null);
   const visibleError = error ?? auth.linkError;
@@ -84,6 +87,8 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
     setError(null);
     setNotice(null);
     setAwaitingConfirmation(false);
+    setResetRequested(false);
+    setCode('');
     setPassword('');
     setConfirmPassword('');
   };
@@ -136,6 +141,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
     setBusy(true);
     setError(null);
     setNotice(null);
+    if (mode === 'register') setAwaitingConfirmation(false);
     try {
       if (mode === 'login') {
         await auth.signIn(email, password);
@@ -147,6 +153,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
         }
       } else if (mode === 'forgot') {
         await auth.requestPasswordReset(email);
+        setResetRequested(true);
         setNotice(t('Nếu email tồn tại, bạn sẽ nhận được liên kết đặt lại mật khẩu trong ít phút.'));
       } else {
         await auth.resetPassword(password);
@@ -181,6 +188,31 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
       setError(cause instanceof Error ? cause.message : t('Không thể đăng nhập. Vui lòng thử lại.'));
     } finally {
       setSocialBusy(null);
+    }
+  };
+
+  const verifyCode = async () => {
+    if (verifyingCode) return;
+    const cleanCode = code.replace(/\s/g, '');
+    if (!emailPattern.test(email.trim())) {
+      setError(t('Email không hợp lệ.'));
+      return;
+    }
+    if (!/^\d{6,10}$/.test(cleanCode)) {
+      setError(t('Nhập đủ các chữ số của mã trong email.'));
+      return;
+    }
+    setVerifyingCode(true);
+    setError(null);
+    try {
+      await auth.verifyEmailCode(email, cleanCode, mode === 'forgot' ? 'recovery' : 'signup');
+      setNotice(null);
+      setCode('');
+      setResetRequested(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('Không thể xác thực tài khoản.'));
+    } finally {
+      setVerifyingCode(false);
     }
   };
 
@@ -365,6 +397,23 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
               disabled={Boolean(auth.configurationError)}
               onPress={() => void submit()}
             />
+
+            {((awaitingConfirmation && (mode === 'login' || mode === 'register')) || (resetRequested && mode === 'forgot')) && (
+              <View style={{ gap: spacing.sm }}>
+                <TextField
+                  label={t('Mã trong email')}
+                  value={code}
+                  onChangeText={(text) => setCode(text.replace(/[^\d ]/g, ''))}
+                  keyboardType="number-pad"
+                  autoComplete="one-time-code"
+                  textContentType="oneTimeCode"
+                  maxLength={14}
+                />
+                <AppText variant="caption">{t('Bấm liên kết trong email, hoặc nhập mã ở đây. Chưa thấy thư thì xem mục Thư rác, rồi gửi lại sau một phút.')}</AppText>
+                {mode === 'register' && <AppText variant="caption">{t('Nếu email này đã có tài khoản, bạn sẽ không nhận được thư mới. Hãy đăng nhập hoặc chọn Quên mật khẩu.')}</AppText>}
+                <AppButton title={t('Xác nhận mã')} loading={verifyingCode} disabled={!code.trim()} onPress={() => void verifyCode()}/>
+              </View>
+            )}
 
             {(mode === 'login' || mode === 'register') && providers.data === undefined && (
               (providers.isError && !providers.isFetching) || providers.fetchStatus === 'paused'

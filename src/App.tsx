@@ -26,10 +26,12 @@ import type { AuthUser } from './types/auth'
 import type { Garment } from './types/fitting-room'
 import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
 import { t } from './i18n'
+import { readAuthLinkNotice, VERIFY_EMAIL_PATH, type AuthLinkNotice } from './features/auth/auth-link'
 import { LegalPage, NotFoundPage } from './features/legal/LegalPage'
 import { resolveLegalPage, type LegalPageKind } from './lib/legal-paths'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
+const VerifyEmailPage = lazy(() => import('./features/auth/VerifyEmailPage').then((module) => ({ default: module.VerifyEmailPage })))
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((module) => ({ default: module.KocStudioPage })))
@@ -601,8 +603,10 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 }
 
 type GuestRoute = {
-  view: 'landing' | 'auth' | 'legal' | 'not-found'
+  view: 'landing' | 'auth' | 'verify-email' | 'legal' | 'not-found'
   mode?: 'login' | 'register' | 'forgot'
+  /** Đặt lại mật khẩu từ link email: vẫn mở form dù trình duyệt đang đăng nhập. */
+  evenSignedIn?: boolean
   legal?: LegalPageKind
 }
 
@@ -611,6 +615,8 @@ const resolveGuestRoute = (): GuestRoute => {
   const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
   const searchParams = new URLSearchParams(window.location.search)
 
+  if (path === VERIFY_EMAIL_PATH) return { view: 'verify-email' }
+
   const isRecovery =
     path === '/reset-password' ||
     hashParams.get('type') === 'recovery' ||
@@ -618,7 +624,7 @@ const resolveGuestRoute = (): GuestRoute => {
     searchParams.get('type') === 'recovery'
 
   if (isRecovery) {
-    return { view: 'auth' }
+    return { view: 'auth', evenSignedIn: true }
   }
 
   if (path === '/register') {
@@ -626,7 +632,7 @@ const resolveGuestRoute = (): GuestRoute => {
   }
 
   if (path === '/forgot-password') {
-    return { view: 'auth', mode: 'forgot' }
+    return { view: 'auth', mode: 'forgot', evenSignedIn: true }
   }
 
   if (path === '/login' || searchParams.has('auth_error')) {
@@ -646,7 +652,8 @@ const resolveGuestRoute = (): GuestRoute => {
 function AccountApp() {
   const [user, setUser] = useState<AuthUser | null | undefined>(undefined)
   const [startupError, setStartupError] = useState<string | null>(null)
-  const [guestRoute, setGuestRoute] = useState<GuestRoute>(resolveGuestRoute)
+  const [linkNotice, setLinkNotice] = useState<AuthLinkNotice | null>(readAuthLinkNotice)
+  const [guestRoute, setGuestRoute] = useState<GuestRoute>(() => linkNotice ? { view: 'auth', mode: 'login' } : resolveGuestRoute())
   const [isLandingView, setIsLandingView] = useState(() => window.location.pathname === '/')
 
   useEffect(() => {
@@ -667,6 +674,11 @@ function AccountApp() {
     return () => window.removeEventListener('popstate', handlePopState)
   }, [])
 
+  useEffect(() => {
+    // Token của link email không được nằm lại trên thanh địa chỉ và lịch sử trình duyệt.
+    if (linkNotice && window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
+  }, [linkNotice])
+
   const handleOpenAuth = (mode?: 'login' | 'register') => {
     const nextMode = mode ?? 'register'
     const targetPath = nextMode === 'register' ? '/register' : '/login'
@@ -681,6 +693,7 @@ function AccountApp() {
     if (window.location.pathname !== '/') {
       window.history.pushState(null, '', '/')
     }
+    setLinkNotice(null)
     setGuestRoute({ view: 'landing' })
     setIsLandingView(true)
   }
@@ -707,6 +720,27 @@ function AccountApp() {
       : <NotFoundPage onHome={handleBackToLanding} />
   }
 
+  if (guestRoute.view === 'verify-email') {
+    return (
+      <Suspense fallback={<PageFallback />}>
+        <VerifyEmailPage
+          onVerified={(verifiedUser, notice) => {
+            setUser(verifiedUser)
+            setLinkNotice({ tone: 'success', text: notice })
+            setGuestRoute({ view: 'landing' })
+            handleGoToApp(readPendingLook() !== null ? 'fitting' : defaultAppView())
+          }}
+          onBack={() => {
+            if (user) {
+              setGuestRoute({ view: 'landing' })
+              handleGoToApp(defaultAppView())
+            } else handleOpenAuth('login')
+          }}
+        />
+      </Suspense>
+    )
+  }
+
   if (isLandingView && guestRoute.view === 'landing') {
     return (
       <Suspense fallback={<PageFallback />}>
@@ -719,7 +753,7 @@ function AccountApp() {
     )
   }
 
-  if (!user) {
+  if (!user || guestRoute.evenSignedIn) {
     return (
       <>
         <Suspense fallback={<PageFallback />}>
@@ -728,15 +762,19 @@ function AccountApp() {
           ) : (
             <AuthPage
               initialMode={guestRoute.mode}
+              linkNotice={linkNotice}
               onBackToLanding={handleBackToLanding}
               onAuthenticated={(authenticatedUser, portal) => {
                 setStartupError(null)
+                setLinkNotice(null)
                 setUser(authenticatedUser)
+                setGuestRoute((route) => ({ ...route, evenSignedIn: false }))
                 if (portal === 'creator') {
                   window.history.replaceState(null, '', '/koc')
                 } else if (
                   window.location.pathname === '/login' ||
                   window.location.pathname === '/register' ||
+                  window.location.pathname === '/forgot-password' ||
                   window.location.pathname === '/reset-password'
                 ) {
                   // Khách đã chọn một bộ ở landing thì vào thẳng phòng thử để thêm bộ đó vào tủ.
@@ -757,6 +795,8 @@ function AccountApp() {
   }
 
   return (
+    <>
+    {linkNotice && <AuthLinkToast notice={linkNotice} onClose={() => setLinkNotice(null)} />}
     <FittingRoomApp
       key={user.id}
       user={user}
@@ -771,6 +811,26 @@ function AccountApp() {
       onUserUpdate={(updated) => setUser(updated)}
       onGoToLanding={handleBackToLanding}
     />
+    </>
+  )
+}
+
+function AuthLinkToast({ notice, onClose }: { notice: AuthLinkNotice; onClose: () => void }) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  useEffect(() => {
+    const timer = window.setTimeout(() => closeRef.current(), 8_000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      role={notice.tone === 'error' ? 'alert' : 'status'}
+      className={'fixed inset-x-3 top-[max(1rem,env(safe-area-inset-top))] z-[120] rounded-xl px-4 py-3 text-center text-sm font-semibold text-white shadow-lg sm:left-1/2 sm:right-auto sm:max-w-md sm:-translate-x-1/2 ' + (notice.tone === 'error' ? 'bg-red-600' : 'bg-[#16171b]')}
+    >
+      {notice.text}
+    </button>
   )
 }
 

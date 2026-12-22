@@ -102,6 +102,20 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     expect(screen.getByText('Đặt mật khẩu mới')).toBeInTheDocument()
   })
 
+  it('opens the reset form from an email link even when already signed in', async () => {
+    vi.mocked(authApi.me).mockResolvedValue({ id: 'u1', email: 'a@example.com', displayName: 'An' } as never)
+    window.history.replaceState(null, '', '/reset-password#type=recovery&token_hash=reset-hash-1')
+    render(<App />)
+    expect(await screen.findByText('Đặt mật khẩu mới')).toBeInTheDocument()
+  })
+
+  it('explains an expired verification link instead of opening the landing page', async () => {
+    window.history.replaceState(null, '', '/#error=access_denied&error_code=otp_expired')
+    render(<App />)
+    expect(await screen.findByText(/Liên kết trong email không hợp lệ hoặc đã hết hạn/)).toBeInTheDocument()
+    expect(window.location.hash).toBe('')
+  })
+
   it('allows authenticated user to view LandingPage at / and go back and forth to the app', async () => {
     vi.mocked(authApi.me).mockResolvedValue({
       id: 'usr_test_123',

@@ -136,16 +136,17 @@ function LoginCards() {
   const changeEmail = useMutation({
     // Mất mạng thì báo lỗi ngay, không tạm dừng rồi tự gửi lại khi có mạng.
     networkMode: 'always',
-    mutationFn: () => apiRequest('/api/auth/change-email', {
+    mutationFn: () => apiRequest<{ pending?: boolean }>('/api/auth/change-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ newEmail: newEmail.trim(), password: emailPassword }),
     }),
-    onSuccess: async () => {
+    onSuccess: async ({ pending }) => {
       await supabase.auth.refreshSession();
+      const requested = newEmail.trim();
       setNewEmail('');
       setEmailPassword('');
-      setEmailFeedback({ tone: 'success', text: t('Yêu cầu đổi email đã được ghi nhận. Hãy xác minh email mới nếu được yêu cầu.') });
+      setEmailFeedback({ tone: 'success', text: pending ? t('Đã gửi email xác nhận tới {0}. Email chỉ đổi sau khi bạn bấm liên kết trong thư. Nếu hộp thư cũ cũng nhận được thư thì cần xác nhận ở cả hai.', requested) : t('Đã cập nhật địa chỉ email.') });
     },
     onError: (error) => setEmailFeedback({ tone: 'error', text: errorMessage(error, t('Không thể đổi email.')) }),
   });
