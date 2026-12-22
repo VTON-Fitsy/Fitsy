@@ -57,12 +57,12 @@ export function OutfitGarmentList({ garmentIds, garments, kocItems = [] }: Outfi
                 <span className="size-7 shrink-0 rounded-full bg-white" aria-hidden="true" />
               )}
               <span className="truncate">{item.label}</span>
-              <span className="shrink-0 text-[9px] font-bold text-amber-800">{t('Từ bài KOC')}</span>
+              <span className="shrink-0 text-xs font-bold text-amber-800">{t('Từ bài KOC')}</span>
             </li>
           ))}
         </ul>
       )}
-      {missingCount > 0 && <p className={`${hasItems ? 'mt-1.5 ' : ''}text-[11px] text-ink/40`}>{missingCount}{' '}{t('món đã xoá khỏi tủ')}</p>}
+      {missingCount > 0 && <p className={`${hasItems ? 'mt-1.5 ' : ''}text-xs text-ink/65`}>{missingCount}{' '}{t('món đã xoá khỏi tủ')}</p>}
     </div>
   )
 }

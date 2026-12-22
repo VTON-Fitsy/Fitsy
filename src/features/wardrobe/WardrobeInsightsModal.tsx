@@ -77,12 +77,12 @@ export function WardrobeInsightsModal({ garments, onClose }: { garments: Garment
             <span className="grid size-9 place-items-center rounded-xl bg-ink text-canvas shadow-xs"><BarChart3 size={15} aria-hidden="true" /></span>
             <div>
               <h3 id="wardrobe-insights-title" className="text-sm font-bold text-ink">{t('Thống kê tủ đồ')}</h3>
-              <p className="text-[11px] text-ink/50">
+              <p className="text-xs text-ink/65">
                 {topColor && coloredTotal ? t('Tủ đồ nghiêng về màu {0}.', facetLabel(topColor, language).toLowerCase()) : t('{0} món đồ, {1} outfit đã tạo.', garments.length, outfits?.length ?? 0)}
               </p>
             </div>
           </div>
-          <button type="button" onClick={onClose} autoFocus className="grid size-8 place-items-center rounded-full text-ink/45 transition hover:bg-black/5 hover:text-ink" aria-label={t('Đóng')}>
+          <button type="button" onClick={onClose} autoFocus className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink" aria-label={t('Đóng')}>
             <X size={16} />
           </button>
         </header>
@@ -107,7 +107,7 @@ export function WardrobeInsightsModal({ garments, onClose }: { garments: Garment
 
           <Section title={t('Bảng màu')}>
             {stats.colors.length === 0 ? (
-              <p className="text-xs text-ink/55">{t('Chưa đọc được màu của món nào. Màu có sau khi AI phân tích ảnh món đồ.')}</p>
+              <p className="text-xs text-ink/70">{t('Chưa đọc được màu của món nào. Màu có sau khi AI phân tích ảnh món đồ.')}</p>
             ) : (
               <>
                 <div className="flex h-7 overflow-hidden rounded-full border border-black/[0.06]">
@@ -151,16 +151,16 @@ export function WardrobeInsightsModal({ garments, onClose }: { garments: Garment
 
           <Section title={t('Được phối nhiều nhất')}>
             {outfitError ? <p className="text-xs text-red-700">{t('Chưa tải được các bộ đồ đã lưu.')}</p>
-              : !outfits ? <p className="text-xs text-ink/50">{t('Đang tải các bộ đồ đã lưu...')}</p>
-                : stats.favorites.length === 0 ? <p className="text-xs text-ink/55">{t('Tạo outfit để xem bảng xếp hạng.')}</p>
+              : !outfits ? <p className="text-xs text-ink/65">{t('Đang tải các bộ đồ đã lưu...')}</p>
+                : stats.favorites.length === 0 ? <p className="text-xs text-ink/70">{t('Tạo outfit để xem bảng xếp hạng.')}</p>
                   : <GarmentStrip items={stats.favorites.map(({ item, count }) => ({ item, note: t('{0} outfit', count) }))} />}
           </Section>
 
           {outfits && (
             <Section title={t('Đang ngủ quên')}>
-              {stats.dormant.length === 0 ? <p className="text-xs text-ink/55">{t('Mọi món đồ đều được dùng gần đây.')}</p> : (
+              {stats.dormant.length === 0 ? <p className="text-xs text-ink/70">{t('Mọi món đồ đều được dùng gần đây.')}</p> : (
                 <>
-                  <p className="mb-2 text-xs text-ink/55">{t('Chưa dùng trong 30 ngày qua.')}</p>
+                  <p className="mb-2 text-xs text-ink/70">{t('Chưa dùng trong 30 ngày qua.')}</p>
                   <GarmentStrip items={stats.dormant.map((item) => ({ item }))} />
                 </>
               )}
@@ -176,7 +176,7 @@ export function WardrobeInsightsModal({ garments, onClose }: { garments: Garment
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wide text-ink/55">{title}</h4>
+      <h4 className="mb-2.5 text-xs font-bold uppercase tracking-wide text-ink/70">{title}</h4>
       {children}
     </section>
   )
@@ -190,8 +190,8 @@ function GarmentStrip({ items }: { items: { item: Garment; note?: string }[] }) 
           <div className="garment-well aspect-square overflow-hidden rounded-2xl">
             <img {...thumbnailProps(item.frontProcessedUrl || item.frontOriginalUrl)} alt={item.name} loading="lazy" className="h-full w-full object-contain p-2" />
           </div>
-          <p className="mt-1.5 truncate text-[11px] font-semibold text-ink" title={item.name}>{item.name}</p>
-          {note && <p className="text-[11px] text-ink/50">{note}</p>}
+          <p className="mt-1.5 truncate text-xs font-semibold text-ink" title={item.name}>{item.name}</p>
+          {note && <p className="text-xs text-ink/65">{note}</p>}
         </div>
       ))}
     </div>

@@ -347,7 +347,7 @@ export function OutfitExtractModal({ onClose, remainingSlots, planLimit, userId 
             type="button"
             onClick={close}
             disabled={isSaving}
-            className="grid size-10 shrink-0 place-items-center rounded-full border border-black/[0.06] text-ink/45 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-black/[0.06] text-ink/60 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
             aria-label={t('Đóng')}
           >
             <X size={18} />
@@ -367,7 +367,7 @@ export function OutfitExtractModal({ onClose, remainingSlots, planLimit, userId 
                 <CheckCircle2 size={18} className="text-sage-700" />
                 {t('Đã thêm {0} món vào tủ đồ.', saved.length)}
               </p>
-              <p className="text-xs text-ink/50">{t('Muốn sửa tên hoặc loại, bấm biểu tượng bút trên món đồ trong tủ.')}</p>
+              <p className="text-xs text-ink/65">{t('Muốn sửa tên hoặc loại, bấm biểu tượng bút trên món đồ trong tủ.')}</p>
             </div>
           )}
 
@@ -392,7 +392,7 @@ export function OutfitExtractModal({ onClose, remainingSlots, planLimit, userId 
                   <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/80 px-6 text-center backdrop-blur-sm">
                     <Loader2 size={26} className="animate-spin text-sage-800" />
                     <span className="text-sm font-bold text-ink">{t('Đang tách đồ bằng AI…')}</span>
-                    <span className="text-xs text-ink/55">{t('Có thể mất 1–2 phút. Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.')}</span>
+                    <span className="text-xs text-ink/70">{t('Có thể mất 1–2 phút. Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.')}</span>
                   </span>
                 )}
               </button>
@@ -440,7 +440,7 @@ export function OutfitExtractModal({ onClose, remainingSlots, planLimit, userId 
                         value={card.category}
                         onChange={(event) => updateCard(card.id, { category: event.target.value as GarmentCategory })}
                         aria-label={t('Phân loại tủ đồ')}
-                        className="mt-1 w-full rounded-lg border border-black/10 bg-white px-1.5 py-1 text-[11px] text-ink/70 outline-none focus:border-sage-500"
+                        className="mt-1 w-full rounded-lg border border-black/10 bg-white px-1.5 py-1 text-xs text-ink/70 outline-none focus:border-sage-500"
                       >
                         {(Object.keys(garmentCategoryLabels) as GarmentCategory[]).map((value) => (
                           <option key={value} value={value}>{garmentCategoryLabels[value]}</option>

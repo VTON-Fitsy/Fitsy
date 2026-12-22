@@ -125,7 +125,7 @@ export function InspirationFeed({ koc = false, onOpenPost, onOpenProfile, overri
       </div>
 
       {status === 'loading' ? (
-        <div className="flex min-h-64 items-center justify-center text-ink/35" role="status">
+        <div className="flex min-h-64 items-center justify-center text-ink/65" role="status">
           <div className="text-center">
             <Loader2 size={28} className="mx-auto mb-3 animate-spin" aria-hidden="true" />
             <p className="text-sm font-medium">{t('Đang tải bài cảm hứng…')}</p>
@@ -136,7 +136,7 @@ export function InspirationFeed({ koc = false, onOpenPost, onOpenProfile, overri
           <AlertCircle size={28} className="text-red-500" aria-hidden="true" />
           <div>
             <p className="font-bold text-ink">{t('Chưa tải được bài cảm hứng')}</p>
-            <p className="mt-1 text-sm text-ink/50">{error}</p>
+            <p className="mt-1 text-sm text-ink/65">{error}</p>
           </div>
           <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-black">{t('Thử lại')}</button>
         </div>
@@ -145,7 +145,7 @@ export function InspirationFeed({ koc = false, onOpenPost, onOpenProfile, overri
           <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-700"><Sparkles size={26} strokeWidth={1.5} aria-hidden="true" /></span>
           <div>
             <h2 className="font-bold text-ink">{tagFiltered ? t('Không có bài hợp bộ lọc') : emptyText[scope].title}</h2>
-            <p className="mt-1 text-xs leading-5 text-ink/45">{tagFiltered ? t('Thử bỏ bớt thẻ phong cách hoặc dịp.') : emptyText[scope].hint}</p>
+            <p className="mt-1 text-xs leading-5 text-ink/65">{tagFiltered ? t('Thử bỏ bớt thẻ phong cách hoặc dịp.') : emptyText[scope].hint}</p>
           </div>
           {tagFiltered && <button type="button" onClick={() => { setStyleTags([]); setOccasionTags([]) }} className="rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-black">{t('Bỏ lọc')}</button>}
         </div>
@@ -177,8 +177,8 @@ function InspirationCard({ card, onOpen, onOpenProfile }: { card: KocFeedCard; o
         <button type="button" onClick={onOpen} className="group block w-full text-left" aria-label={t('Xem bài: {0}', title)}>
           <div className="relative aspect-[4/5] overflow-hidden bg-sage-50">
             <img {...thumbnailProps(card.coverUrl, '(min-width: 1024px) 340px, (min-width: 640px) 50vw, 100vw')} alt="" loading="lazy" decoding="async" className="size-full object-cover transition duration-300 group-hover:scale-[1.02]" />
-            {card.imageCount > 1 && <span className="absolute right-2.5 top-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white">{card.imageCount}{' '}{t('ảnh')}</span>}
-            {card.saved && <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white"><Bookmark size={10} className="fill-current" aria-hidden="true" />{t('Đã lưu')}</span>}
+            {card.imageCount > 1 && <span className="absolute right-2.5 top-2.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white">{card.imageCount}{' '}{t('ảnh')}</span>}
+            {card.saved && <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"><Bookmark size={10} className="fill-current" aria-hidden="true" />{t('Đã lưu')}</span>}
           </div>
           <p className="line-clamp-2 px-4 pt-3 text-sm font-bold leading-5 text-ink">{title}</p>
         </button>
@@ -190,8 +190,8 @@ function InspirationCard({ card, onOpen, onOpenProfile }: { card: KocFeedCard; o
               : <span className="min-w-0 truncate">{card.owner.name}</span>}
             <BadgeCheck size={13} className="shrink-0 text-violet-500" aria-label="KOL/KOC" />
           </p>
-          <span className="shrink-0 text-[11px] font-semibold text-ink/50">{card.itemCount}{' '}{t('món')}</span>
-          {card.hasCommission && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Có hoa hồng')}</span>}
+          <span className="shrink-0 text-xs font-semibold text-ink/65">{card.itemCount}{' '}{t('món')}</span>
+          {card.hasCommission && <span className="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Có hoa hồng')}</span>}
         </div>
       </article>
     </li>

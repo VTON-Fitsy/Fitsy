@@ -7,21 +7,21 @@ import { appLocale, t } from '../../i18n'
 /** Nhãn và màu cho trạng thái sản phẩm, dùng chung giữa hai bảng duyệt. */
 export const productStatusMeta: Record<ShopProductStatus, { label: string; className: string }> = {
   active: { label: t('Đang bán'), className: 'bg-emerald-50 text-emerald-700' },
-  hidden: { label: t('Đã ẩn'), className: 'bg-black/[0.05] text-ink/55' },
+  hidden: { label: t('Đã ẩn'), className: 'bg-black/[0.05] text-ink/70' },
   pending: { label: t('Chờ duyệt'), className: 'bg-amber-50 text-amber-800' },
   rejected: { label: t('Bị từ chối'), className: 'bg-red-50 text-red-700' },
 }
 
 export function ProductStatusBadge({ status }: { status: ShopProductStatus }) {
   const meta = productStatusMeta[status]
-  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.className}`}>{meta.label}</span>
+  return <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-bold ${meta.className}`}>{meta.label}</span>
 }
 
 /** Ảnh có khung cố định; ảnh lỗi hoặc thiếu thì hiện biểu tượng thay thế. */
 export function ReviewImage({ src, alt, className = '', onOpen }: { src: string | null | undefined; alt: string; className?: string; onOpen?: () => void }) {
   const [failed, setFailed] = useState(false)
   if (!src || failed) {
-    return <div className={`grid place-items-center bg-black/[0.04] text-ink/25 ${className}`} role="img" aria-label={t('{0} (không có ảnh)', alt)}><ImageOff size={20} /></div>
+    return <div className={`grid place-items-center bg-black/[0.04] text-ink/65 ${className}`} role="img" aria-label={t('{0} (không có ảnh)', alt)}><ImageOff size={20} /></div>
   }
   const image = <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="size-full object-cover" />
   if (!onOpen) return <div className={`overflow-hidden ${className}`}>{image}</div>
@@ -64,9 +64,9 @@ export function ReasonForm({ label, submitLabel, busy, onCancel, onSubmit }: {
         className="mt-2 w-full resize-y rounded-xl border border-black/10 bg-white px-3 py-2 text-sm text-ink outline-none focus:ring-2 focus:ring-red-200"
       />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[10px] text-ink/45">{trimmed.length < REASON_MIN ? t('Ít nhất {0} ký tự.', REASON_MIN) : `${trimmed.length}/${KOC_LIMITS.reason}`}</p>
+        <p className="text-xs text-ink/65">{trimmed.length < REASON_MIN ? t('Ít nhất {0} ký tự.', REASON_MIN) : `${trimmed.length}/${KOC_LIMITS.reason}`}</p>
         <div className="flex gap-2">
-          <button type="button" onClick={onCancel} disabled={busy} className="rounded-xl px-3 py-2 text-xs font-bold text-ink/55 hover:bg-black/[0.04] disabled:opacity-50">{t('Huỷ')}</button>
+          <button type="button" onClick={onCancel} disabled={busy} className="rounded-xl px-3 py-2 text-xs font-bold text-ink/70 hover:bg-black/[0.04] disabled:opacity-50">{t('Huỷ')}</button>
           <button type="submit" disabled={!valid || busy} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-40">
             {busy && <Loader2 size={13} className="animate-spin" />}{submitLabel}
           </button>
@@ -85,8 +85,8 @@ export function QueueState({ loading, error, empty, emptyText, onRetry }: { load
       </div>
     )
   }
-  if (loading) return <div className="grid min-h-40 place-items-center text-ink/35" role="status" aria-label={t('Đang tải hàng chờ')}><Loader2 className="animate-spin" /></div>
-  if (empty) return <p className="rounded-2xl border border-dashed border-black/10 p-10 text-center text-sm text-ink/40">{emptyText}</p>
+  if (loading) return <div className="grid min-h-40 place-items-center text-ink/50" role="status" aria-label={t('Đang tải hàng chờ')}><Loader2 className="animate-spin" /></div>
+  if (empty) return <p className="rounded-2xl border border-dashed border-black/10 p-10 text-center text-sm text-ink/65">{emptyText}</p>
   return null
 }
 

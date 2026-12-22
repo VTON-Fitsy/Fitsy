@@ -151,7 +151,7 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
                     <span className={`font-mono text-sm font-black ${night ? 'text-[#D4A86A]' : 'text-[#8C6239]'}`}>
                       {step.stepCount}
                     </span>
-                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-bold tracking-wider border ${night ? 'border-[#D4A86A]/25 bg-[#D4A86A]/15 text-[#E6CFA8]' : 'border-[#8C6239]/20 bg-[#F3ECE1] text-[#6E4D2D]'}`}>
+                    <span className={`inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider border ${night ? 'border-[#D4A86A]/25 bg-[#D4A86A]/15 text-[#E6CFA8]' : 'border-[#8C6239]/20 bg-[#F3ECE1] text-[#6E4D2D]'}`}>
                       {step.stepNumber}
                     </span>
                   </div>
@@ -181,7 +181,7 @@ export function HowItWorksSteps({ onCollapse: _onCollapse, night = false }: HowI
                 {step.highlightBadges.map((badge, bIdx) => (
                   <span
                     key={bIdx}
-                    className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-medium ${
+                    className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                       night
                         ? 'border-white/[0.1] bg-white/[0.06] text-[#F3ECE3]/85'
                         : 'border-[#8C6239]/15 bg-[#F3ECE1]/70 text-[#241F1B]/75'

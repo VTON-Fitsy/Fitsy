@@ -40,15 +40,15 @@ export function OutfitPicker({ outfits, selected, onChange, slots, onSearch, dis
                 <>
                   <img {...thumbnailProps(outfit.frontImageUrl)} alt="" className="h-full w-10 shrink-0 rounded-xl bg-white object-contain" />
                   <span className="min-w-0 flex-1">
-                    <b className="block text-[11px] text-ink/55">{slot}</b>
+                    <b className="block text-xs text-ink/70">{slot}</b>
                     <span className={`truncate text-xs font-semibold text-ink ${slots.length > 2 ? 'hidden sm:block' : 'block'}`}>{outfit.title}</span>
                   </span>
                   <button type="button" disabled={disabled} onClick={() => toggle(outfit.id)} aria-label={t('Bỏ chọn {0}', outfit.title)}
-                    className="grid size-7 shrink-0 place-items-center rounded-full text-ink/50 transition hover:bg-black/[0.07] hover:text-ink">
+                    className="grid size-7 shrink-0 place-items-center rounded-full text-ink/60 transition hover:bg-black/[0.07] hover:text-ink">
                     <X size={14} aria-hidden="true" />
                   </button>
                 </>
-              ) : <span className="w-full text-center text-sm font-bold text-ink/35">{slot}</span>}
+              ) : <span className="w-full text-center text-sm font-bold text-ink/65">{slot}</span>}
             </li>
           )
         })}
@@ -59,7 +59,7 @@ export function OutfitPicker({ outfits, selected, onChange, slots, onSearch, dis
       )}
 
       {shown.length === 0
-        ? <p role="status" className="py-6 text-center text-xs text-ink/60">{t('Chưa tìm thấy bộ đồ phù hợp. Hãy thử tên bộ hoặc tên một món trong bộ.')}</p>
+        ? <p role="status" className="py-6 text-center text-xs text-ink/70">{t('Chưa tìm thấy bộ đồ phù hợp. Hãy thử tên bộ hoặc tên một món trong bộ.')}</p>
         : (
           <div className="scrollbar-thin-x relative -m-1 grid max-h-[272px] grid-cols-[repeat(auto-fill,minmax(84px,1fr))] gap-2 overflow-y-auto overscroll-contain p-1 sm:grid-cols-[repeat(auto-fill,minmax(100px,1fr))]">
             {shown.map(outfit => {
@@ -76,7 +76,7 @@ export function OutfitPicker({ outfits, selected, onChange, slots, onSearch, dis
                       {slots[order] ?? <Check size={12} aria-hidden="true" />}
                     </span>
                   )}
-                  <span className="block truncate px-1 py-1 text-center text-[11px] font-semibold">{outfit.title}</span>
+                  <span className="block truncate px-1 py-1 text-center text-xs font-semibold">{outfit.title}</span>
                   {outfit.note && <span className={`block overflow-hidden px-1 pb-1 text-center ${checked ? 'rounded-lg bg-white' : ''}`}>{outfit.note}</span>}
                 </label>
               )

@@ -205,7 +205,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
               className="group flex items-center gap-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4A86A] rounded-full"
             >
               <span
-                className={`pointer-events-none rounded-full px-2 py-0.5 text-[10px] font-medium tracking-wide opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 ${
+                className={`pointer-events-none rounded-full px-2 py-0.5 text-[11px] font-medium tracking-wide opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100 ${
                   isNightMode ? 'bg-[#161616]/90 text-[#F5F5F5]' : 'bg-[#FAF8F4]/90 text-[#241F1B] shadow-xs'
                 }`}
               >
@@ -426,7 +426,7 @@ export function LandingPage({ onOpenAuth, currentUser, onGoToApp }: LandingPageP
               </FooterColumn>
             </div>
 
-            <div className={`mt-10 flex flex-col gap-2 border-t pt-6 text-[11px] sm:flex-row sm:items-center sm:justify-between [color:var(--fitsy-muted)] ${isNightMode ? 'border-white/10' : 'border-black/[0.08]'}`}>
+            <div className={`mt-10 flex flex-col gap-2 border-t pt-6 text-xs sm:flex-row sm:items-center sm:justify-between [color:var(--fitsy-muted)] ${isNightMode ? 'border-white/10' : 'border-black/[0.08]'}`}>
               <p>© {new Date().getFullYear()} Fitsy. {copy.rights}</p>
               {supportEmail && <a href={`mailto:${supportEmail}`} className="underline-offset-4 hover:underline">{supportEmail}</a>}
             </div>

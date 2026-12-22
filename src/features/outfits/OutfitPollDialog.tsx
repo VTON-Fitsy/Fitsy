@@ -63,7 +63,7 @@ export function OutfitPollDialog({ data, outfits, onSearch, act, onClose, onCrea
       >
         <header className="flex shrink-0 items-center justify-between gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
           <h2 id={titleId} className="font-display text-lg font-bold text-ink">{t('Xin ý kiến bạn bè')}</h2>
-          <button type="button" onClick={onClose} aria-label={t('Đóng')} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/55 transition hover:bg-black/[0.06] hover:text-ink">
+          <button type="button" onClick={onClose} aria-label={t('Đóng')} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/60 transition hover:bg-black/[0.06] hover:text-ink">
             <X size={18} aria-hidden="true" />
           </button>
         </header>

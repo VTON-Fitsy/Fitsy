@@ -175,11 +175,11 @@ export function PendingLookCard({ lookIndex, userId, onGarmentAdded, onDone, onD
         onClick={onDismiss}
         disabled={busy}
         aria-label={t('Đóng')}
-        className="absolute right-2 top-2 grid size-9 place-items-center rounded-full text-ink/50 hover:bg-black/5 disabled:opacity-40"
+        className="absolute right-2 top-2 grid size-9 place-items-center rounded-full text-ink/60 hover:bg-black/5 disabled:opacity-40"
       >
         <X size={16} aria-hidden="true" />
       </button>
-      <p className="pr-8 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/45">{t('Bộ đồ bạn đã chọn')}</p>
+      <p className="pr-8 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink/65">{t('Bộ đồ bạn đã chọn')}</p>
       <p className="mt-1 pr-8 text-sm font-semibold text-ink">{title}</p>
       <div className="mt-3 flex items-end gap-2 overflow-x-auto pb-1">
         <img src={look.image} alt="" draggable={false} className="h-24 w-auto shrink-0 object-contain" />
@@ -208,7 +208,7 @@ export function PendingLookCard({ lookIndex, userId, onGarmentAdded, onDone, onD
           type="button"
           onClick={onDismiss}
           disabled={busy}
-          className="min-h-11 rounded-xl px-3 text-xs font-semibold text-ink/60 hover:bg-black/5 disabled:opacity-40"
+          className="min-h-11 rounded-xl px-3 text-xs font-semibold text-ink/70 hover:bg-black/5 disabled:opacity-40"
         >
           {t('Bỏ qua')}
         </button>

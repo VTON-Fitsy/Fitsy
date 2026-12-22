@@ -18,9 +18,9 @@ export function ProductReviewPanel({ products, loading, error, onRetry, onReview
   const items = products ?? []
   return (
     <section className="rounded-[28px] border border-black/[0.06] bg-panel p-5 shadow-sm sm:p-6">
-      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-sage-700">{t('Cửa hàng')}</p>
+      <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-sage-700">{t('Cửa hàng')}</p>
       <h2 className="mt-1 font-display text-xl font-bold text-ink">{t('Sản phẩm chờ duyệt')}</h2>
-      <p className="mt-1 text-xs text-ink/45">{t('Mở link Shopee để kiểm tra tên, giá và ảnh trước khi duyệt. Sản phẩm được duyệt sẽ hiện trong cửa hàng.')}</p>
+      <p className="mt-1 text-xs text-ink/65">{t('Mở link Shopee để kiểm tra tên, giá và ảnh trước khi duyệt. Sản phẩm được duyệt sẽ hiện trong cửa hàng.')}</p>
       <div className="mt-5 space-y-3">
         <QueueState loading={loading && !products} error={products ? '' : error} empty={items.length === 0} emptyText={t('Không có sản phẩm nào đang chờ duyệt.')} onRetry={onRetry} />
         {products && error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -55,8 +55,8 @@ function ProductCard({ product, onReview }: { product: KocQueueProduct; onReview
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-ink">{product.title}</p>
           {price && <p className="mt-1 text-sm font-bold text-[#ee4d2d]">{price}</p>}
-          <p className="mt-2 text-xs text-ink/50">{t('Đề xuất bởi')}{' '}{product.ownerName || 'KOC'}{product.ownerEmail ? ` · ${product.ownerEmail}` : ''}</p>
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 text-[11px] text-ink/40">
+          <p className="mt-2 text-xs text-ink/65">{t('Đề xuất bởi')}{' '}{product.ownerName || 'KOC'}{product.ownerEmail ? ` · ${product.ownerEmail}` : ''}</p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink/65">
             <span>{formatDateTime(product.createdAt)}</span>
             {product.subId && <span>Sub_id: {product.subId}</span>}
             <a href={safeExternalHref(product.affiliateUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-sage-700 hover:underline">

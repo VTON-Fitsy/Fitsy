@@ -17,7 +17,7 @@ const metrics: Array<{ id: Metric; label: string; icon: typeof Eye }> = [
 const number = (value: number) => value.toLocaleString(appLocale())
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
 const segment = 'rounded-full px-3 py-1.5 text-xs font-bold transition'
-const segmentClass = (active: boolean) => `${segment} ${active ? 'bg-ink text-white' : 'text-ink/60 hover:bg-black/5'}`
+const segmentClass = (active: boolean) => `${segment} ${active ? 'bg-ink text-white' : 'text-ink/70 hover:bg-black/5'}`
 
 /** Nút chọn khoảng thời gian (7 ngày, 30 ngày, có thể thêm "Từ đầu"). */
 function RangeToggle<T extends string | number>({ value, options, onChange, label }: {
@@ -64,7 +64,7 @@ export function DailyBars({ days, metric, label }: { days: KocStatsDay[]; metric
       <div className="relative">
         <svg viewBox={`0 0 ${width} ${height}`} className="h-40 w-full overflow-visible text-sage-700" role="img" aria-label={t('{0} theo ngày, cao nhất {1}', label, number(Math.max(...values, 0)))}>
           <line x1={0} x2={width} y1={top + plot} y2={top + plot} className="stroke-ink/15" strokeWidth={1} />
-          <text x={0} y={top - 2} className="fill-ink/45 text-[10px]">{number(max)}</text>
+          <text x={0} y={top - 2} className="fill-ink/65 text-[11px]">{number(max)}</text>
           {days.map((day, index) => {
             const value = values[index]!
             const barHeight = value ? Math.max(2, (value / max) * plot) : 0
@@ -81,7 +81,7 @@ export function DailyBars({ days, metric, label }: { days: KocStatsDay[]; metric
                   />
                 )}
                 {index % labelEvery === 0 && (
-                  <text x={x + barWidth / 2} y={height - 6} textAnchor="middle" className="fill-ink/45 text-[10px]">{shortDay(day.day)}</text>
+                  <text x={x + barWidth / 2} y={height - 6} textAnchor="middle" className="fill-ink/65 text-[11px]">{shortDay(day.day)}</text>
                 )}
                 {/* Vùng bắt chuột rộng hơn cột để dễ trỏ. */}
                 <rect
@@ -104,17 +104,17 @@ export function DailyBars({ days, metric, label }: { days: KocStatsDay[]; metric
             className="pointer-events-none absolute top-0 -translate-x-1/2 whitespace-nowrap rounded-xl border border-black/10 bg-white px-2.5 py-1.5 text-xs shadow-md"
             style={{ left: `${((active + 0.5) / days.length) * 100}%` }}
           >
-            <span className="text-ink/55">{shortDay(hovered.day)}</span> · <b>{number(values[active]!)}</b> {label.toLowerCase()}
+            <span className="text-ink/70">{shortDay(hovered.day)}</span> · <b>{number(values[active]!)}</b> {label.toLowerCase()}
           </div>
         )}
       </div>
-      <button type="button" aria-expanded={showTable} aria-controls={tableId} onClick={() => setShowTable(!showTable)} className="mt-1 flex items-center gap-1.5 text-xs font-bold text-ink/60 hover:text-ink">
+      <button type="button" aria-expanded={showTable} aria-controls={tableId} onClick={() => setShowTable(!showTable)} className="mt-1 flex items-center gap-1.5 text-xs font-bold text-ink/70 hover:text-ink">
         <Table2 size={13} aria-hidden="true" />{showTable ? t('Ẩn bảng số liệu') : t('Xem dạng bảng')}
       </button>
       {showTable && (
         <div id={tableId} className="mt-2 max-h-56 overflow-auto rounded-2xl border border-black/[0.07]">
           <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-white text-ink/55"><tr><th className="px-3 py-2 font-semibold">{t('Ngày')}</th><th className="px-3 py-2 text-right font-semibold">{label}</th></tr></thead>
+            <thead className="sticky top-0 bg-white text-ink/70"><tr><th className="px-3 py-2 font-semibold">{t('Ngày')}</th><th className="px-3 py-2 text-right font-semibold">{label}</th></tr></thead>
             <tbody>
               {days.map((day, index) => (
                 <tr key={day.day} className="border-t border-black/[0.05]"><td className="px-3 py-1.5">{shortDay(day.day)}</td><td className="px-3 py-1.5 text-right tabular-nums">{number(values[index]!)}</td></tr>
@@ -132,7 +132,7 @@ function Tile({ icon: Icon, label, value }: { icon: typeof Eye; label: string; v
     <div className="rounded-2xl border border-black/[0.07] bg-white p-3.5">
       <Icon size={16} className="text-sage-700" aria-hidden="true" />
       <b className="mt-2 block text-2xl tabular-nums">{value}</b>
-      <p className="text-xs text-ink/55">{label}</p>
+      <p className="text-xs text-ink/70">{label}</p>
     </div>
   )
 }
@@ -166,7 +166,7 @@ export function KocStatsPanel({ onOpenPost }: { onOpenPost: (postId: string, tit
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id="koc-stats-title" className="flex items-center gap-2 font-display text-lg font-bold"><BarChart3 size={18} className="text-sage-700" aria-hidden="true" />{t('Số liệu')}</h2>
-          <p className="text-xs text-ink/55">{t('Số liệu ẩn danh: bạn chỉ thấy tổng số, không thấy ai đã xem hay bấm.')}</p>
+          <p className="text-xs text-ink/70">{t('Số liệu ẩn danh: bạn chỉ thấy tổng số, không thấy ai đã xem hay bấm.')}</p>
         </div>
         <RangeToggle label={t('Khoảng thời gian')} value={days} onChange={setDays} options={[{ id: 7, label: t('7 ngày') }, { id: 30, label: t('30 ngày') }]} />
       </div>
@@ -176,7 +176,7 @@ export function KocStatsPanel({ onOpenPost }: { onOpenPost: (postId: string, tit
           {error} <button type="button" onClick={() => setReload((value) => value + 1)} className="ml-1 font-bold underline">{t('Thử lại')}</button>
         </div>
       ) : !stats ? (
-        <div className="grid min-h-40 place-items-center text-ink/40"><Loader2 className="animate-spin" aria-label={t('Đang tải số liệu')} /></div>
+        <div className="grid min-h-40 place-items-center text-ink/50"><Loader2 className="animate-spin" aria-label={t('Đang tải số liệu')} /></div>
       ) : (
         <div aria-busy={loading} className={loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
@@ -185,7 +185,7 @@ export function KocStatsPanel({ onOpenPost }: { onOpenPost: (postId: string, tit
           </div>
 
           {empty ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-black/10 px-4 py-6 text-center text-sm text-ink/55">{t('Chưa có lượt tương tác nào trong')}{' '}{days}{' '}{t('ngày qua. Khi người xem mở bài, lưu món, phối lại hay bấm Mua, số liệu sẽ hiện ở đây.')}</p>
+            <p className="mt-4 rounded-2xl border border-dashed border-black/10 px-4 py-6 text-center text-sm text-ink/70">{t('Chưa có lượt tương tác nào trong')}{' '}{days}{' '}{t('ngày qua. Khi người xem mở bài, lưu món, phối lại hay bấm Mua, số liệu sẽ hiện ở đây.')}</p>
           ) : (
             <>
               <div className="mt-5">
@@ -206,20 +206,20 @@ export function KocStatsPanel({ onOpenPost }: { onOpenPost: (postId: string, tit
                   <ol className="space-y-2">
                     {stats.topPosts.map((post, index) => (
                       <li key={post.postId} className="flex items-center gap-3 rounded-2xl border border-black/[0.06] bg-white p-2">
-                        <span className="w-4 text-center text-xs font-bold text-ink/45">{index + 1}</span>
+                        <span className="w-4 text-center text-xs font-bold text-ink/65">{index + 1}</span>
                         <div className="size-12 shrink-0 overflow-hidden rounded-xl bg-sage-50">
                           {post.coverUrl && <img src={post.coverUrl} alt="" loading="lazy" className="size-full object-cover" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-bold">{post.title || t('Chưa có tiêu đề')}</p>
-                          <p className="text-[11px] text-ink/55 tabular-nums">
+                          <p className="text-xs text-ink/70 tabular-nums">
                             {number(post.views)} xem · {number(post.itemSaves)}{' '}{t('lưu ·')}{' '}{number(post.remixes)}{' '}{t('phối lại ·')}{' '}{number(post.clicks)}{' '}{t('bấm Mua')}</p>
                         </div>
                         <button type="button" onClick={() => onOpenPost(post.postId, post.title)} className="shrink-0 rounded-full border border-black/10 px-3 py-1.5 text-xs font-bold hover:bg-black/5" aria-label={t('Chi tiết số liệu bài {0}', post.title || t('chưa có tiêu đề'))}>{t('Chi tiết')}</button>
                       </li>
                     ))}
                   </ol>
-                ) : <p className="text-xs text-ink/55">{t('Chưa có bài nào có lượt tương tác.')}</p>}
+                ) : <p className="text-xs text-ink/70">{t('Chưa có bài nào có lượt tương tác.')}</p>}
               </div>
             </>
           )}
@@ -266,7 +266,7 @@ export function KocPostStatsDialog({ postId, title, onClose }: { postId: string;
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">{t('Số liệu bài')}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">{t('Số liệu bài')}</p>
             <h2 id={titleId} className="truncate font-display text-lg font-bold">{title || t('Chưa có tiêu đề')}</h2>
           </div>
           <button ref={closeRef} type="button" onClick={onClose} aria-label={t('Đóng')} className="grid size-9 shrink-0 place-items-center rounded-full border border-black/10 hover:bg-black/5"><X size={16} /></button>
@@ -278,7 +278,7 @@ export function KocPostStatsDialog({ postId, title, onClose }: { postId: string;
             {error} <button type="button" onClick={() => setReload((value) => value + 1)} className="ml-1 font-bold underline">{t('Thử lại')}</button>
           </div>
         ) : !stats ? (
-          <div className="grid min-h-40 place-items-center text-ink/40"><Loader2 className="animate-spin" aria-label={t('Đang tải số liệu')} /></div>
+          <div className="grid min-h-40 place-items-center text-ink/50"><Loader2 className="animate-spin" aria-label={t('Đang tải số liệu')} /></div>
         ) : (
           <>
             <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
@@ -293,7 +293,7 @@ export function KocPostStatsDialog({ postId, title, onClose }: { postId: string;
               {stats.items.length ? (
                 <div className="overflow-x-auto rounded-2xl border border-black/[0.07]">
                   <table className="w-full min-w-[420px] text-left text-xs">
-                    <thead className="bg-sage-50 text-ink/60">
+                    <thead className="bg-sage-50 text-ink/70">
                       <tr>
                         <th className="px-3 py-2 font-semibold">{t('Món')}</th>
                         <th className="px-3 py-2 text-right font-semibold">{t('Lưu món')}</th>
@@ -306,7 +306,7 @@ export function KocPostStatsDialog({ postId, title, onClose }: { postId: string;
                         <tr key={item.position} className="border-t border-black/[0.05]">
                           <td className="px-3 py-2">
                             <b>{item.label}</b>
-                            {item.productTitle && <span className="block max-w-[220px] truncate text-[11px] text-ink/55">{item.productTitle}</span>}
+                            {item.productTitle && <span className="block max-w-[220px] truncate text-xs text-ink/70">{item.productTitle}</span>}
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums">{number(item.itemSaves)}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{number(item.remixes)}</td>
@@ -316,8 +316,8 @@ export function KocPostStatsDialog({ postId, title, onClose }: { postId: string;
                     </tbody>
                   </table>
                 </div>
-              ) : <p className="text-xs text-ink/55">{t('Bài chưa có món nào.')}</p>}
-              <p className="mt-2 text-[11px] text-ink/50">{t('Lượt xem tính khi người dùng mở chi tiết bài, mỗi người tối đa một lượt mỗi ngày.')}</p>
+              ) : <p className="text-xs text-ink/70">{t('Bài chưa có món nào.')}</p>}
+              <p className="mt-2 text-xs text-ink/65">{t('Lượt xem tính khi người dùng mở chi tiết bài, mỗi người tối đa một lượt mỗi ngày.')}</p>
             </div>
           </>
         )}

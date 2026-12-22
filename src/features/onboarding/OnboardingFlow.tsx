@@ -230,7 +230,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
           type="button"
           onClick={skip}
           aria-label={t('Bỏ qua thiết lập')}
-          className="absolute right-4 top-4 inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink/55 hover:text-ink"
+          className="absolute right-4 top-4 inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink/70 hover:text-ink"
         >
           {t('Bỏ qua')}<X size={16} aria-hidden="true" />
         </button>
@@ -245,7 +245,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
           <p id="onboarding-error-title" className="font-bold text-ink">{t('Chưa thể chuẩn bị hồ sơ')}</p>
           <p className="mt-2 text-sm text-red-600">{error}</p>
           <button type="button" onClick={() => void load()} className="mt-5 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white">{t('Thử lại')}</button>
-          <button type="button" onClick={skip} className="ml-2 mt-5 rounded-full px-5 py-2.5 text-sm font-bold text-ink/55">{t('Bỏ qua')}</button>
+          <button type="button" onClick={skip} className="ml-2 mt-5 rounded-full px-5 py-2.5 text-sm font-bold text-ink/70">{t('Bỏ qua')}</button>
         </div>
       </div>
     )
@@ -260,16 +260,16 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
           </div>
           <div className="p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-10">
             <div className="mb-7 flex items-center justify-between">
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sage-700">{t('Thiết lập')}{' '}{step + 1}/{TOTAL_STEPS}
+              <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-sage-700">{t('Thiết lập')}{' '}{step + 1}/{TOTAL_STEPS}
               </span>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-ink/35">Fitsy</span>
+                <span className="text-xs font-semibold text-ink/65">Fitsy</span>
                 <button
                   type="button"
                   disabled={saving}
                   onClick={skip}
                   aria-label={t('Bỏ qua thiết lập')}
-                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink/55 hover:text-ink disabled:opacity-40"
+                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-3 py-2 text-xs font-bold text-ink/70 hover:text-ink disabled:opacity-40"
                 >
                   {t('Bỏ qua')}<X size={16} aria-hidden="true" />
                 </button>
@@ -279,10 +279,10 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
             {step === 0 && (
               <div>
                 <h1 className="font-display text-2xl font-bold text-ink">{t('Chào mừng tới Fitsy')}</h1>
-                <p className="mt-1.5 text-sm text-ink/60">{t('Thiết lập thông tin tài khoản.')}</p>
+                <p className="mt-1.5 text-sm text-ink/70">{t('Thiết lập thông tin tài khoản.')}</p>
                 <div className="mt-6 grid gap-4 sm:grid-cols-[160px_1fr]">
                   <div>
-                    <p className="mb-2 text-xs font-bold text-ink/55">{t('Ảnh đại diện')}</p>
+                    <p className="mb-2 text-xs font-bold text-ink/70">{t('Ảnh đại diện')}</p>
                     {snapshot.me.avatar ? (
                       <img src={snapshot.me.avatar} alt={t('Ảnh đại diện')} className="size-24 rounded-2xl object-cover" />
                     ) : (
@@ -292,7 +292,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                     )}
                   </div>
                   <div className="space-y-4">
-                    <label className="block text-xs font-bold text-ink/55">
+                    <label className="block text-xs font-bold text-ink/70">
                       {t('Tên người dùng')}
                       <input
                         value={username}
@@ -309,7 +309,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                       />
                       {shownUsernameError && <span id="onboarding-username-error" role="alert" className="mt-1.5 block text-xs font-semibold text-red-600">{shownUsernameError}</span>}
                     </label>
-                    <label className="block text-xs font-bold text-ink/55">{t('Ngày sinh')}{!snapshot.me.birthDate && <span className="font-medium text-ink/45"> {t('(không bắt buộc)')}</span>}<input
+                    <label className="block text-xs font-bold text-ink/70">{t('Ngày sinh')}{!snapshot.me.birthDate && <span className="font-medium text-ink/65"> {t('(không bắt buộc)')}</span>}<input
                         type="date"
                         value={birthDate}
                         disabled={Boolean(snapshot.me.birthDate)}
@@ -317,7 +317,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                         onChange={(event) => setBirthDate(event.target.value)}
                         className="mt-1.5 w-full rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 disabled:opacity-60"
                       />
-                      {snapshot.me.birthDate && <span className="mt-1.5 block text-xs font-medium text-ink/45">{t('Ngày sinh đã lưu và chỉ đặt được một lần.')}</span>}
+                      {snapshot.me.birthDate && <span className="mt-1.5 block text-xs font-medium text-ink/65">{t('Ngày sinh đã lưu và chỉ đặt được một lần.')}</span>}
                     </label>
                   </div>
                 </div>
@@ -327,10 +327,10 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
             {step === 1 && (
               <div>
                 <h2 className="font-display text-2xl font-bold text-ink">{t('Gu thời trang')}</h2>
-                <p className="mt-1.5 text-xs text-ink/50">{t('Chọn sở thích để nhận gợi ý phù hợp.')}</p>
+                <p className="mt-1.5 text-xs text-ink/65">{t('Chọn sở thích để nhận gợi ý phù hợp.')}</p>
 
                 <div className="mt-6">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-ink/55 mb-2.5">{t('Phong cách')}</label>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-ink/70 mb-2.5">{t('Phong cách')}</label>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {STYLE_OPTIONS.map((opt) => {
                       const isSelected = selectedStyles.includes(opt.id)
@@ -354,7 +354,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                               <span className="font-bold text-sm text-ink">{opt.label}</span>
                               {isSelected && <Check size={16} className="text-ink font-bold" />}
                             </div>
-                            <span className="mt-0.5 block text-xs text-ink/45">{opt.desc}</span>
+                            <span className="mt-0.5 block text-xs text-ink/65">{opt.desc}</span>
                           </div>
                         </button>
                       )
@@ -363,7 +363,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                 </div>
 
                 <div className="mt-6 pt-5 border-t border-black/[0.06]">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-ink/55 mb-2.5">{t('Bảng màu')}</label>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-ink/70 mb-2.5">{t('Bảng màu')}</label>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {PALETTE_OPTIONS.map((pal) => {
                       const isSelected = selectedPalettes.includes(pal.id)
@@ -392,7 +392,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                             ))}
                           </div>
                           <span className="font-bold text-xs text-ink">{pal.label}</span>
-                          <span className="text-[10px] text-ink/45 mt-0.5">{pal.desc}</span>
+                          <span className="text-xs text-ink/65 mt-0.5">{pal.desc}</span>
                         </button>
                       )
                     })}
@@ -400,7 +400,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                 </div>
 
                 <div className="mt-6 pt-5 border-t border-black/[0.06]">
-                  <label className="block text-xs font-bold uppercase tracking-wider text-ink/55 mb-2.5">{t('Ưu tiên hàng đầu')}</label>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-ink/70 mb-2.5">{t('Ưu tiên hàng đầu')}</label>
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                     {PRIORITY_OPTIONS.map((p) => {
                       const isSelected = priority === p.id
@@ -416,7 +416,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                           }`}
                         >
                           <span className="font-bold text-xs text-ink block">{p.label}</span>
-                          <span className="text-[10px] text-ink/45 mt-0.5">{p.desc}</span>
+                          <span className="text-xs text-ink/65 mt-0.5">{p.desc}</span>
                         </button>
                       )
                     })}
@@ -429,7 +429,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
               <div>
                 <LockKeyhole size={24} className="text-ink" />
                 <h2 className="mt-3 font-display text-2xl font-bold text-ink">{t('Quyền riêng tư')}</h2>
-                <p className="mt-1.5 text-xs text-ink/50">{t('Chọn chế độ xem mặc định cho outfit.')}</p>
+                <p className="mt-1.5 text-xs text-ink/65">{t('Chọn chế độ xem mặc định cho outfit.')}</p>
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
                   {(
                     [
@@ -446,7 +446,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                     >
                       <Icon size={18} className="text-ink" />
                       <span className="mt-3 block font-bold text-ink text-sm">{title}</span>
-                      <span className="mt-1 block text-xs text-ink/45">{description}</span>
+                      <span className="mt-1 block text-xs text-ink/65">{description}</span>
                     </button>
                   ))}
                 </div>
@@ -457,7 +457,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                     onChange={(event) => setInvitePolicy(event.target.checked ? 'code' : 'known')}
                     className="size-4 accent-[#111114]"
                   />{t('Chỉ nhận lời mời từ người có mã mời')}</label>
-                <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-ink/55">
+                <p className="mt-2 flex items-start gap-2 text-xs leading-5 text-ink/70">
                   <Camera size={14} className="mt-0.5 shrink-0" />{t('Camera và ảnh chỉ mở khi bạn chọn chụp hoặc tải ảnh.')}</p>
               </div>
             )}
@@ -473,7 +473,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                 <button
                   disabled={step === 0}
                   onClick={() => setStep((current) => current - 1)}
-                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/55 disabled:invisible"
+                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/70 disabled:invisible"
                 >
                   <ArrowLeft size={16} />{' '}{t('Quay lại')}</button>
                 <button
@@ -493,7 +493,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                 <button
                   disabled={saving}
                   onClick={() => setStep((current) => current - 1)}
-                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/55 disabled:opacity-40"
+                  className="btn-mobile-pill inline-flex min-h-[44px] items-center gap-1 rounded-full px-4 py-2 text-sm font-bold text-ink/70 disabled:opacity-40"
                 >
                   <ArrowLeft size={16} />{' '}{t('Quay lại')}</button>
                 <button

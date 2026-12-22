@@ -50,7 +50,7 @@ function WardrobeConsentRow() {
     <div className="mt-4 flex items-start justify-between gap-3 border-t border-black/[0.06] pt-4 dark:border-white/10">
       <div>
         <p id="wardrobe-analysis-label" className="text-xs font-bold text-ink dark:text-stone-100">{t('Phân tích tủ đồ bằng AI')}</p>
-        <p className="mt-0.5 text-xs text-ink/55 dark:text-stone-400">{t('Gửi ảnh món đồ cho AI nhận diện và học gu từ các bộ bạn chọn.')}</p>
+        <p className="mt-0.5 text-xs text-ink/70 dark:text-stone-400">{t('Gửi ảnh món đồ cho AI nhận diện và học gu từ các bộ bạn chọn.')}</p>
         {loadFailed && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{t('Không tải được lựa chọn phân tích tủ đồ.')}</p>}
         {error && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">{error}</p>}
       </div>
@@ -102,13 +102,13 @@ export function StylePreferencesSection() {
   return (
     <section className="rounded-[26px] border border-black/[0.08] bg-white p-5 shadow-xs dark:border-white/10 dark:bg-stone-900">
       <h2 className="flex items-center gap-2 text-sm font-bold text-ink dark:text-stone-100"><Palette size={16} />{' '}{t('Gu phối đồ')}</h2>
-      {loading ? <Loader2 size={18} className="mt-4 animate-spin text-ink/35" /> : loadFailed ? (
+      {loading ? <Loader2 size={18} className="mt-4 animate-spin text-ink/50" /> : loadFailed ? (
         <p role="alert" className="mt-4 text-xs text-red-700">{t('Không tải được gu phối đồ.')}</p>
       ) : (
         <div className="mt-4 space-y-4">
           {GROUPS.map((group) => (
             <div key={group.field} role="group" aria-label={group.title}>
-              <p className="mb-2 text-xs font-bold text-ink/55 dark:text-stone-400">{group.title}</p>
+              <p className="mb-2 text-xs font-bold text-ink/70 dark:text-stone-400">{group.title}</p>
               <div className="flex flex-wrap gap-1.5">
                 {group.options.map((option) => {
                   const active = profile[group.field].includes(option.id)
@@ -130,7 +130,7 @@ export function StylePreferencesSection() {
               </div>
             </div>
           ))}
-          <label className="block text-xs font-bold text-ink/55 dark:text-stone-400">
+          <label className="block text-xs font-bold text-ink/70 dark:text-stone-400">
             <span className="flex justify-between"><span>{t('Ưu tiên chỉn chu')}</span><span>{t('Ưu tiên thoải mái')}</span></span>
             <input
               type="range"

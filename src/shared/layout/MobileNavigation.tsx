@@ -30,7 +30,7 @@ export function MobileNavigation({ activeView, onNavigate, onQuickAction }: { ac
 }
 
 function NavItem({ label, icon: Icon, active, onClick }: { label: string; icon: typeof Home; active: boolean; onClick: () => void }) {
-  return <button onClick={onClick} className={`flex min-h-12 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[10px] font-semibold leading-tight transition active:scale-95 ${active ? 'text-sage-700' : 'text-ink/40'}`} aria-current={active ? 'page' : undefined}><Icon size={20} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span></button>
+  return <button onClick={onClick} className={`flex min-h-12 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[11px] font-semibold leading-tight transition active:scale-95 ${active ? 'text-sage-700' : 'text-ink/65'}`} aria-current={active ? 'page' : undefined}><Icon size={20} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span></button>
 }
 
 /** kocStudio: tài khoản KOC, nút đăng bài mở KOC Studio (bài có duyệt) thay cho khung đăng bài. */
@@ -49,8 +49,8 @@ export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onPoll, on
   return (
     <div className="fixed inset-0 z-[90] flex items-end bg-black/35 p-0 backdrop-blur-sm sm:p-3 lg:items-center lg:justify-center" onClick={onClose}>
       <section role="dialog" aria-modal="true" aria-label={t('Tạo mới')} className="max-h-[calc(100dvh-1rem)] w-full overflow-y-auto rounded-t-[28px] bg-panel px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 shadow-2xl sm:max-w-md sm:rounded-[28px] sm:p-5" onClick={event => event.stopPropagation()}>
-        <div className="mb-4 flex items-center justify-between"><div><p className="text-[10px] font-bold uppercase tracking-[0.18em] text-sage-700">{t('Tạo mới')}</p><h2 className="mt-1 font-display text-xl font-bold text-ink">{t('Bạn muốn làm gì?')}</h2></div><button onClick={onClose} className="grid size-9 place-items-center rounded-full bg-black/[0.05] text-ink/50"><X size={17} /></button></div>
-        <div className="space-y-2">{actions.map(({ title, description, icon: Icon, action }) => <button key={title} onClick={() => { onClose(); action() }} className="flex w-full items-center gap-4 rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-left transition hover:border-sage-300 hover:bg-sage-50"><span className="grid size-11 place-items-center rounded-2xl bg-sage-100 text-sage-700"><Icon size={19} /></span><span><span className="block text-sm font-bold text-ink">{title}</span><span className="mt-0.5 block text-xs text-ink/45">{description}</span></span></button>)}</div>
+        <div className="mb-4 flex items-center justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-sage-700">{t('Tạo mới')}</p><h2 className="mt-1 font-display text-xl font-bold text-ink">{t('Bạn muốn làm gì?')}</h2></div><button onClick={onClose} className="grid size-9 place-items-center rounded-full bg-black/[0.05] text-ink/60"><X size={17} /></button></div>
+        <div className="space-y-2">{actions.map(({ title, description, icon: Icon, action }) => <button key={title} onClick={() => { onClose(); action() }} className="flex w-full items-center gap-4 rounded-2xl border border-black/[0.06] bg-white/70 p-4 text-left transition hover:border-sage-300 hover:bg-sage-50"><span className="grid size-11 place-items-center rounded-2xl bg-sage-100 text-sage-700"><Icon size={19} /></span><span><span className="block text-sm font-bold text-ink">{title}</span><span className="mt-0.5 block text-xs text-ink/65">{description}</span></span></button>)}</div>
       </section>
     </div>
   )

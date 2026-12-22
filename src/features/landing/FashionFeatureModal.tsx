@@ -64,7 +64,7 @@ export function FashionFeatureModal({ frame, onClose, onAction }: FashionFeature
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl px-4 py-2.5 text-xs font-semibold text-white/50 transition hover:text-white"
+            className="rounded-xl px-4 py-2.5 text-xs font-semibold text-white/65 transition hover:text-white"
           >{t('Đóng')}</button>
           <button
             type="button"

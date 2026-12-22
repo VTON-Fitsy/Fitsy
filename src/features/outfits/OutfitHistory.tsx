@@ -386,7 +386,7 @@ export function OutfitHistory({
           ) : outfits.length === 0 ? (
             <div className="grid min-h-[360px] place-items-center rounded-3xl border border-dashed border-black/10 bg-panel/60 p-8 text-center">
               <div className="max-w-sm">
-                <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-black/5 text-ink/40">
+                <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl bg-black/5 text-ink/50">
                   <Images size={20} />
                 </div>
                 <h3 className="font-display text-lg font-bold text-ink">{t('Chưa có bộ đồ nào được lưu')}</h3>
@@ -442,7 +442,7 @@ export function OutfitHistory({
                               decoding="async"
                               className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                             />
-                            <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
+                            <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[11px] font-bold tracking-wider text-white backdrop-blur-md">{t('TRƯỚC')}</span>
                           </div>
 
                           <div
@@ -464,7 +464,7 @@ export function OutfitHistory({
                               decoding="async"
                               className="h-full w-full object-contain transition-transform duration-300 ease-out group-hover/img:scale-105"
                             />
-                            <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[9px] font-bold tracking-wider text-white backdrop-blur-md">
+                            <span className="absolute left-2.5 top-2.5 rounded-full bg-ink/75 px-2.5 py-1 text-[11px] font-bold tracking-wider text-white backdrop-blur-md">
                               {t('SAU')}
                             </span>
                           </div>
@@ -554,7 +554,7 @@ export function OutfitHistory({
                     </div>
 
                     {editNotice?.outfitId === outfit.id && (
-                      <div className="border-t border-black/[0.05] px-4 py-3 text-[11px] text-ink/65 sm:px-5" role="status">
+                      <div className="border-t border-black/[0.05] px-4 py-3 text-xs text-ink/65 sm:px-5" role="status">
                         <p>{editNotice.message}</p>
                         {outfit.garmentIds.length > 0 && onEditInFitting && (
                           <button
@@ -581,7 +581,7 @@ export function OutfitHistory({
                             </span>
                           </span>
                           <span className="flex items-center gap-2">
-                            <span id={hintId} className="text-[10px] text-ink/45">
+                            <span id={hintId} className="text-xs text-ink/65">
                               {inspiration.published ? t('Ghi nguồn khi nhờ bạn bè chọn') : t('Bài đang ẩn, bạn bè chưa thấy nguồn')}
                             </span>
                             <button
@@ -598,7 +598,7 @@ export function OutfitHistory({
                             </button>
                           </span>
                           {inspirationError?.outfitId === outfit.id && (
-                            <p className="w-full text-[11px] font-semibold text-red-700" role="alert">{inspirationError.message}</p>
+                            <p className="w-full text-xs font-semibold text-red-700" role="alert">{inspirationError.message}</p>
                           )}
                         </div>
                       )
@@ -703,7 +703,7 @@ export function OutfitHistory({
             >
               <div className="flex items-center justify-between border-b border-white/10 px-6 py-4 text-white">
                 <div className="flex items-center gap-2.5">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/50">Atelier Preview</span>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/65">Atelier Preview</span>
                   <span className="text-white/20">·</span>
                   <span className="text-xs font-semibold text-white/80">{previewTitle}</span>
                 </div>
@@ -738,7 +738,7 @@ export function OutfitHistory({
                 >
                   <img src={previewFront} alt={t('Ảnh mặt trước phóng to')} className="h-full w-full object-contain" />
                   {previewBack && (
-                    <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-white backdrop-blur-md">{t('GÓC TRƯỚC')}</span>
+                    <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">{t('GÓC TRƯỚC')}</span>
                   )}
                   <span className="absolute bottom-3 right-3 grid size-8 place-items-center rounded-xl bg-white/90 text-ink opacity-0 transition group-hover/p:opacity-100">
                     <Maximize2 size={13} />
@@ -750,7 +750,7 @@ export function OutfitHistory({
                     onClick={() => setLightbox({ src: previewBack, alt: t('{0} - Góc sau', previewTitle) })}
                   >
                     <img src={previewBack} alt={t('Ảnh mặt sau phóng to')} className="h-full w-full object-contain" />
-                    <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[10px] font-bold text-white backdrop-blur-md">{t('GÓC SAU')}</span>
+                    <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">{t('GÓC SAU')}</span>
                     <span className="absolute bottom-3 right-3 grid size-8 place-items-center rounded-xl bg-white/90 text-ink opacity-0 transition group-hover/p:opacity-100">
                       <Maximize2 size={13} />
                     </span>

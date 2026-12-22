@@ -13,7 +13,7 @@ export function PreviewCard({ label, url, emptyText, onZoom }: PreviewCardProps)
 
   return (
     <div className="flex h-full min-h-[175px] min-w-0 flex-col">
-      <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-ink/40">{label}</p>
+      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-ink/65">{label}</p>
       <button
         type="button"
         disabled={!canZoom}
@@ -35,13 +35,13 @@ export function PreviewCard({ label, url, emptyText, onZoom }: PreviewCardProps)
             <span className="viewfinder-corner-tr opacity-40" />
             <span className="viewfinder-corner-bl opacity-40" />
             <span className="viewfinder-corner-br opacity-40" />
-            <span className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[10px] font-semibold text-white opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-200 group-hover:opacity-100">
+            <span className="pointer-events-none absolute right-2.5 top-2.5 flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[11px] font-semibold text-white opacity-0 shadow-sm backdrop-blur-md transition-opacity duration-200 group-hover:opacity-100">
               <Maximize2 size={10} />
               <span>{t('Phóng to')}</span>
             </span>
           </>
         ) : (
-          <span className="px-4 text-center text-xs leading-5 text-ink/35">{emptyText}</span>
+          <span className="px-4 text-center text-xs leading-5 text-ink/65">{emptyText}</span>
         )}
       </button>
     </div>

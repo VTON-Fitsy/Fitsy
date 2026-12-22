@@ -68,19 +68,19 @@ export function PostComposer({ data, onQueued, onCancel, initialVisibility, allo
       <span><ImagePlus className="mx-auto mb-2 text-sage-700"/><b className="block text-sm">{files.length ? t('Thêm ảnh ({0}/3)', files.length) : t('Chọn 1–3 ảnh outfit')}</b></span>
     </label>}
     {allowPoll && <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-black/[0.04] p-1">
-      <button type="button" onClick={()=>setPostKind('post')} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${kind==='post'?'bg-white shadow-sm':'text-ink/50'}`}><ImagePlus size={16}/>{t('Đăng ảnh')}</button>
-      <button type="button" onClick={()=>setPostKind('poll')} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${kind==='poll'?'bg-white shadow-sm':'text-ink/50'}`}><BarChart3 size={16}/>{t('Tạo bình chọn')}</button>
+      <button type="button" onClick={()=>setPostKind('post')} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${kind==='post'?'bg-white shadow-sm':'text-ink/65'}`}><ImagePlus size={16}/>{t('Đăng ảnh')}</button>
+      <button type="button" onClick={()=>setPostKind('poll')} className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold ${kind==='poll'?'bg-white shadow-sm':'text-ink/65'}`}><BarChart3 size={16}/>{t('Tạo bình chọn')}</button>
     </div>}
-    <label className="mt-4 block text-xs font-semibold text-ink/60">{kind==='poll'?t('Câu hỏi'):t('Nội dung')}
+    <label className="mt-4 block text-xs font-semibold text-ink/70">{kind==='poll'?t('Câu hỏi'):t('Nội dung')}
       <textarea value={caption} onChange={event=>setCaption(event.target.value)} maxLength={kind==='poll'?120:500} rows={2} placeholder={kind==='poll'?t('Mình nên chọn bộ nào?'):t('Viết vài dòng về outfit…')} className="mt-1 w-full resize-none rounded-2xl border border-black/10 bg-white px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-sage-400"/>
     </label>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
-      <label className="text-xs font-semibold text-ink/60">{t('Quyền riêng tư')}<select value={visibility} onChange={event=>setVisibility(event.target.value as SocialVisibility)} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm text-ink">
+      <label className="text-xs font-semibold text-ink/70">{t('Quyền riêng tư')}<select value={visibility} onChange={event=>setVisibility(event.target.value as SocialVisibility)} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm text-ink">
           {kind==='post'&&<option value="private">{t('Chỉ mình tôi')}</option>}
           <option value="friends">{t('Bạn bè')}</option><option value="groups">{t('Nhóm đã chọn')}</option>
         </select>
       </label>
-      {kind==='poll'&&<label className="text-xs font-semibold text-ink/60">{t('Thời hạn')}<select value={hours} onChange={event=>setHours(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm">{[1,2,3,6,12,24].map(value=><option key={value} value={value}>{value===24?t('1 ngày'):t('{0} giờ', value)}</option>)}</select>
+      {kind==='poll'&&<label className="text-xs font-semibold text-ink/70">{t('Thời hạn')}<select value={hours} onChange={event=>setHours(Number(event.target.value))} className="mt-1 w-full rounded-xl border border-black/10 bg-white px-3 py-2.5 text-sm">{[1,2,3,6,12,24].map(value=><option key={value} value={value}>{value===24?t('1 ngày'):t('{0} giờ', value)}</option>)}</select>
       </label>}
     </div>
     {visibility==='groups'&&<div className="mt-3 flex flex-wrap gap-2">{data.groups.map(group=><label key={group.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-black/10 px-3 py-2 text-xs font-semibold"><input type="checkbox" checked={groupIds.includes(group.id)} onChange={()=>setGroupIds(current=>current.includes(group.id)?current.filter(id=>id!==group.id):[...current,group.id])}/>{group.name}</label>)}</div>}

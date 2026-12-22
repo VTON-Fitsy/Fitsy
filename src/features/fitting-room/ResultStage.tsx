@@ -130,7 +130,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
       <div className="flex flex-col gap-2 border-b border-black/[0.05] px-6 pb-3.5 pt-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-display text-base font-bold text-ink">{t('Kết quả thử đồ')}</h2>
-          <p className="mt-0.5 text-[11px] text-ink/45">{t('Góc trước và góc sau')}</p>
+          <p className="mt-0.5 text-xs text-ink/65">{t('Góc trước và góc sau')}</p>
         </div>
       </div>
 
@@ -153,9 +153,9 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                 <span className="viewfinder-corner-br" />
 
                 <div className="absolute left-3.5 top-3.5 z-10 flex items-center gap-1.5 rounded-full border border-black/[0.07] bg-white/85 px-3 py-1 shadow-xs backdrop-blur-md dark:border-white/10 dark:bg-[#232826]/90">
-                  <span className="font-mono text-[9px] font-bold text-ink/40">{angle.number}</span>
+                  <span className="font-mono text-[11px] font-bold text-ink/65">{angle.number}</span>
                   <span className="h-2.5 w-px bg-black/[0.1] dark:bg-white/15" />
-                  <span className="text-[9.5px] font-bold tracking-[0.14em] text-ink/75">{angle.label}</span>
+                  <span className="text-[11px] font-bold tracking-[0.14em] text-ink/75">{angle.label}</span>
                 </div>
 
                 {state.status === 'success' && state.result ? (
@@ -240,7 +240,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                     <button
                       type="button"
                       onClick={onSelectImage}
-                      className="mx-auto mb-3 grid size-14 place-items-center rounded-3xl border border-black/[0.07] bg-white/60 text-ink/25 shadow-xs backdrop-blur-xs transition hover:border-sage-300 hover:bg-white hover:text-sage-700 hover:shadow-sm dark:border-white/10 dark:bg-white/[0.06] dark:text-ink/45 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:text-ink"
+                      className="mx-auto mb-3 grid size-14 place-items-center rounded-3xl border border-black/[0.07] bg-white/60 text-ink/60 shadow-xs backdrop-blur-xs transition hover:border-sage-300 hover:bg-white hover:text-sage-700 hover:shadow-sm dark:border-white/10 dark:bg-white/[0.06] dark:text-ink/45 dark:hover:border-white/20 dark:hover:bg-white/10 dark:hover:text-ink"
                       aria-label={t('Chọn ảnh toàn thân cho {0}', angle.label.toLowerCase())}
                       title={t('Chọn ảnh toàn thân')}
                     >
@@ -249,21 +249,21 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                     {angle.key === 'back' && states.front.status === 'success' ? (
                       <div className="space-y-2">
                         <p className="text-xs font-bold text-ink/70">{t('Ảnh góc sau chưa tạo')}</p>
-                        <p className="text-[11px] leading-4 text-ink/40 max-w-[200px] mx-auto">{t('Tạo góc sau để hoàn thiện lookbook thời trang 2 góc nhìn')}</p>
+                        <p className="text-xs leading-4 text-ink/65 max-w-[200px] mx-auto">{t('Tạo góc sau để hoàn thiện lookbook thời trang 2 góc nhìn')}</p>
                         <button
                           type="button"
                           onClick={() => void onRegenerate('back')}
                           disabled={blocked}
                           className="inline-flex items-center gap-2 rounded-full bg-[#16171b] px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-black hover:scale-105 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:scale-100"
                         >{t('Tạo góc sau')}</button>
-                        <p className="text-[10px] text-ink/40">{blockedReason ?? t('Trừ 1 lượt tạo ảnh')}</p>
+                        <p className="text-xs text-ink/65">{blockedReason ?? t('Trừ 1 lượt tạo ảnh')}</p>
                       </div>
                     ) : (
                       <div>
-                        <p className="text-xs font-bold text-ink/40 tracking-wide uppercase">
+                        <p className="text-xs font-bold text-ink/65 tracking-wide uppercase">
                           {angle.key === 'back' ? t('Chờ tạo góc trước') : t('Sẵn sàng tạo ảnh')}
                         </p>
-                        <p className="mt-1 text-[11px] text-ink/30">{t('Ảnh studio sẽ xuất hiện tại đây')}</p>
+                        <p className="mt-1 text-xs text-ink/65">{t('Ảnh studio sẽ xuất hiện tại đây')}</p>
                       </div>
                     )}
                   </div>
@@ -276,8 +276,8 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
 
       <div className="shrink-0 border-t border-black/[0.05] bg-white/40 px-6 py-3.5 backdrop-blur-sm dark:border-white/10 dark:bg-[#171b1a]/85">
         <div className="mb-2 flex items-center justify-between">
-          <p className="text-[11px] font-bold text-ink/55">{t('Bộ đồ đã chọn ·')}{' '}{selectedTotal}/{selectionLimit}{' '}{t('món')}</p>
-          <span className="text-[10px] font-medium text-ink/40">{t('Theo thứ tự phối')}</span>
+          <p className="text-xs font-bold text-ink/70">{t('Bộ đồ đã chọn ·')}{' '}{selectedTotal}/{selectionLimit}{' '}{t('món')}</p>
+          <span className="text-xs font-medium text-ink/65">{t('Theo thứ tự phối')}</span>
         </div>
         {selectedTotal ? (
           <div ref={horizontalWheelRef} className="flex cursor-grab gap-2.5 overflow-x-auto pb-1.5 scrollbar-thin-x">
@@ -288,17 +288,17 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
               >
                 <div className="relative size-9 overflow-hidden rounded-xl bg-[#f4f2ec] p-0.5 dark:bg-white/[0.08]">
                   <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
-                  <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/60 px-1 font-mono text-[7.5px] font-bold text-white">
+                  <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/60 px-1 font-mono text-[10px] font-bold text-white">
                     {idx + 1}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate max-w-32 text-[11px] font-bold text-ink">{garment.name}</p>
+                  <p className="truncate max-w-32 text-xs font-bold text-ink">{garment.name}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => selectGarment(garment.category, garment.id)}
-                  className="grid size-6 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600"
+                  className="grid size-6 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600"
                   aria-label={t('Bỏ {0} khỏi bộ đồ', garment.name)}
                   title={t('Bỏ món này')}
                 >
@@ -313,18 +313,18 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
               >
                 <div className="relative size-9 overflow-hidden rounded-xl bg-[#f4f2ec] p-0.5 dark:bg-white/[0.08]">
                   <img src={item.product.imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="size-full object-contain" />
-                  <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/60 px-1 font-mono text-[7.5px] font-bold text-white">
+                  <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/60 px-1 font-mono text-[10px] font-bold text-white">
                     {selected.length + idx + 1}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate max-w-32 text-[11px] font-bold text-ink">{item.label}</p>
-                  <p className="text-[9px] font-bold text-amber-800">{t('Từ bài KOC')}</p>
+                  <p className="truncate max-w-32 text-xs font-bold text-ink">{item.label}</p>
+                  <p className="text-xs font-bold text-amber-800">{t('Từ bài KOC')}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => toggleKocItem(item.position)}
-                  className="grid size-6 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600"
+                  className="grid size-6 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600"
                   aria-label={t('Bỏ {0} khỏi bộ đồ', item.label)}
                   title={t('Bỏ món này')}
                 >
@@ -338,13 +338,13 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                   <img src={sampleLookImagePath(sampleLook)} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
                 </div>
                 <div className="min-w-0">
-                  <p className="truncate max-w-32 text-[11px] font-bold text-ink">{t('Bộ phối sẵn')}</p>
-                  <p className="text-[9px] font-bold text-ink/50">{t('Từ Tủ đồ mẫu')}</p>
+                  <p className="truncate max-w-32 text-xs font-bold text-ink">{t('Bộ phối sẵn')}</p>
+                  <p className="text-xs font-bold text-ink/65">{t('Từ Tủ đồ mẫu')}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSampleLook(null)}
-                  className="grid size-6 place-items-center rounded-full text-ink/35 transition hover:bg-red-50 hover:text-red-600"
+                  className="grid size-6 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600"
                   aria-label={t('Bỏ {0} khỏi bộ đồ', t('Bộ phối sẵn'))}
                   title={t('Bỏ món này')}
                 >
@@ -354,7 +354,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
             )}
           </div>
         ) : (
-          <p className="text-xs text-ink/40 py-1">{t('Chưa có món nào được chọn. Hãy chuẩn bị đồ trong tủ đồ.')}</p>
+          <p className="text-xs text-ink/65 py-1">{t('Chưa có món nào được chọn. Hãy chuẩn bị đồ trong tủ đồ.')}</p>
         )}
       </div>
 

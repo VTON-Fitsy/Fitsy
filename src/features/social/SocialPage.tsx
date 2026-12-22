@@ -291,7 +291,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
               tabIndex={feedTab === item.id ? 0 : -1}
               onClick={() => selectFeedTab(item.id)}
               onKeyDown={onFeedTabKey}
-              className={`rounded-full px-4 py-2 text-xs font-bold transition ${feedTab === item.id ? 'bg-[#16171b] text-white shadow-md' : 'text-ink/60 hover:text-ink'}`}
+              className={`rounded-full px-4 py-2 text-xs font-bold transition ${feedTab === item.id ? 'bg-[#16171b] text-white shadow-md' : 'text-ink/70 hover:text-ink'}`}
             >
               {item.label}
             </button>
@@ -317,12 +317,12 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
           <AlertCircle size={28} className="text-red-500" />
           <div>
             <p className="font-bold text-ink">{t('Chưa tải được bảng tin')}</p>
-            <p className="mt-1 text-sm text-ink/50">{t('Kết nối hoặc dữ liệu tài khoản đang có vấn đề.')}</p>
+            <p className="mt-1 text-sm text-ink/65">{t('Kết nối hoặc dữ liệu tài khoản đang có vấn đề.')}</p>
           </div>
           <button onClick={() => { setError(''); void refresh() }} className="rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-black">{t('Thử lại')}</button>
         </div>
       ) : !data ? (
-        <div className="flex min-h-64 items-center justify-center text-ink/35" role="status">
+        <div className="flex min-h-64 items-center justify-center text-ink/65" role="status">
           <div className="text-center">
             <Loader2 size={28} className="mx-auto mb-3 animate-spin" />
             <p className="text-sm font-medium">{t('Đang tải vòng kết nối…')}</p>
@@ -339,10 +339,10 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
                       key={id}
                       aria-pressed={tab === id}
                       onClick={() => setTab(id)}
-                      className={`rounded-full px-4 py-2 text-xs font-semibold transition ${tab === id ? 'bg-[#16171b] text-white shadow-md' : 'bg-white/70 text-ink/60 border border-black/[0.08] hover:bg-white hover:text-ink'}`}
+                      className={`rounded-full px-4 py-2 text-xs font-semibold transition ${tab === id ? 'bg-[#16171b] text-white shadow-md' : 'bg-white/70 text-ink/70 border border-black/[0.08] hover:bg-white hover:text-ink'}`}
                     >
                       {label}
-                      {badge > 0 && <span className="ml-1.5 rounded-full bg-sage-600 px-1.5 py-0.5 text-[9px] text-white">{badge}</span>}
+                      {badge > 0 && <span className="ml-1.5 rounded-full bg-sage-600 px-1.5 py-0.5 text-[11px] text-white">{badge}</span>}
                     </button>
                   ))}
                 </nav>
@@ -359,7 +359,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
                     </span>
                     <div>
                       <h2 className="font-bold text-ink">{t('Bảng tin còn trống')}</h2>
-                      <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-ink/60">{t('Phối và thử một bộ trong Phòng thử, rồi đăng lên đây để bạn bè góp ý hoặc bình chọn.')}</p>
+                      <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-ink/70">{t('Phối và thử một bộ trong Phòng thử, rồi đăng lên đây để bạn bè góp ý hoặc bình chọn.')}</p>
                     </div>
                     {/* Người mới chưa có bộ nào để đăng: nút chính dẫn tới Phòng thử, đăng ảnh có sẵn là lựa chọn phụ. */}
                     <div className="flex flex-wrap items-center justify-center gap-2">
@@ -383,7 +383,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
                   </p>
                 )}
                 {pollId && !data.polls.some(p => p.id === pollId) && (
-                  <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/50">{t('Bình chọn đã kết thúc hoặc không còn khả dụng.')}</div>
+                  <div className="rounded-[22px] border border-black/[0.07] bg-white/70 px-6 py-8 text-center text-sm text-ink/65">{t('Bình chọn đã kết thúc hoặc không còn khả dụng.')}</div>
                 )}
 
                 {(() => {

@@ -47,7 +47,7 @@ export function VerifyEmailPage({ onVerified, onBack }: VerifyEmailPageProps) {
         <div className="flex justify-center"><BrandLogo markClassName="size-11 !bg-[#111114] [&_polygon]:!fill-white" wordmarkClassName="text-lg [&_.align-super]:!text-ink" /></div>
         <MailCheck size={34} className="mx-auto mt-8 text-[#6E4BF2]" aria-hidden="true" />
         <h1 className="mt-4 font-display text-2xl font-bold text-ink">{isEmailChange ? t('Xác nhận đổi email') : t('Xác minh email')}</h1>
-        {!pendingText && link && <p className="mt-2 text-sm leading-6 text-ink/60">{isEmailChange ? t('Bấm nút bên dưới để xác nhận địa chỉ email này.') : t('Bấm nút bên dưới để xác minh email và vào Fitsy.')}</p>}
+        {!pendingText && link && <p className="mt-2 text-sm leading-6 text-ink/70">{isEmailChange ? t('Bấm nút bên dưới để xác nhận địa chỉ email này.') : t('Bấm nút bên dưới để xác minh email và vào Fitsy.')}</p>}
 
         {pendingText && <p className="mt-4 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-800" role="status">{pendingText}</p>}
         {error && <p className="mt-4 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700" role="alert">{error}</p>}

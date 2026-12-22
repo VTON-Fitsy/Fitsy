@@ -62,9 +62,9 @@ export function KocItemReportSheet({ postId, item, onClose, onReported }: {
         <header className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id={titleId} className="font-display text-base font-bold text-ink">{t('Báo sản phẩm không đúng')}</h2>
-            <p className="mt-0.5 truncate text-xs text-ink/50">{item.label}{item.product ? ` · ${item.product.title}` : ''}</p>
+            <p className="mt-0.5 truncate text-xs text-ink/65">{item.label}{item.product ? ` · ${item.product.title}` : ''}</p>
           </div>
-          <button ref={closeButton} type="button" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-full bg-black/[0.06] text-ink/50 hover:bg-black/10" aria-label={t('Đóng')}><X size={15} /></button>
+          <button ref={closeButton} type="button" onClick={onClose} className="grid size-8 shrink-0 place-items-center rounded-full bg-black/[0.06] text-ink/60 hover:bg-black/10" aria-label={t('Đóng')}><X size={15} /></button>
         </header>
 
         {done ? (
@@ -77,7 +77,7 @@ export function KocItemReportSheet({ postId, item, onClose, onReported }: {
           <form onSubmit={(event) => void submit(event)} className="space-y-4">
             {locked && <p className="rounded-2xl bg-sage-50 px-3 py-2.5 text-xs font-semibold text-sage-700" role="status">{t('Bạn đã báo món này rồi. Fitsy đang kiểm tra.')}</p>}
             <fieldset disabled={locked || sending} className="space-y-1.5">
-              <legend className="mb-2 text-xs font-semibold text-ink/60">{t('Món này sai ở đâu?')}</legend>
+              <legend className="mb-2 text-xs font-semibold text-ink/70">{t('Món này sai ở đâu?')}</legend>
               {KOC_REPORT_REASONS.map((option) => (
                 <label key={option.id} className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm transition ${reason === option.id ? 'border-sage-700 bg-sage-50 font-semibold text-ink' : 'border-black/[0.08] text-ink/75 hover:border-black/20'}`}>
                   <input type="radio" name="koc-report-reason" value={option.id} checked={reason === option.id} onChange={() => setReason(option.id)} className="size-4 accent-sage-700" />
@@ -86,7 +86,7 @@ export function KocItemReportSheet({ postId, item, onClose, onReported }: {
               ))}
             </fieldset>
             <div>
-              <label htmlFor={noteId} className="mb-1 block text-xs font-semibold text-ink/60">{t('Ghi chú thêm')}{' '}<span className="font-normal text-ink/40">{t('(không bắt buộc)')}</span></label>
+              <label htmlFor={noteId} className="mb-1 block text-xs font-semibold text-ink/70">{t('Ghi chú thêm')}{' '}<span className="font-normal text-ink/65">{t('(không bắt buộc)')}</span></label>
               <textarea
                 id={noteId}
                 value={note}
@@ -96,9 +96,9 @@ export function KocItemReportSheet({ postId, item, onClose, onReported }: {
                 placeholder={t('Ví dụ: ảnh là áo xanh nhưng sản phẩm màu đen')}
                 aria-invalid={tooLong || undefined}
                 aria-describedby={`${noteId}-count`}
-                className="w-full resize-none rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none placeholder:text-ink/30 focus:ring-2 focus:ring-sage-500"
+                className="w-full resize-none rounded-xl border border-black/[0.09] bg-white px-3 py-2 text-sm text-ink outline-none placeholder:text-ink/65 focus:ring-2 focus:ring-sage-500"
               />
-              <p id={`${noteId}-count`} className={`mt-1 text-right text-[11px] ${tooLong ? 'font-semibold text-red-600' : 'text-ink/40'}`}>{noteLength}/{KOC_REPORT_NOTE_LIMIT}</p>
+              <p id={`${noteId}-count`} className={`mt-1 text-right text-xs ${tooLong ? 'font-semibold text-red-600' : 'text-ink/65'}`}>{noteLength}/{KOC_REPORT_NOTE_LIMIT}</p>
             </div>
             {error && <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
             <button type="submit" disabled={!reason || tooLong || sending || locked} className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#16171b] px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-black disabled:opacity-45">

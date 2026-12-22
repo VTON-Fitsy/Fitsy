@@ -47,7 +47,7 @@ const remaining = (poll: SocialPoll, now: number) => {
 export function PollSummary({ poll, now = Date.now(), actions }: { poll: SocialPoll; now?: number; actions?: FeedActions }) {
   const card = (
     <a href={`/bang-tin?poll=${encodeURIComponent(poll.id)}`} className="block rounded-[20px] border border-black/[0.07] bg-white p-4 transition hover:-translate-y-0.5 hover:shadow-md">
-      <p className={`flex items-center gap-1.5 text-[11px] text-ink/45 ${actions ? 'pr-9' : ''}`}>
+      <p className={`flex items-center gap-1.5 text-xs text-ink/65 ${actions ? 'pr-9' : ''}`}>
         <BarChart3 size={12} className="text-sage-700" />
         <span className="font-bold text-sage-700">{t('Bình chọn')}</span>
         <span aria-hidden="true">·</span> {remaining(poll, now)}
@@ -59,7 +59,7 @@ export function PollSummary({ poll, now = Date.now(), actions }: { poll: SocialP
           <img key={outfit.id} {...thumbnailProps(outfit.frontImageUrl)} alt={t('Phương án {0}', index + 1)} loading="lazy" decoding="async" className="aspect-[3/4] w-full rounded-xl bg-[#f1f0eb] object-cover" />
         ))}
       </div>
-      <p className="mt-2.5 text-xs text-ink/45">{poll.votes.length}{' '}{t('phiếu')}</p>
+      <p className="mt-2.5 text-xs text-ink/65">{poll.votes.length}{' '}{t('phiếu')}</p>
     </a>
   )
   if (!actions) return card
@@ -109,8 +109,8 @@ export function ProfileFeed({ polls, posts, onZoom, onOpenKocPost, actions, empt
               >
                 <img {...thumbnailProps(post.imageUrls[0]!)} alt={label} loading="lazy" decoding="async" className="aspect-[3/4] w-full object-contain transition group-hover:scale-[1.02]" />
                 {post.caption && <span className="line-clamp-2 block px-3 py-2 text-left text-xs leading-5 text-ink/75">{post.caption}</span>}
-                {post.imageUrls.length > 1 && <span className={`absolute top-2 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white ${actions ? 'right-12' : 'right-2'}`}>{post.imageUrls.length}{' '}{t('ảnh')}</span>}
-                {kocPost && itemCount > 0 && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-bold text-white"><ShoppingBag size={10} aria-hidden="true" />{itemCount}{' '}{t('món')}</span>}
+                {post.imageUrls.length > 1 && <span className={`absolute top-2 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white ${actions ? 'right-12' : 'right-2'}`}>{post.imageUrls.length}{' '}{t('ảnh')}</span>}
+                {kocPost && itemCount > 0 && <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-[11px] font-bold text-white"><ShoppingBag size={10} aria-hidden="true" />{itemCount}{' '}{t('món')}</span>}
               </button>
               {actions && <PostMenu post={post} actions={actions}/>}
               </div>
@@ -129,7 +129,7 @@ export function OutfitGrid({ outfits, onZoom, empty = t('Chưa có outfit đư�
       {outfits.map(outfit => (
         <button key={outfit.id} type="button" onClick={() => onZoom(outfit.frontImageUrl)} className="group relative overflow-hidden rounded-2xl border border-black/[0.07] bg-sage-50 p-0 transition hover:shadow-md">
           <img {...thumbnailProps(outfit.frontImageUrl)} alt="Outfit" loading="lazy" decoding="async" className="aspect-[3/4] w-full object-contain" />
-          {outfit.official && <span className="absolute bottom-2 left-2 rounded-full bg-amber-400/90 px-2 py-0.5 text-[9px] font-bold text-white">{t('★ Chính thức')}</span>}
+          {outfit.official && <span className="absolute bottom-2 left-2 rounded-full bg-amber-400/90 px-2 py-0.5 text-[11px] font-bold text-white">{t('★ Chính thức')}</span>}
         </button>
       ))}
     </div>
@@ -139,8 +139,8 @@ export function OutfitGrid({ outfits, onZoom, empty = t('Chưa có outfit đư�
 function EmptyState({ text }: { text: string }) {
   return (
     <div className="flex flex-col items-center gap-2 py-10 text-center">
-      <ImageIcon size={28} className="text-ink/20" />
-      <p className="text-sm text-ink/40">{text}</p>
+      <ImageIcon size={28} className="text-ink/50" />
+      <p className="text-sm text-ink/65">{text}</p>
     </div>
   )
 }

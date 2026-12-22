@@ -358,7 +358,7 @@ export function OutfitRecommendationModal({
           <div className="flex items-center gap-3">
             <div>
               <h2 id="recommendation-modal-title" className="text-base font-bold tracking-tight text-ink dark:text-stone-100 sm:text-xl">{tx('Gợi ý phối đồ')}</h2>
-              <p className="text-xs text-ink/50 dark:text-stone-400">{tx('Gợi ý trang phục từ tủ đồ.')}</p>
+              <p className="text-xs text-ink/65 dark:text-stone-400">{tx('Gợi ý trang phục từ tủ đồ.')}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -366,7 +366,7 @@ export function OutfitRecommendationModal({
               ref={closeBtnRef}
               type="button"
               onClick={onClose}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full p-2 text-ink/40 dark:text-stone-400 transition hover:bg-black/[0.05] dark:hover:bg-white/10 hover:text-ink dark:hover:text-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full p-2 text-ink/65 dark:text-stone-400 transition hover:bg-black/[0.05] dark:hover:bg-white/10 hover:text-ink dark:hover:text-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
               aria-label={tx('Đóng')}
             >
               <X size={20} />
@@ -459,7 +459,7 @@ export function OutfitRecommendationModal({
                       <span>{occ.label[readWebWardrobeLanguage()]}</span>
                       {/* Dấu chỉ báo sự kiện lịch trình gộp vào chip cố định */}
                       {hasActiveEvent ? (
-                        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-500 dark:text-amber-400">
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-500 dark:text-amber-400">
                           <span>• {activeEvent.eventName}</span>
                           <button
                             type="button"
@@ -522,11 +522,11 @@ export function OutfitRecommendationModal({
               {/* Danh sách outfit kết quả */}
               {!hasEnoughGarments ? (
                 <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-black/15 dark:border-white/15 p-6 sm:p-10 text-center bg-[#faf9f6] dark:bg-stone-950">
-                  <Shirt size={28} className="text-ink/35 mb-2" />
+                  <Shirt size={28} className="text-ink/50 mb-2" />
                   <h3 className="text-sm font-bold text-ink dark:text-stone-100">
                     {garments.length === 0 ? tx('Tủ đồ đang trống') : tx('Cần thêm áo hoặc quần')}
                   </h3>
-                  <p className="mt-1 text-xs text-ink/50 dark:text-stone-400">{tx('Thêm đồ để hệ thống tự ghép outfit.')}</p>
+                  <p className="mt-1 text-xs text-ink/65 dark:text-stone-400">{tx('Thêm đồ để hệ thống tự ghép outfit.')}</p>
                   <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
                     {onAddGarment && (
                       <button
@@ -550,12 +550,12 @@ export function OutfitRecommendationModal({
                   </div>
                 </div>
               ) : outfitList.length === 0 && isLoadingOutfits ? (
-                <div className="flex items-center justify-center gap-2 rounded-2xl border border-black/[0.08] p-6 text-xs text-ink/60" role="status">
+                <div className="flex items-center justify-center gap-2 rounded-2xl border border-black/[0.08] p-6 text-xs text-ink/70" role="status">
                   <LoaderCircle size={14} className="animate-spin" />
                   <span>{tx('Đang tìm bộ phù hợp…')}</span>
                 </div>
               ) : outfitList.length === 0 ? (
-                <div className="rounded-2xl border border-black/[0.08] p-6 text-center text-xs text-ink/60 space-y-2">
+                <div className="rounded-2xl border border-black/[0.08] p-6 text-center text-xs text-ink/70 space-y-2">
                   <p>{tx('Không tìm thấy outfit phù hợp.')}</p>
                   <button
                     type="button"
@@ -573,11 +573,11 @@ export function OutfitRecommendationModal({
                       {/* Card Header: Best tag & Score */}
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <div className="flex items-center gap-1.5">
-                          <span className="rounded-md bg-[#111114] dark:bg-stone-100 px-2.5 py-0.5 text-[10px] font-bold text-white dark:text-stone-900 uppercase tracking-wider">{tx('Gợi ý tốt nhất')}</span>
+                          <span className="rounded-md bg-[#111114] dark:bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-white dark:text-stone-900 uppercase tracking-wider">{tx('Gợi ý tốt nhất')}</span>
                           {outfitList[0].tags.slice(0, 2).map((t) => (
                             <span
                               key={t}
-                              className="rounded-md bg-black/[0.05] dark:bg-white/10 px-2 py-0.5 text-[10px] font-medium text-ink/70 dark:text-stone-300"
+                              className="rounded-md bg-black/[0.05] dark:bg-white/10 px-2 py-0.5 text-[11px] font-medium text-ink/70 dark:text-stone-300"
                             >
                               {t}
                             </span>
@@ -594,11 +594,11 @@ export function OutfitRecommendationModal({
                         {outfitList[0].slots.onepiece && (
                           <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
                             <div className="flex items-center justify-between w-full mb-1">
-                              <span className="text-[9px] font-semibold text-ink/40 uppercase">{tx('Đồ một mảnh')}</span>
+                              <span className="text-[11px] font-semibold text-ink/65 uppercase">{tx('Đồ một mảnh')}</span>
                               <button
                                 type="button"
                                 onClick={() => handleSwapSlot(outfitList[0], 'onepiece')}
-                                className="text-ink/35 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
+                                className="text-ink/65 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
                                 title={tx('Đổi đồ một mảnh khác')}
                                 aria-label={tx('Đổi áo khác')}
                               >
@@ -614,7 +614,7 @@ export function OutfitRecommendationModal({
                                 className="h-full w-full object-contain p-1"
                               />
                             </div>
-                            <span className="mt-1 truncate w-full text-[10px] font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.onepiece.name}>
+                            <span className="mt-1 truncate w-full text-xs font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.onepiece.name}>
                               {outfitList[0].slots.onepiece.name}
                             </span>
                           </div>
@@ -624,11 +624,11 @@ export function OutfitRecommendationModal({
                         {outfitList[0].slots.tops && (
                           <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
                             <div className="flex items-center justify-between w-full mb-1">
-                              <span className="text-[9px] font-semibold text-ink/40 uppercase">{tx('Áo')}</span>
+                              <span className="text-[11px] font-semibold text-ink/65 uppercase">{tx('Áo')}</span>
                               <button
                                 type="button"
                                 onClick={() => handleSwapSlot(outfitList[0], 'tops')}
-                                className="text-ink/35 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
+                                className="text-ink/65 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
                                 title={tx('Đổi áo khác')}
                                 aria-label={tx('Đổi áo khác')}
                               >
@@ -644,7 +644,7 @@ export function OutfitRecommendationModal({
                                 className="h-full w-full object-contain p-1"
                               />
                             </div>
-                            <span className="mt-1 truncate w-full text-[10px] font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.tops.name}>
+                            <span className="mt-1 truncate w-full text-xs font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.tops.name}>
                               {outfitList[0].slots.tops.name}
                             </span>
                           </div>
@@ -654,11 +654,11 @@ export function OutfitRecommendationModal({
                         {outfitList[0].slots.outerwear && (
                           <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
                             <div className="flex items-center justify-between w-full mb-1">
-                              <span className="text-[9px] font-semibold text-ink/40 uppercase">{tx('Khoác')}</span>
+                              <span className="text-[11px] font-semibold text-ink/65 uppercase">{tx('Khoác')}</span>
                               <button
                                 type="button"
                                 onClick={() => handleSwapSlot(outfitList[0], 'outerwear')}
-                                className="text-ink/35 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
+                                className="text-ink/65 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
                                 title={tx('Đổi áo khoác khác')}
                                 aria-label={tx('Đổi áo khoác khác')}
                               >
@@ -674,7 +674,7 @@ export function OutfitRecommendationModal({
                                 className="h-full w-full object-contain p-1"
                               />
                             </div>
-                            <span className="mt-1 truncate w-full text-[10px] font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.outerwear.name}>
+                            <span className="mt-1 truncate w-full text-xs font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.outerwear.name}>
                               {outfitList[0].slots.outerwear.name}
                             </span>
                           </div>
@@ -684,11 +684,11 @@ export function OutfitRecommendationModal({
                         {outfitList[0].slots.bottoms && (
                           <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
                             <div className="flex items-center justify-between w-full mb-1">
-                              <span className="text-[9px] font-semibold text-ink/40 uppercase">{tx('Quần/Váy')}</span>
+                              <span className="text-[11px] font-semibold text-ink/65 uppercase">{tx('Quần/Váy')}</span>
                               <button
                                 type="button"
                                 onClick={() => handleSwapSlot(outfitList[0], 'bottoms')}
-                                className="text-ink/35 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
+                                className="text-ink/65 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
                                 title={tx('Đổi quần/váy khác')}
                                 aria-label={tx('Đổi quần/váy khác')}
                               >
@@ -704,7 +704,7 @@ export function OutfitRecommendationModal({
                                 className="h-full w-full object-contain p-1"
                               />
                             </div>
-                            <span className="mt-1 truncate w-full text-[10px] font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.bottoms.name}>
+                            <span className="mt-1 truncate w-full text-xs font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.bottoms.name}>
                               {outfitList[0].slots.bottoms.name}
                             </span>
                           </div>
@@ -714,11 +714,11 @@ export function OutfitRecommendationModal({
                         {outfitList[0].slots.shoes && (
                           <div className="group relative flex flex-col items-center rounded-xl border border-black/[0.08] dark:border-white/10 bg-[#fbfbfa] dark:bg-stone-950/80 p-2 text-center">
                             <div className="flex items-center justify-between w-full mb-1">
-                              <span className="text-[9px] font-semibold text-ink/40 uppercase">{tx('Giày')}</span>
+                              <span className="text-[11px] font-semibold text-ink/65 uppercase">{tx('Giày')}</span>
                               <button
                                 type="button"
                                 onClick={() => handleSwapSlot(outfitList[0], 'shoes')}
-                                className="text-ink/35 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
+                                className="text-ink/65 hover:text-ink transition p-1.5 sm:p-0.5 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center focus-visible:outline-none -mr-1 -mt-1"
                                 title={tx('Đổi giày khác')}
                                 aria-label={tx('Đổi giày khác')}
                               >
@@ -734,7 +734,7 @@ export function OutfitRecommendationModal({
                                 className="h-full w-full object-contain p-1"
                               />
                             </div>
-                            <span className="mt-1 truncate w-full text-[10px] font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.shoes.name}>
+                            <span className="mt-1 truncate w-full text-xs font-medium text-ink/80 dark:text-stone-200" title={outfitList[0].slots.shoes.name}>
                               {outfitList[0].slots.shoes.name}
                             </span>
                           </div>
@@ -788,12 +788,12 @@ export function OutfitRecommendationModal({
                       ) : (
                         <div className="space-y-3 pt-2">
                           <div className="flex items-center justify-between border-t border-black/[0.06] pt-3">
-                            <span className="text-xs font-bold text-ink/60 dark:text-stone-400">{tx('Gợi ý khác (')}{outfitList.length - 1})
+                            <span className="text-xs font-bold text-ink/70 dark:text-stone-400">{tx('Gợi ý khác (')}{outfitList.length - 1})
                             </span>
                             <button
                               type="button"
                               onClick={() => setShowMore(false)}
-                              className="inline-flex min-h-[44px] items-center text-xs font-semibold text-ink/50 hover:text-ink dark:text-stone-400 dark:hover:text-stone-200 focus-visible:outline-none"
+                              className="inline-flex min-h-[44px] items-center text-xs font-semibold text-ink/65 hover:text-ink dark:text-stone-400 dark:hover:text-stone-200 focus-visible:outline-none"
                             >{tx('Thu gọn ↑')}</button>
                           </div>
 
@@ -805,7 +805,7 @@ export function OutfitRecommendationModal({
                               >
                                 <div>
                                   <div className="flex items-center justify-end gap-1 mb-2">
-                                    <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
                                       {tierLabel(rec)}
                                     </span>
                                   </div>
@@ -830,7 +830,7 @@ export function OutfitRecommendationModal({
                                     <button
                                       type="button"
                                       onClick={() => handleApply(rec)}
-                                      className="inline-flex min-h-[44px] items-center rounded-full border border-black/15 bg-white dark:bg-stone-800 px-3.5 py-1 text-[11px] font-bold text-ink dark:text-stone-200 hover:bg-black/[0.03] transition focus-visible:outline-none"
+                                      className="inline-flex min-h-[44px] items-center rounded-full border border-black/15 bg-white dark:bg-stone-800 px-3.5 py-1 text-xs font-bold text-ink dark:text-stone-200 hover:bg-black/[0.03] transition focus-visible:outline-none"
                                     >{tx('Thử bộ này')}</button>
                                   </div>
                                 )}

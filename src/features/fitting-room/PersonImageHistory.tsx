@@ -18,8 +18,8 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
   return (
     <section className="mt-4" aria-label={t('Ảnh toàn thân đã dùng')}>
       <div className="mb-2 flex items-center justify-between">
-        <p className="text-[11px] font-bold text-ink/60">{t('Ảnh đã dùng')}</p>
-        <span className="font-mono text-[10px] text-ink/35">{items.length}/{max}</span>
+        <p className="text-xs font-bold text-ink/70">{t('Ảnh đã dùng')}</p>
+        <span className="font-mono text-[11px] text-ink/65">{items.length}/{max}</span>
       </div>
       <ul className="grid grid-cols-5 gap-2">
         {items.map((item) => (
@@ -58,7 +58,7 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
           </li>
         ))}
       </ul>
-      <p className="mt-1.5 text-[10px] leading-4 text-ink/40">{t('Chọn ảnh cũ để dùng lại, kèm kết quả thử đồ trước đó của ảnh.')}</p>
+      <p className="mt-1.5 text-xs leading-4 text-ink/65">{t('Chọn ảnh cũ để dùng lại, kèm kết quả thử đồ trước đó của ảnh.')}</p>
     </section>
   )
 }

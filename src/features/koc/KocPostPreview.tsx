@@ -50,7 +50,7 @@ export function KocPostPreview({ data, onClose }: { data: KocPreviewData; onClos
       >
         <header className="flex items-center justify-between border-b border-black/[0.06] px-5 py-3">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">{t('Xem trước')}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">{t('Xem trước')}</p>
             <h2 id="koc-preview-title" className="font-display text-base font-bold">{t('Trên bảng tin, người xem sẽ thấy bài như sau')}</h2>
           </div>
           <button ref={closeButton} type="button" onClick={onClose} aria-label={t('Đóng xem trước')} className="grid size-9 place-items-center rounded-full bg-black/[0.05] hover:bg-black/10">
@@ -62,7 +62,7 @@ export function KocPostPreview({ data, onClose }: { data: KocPreviewData; onClos
             <Avatar name={data.ownerName} src="" className="size-9" />
             <div className="min-w-0">
               <p className="truncate text-sm font-bold">{data.ownerName}</p>
-              {data.affiliateDisclosed && <p className="text-[11px] text-ink/50">{t('Bài có link tiếp thị liên kết')}</p>}
+              {data.affiliateDisclosed && <p className="text-xs text-ink/65">{t('Bài có link tiếp thị liên kết')}</p>}
             </div>
           </div>
           <div className={`grid gap-0.5 bg-black/[0.04] ${data.imageUrls.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -79,7 +79,7 @@ export function KocPostPreview({ data, onClose }: { data: KocPreviewData; onClos
               </ul>
             )}
             <div>
-              <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink/50"><ShoppingBag size={14} aria-hidden="true" />{t('Món trong outfit')}</h4>
+              <h4 className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink/65"><ShoppingBag size={14} aria-hidden="true" />{t('Món trong outfit')}</h4>
               {data.items.length ? (
                 <ul className="space-y-2">
                   {data.items.map((item) => {
@@ -92,9 +92,9 @@ export function KocPostPreview({ data, onClose }: { data: KocPreviewData; onClos
                         <div className="min-w-0 flex-1">
                           <p className="flex flex-wrap items-center gap-1.5 text-sm font-bold">
                             <span className="truncate">{item.label || t('Món chưa đặt tên')}</span>
-                            {item.matchLevel === 'similar' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Món tương tự')}</span>}
+                            {item.matchLevel === 'similar' && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200">{t('Món tương tự')}</span>}
                           </p>
-                          <p className="truncate text-xs text-ink/55">
+                          <p className="truncate text-xs text-ink/70">
                             {item.product ? item.product.title : t('Chưa gắn sản phẩm')}
                             {item.product && formatVnd(item.product.priceVnd) ? ` · ${formatVnd(item.product.priceVnd)}` : ''}
                             {category ? ` · ${category}` : ''}
@@ -106,7 +106,7 @@ export function KocPostPreview({ data, onClose }: { data: KocPreviewData; onClos
                     )
                   })}
                 </ul>
-              ) : <p className="text-sm text-ink/50">{t('Chưa gắn món nào.')}</p>}
+              ) : <p className="text-sm text-ink/65">{t('Chưa gắn món nào.')}</p>}
             </div>
           </div>
         </div>

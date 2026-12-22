@@ -103,7 +103,7 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
 
         <div className="relative flex flex-wrap items-center justify-between gap-4 px-5 pt-6 sm:px-10 sm:pt-9">
           <div>
-            <p className={`text-[11px] font-semibold uppercase tracking-[0.22em] ${night ? 'text-white/55' : 'text-black/45'}`}>
+            <p className={`text-[11px] font-semibold uppercase tracking-[0.22em] ${night ? 'text-white/65' : 'text-black/60'}`}>
               Lookbook · {night ? t('Buổi tối') : t('Ban ngày')}
             </p>
             <h2 className="mt-2 font-display text-2xl font-extrabold tracking-tight sm:text-4xl">
@@ -179,7 +179,7 @@ export function Lookbook({ onTryNow }: { onTryNow: () => void }) {
             <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
               <div key={mode + index} className="min-w-0 motion-safe:animate-fade-in">
                 <p className="font-serif text-xl italic sm:text-2xl">{current.title}</p>
-                <p className={`mt-1 max-w-xs text-xs sm:text-sm ${night ? 'text-white/60' : 'text-black/55'}`}>{current.note}</p>
+                <p className={`mt-1 max-w-xs text-xs sm:text-sm ${night ? 'text-white/60' : 'text-black/65'}`}>{current.note}</p>
               </div>
               <div className="flex items-center gap-4">
                 <p className="font-display text-2xl font-light tracking-[0.18em] sm:text-4xl" aria-live="polite">

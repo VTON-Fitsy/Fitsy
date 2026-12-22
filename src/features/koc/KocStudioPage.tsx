@@ -96,7 +96,7 @@ function CreatorDirectory({
             <ArrowLeft size={18} />
           </button>
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy creator</p>
+            <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy creator</p>
             <h1 className="font-display text-2xl font-bold sm:text-3xl">
               {isCreator ? t('Không gian KOL/KOC') : t('KOL/KOC bạn theo dõi')}
             </h1>
@@ -118,7 +118,7 @@ function CreatorDirectory({
       )}
 
       {!data ? (
-        <div className="grid min-h-64 place-items-center text-ink/40">
+        <div className="grid min-h-64 place-items-center text-ink/50">
           <Loader2 className="animate-spin" />
         </div>
       ) : (
@@ -130,13 +130,13 @@ function CreatorDirectory({
                   <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-xs">
                     <Users className="mb-5 text-sage-300" />
                     <b className="text-3xl">{followers}</b>
-                    <p className="text-xs text-white/55">{t('Người theo dõi')}</p>
+                    <p className="text-xs text-white/65">{t('Người theo dõi')}</p>
                   </div>
                 )}
                 <div className="rounded-3xl bg-sage-100 p-5 shadow-xs">
                   <Images className="mb-5 text-sage-700" />
                   <b className="text-3xl">{creatorPosts.length}</b>
-                  <p className="text-xs text-ink/55">{t('Bài đã đăng')}</p>
+                  <p className="text-xs text-ink/70">{t('Bài đã đăng')}</p>
                 </div>
               </section>
               {compose && (
@@ -156,7 +156,7 @@ function CreatorDirectory({
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="flex items-center gap-2 text-sm font-bold text-ink">
                   <Users size={16} className="text-sage-700" />{t('Danh sách KOL/KOC nổi bật')}</h2>
-                <span className="text-xs text-ink/40">{data.creators.length}{' '}{t('tài khoản')}</span>
+                <span className="text-xs text-ink/65">{data.creators.length}{' '}{t('tài khoản')}</span>
               </div>
               <div className="flex gap-4 overflow-x-auto pb-4 pt-1">
                 {data.creators.length ? (
@@ -192,7 +192,7 @@ function CreatorDirectory({
                         </div>
                         {/* w-full để truncate cắt được trong cột căn giữa. */}
                         {usernameHandle(item.person.username) && (
-                          <p className="w-full truncate text-xs text-ink/45">{usernameHandle(item.person.username)}</p>
+                          <p className="w-full truncate text-xs text-ink/65">{usernameHandle(item.person.username)}</p>
                         )}
                       </div>
 
@@ -224,7 +224,7 @@ function CreatorDirectory({
                     </article>
                   ))
                 ) : (
-                  <p className="text-sm text-ink/45">{t('Chưa có tài khoản KOL/KOC nào.')}</p>
+                  <p className="text-sm text-ink/65">{t('Chưa có tài khoản KOL/KOC nào.')}</p>
                 )}
               </div>
             </section>
@@ -245,7 +245,7 @@ function CreatorDirectory({
                   />
                 ))
               ) : (
-                <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/45">{t('Đăng bộ đồ đầu tiên để bắt đầu.')}</div>
+                <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/65">{t('Đăng bộ đồ đầu tiên để bắt đầu.')}</div>
               )}
               {creatorPolls.map((poll) => (
                 <PollCard
@@ -279,7 +279,7 @@ function CreatorDirectory({
               <UserMinus size={22} />
             </div>
             <h3 className="font-display text-lg font-bold text-ink">{t('Bỏ theo dõi')}</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
+            <p className="mt-2 text-xs leading-5 text-ink/70">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
               <strong className="font-semibold text-ink">{unfollowTarget.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button

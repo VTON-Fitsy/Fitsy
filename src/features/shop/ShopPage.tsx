@@ -12,7 +12,7 @@ const emptyForm = { affiliateUrl: '', title: '', priceVnd: '', imageUrl: '', sub
 
 const statusMeta: Record<ManagedShopProductStatus, { label: string; className: string }> = {
   active: { label: t('Đang bán'), className: 'bg-emerald-50 text-emerald-700' },
-  hidden: { label: t('Đã ẩn'), className: 'bg-black/[0.05] text-ink/55' },
+  hidden: { label: t('Đã ẩn'), className: 'bg-black/[0.05] text-ink/70' },
   pending: { label: t('Chờ duyệt'), className: 'bg-amber-50 text-amber-800' },
   rejected: { label: t('Bị từ chối'), className: 'bg-red-50 text-red-700' },
 }
@@ -38,9 +38,9 @@ export function ShopPage({ user }: { user: AuthUser }) {
   return (
     <main className="mx-auto w-full max-w-[1120px] px-3 py-5 sm:px-6 sm:py-8">
       <header className="mb-6">
-        <p className="text-[10px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy shop</p>
+        <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy shop</p>
         <h1 className="font-display text-2xl font-bold sm:text-3xl">{t('Cửa hàng')}</h1>
-        <p className="mt-1 text-sm text-ink/55">{t('Món đồ được tuyển chọn trên Shopee. Giá chỉ để tham khảo, giá thật xem trên Shopee.')}</p>
+        <p className="mt-1 text-sm text-ink/70">{t('Món đồ được tuyển chọn trên Shopee. Giá chỉ để tham khảo, giá thật xem trên Shopee.')}</p>
       </header>
 
       {isManager && <ShopManager isKoc={user.role === 'koc'} onChanged={() => void reload()} />}
@@ -54,10 +54,10 @@ export function ShopPage({ user }: { user: AuthUser }) {
       {error && <p role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
       {!products ? (
-        !error && <div className="grid min-h-64 place-items-center text-ink/40"><Loader2 className="animate-spin" /></div>
+        !error && <div className="grid min-h-64 place-items-center text-ink/50"><Loader2 className="animate-spin" /></div>
       ) : products.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/45">
-          <ShoppingBag className="mx-auto mb-3 text-ink/25" />{t('Cửa hàng chưa có sản phẩm nào.')}</div>
+        <div className="rounded-3xl border border-dashed border-black/10 bg-white/60 p-10 text-center text-sm text-ink/65">
+          <ShoppingBag className="mx-auto mb-3 text-ink/50" />{t('Cửa hàng chưa có sản phẩm nào.')}</div>
       ) : matches.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-black/15 p-6 text-center text-sm">{t('Chưa tìm thấy sản phẩm phù hợp với từ khóa.')}</p>
       ) : (
@@ -72,7 +72,7 @@ export function ShopPage({ user }: { user: AuthUser }) {
 function ProductImage({ src, alt }: { src: string | null; alt: string }) {
   const [failed, setFailed] = useState(false)
   if (!src || failed) {
-    return <div className="grid aspect-square w-full place-items-center bg-sand-100 text-ink/25"><ImageOff size={28} /></div>
+    return <div className="grid aspect-square w-full place-items-center bg-sand-100 text-ink/65"><ImageOff size={28} /></div>
   }
   return <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="aspect-square w-full object-cover" />
 }
@@ -93,7 +93,7 @@ function ProductCard({ product }: { product: ShopProduct }) {
             className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[#ee4d2d] py-2 text-xs font-bold text-white transition hover:bg-[#d73211] active:scale-95"
           >
             <ShoppingBag size={14} />{' '}{t('Mua trên Shopee')}</a>
-          <p className="mt-1.5 text-center text-[10px] text-ink/40">{t('Liên kết tiếp thị')}</p>
+          <p className="mt-1.5 text-center text-xs text-ink/65">{t('Liên kết tiếp thị')}</p>
         </div>
       </div>
     </article>
@@ -174,7 +174,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
   }
 
   const field = (key: keyof typeof emptyForm, label: string, placeholder: string, required = false) => (
-    <label className="flex flex-col gap-1 text-xs font-semibold text-ink/60">
+    <label className="flex flex-col gap-1 text-xs font-semibold text-ink/70">
       {label}
       <input
         value={form[key]}
@@ -191,7 +191,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-bold">{t('Quản lý sản phẩm')}</h2>
-          <p className="text-xs text-ink/50">{t('Lấy link trong Shopee Affiliate (Hoa hồng Sản phẩm → Lấy link, hoặc Custom Link). Đặt Sub_id để đối soát đơn trong Báo cáo chuyển đổi.')}</p>
+          <p className="text-xs text-ink/65">{t('Lấy link trong Shopee Affiliate (Hoa hồng Sản phẩm → Lấy link, hoặc Custom Link). Đặt Sub_id để đối soát đơn trong Báo cáo chuyển đổi.')}</p>
           {isKoc && <p className="mt-1 text-xs font-semibold text-amber-800">{t('Sản phẩm mới cần được duyệt trước khi hiện trong cửa hàng.')}</p>}
         </div>
         <input
@@ -247,20 +247,20 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
 
       <div className="mt-5">
         {!items ? (
-          <div className="grid h-20 place-items-center text-ink/40"><Loader2 className="animate-spin" size={18} /></div>
+          <div className="grid h-20 place-items-center text-ink/50"><Loader2 className="animate-spin" size={18} /></div>
         ) : items.length === 0 ? (
-          <p className="text-center text-xs text-ink/45">{t('Chưa có sản phẩm nào. Dán link ở trên hoặc import file.')}</p>
+          <p className="text-center text-xs text-ink/65">{t('Chưa có sản phẩm nào. Dán link ở trên hoặc import file.')}</p>
         ) : (
           <ul className="divide-y divide-black/[0.06]">
             {items.map(item => editing?.id === item.id ? (
               <li key={item.id} className="py-3">
                 <form onSubmit={saveEdit} className="grid gap-2.5 sm:grid-cols-2">
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink/60 sm:col-span-2">{t('Tên sản phẩm')}<input required value={editing.title} onChange={event => setEditing({ ...editing, title: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink/70 sm:col-span-2">{t('Tên sản phẩm')}<input required value={editing.title} onChange={event => setEditing({ ...editing, title: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink/60">{t('Giá (VNĐ)')}<input value={editing.priceVnd} placeholder="194000" onChange={event => setEditing({ ...editing, priceVnd: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink/70">{t('Giá (VNĐ)')}<input value={editing.priceVnd} placeholder="194000" onChange={event => setEditing({ ...editing, priceVnd: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
                   </label>
-                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink/60">{t('Link ảnh (down-vn.img.susercontent.com)')}<input value={editing.imageUrl} placeholder="https://down-vn.img.susercontent.com/file/..." onChange={event => setEditing({ ...editing, imageUrl: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
-                    {isKoc && <span className="font-normal text-ink/45">{t('Đổi ảnh thì sản phẩm cần được duyệt lại.')}</span>}
+                  <label className="flex flex-col gap-1 text-xs font-semibold text-ink/70">{t('Link ảnh (down-vn.img.susercontent.com)')}<input value={editing.imageUrl} placeholder="https://down-vn.img.susercontent.com/file/..." onChange={event => setEditing({ ...editing, imageUrl: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
+                    {isKoc && <span className="font-normal text-ink/65">{t('Đổi ảnh thì sản phẩm cần được duyệt lại.')}</span>}
                   </label>
                   <div className="flex justify-end gap-2 sm:col-span-2">
                     <button type="button" onClick={() => setEditing(null)} className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink/70 transition hover:bg-black/5 active:scale-95">{t('Huỷ')}</button>
@@ -273,11 +273,11 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
               <li key={item.id} className="flex items-center gap-3 py-2.5">
                 <div className={`size-12 shrink-0 overflow-hidden rounded-xl ${item.status === 'hidden' || item.status === 'rejected' ? 'opacity-55' : ''}`}><ProductImage src={item.imageUrl} alt={item.title} /></div>
                 <div className="min-w-0 flex-1">
-                  <p className={`truncate text-sm font-semibold ${item.status === 'hidden' || item.status === 'rejected' ? 'text-ink/55' : 'text-ink'}`}>{item.title}</p>
-                  {item.status === 'rejected' && (item.reviewNote || isKoc) && <p className="mt-0.5 text-[11px] text-red-700">{item.reviewNote ? t('Lý do: {0}', item.reviewNote) : ''}{item.reviewNote && isKoc ? ' · ' : ''}{isKoc ? t('Đổi ảnh để gửi duyệt lại.') : ''}</p>}
-                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink/45">
+                  <p className={`truncate text-sm font-semibold ${item.status === 'hidden' || item.status === 'rejected' ? 'text-ink/70' : 'text-ink'}`}>{item.title}</p>
+                  {item.status === 'rejected' && (item.reviewNote || isKoc) && <p className="mt-0.5 text-xs text-red-700">{item.reviewNote ? t('Lý do: {0}', item.reviewNote) : ''}{item.reviewNote && isKoc ? ' · ' : ''}{isKoc ? t('Đổi ảnh để gửi duyệt lại.') : ''}</p>}
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink/65">
                     {/* Nhãn trạng thái nằm ở dòng phụ để tên sản phẩm không bị ép mất chỗ trên màn hình hẹp. */}
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusMeta[item.status].className}`}>{statusMeta[item.status].label}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${statusMeta[item.status].className}`}>{statusMeta[item.status].label}</span>
                     {formatVnd(item.priceVnd) && <span>{formatVnd(item.priceVnd)}</span>}
                     <span className="flex items-center gap-1"><MousePointerClick size={11} />{item.clickCount} click</span>
                     {item.subId && <span>Sub_id: {item.subId}</span>}
@@ -287,7 +287,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
                 <button
                   type="button"
                   onClick={() => startEdit(item)}
-                  className="grid size-8 place-items-center rounded-full text-ink/50 transition hover:bg-black/5 hover:text-ink"
+                  className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink"
                   aria-label={t('Sửa sản phẩm')}
                   title={t('Sửa tên, giá, ảnh')}
                 >
@@ -298,7 +298,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
                     type="button"
                     disabled={busy === item.id}
                     onClick={() => void run(item.id, () => shopApi.setStatus(item.id, item.status === 'active' ? 'hidden' : 'active'))}
-                    className="grid size-8 place-items-center rounded-full text-ink/50 transition hover:bg-black/5 hover:text-ink"
+                    className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink"
                     aria-label={item.status === 'active' ? t('Ẩn sản phẩm') : t('Hiện sản phẩm')}
                     title={item.status === 'active' ? t('Ẩn khỏi cửa hàng') : t('Hiện lại')}
                   >
@@ -308,7 +308,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
                 <button
                   type="button"
                   onClick={() => setPendingDelete(item)}
-                  className="grid size-8 place-items-center rounded-full text-ink/50 transition hover:bg-red-50 hover:text-red-600"
+                  className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600"
                   aria-label={t('Xoá sản phẩm')}
                 >
                   <Trash2 size={16} />

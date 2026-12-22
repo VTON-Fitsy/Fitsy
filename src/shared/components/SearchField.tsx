@@ -30,7 +30,7 @@ export function SearchField({ label, placeholder, value, onChange }: {
         onKeyDown={event => {
           if (event.key === 'Escape' && value) { event.stopPropagation(); clear() }
         }}
-        className="min-h-11 w-full min-w-0 rounded-2xl border border-black/15 bg-white py-2 pl-10 pr-12 text-base text-ink placeholder:text-ink/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-700 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
+        className="min-h-11 w-full min-w-0 rounded-2xl border border-black/15 bg-white py-2 pl-10 pr-12 text-base text-ink placeholder:text-ink/65 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sage-700 sm:text-sm [&::-webkit-search-cancel-button]:hidden"
       />
       {value && (
         <button type="button" aria-label={t('Xóa từ khóa')} onClick={clear}

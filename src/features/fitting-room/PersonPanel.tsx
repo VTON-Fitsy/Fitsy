@@ -182,7 +182,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             <h2 className="font-display text-base font-bold">{t('Ảnh của bạn')}</h2>
           </div>
         </div>
-        <p className="text-xs leading-5 text-ink/45">{t('Sử dụng ảnh toàn thân, rõ người và đủ sáng.')}</p>
+        <p className="text-xs leading-5 text-ink/65">{t('Sử dụng ảnh toàn thân, rõ người và đủ sáng.')}</p>
       </div>
 
       <div className="flex-1 overflow-y-auto">
@@ -208,7 +208,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                   {isDeleting ? <LoaderCircle size={14} className="animate-spin" /> : <Trash2 size={14} />}
                 </button>
               </div>
-              <span className="absolute left-3.5 top-3.5 rounded-full border border-white/20 bg-black/60 px-2.5 py-0.5 font-mono text-[8.5px] font-bold text-white shadow-xs backdrop-blur-md">{personImage.width} × {personImage.height}</span>
+              <span className="absolute left-3.5 top-3.5 rounded-full border border-white/20 bg-black/60 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white shadow-xs backdrop-blur-md">{personImage.width} × {personImage.height}</span>
             </div>
           ) : (
             <button type="button" onClick={() => inputRef.current?.click()} disabled={isProcessing} className="group relative grid aspect-[4/5] w-full place-items-center overflow-hidden rounded-[24px] border-2 border-dashed border-black/15 bg-black/[0.02] p-6 transition hover:border-black/30 hover:bg-black/[0.035] disabled:cursor-wait">
@@ -239,7 +239,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
           <summary className="mb-3 flex cursor-pointer list-none items-center justify-between">
             <div className="flex items-center gap-2 text-xs font-bold text-ink">
               <Shirt size={14} className="text-ink/50" />{' '}{t('Bộ đồ đã chọn')}</div>
-            <span className={'rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ' + (selectedCount > selectionLimit ? 'bg-red-50 text-red-700' : 'bg-black/[0.05] text-ink')}>
+            <span className={'rounded-full px-2 py-0.5 font-mono text-[11px] font-bold ' + (selectedCount > selectionLimit ? 'bg-red-50 text-red-700' : 'bg-black/[0.05] text-ink')}>
               {selectedCount}/{selectionLimit}
             </span>
           </summary>
@@ -248,7 +248,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
               <div className="flex h-11 items-center gap-2.5 rounded-2xl border border-sage-200 bg-white/70 px-2.5 transition-all dark:border-sage-400/25">
                 <img src={sampleLookImagePath(sampleLook)} alt="" loading="lazy" decoding="async" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5 dark:bg-white/[0.08]" />
                 <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{t('Bộ phối sẵn')}</span>
-                <span className="shrink-0 rounded-full bg-sage-100 px-1.5 py-0.5 text-[9px] font-bold text-sage-800">{t('Từ Tủ đồ mẫu')}</span>
+                <span className="shrink-0 rounded-full bg-sage-100 px-1.5 py-0.5 text-[11px] font-bold text-sage-800">{t('Từ Tủ đồ mẫu')}</span>
               </div>
             )}
             {!sampleLook && categories.map((category) => {
@@ -256,9 +256,9 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                 if (outfit.accessories.length === 0) {
                   return (
                     <div key="accessories-empty" className="flex h-11 items-center gap-2.5 rounded-2xl border border-black/[0.04] bg-white/70 px-2.5 transition-all">
-                      <span className="grid size-7 place-items-center rounded-xl border border-dashed border-black/15 text-[10px] font-bold text-ink/25">+</span>
-                      <span className="text-xs font-medium text-ink/35">{garmentCategoryLabels.accessories}</span>
-                      <span className="ml-auto text-[9.5px] font-mono text-ink/25">{t('Trống')}</span>
+                      <span className="grid size-7 place-items-center rounded-xl border border-dashed border-black/15 text-[11px] font-bold text-ink/50">+</span>
+                      <span className="text-xs font-medium text-ink/65">{garmentCategoryLabels.accessories}</span>
+                      <span className="ml-auto text-[11px] font-mono text-ink/65">{t('Trống')}</span>
                     </div>
                   )
                 }
@@ -289,9 +289,9 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
                     </>
                   ) : (
                     <>
-                      <span className="grid size-7 place-items-center rounded-xl border border-dashed border-black/15 text-[10px] font-bold text-ink/25">+</span>
-                      <span className="text-xs font-medium text-ink/35">{garmentCategoryLabels[category]}</span>
-                      <span className="ml-auto text-[9.5px] font-mono text-ink/25">{t('Trống')}</span>
+                      <span className="grid size-7 place-items-center rounded-xl border border-dashed border-black/15 text-[11px] font-bold text-ink/50">+</span>
+                      <span className="text-xs font-medium text-ink/65">{garmentCategoryLabels[category]}</span>
+                      <span className="ml-auto text-[11px] font-mono text-ink/65">{t('Trống')}</span>
                     </>
                   )}
                 </div>
@@ -301,7 +301,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
               <div key={`koc-${item.position}`} className="flex h-11 items-center gap-2.5 rounded-2xl border border-amber-200 bg-white/70 px-2.5 transition-all dark:border-amber-400/25">
                 <img src={item.product.imageUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" className="size-8 rounded-xl bg-[#f4f2ec] object-contain p-0.5 dark:bg-white/[0.08]" />
                 <span className="min-w-0 flex-1 truncate text-xs font-bold text-ink">{item.label}</span>
-                <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-bold text-amber-800">{t('Từ bài KOC')}</span>
+                <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800">{t('Từ bài KOC')}</span>
               </div>
             ))}
           </div>
@@ -334,7 +334,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
 
         <div className="mx-5 mt-3 rounded-2xl border border-black/[0.06] bg-black/[0.025] p-3.5">
           <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-ink"><ShieldCheck size={14} className="text-ink/60" />{' '}{t('Xác nhận sử dụng ảnh')}</div>
-          <label className={'flex items-start gap-2.5 text-[11px] leading-5 ' + (personImage ? 'cursor-pointer text-ink/75' : 'cursor-not-allowed text-ink/35')}>
+          <label className={'flex items-start gap-2.5 text-xs leading-5 ' + (personImage ? 'cursor-pointer text-ink/75' : 'cursor-not-allowed text-ink/65')}>
             <input
               type="checkbox"
               checked={privacyConsent}
@@ -350,7 +350,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
       <div id="generate-try-on" className="scroll-mt-28 border-t border-black/[0.05] bg-white/50 p-5 backdrop-blur-sm">
         {creditStatus && !creditStatus.unlimited && creditStatus.remaining === 0 && (
           <div className="mb-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-amber-900">
-            <div className="flex items-start gap-2.5"><Coins size={16} className="mt-0.5 shrink-0"/><div><p className="text-xs font-bold">{t('Bạn đã dùng hết lượt tạo ảnh')}</p><p className="mt-1 text-[10px] leading-4 text-amber-800/75">{t('Đăng ký thêm để tiếp tục tạo ảnh và mở rộng kho lưu trữ.')}</p></div></div>
+            <div className="flex items-start gap-2.5"><Coins size={16} className="mt-0.5 shrink-0"/><div><p className="text-xs font-bold">{t('Bạn đã dùng hết lượt tạo ảnh')}</p><p className="mt-1 text-xs leading-4 text-amber-800/75">{t('Đăng ký thêm để tiếp tục tạo ảnh và mở rộng kho lưu trữ.')}</p></div></div>
             <button type="button" onClick={onOpenPlans} className="mt-3 w-full rounded-xl bg-amber-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-black">{t('Xem các gói đăng ký')}</button>
           </div>
         )}
@@ -362,7 +362,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             'relative overflow-hidden group flex w-full items-center justify-center gap-2.5 rounded-2xl py-3.5 px-5 text-sm font-bold text-white transition-all duration-300 ' +
             (canGenerate && !isGenerating
               ? 'bg-gradient-to-r from-[#16171b] via-[#252831] to-[#16171b] shadow-[0_12px_28px_rgba(22,23,27,0.28)] hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(22,23,27,0.38)] active:translate-y-0'
-              : 'bg-black/25 text-white/50 cursor-not-allowed shadow-none')
+              : 'bg-black/25 text-white/65 cursor-not-allowed shadow-none')
           }
         >
           {canGenerate && !isGenerating && (
@@ -381,7 +381,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
             </span>
           )}
         </button>
-        <p className="mt-2 text-center text-[11px] leading-4 text-ink/45 font-medium">
+        <p className="mt-2 text-center text-xs leading-4 text-ink/65 font-medium">
           {!hasCredits ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.') : !personImage ? t('Cần tải ảnh toàn thân trước.') : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.') : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.') : ''}
         </p>
       </div>

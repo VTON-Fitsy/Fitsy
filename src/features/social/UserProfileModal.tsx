@@ -92,11 +92,11 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
         className="relative max-h-[92dvh] w-full max-w-2xl overflow-auto rounded-t-[28px] bg-white p-5 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-[28px] sm:p-7"
         onClick={event => event.stopPropagation()}
       >
-        <button autoFocus onClick={onClose} className="absolute right-4 top-4 grid size-8 place-items-center rounded-full bg-black/[0.06] text-ink/50 transition hover:bg-black/10" aria-label={t('Đóng')}><X size={15} /></button>
+        <button autoFocus onClick={onClose} className="absolute right-4 top-4 grid size-8 place-items-center rounded-full bg-black/[0.06] text-ink/60 transition hover:bg-black/10" aria-label={t('Đóng')}><X size={15} /></button>
 
         {!view ? (
-          <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center text-sm text-ink/45" role="status">
-            {error ? <><Lock size={26} className="text-ink/25" />{error}</> : <><Loader2 size={24} className="animate-spin" />{t('Đang tải trang cá nhân…')}</>}
+          <div className="flex min-h-56 flex-col items-center justify-center gap-3 text-center text-sm text-ink/65" role="status">
+            {error ? <><Lock size={26} className="text-ink/50" />{error}</> : <><Loader2 size={24} className="animate-spin" />{t('Đang tải trang cá nhân…')}</>}
           </div>
         ) : (
           <>
@@ -105,7 +105,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
               <dl className={`grid flex-1 text-center ${stats.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 {stats.map(([label, value]) => (
                   <div key={label} className="flex flex-col-reverse">
-                    <dt className="text-[11px] text-ink/45">{label}</dt>
+                    <dt className="text-xs text-ink/65">{label}</dt>
                     <dd className="font-display text-lg font-extrabold text-ink">{value}</dd>
                   </div>
                 ))}
@@ -116,7 +116,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
                 {view.person.name}
                 {creator && <BadgeCheck size={18} className="text-violet-500" aria-label="KOL/KOC" />}
               </h2>
-              {usernameHandle(view.person.username) && <p className="text-xs text-ink/45">{usernameHandle(view.person.username)}</p>}
+              {usernameHandle(view.person.username) && <p className="text-xs text-ink/65">{usernameHandle(view.person.username)}</p>}
             </div>
 
             {!self && (
@@ -150,15 +150,15 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
 
             {view.locked && !creator ? (
               <div className="mt-6 flex flex-col items-center gap-2 rounded-2xl border border-black/[0.07] bg-black/[0.02] px-6 py-10 text-center">
-                <Lock size={26} className="text-ink/30" />
+                <Lock size={26} className="text-ink/50" />
                 <p className="font-bold text-ink">{t('Trang cá nhân này đã được giới hạn')}</p>
-                <p className="text-xs text-ink/45">{koc ? t('Người này giới hạn ai được xem trang cá nhân.') : t('Kết bạn với {0} để xem bài đăng và outfit.', view.person.name)}</p>
+                <p className="text-xs text-ink/65">{koc ? t('Người này giới hạn ai được xem trang cá nhân.') : t('Kết bạn với {0} để xem bài đăng và outfit.', view.person.name)}</p>
               </div>
             ) : (
               <>
                 <nav className="mt-6 grid grid-cols-2 border-b border-black/[0.08]" aria-label={t('Nội dung trang cá nhân')}>
                   {([['posts', t('Bài đăng')], ['outfits', t('Các bộ phối đồ')]] as const).map(([key, label]) => (
-                    <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} className={`-mb-px border-b-2 py-2.5 text-sm font-bold transition ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/40 hover:text-ink/70'}`}>{label}</button>
+                    <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)} className={`-mb-px border-b-2 py-2.5 text-sm font-bold transition ${tab === key ? 'border-ink text-ink' : 'border-transparent text-ink/65 hover:text-ink/70'}`}>{label}</button>
                   ))}
                 </nav>
                 <div className="mt-4">
@@ -188,7 +188,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
               <UserMinus size={22} />
             </div>
             <h3 className="font-display text-lg font-bold text-ink">{t('Huỷ kết bạn')}</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn huỷ kết bạn với')}{' '}
+            <p className="mt-2 text-xs leading-5 text-ink/70">{t('Bạn có chắc chắn muốn huỷ kết bạn với')}{' '}
               <strong className="font-semibold text-ink">{view.person.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button
@@ -226,7 +226,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
               <UserMinus size={22} />
             </div>
             <h3 className="font-display text-lg font-bold text-ink">{t('Bỏ theo dõi')}</h3>
-            <p className="mt-2 text-xs leading-5 text-ink/60">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
+            <p className="mt-2 text-xs leading-5 text-ink/70">{t('Bạn có chắc chắn muốn bỏ theo dõi')}{' '}
               <strong className="font-semibold text-ink">{view.person.name}</strong>{' '}{t('không?')}</p>
             <div className="mt-6 flex items-center justify-center gap-2.5">
               <button

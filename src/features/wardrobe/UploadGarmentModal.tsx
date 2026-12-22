@@ -645,19 +645,19 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
               </span>
               <div className="min-w-0">
                 <div className="mb-0.5 flex items-center gap-2">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-sage-800">{t('Tủ đồ ·')}{' '}{categoryLabel}
+                  <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-sage-800">{t('Tủ đồ ·')}{' '}{categoryLabel}
                   </span>
                 </div>
                 <h2 id="upload-title" className="font-display text-xl font-bold leading-tight text-ink sm:text-2xl">{t('Thêm món đồ')}
                 </h2>
-                <p className="mt-1 hidden text-xs text-ink/45 sm:block">{t('Ảnh rõ nét, phẳng và đủ sáng sẽ cho kết quả thử đồ studio chân thực nhất.')}</p>
+                <p className="mt-1 hidden text-xs text-ink/65 sm:block">{t('Ảnh rõ nét, phẳng và đủ sáng sẽ cho kết quả thử đồ studio chân thực nhất.')}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={close}
               disabled={isSaving}
-              className="grid size-10 shrink-0 place-items-center rounded-full border border-black/[0.06] bg-black/[0.02] text-ink/45 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
+              className="grid size-10 shrink-0 place-items-center rounded-full border border-black/[0.06] bg-black/[0.02] text-ink/60 transition hover:bg-black/5 hover:text-ink disabled:opacity-30"
               aria-label={t('Đóng')}
             >
               <X size={18} />
@@ -672,7 +672,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   <div className="mb-1.5 flex items-center justify-between">
                     <label htmlFor="garment-name" className="text-xs font-bold text-ink/75">{t('Tên món đồ')}
                     </label>
-                    <span className="text-[10px] text-ink/35">{name.length}/80</span>
+                    <span className="text-xs text-ink/65">{name.length}/80</span>
                   </div>
                   <input
                     ref={nameInput}
@@ -681,7 +681,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     onChange={(event) => setName(event.target.value)}
                     maxLength={80}
                     placeholder={categoryExamples[category]}
-                    className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs outline-none transition placeholder:text-ink/25 focus:border-sage-500 focus:ring-4 focus:ring-sage-100"
+                    className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs outline-none transition placeholder:text-ink/65 focus:border-sage-500 focus:ring-4 focus:ring-sage-100"
                   />
                 </div>
 
@@ -717,17 +717,17 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                         {frontFile ? <Check size={15} /> : <Upload size={14} />}
                       </span>
                       <span>{t('Mặt trước / Ảnh phối')}{' '}<span className="text-coral">*</span>
-                        <span className="mt-0.5 block max-w-[145px] truncate text-[9px] font-normal text-ink/40">
+                        <span className="mt-0.5 block max-w-[145px] truncate text-xs font-normal text-ink/65">
                           {frontFile?.name ?? t('JPG, PNG hoặc WebP')}
                         </span>
                       </span>
                     </span>
-                    <span className="shrink-0 text-[10px] font-semibold text-sage-700">
+                    <span className="shrink-0 text-xs font-semibold text-sage-700">
                       {frontFile ? t('Đổi ảnh') : t('Chọn ảnh')}
                     </span>
                   </button>
                   {duplicateOf.length > 0 && (
-                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-900 dark:border-amber-300/25 dark:bg-amber-300/10 dark:text-amber-100">
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-4 text-amber-900 dark:border-amber-300/25 dark:bg-amber-300/10 dark:text-amber-100">
                       {t('Ảnh này giống món “{0}” đã có trong tủ. Bạn vẫn có thể thêm tiếp.', duplicateOf.map(item => item.name).join('”, “'))}
                     </p>
                   )}
@@ -745,12 +745,12 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-black/[0.04] text-ink/55">
                         {backFile ? <Check size={15} /> : <Upload size={14} />}
                       </span>
-                      <span>{t('Mặt sau')}<span className="mt-0.5 block max-w-[145px] truncate text-[9px] font-normal text-ink/40">
+                      <span>{t('Mặt sau')}<span className="mt-0.5 block max-w-[145px] truncate text-xs font-normal text-ink/65">
                           {backFile?.name ?? t('Không bắt buộc')}
                         </span>
                       </span>
                     </span>
-                    <span className="shrink-0 text-[10px] font-semibold text-sage-700">
+                    <span className="shrink-0 text-xs font-semibold text-sage-700">
                       {backFile ? t('Đổi ảnh') : t('Chọn ảnh')}
                     </span>
                   </button>
@@ -768,7 +768,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                         disabled={isRemoving || isSaving}
                         onClick={() => setCategory(value)}
                         className={
-                          'truncate rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-100 disabled:opacity-50 ' +
+                          'truncate rounded-lg border px-2 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-100 disabled:opacity-50 ' +
                           (category === value
                             ? 'border-sage-500 bg-sage-100 text-sage-800'
                             : 'border-black/10 bg-white text-ink/65 hover:border-black/25')
@@ -808,7 +808,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     </>
                   )}
                 </button>
-                {isRemoving && <p className="mt-2 text-center text-[10.5px] leading-4 text-ink/50">{t('Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.')}</p>}
+                {isRemoving && <p className="mt-2 text-center text-xs leading-4 text-ink/65">{t('Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.')}</p>}
               </div>
             </div>
 

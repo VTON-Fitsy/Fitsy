@@ -148,11 +148,11 @@ export function LegalPage({ kind, onBack }: { kind: LegalPageKind; onBack: () =>
   return (
     <main className="min-h-[100dvh] bg-canvas px-5 py-10 text-ink">
       <article className="mx-auto max-w-2xl">
-        <button type="button" onClick={onBack} className="inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-ink/60 hover:text-ink"><ArrowLeft size={16} />{t('Về trang chủ')}</button>
+        <button type="button" onClick={onBack} className="inline-flex min-h-[44px] items-center gap-2 text-sm font-bold text-ink/70 hover:text-ink"><ArrowLeft size={16} />{t('Về trang chủ')}</button>
         {/* Khối riêng để logo nằm dưới nút quay lại, không đứng cùng dòng và đè lên chữ. */}
         <div className="mt-6"><BrandMark className="size-10" label="Fitsy" /></div>
         <h1 className="mt-4 font-display text-3xl font-bold">{doc.title}</h1>
-        <p className="mt-1 text-xs text-ink/45">{doc.updated}</p>
+        <p className="mt-1 text-xs text-ink/65">{doc.updated}</p>
         {doc.sections.map(section => (
           <section key={section.heading} className="mt-8">
             <h2 className="text-lg font-bold">{section.heading}</h2>
@@ -173,9 +173,9 @@ export function NotFoundPage({ onHome, homeLabel }: { onHome: () => void; homeLa
     <main className="grid min-h-[100dvh] place-items-center bg-canvas px-5 text-center text-ink">
       <div>
         <BrandMark className="mx-auto size-12" label="Fitsy" />
-        <p className="mt-6 text-5xl font-bold text-ink/20">404</p>
+        <p className="mt-6 text-5xl font-bold text-ink/65">404</p>
         <h1 className="mt-2 font-display text-2xl font-bold">{t('Không tìm thấy trang')}</h1>
-        <p className="mt-2 text-sm text-ink/55">{t('Đường dẫn này không tồn tại hoặc đã bị xoá.')}</p>
+        <p className="mt-2 text-sm text-ink/70">{t('Đường dẫn này không tồn tại hoặc đã bị xoá.')}</p>
         <button type="button" onClick={onHome} className="mt-6 inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-ink px-5 py-3 text-sm font-bold text-white hover:bg-black">{homeLabel ?? t('Về trang chủ')}</button>
       </div>
     </main>
