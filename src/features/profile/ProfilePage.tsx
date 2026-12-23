@@ -338,7 +338,7 @@ export function ProfilePage({
                 >
                   <img
                     {...thumbnailProps(outfit.frontImageUrl)}
-                    alt={t('Bộ ảnh lookbook {0}', index + 1)}
+                    alt={t('Ảnh bộ đồ {0}', index + 1)}
                     loading="lazy"
                     decoding="async"
                     className="h-full w-full object-contain p-2.5 transition-transform duration-300 group-hover:scale-105"
@@ -355,7 +355,7 @@ export function ProfilePage({
                         onClick={() =>
                           setLightboxImage({
                             src: outfit.frontImageUrl,
-                            alt: t('Bộ ảnh lookbook {0}', index + 1),
+                            alt: t('Ảnh bộ đồ {0}', index + 1),
                           })
                         }
                         className="grid min-h-[44px] min-w-[44px] sm:min-h-8 sm:min-w-8 sm:size-8 place-items-center rounded-xl bg-white/90 text-ink shadow-sm backdrop-blur-md transition hover:bg-white hover:scale-105"

@@ -245,7 +245,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                     {angle.key === 'back' && states.front.status === 'success' ? (
                       <div className="space-y-2">
                         <p className="text-xs font-bold text-ink/70">{t('Ảnh góc sau chưa tạo')}</p>
-                        <p className="text-xs leading-4 text-ink/65 max-w-[200px] mx-auto">{t('Tạo góc sau để hoàn thiện lookbook thời trang 2 góc nhìn')}</p>
+                        <p className="text-xs leading-4 text-ink/65 max-w-[200px] mx-auto">{t('Tạo góc sau để xem bộ đồ từ cả hai phía')}</p>
                         <button
                           type="button"
                           onClick={() => void onRegenerate('back')}
