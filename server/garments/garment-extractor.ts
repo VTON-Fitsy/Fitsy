@@ -5,6 +5,7 @@ import { ALL_ATTRIBUTE_FIELDS, SUBTYPES_BY_CATEGORY, sanitizeGarmentAttributes, 
 import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, outfitItemsSemaphore, singleItemSemaphore } from '../providers/ai-concurrency.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
+import { sendWithVilaoSize, vilaoSizes } from '../providers/vilao-size.js'
 
 export type ExtractedGarment = {
   id: string
@@ -988,9 +989,8 @@ Return strictly one JSON object and nothing else:
     }
 
     // Vilao dùng API ảnh kiểu OpenAI: có ảnh tham chiếu thì /images/edits (multipart), vẽ từ mô tả thì
-    // /images/generations (JSON). Cỡ ảnh: gpt-image nhận "1024x1024", Grok/Nano Banana nhận tỉ lệ "1:1".
-    const sendVilao = () => {
-      const size = /gpt-image/i.test(model) ? '1024x1024' : '1:1'
+    // /images/generations (JSON).
+    const sendVilao = (size: string) => {
       if (textOnly) {
         return this.fetchImpl(VILAO_IMAGE_GENERATION_URL, {
           method: 'POST',
@@ -1019,7 +1019,7 @@ Return strictly one JSON object and nothing else:
     let res: Response | null = null
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        res = useVilao ? await sendVilao() : await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
+        res = useVilao ? await sendWithVilaoSize(vilaoSizes(model, '1:1'), sendVilao) : await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
           method: 'POST',
           headers: {
             Authorization: `Bearer ${apiKey}`,

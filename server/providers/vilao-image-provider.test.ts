@@ -3,7 +3,8 @@ import sharp from 'sharp'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { ImageProvider } from './image-provider.js'
 import { PlanRoutedImageProvider } from './plan-routed-image-provider.js'
-import { VilaoImageProvider, vilaoSize } from './vilao-image-provider.js'
+import { VilaoImageProvider } from './vilao-image-provider.js'
+import { vilaoSizes } from './vilao-size.js'
 
 const pngBytes = await sharp({
   create: { width: 30, height: 40, channels: 4, background: { r: 10, g: 20, b: 30, alpha: 1 } },
@@ -64,11 +65,32 @@ describe('VilaoImageProvider', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('model not subscribed'))
   })
 
-  it('chọn cỡ ảnh theo loại model', () => {
-    expect(vilaoSize('tiyu/gpt-image-2.5', '3:4')).toBe('1024x1536')
-    expect(vilaoSize('tiyu/gpt-image-2.5', '1:1')).toBe('1024x1024')
-    expect(vilaoSize('veo/gemini-3.0-pro-image', '9:16')).toBe('9:16')
-    expect(vilaoSize('veo/gemini-3.0-pro-image', '4:5')).toBe('3:4')
+  it('đổi kiểu cỡ ảnh khi seller từ chối cỡ đang gửi', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const responses = [
+      Response.json({ error: { message: 'Upstream detail: Kích thước ảnh không được hỗ trợ' } }, { status: 400 }),
+      Response.json({ error: { message: 'size must be `auto` or WIDTHxHEIGHT' } }, { status: 400 }),
+      Response.json({ data: [{ b64_json: pngBytes.toString('base64') }] }),
+    ]
+    const { fetchImpl, provider } = setup(() => responses.shift()!)
+
+    await provider.generate(input(['top']))
+    expect(fetchImpl.mock.calls.map(([, init]) => (init!.body as FormData).get('size'))).toEqual(['3:4', '1024x1536', 'auto'])
+  })
+
+  it('không gửi lại khi bị từ chối vì lý do khác', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { fetchImpl, provider } = setup(() => Response.json({ error: { message: 'chỉ nhận tối đa 2 file ảnh tham chiếu' } }, { status: 400 }))
+
+    await expect(provider.generate(input(['top', 'bottom']))).rejects.toMatchObject({ statusCode: 400 })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('chọn kiểu cỡ ảnh gửi trước theo seller và model', () => {
+    expect(vilaoSizes('tiyu/gpt-image-2.5', '3:4')[0]).toBe('1024x1536')
+    expect(vilaoSizes('ims/flow-nano-banana-2-lite', '1:1')[0]).toBe('1024x1024')
+    expect(vilaoSizes('vtrg/2k-gpt-image-2', '9:16')[0]).toBe('9:16')
+    expect(vilaoSizes('dw/xai/grok-imagine-image~r2', '4:5')[0]).toBe('3:4')
   })
 })
 
