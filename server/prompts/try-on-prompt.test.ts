@@ -99,6 +99,23 @@ describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
   })
 })
 
+describe('buildTryOnPrompt – placement hint khớp nguyên từ', () => {
+  it.each([
+    ['String top', 'tops', 'upper body / torso'],
+    ['Tie-dye shirt', 'tops', 'upper body / torso'],
+    ['Capri pants', 'bottoms', 'lower body'],
+    ['Áo phối với ren', 'tops', 'upper body / torso'],
+    ['Silver rings', 'accessories', 'fingers'],
+    ['Silk tie', 'accessories', 'neck / collar area'],
+    ['Leather handbag', 'accessories', 'hand, forearm, shoulder, or torso'],
+    ['Mũ len', 'accessories', 'head'],
+    ['Vớ cổ cao', 'accessories', 'both feet / ankles'],
+  ])('%s → %s', (name, category, hint) => {
+    const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name, category }] })
+    expect(prompt).toContain(`Placement hint: ${hint}`)
+  })
+})
+
 describe('describeGarmentAttributes', () => {
   it('bỏ qua thuộc tính chỉ suy từ loại', async () => {
     const { describeGarmentAttributes } = await import('./try-on-prompt.js')
