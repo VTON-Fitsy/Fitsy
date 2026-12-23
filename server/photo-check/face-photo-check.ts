@@ -1,7 +1,8 @@
 import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import sharp from 'sharp'
-import { judgeFaces, type DetectedFace, type PhotoIssue } from './photo-issue.js'
+import { usedMemoryMb } from './memory-usage.js'
+import { judgeFaces, needsAnotherLook, topScore, type DetectedFace, type PhotoIssue } from './photo-issue.js'
 
 export interface PhotoCheck {
   /** Vấn đề của ảnh toàn thân; null khi ảnh ổn hoặc không kiểm tra được. Không bao giờ ném lỗi. */
@@ -12,6 +13,8 @@ export interface PhotoCheck {
 const MODEL_PATH = resolve(process.cwd(), 'server/photo-check/face_detection_yunet_2023mar.onnx')
 const WORKER_URL = new URL(import.meta.url.endsWith('.ts') ? './face-worker.ts' : './face-worker.js', import.meta.url)
 const SIDE = 640
+/** Các lần xem lại khi lần đầu chưa chắc: lật ngang, thu nhỏ. */
+const OTHER_VIEWS = [{ scale: 1, flop: true }, { scale: 0.75, flop: false }, { scale: 0.5, flop: false }]
 const IDLE_MS = 5 * 60_000
 /** CPU của gói miễn phí rất yếu: lần đầu phải nạp WASM nên chờ rộng tay. */
 const TIMEOUT_MS = 30_000
@@ -20,7 +23,7 @@ type Reply = { id: number; faces?: DetectedFace[]; error?: string }
 
 /**
  * Tìm khuôn mặt trong ảnh toàn thân bằng YuNet chạy ngay trên máy chủ: không gửi ảnh đi đâu, không tốn phí.
- * Thêm khoảng 100 MB RAM (cao điểm 140 MB) khi đang chạy, nên bỏ qua khi tiến trình đã dùng quá `maxRssMb`.
+ * Thêm khoảng 100 MB RAM (cao điểm 140 MB) khi đang chạy, nên bỏ qua khi máy chủ đã dùng quá `maxMemoryMb`.
  */
 export class FacePhotoCheck implements PhotoCheck {
   private worker: Worker | null = null
@@ -28,23 +31,43 @@ export class FacePhotoCheck implements PhotoCheck {
   private nextId = 0
   private readonly waiting = new Map<number, { done: (faces: DetectedFace[]) => void; fail: (error: Error) => void }>()
 
-  constructor(private readonly maxRssMb = 300) {}
+  constructor(private readonly maxMemoryMb = 340) {}
 
   async check(image: Buffer): Promise<PhotoIssue | null> {
-    if (process.memoryUsage.rss() > this.maxRssMb * 1024 * 1024) return null
+    const usedMb = await usedMemoryMb()
+    if (usedMb > this.maxMemoryMb) {
+      console.info(`[photo-check] Bỏ qua: đang dùng ${usedMb} MB RAM, vượt ngưỡng ${this.maxMemoryMb} MB`)
+      return null
+    }
+    const startedAt = performance.now()
     try {
-      const pixels = await sharp(image)
-        .flatten({ background: '#ffffff' })
-        .resize(SIDE, SIDE, { fit: 'contain', position: 'left top', background: '#000000' })
-        .toColourspace('srgb')
-        .removeAlpha()
-        .raw()
-        .toBuffer()
-      return judgeFaces(await this.detect(new Uint8Array(pixels)))
+      const faces = await this.look(image, 1, false)
+      const otherViews: number[] = []
+      if (needsAnotherLook(faces)) {
+        for (const { scale, flop } of OTHER_VIEWS) otherViews.push(topScore(await this.look(image, scale, flop)))
+      }
+      const issue = judgeFaces(faces, otherViews)
+      const scores = [topScore(faces), ...otherViews].map((score) => score.toFixed(2)).join(' ')
+      console.info(`[photo-check] ${issue ?? 'ổn'}; điểm ${scores}; RAM ${usedMb} MB; ${Math.round(performance.now() - startedAt)} ms`)
+      return issue
     } catch (error) {
       console.warn(`[photo-check] Bỏ qua kiểm tra ảnh: ${error instanceof Error ? error.message : 'unknown'}`)
       return null
     }
+  }
+
+  private async look(image: Buffer, scale: number, flop: boolean): Promise<DetectedFace[]> {
+    const size = Math.round(SIDE * scale)
+    const pixels = await sharp(image)
+      .flatten({ background: '#ffffff' })
+      .flop(flop)
+      .resize(size, size, { fit: 'contain', position: 'left top', background: '#000000' })
+      .extend({ right: SIDE - size, bottom: SIDE - size, background: '#000000' })
+      .toColourspace('srgb')
+      .removeAlpha()
+      .raw()
+      .toBuffer()
+    return this.detect(new Uint8Array(pixels))
   }
 
   stop(reason = 'stopped') {

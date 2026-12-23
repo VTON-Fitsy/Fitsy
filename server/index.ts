@@ -318,8 +318,8 @@ const featureFlags = new FeatureFlagService(featureFlagStore, defaultFeatureFlag
 // Cờ KOC tắt thì bỏ qua lượt đó.
 kocService.start(60_000, () => featureFlags.isEnabled('koc'))
 // 0 = tắt kiểm tra khuôn mặt trong ảnh toàn thân.
-const photoCheckMaxRssMb = Number(process.env.PHOTO_CHECK_MAX_RSS_MB || 300)
-const photoCheck = photoCheckMaxRssMb > 0 ? new FacePhotoCheck(photoCheckMaxRssMb) : undefined
+const photoCheckMaxMemoryMb = Number(process.env.PHOTO_CHECK_MAX_MEMORY_MB || 340)
+const photoCheck = photoCheckMaxMemoryMb > 0 ? new FacePhotoCheck(photoCheckMaxMemoryMb) : undefined
 const app = createApp(
   repository,
   userDataRepository,
