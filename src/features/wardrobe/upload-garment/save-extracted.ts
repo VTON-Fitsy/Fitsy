@@ -28,17 +28,20 @@ const extensionOf = (blob: Blob) => blob.type === 'image/png' ? 'png' : blob.typ
  * món tách được), không gửi lại ảnh cả bộ (tới 10MB) cho từng món.
  */
 export async function saveExtractedItems(items: DraftExtractedItem[], expectedUserId?: string) {
-  const outcomes = await mapLimited(items, SAVE_CONCURRENCY, (item) => garmentApi.create({
-    name: item.name.trim().slice(0, 80) || garmentCategoryLabels[item.category],
-    category: item.category,
-    frontOriginal: new File([item.blob], `${item.id}.${extensionOf(item.blob)}`, { type: item.blob.type || 'image/webp' }),
-    frontProcessed: item.blob,
-    backOriginal: null,
-    backProcessed: null,
-    expectedUserId,
-    attributes: item.attributes ?? null,
-    names: item.names ?? null,
-  }))
+  const outcomes = await mapLimited(items, SAVE_CONCURRENCY, (item) => {
+    const image = new File([item.blob], `${item.id}.${extensionOf(item.blob)}`, { type: item.blob.type || 'image/webp' })
+    return garmentApi.create({
+      name: item.name.trim().slice(0, 80) || garmentCategoryLabels[item.category],
+      category: item.category,
+      frontOriginal: image,
+      frontProcessed: image,
+      backOriginal: null,
+      backProcessed: null,
+      expectedUserId,
+      attributes: item.attributes ?? null,
+      names: item.names ?? null,
+    })
+  })
   const saved: Array<{ id: string; garment: Garment }> = []
   let error: unknown = null
   outcomes.forEach((outcome, index) => {

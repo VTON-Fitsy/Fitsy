@@ -77,7 +77,7 @@ export function SavedLooks({ looks, garments, complete = true, onApply, onRemove
                     backgroundColor: colors.surface,
                     overflow: 'hidden',
                   }}>
-                  <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 160)} style={{ flex: 1 }} contentFit="contain" />
+                  <Image source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)} style={{ flex: 1 }} contentFit="contain" />
                 </View>
               ))}
             </PressableScale>

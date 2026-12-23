@@ -189,6 +189,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }, [user.id])
 
   useEffect(() => {
+    if (!featureEnabled('live_preview')) return
     let current = true
     livePreviewApi.status()
       .then((status) => { if (current) setLivePreviewEnabled(status.enabled) })

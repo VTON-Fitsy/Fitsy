@@ -234,6 +234,19 @@ it('requires invite codes for unknown ages and protects private profile data', a
     await expect(social.act(U.bob, 'notification-delete', { id: 'not-a-uuid' })).rejects.toThrow()
   })
 
+  it('đánh dấu đã đọc và xoá thông báo không dựng snapshot, chỉ của chính mình', async () => {
+    const p = await poll()
+    const notice = (await social.notifications(U.bob)).find(item => item.targetId === p.id)!
+    await social.updateNotifications(U.carol, 'read', notice.id)
+    await social.updateNotifications(U.carol, 'delete', notice.id)
+    expect((await social.notifications(U.bob)).find(item => item.id === notice.id)?.read).toBe(false)
+    await social.updateNotifications(U.bob, 'read')
+    expect((await social.notifications(U.bob)).find(item => item.id === notice.id)?.read).toBe(true)
+    await social.updateNotifications(U.bob, 'delete', notice.id)
+    expect((await social.notifications(U.bob)).map(item => item.id)).not.toContain(notice.id)
+    await expect(social.updateNotifications(U.bob, 'delete', 'not-a-uuid')).rejects.toThrow()
+  })
+
   it('bình chọn kết thúc sớm thì chỉ chủ còn thấy', async () => {
     const p = await poll()
     await social.act(U.alice, 'poll-close', { id: p.id })
@@ -258,6 +271,8 @@ it('requires invite codes for unknown ages and protects private profile data', a
     expect(followed.creatorFeed[0]?.caption).toBe('Look mới')
     expect(followed.creators.find(item => item.person.id === U.creator)).not.toHaveProperty('followerCount')
     expect(await social.canReadImage(U.alice, 'creator.webp')).toBe(true)
+    await social.act(U.carol, 'block', { targetId: U.creator })
+    expect(await social.canReadImage(U.carol, 'creator.webp')).toBe(false)
     await social.act(U.alice, 'follow', { targetId: U.boss })
     await connect('alice', 'boss')
     const created = (await social.act(U.boss, 'image-poll-create', { imageUrls: ['/uploads/koc-a.webp', '/uploads/koc-b.webp'], title: 'Chọn look', hours: 24, visibility: 'friends' })).polls[0]!

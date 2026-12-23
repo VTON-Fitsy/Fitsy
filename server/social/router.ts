@@ -217,6 +217,17 @@ export function createSocialRouter(
       // Ảnh đại diện chỉ được đặt qua POST/DELETE /avatar (ảnh do server lưu). Nhận avatar ở đây cho
       // phép gán key ảnh của người khác, mở quyền xem cho mọi người và giữ ảnh không bao giờ bị xoá.
       if (action === 'settings') delete body.avatar
+      // Chuông trên web không dùng snapshot trả về; app mobile vẫn cần nên chỉ bỏ khi client xin.
+      if (req.query.view === 'notifications' && (action === 'notification-read' || action === 'notification-delete')) {
+        if (body.id !== undefined && typeof body.id !== 'string') {
+          res.status(404).json({ message: 'Thông báo không còn tồn tại.' })
+          return
+        }
+        if (store.updateNotifications) await store.updateNotifications(req.authUser.id, action === 'notification-read' ? 'read' : 'delete', body.id)
+        else await store.act(req.authUser.id, action, body)
+        res.json({ ok: true })
+        return
+      }
       if (action === 'poll-delete') {
         const pollId = typeof body.id === 'string' ? body.id : ''
         const imageUrls = pollId && store.ownedImageUrls ? await store.ownedImageUrls(req.authUser.id, 'poll', pollId) : []

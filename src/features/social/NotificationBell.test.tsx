@@ -9,7 +9,7 @@ vi.mock('../../services/social-api', () => {
     socialApi: {
       snapshot,
       notifications: vi.fn(async () => (await snapshot()).notifications),
-      act: vi.fn(),
+      updateNotifications: vi.fn(),
     },
   }
 })
@@ -26,7 +26,7 @@ const snapshot = {
 describe('NotificationBell', () => {
   beforeEach(() => {
     vi.mocked(socialApi.snapshot).mockResolvedValue(snapshot)
-    vi.mocked(socialApi.act).mockResolvedValue(snapshot)
+    vi.mocked(socialApi.updateNotifications).mockResolvedValue(undefined)
   })
 
   it('opens a list below the bell and closes on outside click', async () => {
@@ -73,7 +73,7 @@ describe('NotificationBell', () => {
 
       await openItem('Bài đăng KOC của bạn đã được duyệt.')
       await waitFor(() => navigatedTo('/koc?post=post-1'))
-      expect(socialApi.act).toHaveBeenCalledWith('notification-read', { id: 'post-ok' })
+      expect(socialApi.updateNotifications).toHaveBeenCalledWith('notification-read', 'post-ok')
       expect(popstate).toHaveBeenCalled()
 
       window.history.replaceState(null, '', '/')
@@ -94,7 +94,7 @@ describe('NotificationBell', () => {
     render(<NotificationBell />)
     fireEvent.click(await screen.findByRole('button', { name: 'Thông báo, 1 chưa đọc' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Đã đọc hết' }))
-    await waitFor(() => expect(socialApi.act).toHaveBeenCalledWith('notification-read', {}))
+    await waitFor(() => expect(socialApi.updateNotifications).toHaveBeenCalledWith('notification-read'))
     expect(screen.getByText('0 thông báo chưa đọc')).toBeInTheDocument()
   })
 })

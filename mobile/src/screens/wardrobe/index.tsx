@@ -27,11 +27,12 @@ import { useSheetItem } from '@/hooks/use-sheet-item';
 import { PickBar, SelectionBar } from '@/screens/wardrobe/selection-bar';
 import { togglePick, type PickRequest } from '@/services/outfit-rules';
 import { useWardrobeLanguage } from '@/hooks/use-wardrobe-language';
+import { useGarmentCatalog } from '@/hooks/use-garment-catalog';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { clearPendingExtract, markPendingExtract, readPendingExtract, readWardrobePageSize, removeOutfitTitle, writeWardrobePageSize } from '@/services/device-store';
 import { haptic } from '@/services/haptics';
-import { EXTRACT_UPLOAD_EDGE, imageUploadFile, shrinkForUpload } from '@/services/image-upload';
+import { DUPLICATE_CHECK_EDGE, EXTRACT_UPLOAD_EDGE, imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { kocPostHref } from '@/services/koc-api';
 import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardrobePhoto, type ExtractPhotoKind, type WardrobePhotoDraft } from '@/services/wardrobe-photo-drafts';
 import { useChromeScroll } from '@/providers/chrome-provider';
@@ -88,7 +89,6 @@ const visibilityOptions: { value: OutfitVisibility; label: string }[] = [
 ];
 
 /** Tủ đồ phân trang theo tab ngay trên máy, nên tải hết món theo lô lớn (máy chủ cho tối đa 100). */
-const GARMENT_FETCH_SIZE = 100;
 
 const PAGE_SIZE = 40;
 /** Số món tách mỗi ảnh khi máy chủ cũ chưa gửi entitlements.extractItemsPerPhoto. */
@@ -224,13 +224,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
   });
   const awaitingServer = !extractRunning && Boolean(pendingExtract.data);
 
-  const garments = useInfiniteQuery({
-    queryKey: ['garments', 'catalog', userId],
-    enabled: Boolean(userId),
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => apiRequest<PageResponse<Garment>>(`/api/garments?limit=${GARMENT_FETCH_SIZE}&offset=${pageParam}`),
-    getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
-  });
+  const garments = useGarmentCatalog();
   // Chờ máy chủ tách xong: chỉ hỏi tổng số món (1 dòng) mỗi 8 giây, đổi thì mới tải lại cả danh sách.
   const garmentProbe = useQuery({
     queryKey: ['garments', 'probe', userId],
@@ -977,7 +971,7 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
     retry: false,
     queryFn: async ({ signal }) => {
       const form = new FormData();
-      form.append('file', imageUploadFile(await shrinkForUpload(asset!, EXTRACT_UPLOAD_EDGE), 'garment.jpg'));
+      form.append('file', imageUploadFile(await shrinkForUpload(asset!, DUPLICATE_CHECK_EDGE), 'garment.jpg'));
       const result = await apiRequest<{ matches: { id: string; name: string }[] }>('/api/garments/duplicate-check', { method: 'POST', body: form, signal });
       return result.matches;
     },
@@ -1119,7 +1113,7 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
           disabled={busy}
           onPress={() => onOpenGarment(item)}
           style={{ width: 72, gap: 4 }}>
-          <Image source={protectedImageSource(item.frontProcessedUrl || item.frontOriginalUrl, session?.access_token, 160)} style={{ width: 72, height: 72, borderRadius: radius.md, backgroundColor: colors.surface }} contentFit="contain"/>
+          <Image source={protectedImageSource(item.frontProcessedUrl || item.frontOriginalUrl, session?.access_token, 320)} style={{ width: 72, height: 72, borderRadius: radius.md, backgroundColor: colors.surface }} contentFit="contain"/>
           <AppText variant="caption" numberOfLines={1} style={{ color: colors.label }}>{item.name}</AppText>
         </PressableScale>)}
       </ScrollView>

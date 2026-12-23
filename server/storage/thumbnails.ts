@@ -1,4 +1,4 @@
-import sharp from 'sharp'
+import sharp, { type Sharp } from 'sharp'
 import type { ImageStorage } from './image-storage.js'
 
 /** Chiều rộng ảnh thu nhỏ được phép xin qua `/uploads/:key?w=`. */
@@ -71,24 +71,65 @@ export class ThumbnailService {
     }
   }
 
+  /**
+   * Tạo sẵn các cỡ hay dùng cho ảnh vừa lưu: đọc và giải mã ảnh gốc một lần cho mọi cỡ, không hỏi storage
+   * vì khoá mới chắc chắn chưa có bản thu nhỏ. Người xem tới trong lúc này chờ chung qua `inflight`.
+   */
+  async warm(key: string): Promise<void> {
+    if (!this.images.saveWithKey) return
+    const decoded = (async () => {
+      await this.acquire()
+      const original = await this.images.read(key)
+      return sharp(original.buffer, { limitInputPixels: 40_000_000 })
+        .rotate()
+        .resize({ width: Math.max(...WARM_THUMBNAIL_WIDTHS), withoutEnlargement: true })
+        .raw()
+        .toBuffer({ resolveWithObject: true })
+    })()
+    let previous: Promise<unknown> = Promise.resolve()
+    const jobs = WARM_THUMBNAIL_WIDTHS.map((width) => {
+      const target = thumbnailKey(key, width)
+      const job = previous.catch(() => undefined).then(async () => {
+        const { data, info } = await decoded
+        await this.store(target, width, sharp(data, { raw: { width: info.width, height: info.height, channels: info.channels } }))
+        return target
+      }).finally(() => this.inflight.delete(target))
+      this.inflight.set(target, job)
+      previous = job
+      return job
+    })
+    const results = await Promise.allSettled(jobs)
+    this.release()
+    const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+    if (failed) throw failed.reason
+  }
+
+  private async store(target: string, width: ThumbnailWidth, image: Sharp): Promise<void> {
+    const buffer = await image
+      .resize({ width, withoutEnlargement: true })
+      .webp({ quality: 74, alphaQuality: 80, effort: 3 })
+      .toBuffer()
+    await this.images.saveWithKey!(target, buffer, 'image/webp')
+    this.remember(target)
+  }
+
+  private remember(target: string) {
+    if (this.known.size >= this.maxKnown) this.known.delete(this.known.values().next().value as string)
+    this.known.add(target)
+  }
+
   private async create(key: string, target: string, width: ThumbnailWidth): Promise<string> {
     if (!this.images.saveWithKey || !this.images.exists) throw new Error('Storage không hỗ trợ ảnh thu nhỏ.')
     if (!(await this.images.exists(target))) {
       await this.acquire()
       try {
         const original = await this.images.read(key)
-        const buffer = await sharp(original.buffer, { limitInputPixels: 40_000_000 })
-          .rotate()
-          .resize({ width, withoutEnlargement: true })
-          .webp({ quality: 74, alphaQuality: 80, effort: 3 })
-          .toBuffer()
-        await this.images.saveWithKey(target, buffer, 'image/webp')
+        await this.store(target, width, sharp(original.buffer, { limitInputPixels: 40_000_000 }).rotate())
       } finally {
         this.release()
       }
     }
-    if (this.known.size >= this.maxKnown) this.known.delete(this.known.values().next().value as string)
-    this.known.add(target)
+    this.remember(target)
     return target
   }
 
@@ -110,7 +151,7 @@ export class ThumbnailService {
 export const WARM_THUMBNAIL_WIDTH: ThumbnailWidth = 320
 /**
  * P8: lưới ảnh dùng srcSet 320w/640w nên màn hình mật độ cao (hầu hết điện thoại) xin bản 640, trước đây
- * phải tạo lúc có người xem. Tạo sẵn cả hai, lần lượt (bản 320 trước) trong hàng chờ một luồng.
+ * phải tạo lúc có người xem. Tạo sẵn cả hai, lần lượt (bản 320 trước).
  */
 export const WARM_THUMBNAIL_WIDTHS: readonly ThumbnailWidth[] = [WARM_THUMBNAIL_WIDTH, 640]
 
@@ -124,9 +165,7 @@ export function withThumbnailWarmup(storage: ImageStorage, service = new Thumbna
   const save: ImageStorage['save'] = async (buffer, mimeType) => {
     const key = await storage.save(buffer, mimeType)
     if (mimeType.startsWith('image/') && !isThumbnailKey(key)) {
-      void (async () => {
-        for (const width of WARM_THUMBNAIL_WIDTHS) await service.ensure(key, width)
-      })().catch((error: unknown) => {
+      void service.warm(key).catch((error: unknown) => {
         console.warn('[thumbnail] warmup failed:', error instanceof Error ? error.message : 'Unknown error')
       })
     }

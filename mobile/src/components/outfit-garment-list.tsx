@@ -38,7 +38,7 @@ export function OutfitGarmentList({ garmentIds, garments, kocItems, accessToken,
   if (!canResolve && !kocList.length) return null;
   const { items, missingCount } = canResolve ? resolveOutfitGarments(garmentIds, garments) : { items: [] as Garment[], missingCount: 0 };
   const thumb = (url: string | null | undefined, label: string, size: number) => {
-    const source = protectedImageSource(url, accessToken, 160);
+    const source = protectedImageSource(url, accessToken, 320);
     const style = { width: size, height: size, borderRadius: radius.sm, backgroundColor: colors.groupedBackground };
     return source
       ? <Image source={source} accessibilityLabel={label} contentFit="contain" style={style}/>

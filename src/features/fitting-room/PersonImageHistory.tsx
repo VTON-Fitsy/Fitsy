@@ -37,7 +37,7 @@ export function PersonImageHistory({ items, max, busyId, disabled, onSelect, onD
                   : 'border-black/[0.08] hover:border-black/30 disabled:cursor-wait')
               }
             >
-              <img src={thumbnailUrl(item.imageUrl, 160)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
+              <img src={thumbnailUrl(item.imageUrl, 320)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
               {busyId === item.id && (
                 <span className="absolute inset-0 grid place-items-center bg-black/45">
                   <LoaderCircle size={14} className="animate-spin text-white" aria-hidden="true" />

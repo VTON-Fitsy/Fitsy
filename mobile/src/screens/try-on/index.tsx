@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image, type ImageProps } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ViewStyle, type HostInstance } from 'react-native';
@@ -25,6 +25,7 @@ import { DEFAULT_WEATHER_INPUT, fetchOutfitSuggestions, getDefaultVibe, toWeathe
 import type { WeatherNow } from '@/services/weather';
 import { router, useFocusEffect } from 'expo-router';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
+import { useGarmentCatalog } from '@/hooks/use-garment-catalog';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
 import { generateTryOn, resumeTryOn } from '@/services/generation-api';
@@ -48,7 +49,6 @@ const GARMENT_CARD_WIDTH = 112;
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 type TryOnNotice = { tone: 'success' | 'info'; text: string };
-const GARMENT_PAGE_SIZE = 40;
 
 /** Món KOC thử được: còn bán và có ảnh sản phẩm. */
 type KocTrayItem = KocFeedItem & { product: KocFeedProduct & { imageUrl: string } };
@@ -156,12 +156,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   const [search, setSearch] = useState('');
   const deferredSearch = useDeferredValue(search);
   const person = useQuery({ queryKey: ['person-image'], queryFn: () => apiRequest<{ item: PersonImage | null }>('/api/person-image') });
-  const garments = useInfiniteQuery({
-    queryKey: ['garments', 'catalog'],
-    initialPageParam: 0,
-    queryFn: ({ pageParam }) => apiRequest<PageResponse<Garment>>(`/api/garments?limit=${GARMENT_PAGE_SIZE}&offset=${pageParam}`),
-    getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
-  });
+  const garments = useGarmentCatalog();
   const results = useQuery({ queryKey: ['try-on-results'], queryFn: () => apiRequest<{ items: TryOnResult[] }>('/api/generations/results') });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   // Số outfit đã lưu: mục Outfit đầy thì không cho tạo góc trước (giống web), tránh mất lượt cho ảnh
@@ -789,7 +784,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
         {personItem
-          ? <PreviewableImage uri={personItem.imageUrl} title={t('Ảnh toàn thân')} thumbnailWidth={160} style={{ width: 56, height: 72, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+          ? <PreviewableImage uri={personItem.imageUrl} title={t('Ảnh toàn thân')} thumbnailWidth={320} style={{ width: 56, height: 72, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
           : <View style={{ width: 56, height: 72, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.groupedBackground }}><AppIcon name="photo" size={24} color={brand.primary}/></View>}
         <View style={{ flex: 1, gap: 2 }}>
           <AppText variant="headline">{t('Ảnh của bạn')}</AppText>

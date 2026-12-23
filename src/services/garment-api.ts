@@ -1,7 +1,11 @@
 import type { Garment, GarmentAttributes, GarmentCategory } from '../types/fitting-room'
 import { apiFetch } from './api-client'
 import { shrinkForExtract } from './upload-image'
+import { shrinkPhoto } from '../lib/shrink-photo'
 import { appLanguage, t, tServer } from '../i18n'
+
+/** Máy chủ chỉ lấy vân ảnh 72×64 để tìm món trùng. */
+const DUPLICATE_CHECK_EDGE = 512
 
 const GARMENT_CACHE_TTL_MS = 15_000
 let cachedGarments: Garment[] | null = null
@@ -168,15 +172,17 @@ export const garmentApi = {
 
   async create(input: CreateGarmentInput): Promise<Garment> {
     const epoch = garmentsEpoch
+    // Hai ô cùng một ảnh thì gửi cùng một bản đã thu nhỏ, để máy chủ nhận ra và chỉ lưu một lần.
+    const frontOriginal = await shrinkPhoto(input.frontOriginal)
     const form = new FormData()
     form.set('name', input.name)
     form.set('category', input.category)
-    form.set('frontOriginal', input.frontOriginal)
-    form.set('frontProcessed', input.frontProcessed, 'front-removed.webp')
+    form.set('frontOriginal', frontOriginal)
+    form.set('frontProcessed', input.frontProcessed === input.frontOriginal ? frontOriginal : input.frontProcessed, 'front-removed.webp')
     if (input.attributes) form.set('attributes', JSON.stringify(input.attributes))
     if (input.names) form.set('names', JSON.stringify(input.names))
     if (input.backOriginal && input.backProcessed) {
-      form.set('backOriginal', input.backOriginal)
+      form.set('backOriginal', await shrinkPhoto(input.backOriginal))
       form.set('backProcessed', input.backProcessed, 'back-removed.webp')
     }
 
@@ -225,7 +231,7 @@ export const garmentApi = {
   /** Món đã có trong tủ mà ảnh gốc trông giống ảnh sắp thêm (rỗng khi không trùng hoặc máy chủ lỗi). */
   async checkDuplicate(file: File, signal?: AbortSignal): Promise<Array<{ id: string; name: string }>> {
     const form = new FormData()
-    form.set('file', await shrinkForExtract(file))
+    form.set('file', await shrinkForExtract(file, DUPLICATE_CHECK_EDGE))
     const response = await apiFetch('/api/garments/duplicate-check', { method: 'POST', body: form, signal })
     if (!response.ok) return []
     const { matches } = await response.json() as { matches?: Array<{ id: string; name: string }> }

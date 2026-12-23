@@ -303,7 +303,8 @@ export function createGenerationRouter(
         response.status(400).json({ message: 'Góc ảnh không hợp lệ.' })
         return
       }
-      const maxOutfits = await outfitLimit(request.authUser)
+      const planStatus = plans ? await plans.status(request.authUser) : null
+      const maxOutfits = planStatus?.entitlements.savedOutfits ?? MAX_SAVED_OUTFITS_PER_USER
       if (angle === 'front' && await userData.countSavedOutfits(userId) >= maxOutfits) {
         response.status(409).json({ message: `Gói hiện tại lưu tối đa ${maxOutfits} outfit.` })
         return
@@ -345,7 +346,6 @@ export function createGenerationRouter(
         return
       }
       // Món KOC tạm thời không vào tủ đồ nhưng vẫn tính chung giới hạn món mỗi lần tạo ảnh của gói.
-      const planStatus = plans ? await plans.status(request.authUser) : null
       const maxGarments = planStatus?.entitlements.selectedGarments ?? MAX_GARMENTS_PER_GENERATION
       if (garmentIds.length + kocRefs.length + lookCount > maxGarments) {
         // Kèm giới hạn hiện tại của gói để client cập nhật lại khi đang giữ thông tin gói cũ.
