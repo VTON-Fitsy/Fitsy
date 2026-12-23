@@ -35,6 +35,7 @@ import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
 import { clearPendingGeneration, readPendingGeneration, readTryOnSelection, writePendingGeneration, writeTryOnSelection, type TryOnSelection } from '@/services/device-store';
 import type { PendingGeneration } from '../../../../src/shared/pending-generation';
+import { photoIssueMessage } from '../../../../src/shared/photo-issue';
 import { isSampleLookId, sampleLookImagePath } from '../../../../src/shared/sample-closet/catalog';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 import { featureFlagsKey, useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -276,6 +277,11 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       void queryClient.invalidateQueries({ queryKey: ['try-on-results'] });
       void queryClient.invalidateQueries({ queryKey: ['person-image-history'] });
       setNotice({ tone: 'success', text: t('Ảnh toàn thân đã sẵn sàng.') });
+      // Máy chủ kiểm tra ảnh sau khi nhận: có cảnh báo thì cập nhật vào ảnh đang hiện.
+      void apiRequest<{ item: PersonImage | null }>('/api/person-image/check', { timeoutMs: 45_000 }).then(({ item: checked }) => {
+        queryClient.setQueryData<{ item: PersonImage | null }>(['person-image'], (current) =>
+          checked && current?.item?.imageUrl === checked.imageUrl ? { item: checked } : current);
+      }).catch(() => undefined);
     },
   });
   const deletePerson = useMutation({
@@ -641,6 +647,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   };
 
   const personItem = person.data!.item;
+  const photoIssue = photoIssueMessage(personItem?.warnings);
   const selectedItems = selectedGarmentIds
     .map((id) => garmentItems.find((item) => item.id === id))
     .filter((item): item is Garment => Boolean(item));
@@ -790,6 +797,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           <AppText variant="caption">{personItem ? t('Dùng cho mọi lần thử đồ.') : t('Chọn ảnh toàn thân, rõ người và đủ sáng.')}</AppText>
         </View>
       </View>
+      {photoIssue && <Notice tone="info" text={t(photoIssue)}/>}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <AppButton title={personItem ? t('Đổi ảnh') : t('Chọn ảnh toàn thân')} variant="secondary" loading={upload.isPending} onPress={startUpload} style={{ flex: 1 }}/>
         {personItem && <AppButton title={t('Gỡ ảnh')} variant="destructive" loading={deletePerson.isPending} disabled={upload.isPending} onPress={() => showDialog(

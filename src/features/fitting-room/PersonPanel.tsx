@@ -7,9 +7,11 @@ import {
   ShieldCheck,
   Shirt,
   Trash2,
+  TriangleAlert,
   Upload,
   UserRound,
 } from 'lucide-react'
+import { photoIssueMessage } from '../../shared/photo-issue'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent } from 'react'
 import { personApi } from '../../services/person-api'
 import { PersonImageHistory } from './PersonImageHistory'
@@ -73,6 +75,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
   const sampleLook = useFittingRoomStore((state) => state.sampleLook)
   const selectedCount = selectedItemCount({ outfit, kocSelected, sampleLook })
   const hasCredits = creditStatus === null || creditStatus.unlimited || (creditStatus.remaining ?? 0) > 0
+  const photoIssue = photoIssueMessage(personImage?.warnings)
   const canGenerate = Boolean(personImage && privacyConsent && selectedCount > 0 && hasCredits)
 
   useImperativeHandle(ref, () => ({
@@ -148,6 +151,12 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
       setPersonImage(saved)
       onClearResults()
       setNotice(t('Ảnh đã sẵn sàng để thử đồ.'))
+      void personApi.getChecked().then((checked) => {
+        // Ghi thẳng vào store: setPersonImage sẽ bỏ ô xác nhận quyền riêng tư người dùng vừa tích.
+        if (checked?.warnings.length && useFittingRoomStore.getState().personImage?.imageUrl === checked.imageUrl) {
+          useFittingRoomStore.setState({ personImage: checked })
+        }
+      }).catch(() => undefined)
     } catch (uploadError) {
       setError(uploadError instanceof Error ? uploadError.message : t('Không thể xử lý ảnh.'))
     } finally {
@@ -220,6 +229,13 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
 
               </div>
             </button>
+          )}
+
+          {photoIssue && (
+            <div className="mt-3.5 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-5 text-amber-900" role="status">
+              <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>{t(photoIssue)}</span>
+            </div>
           )}
 
           <PersonImageHistory
