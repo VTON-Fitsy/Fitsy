@@ -1,7 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import Animated, { ZoomIn } from 'react-native-reanimated';
 
@@ -83,6 +83,19 @@ export default function PollCreateRoute() {
   // Giữ cả outfit chứ không chỉ id: món đã chọn có thể không nằm trong kết quả tìm đang hiện.
   const [pickedOutfits, setPickedOutfits] = useState<SavedOutfit[]>([]);
   const picked = pickedOutfits.map((item) => item.id);
+  // Mở từ "Chọn nhiều" ở mục Outfit: chọn sẵn đúng các bộ đó khi danh sách tải tới.
+  const { outfitIds } = useLocalSearchParams<{ outfitIds?: string }>();
+  const [prefill, setPrefill] = useState<string[]>(() => typeof outfitIds === 'string' ? outfitIds.split(',').filter(Boolean).slice(0, MAX_OPTIONS) : []);
+  const prefillReady = prefill.map((id) => outfitItems.find((item) => item.id === id)).filter((item): item is SavedOutfit => Boolean(item));
+  if (prefill.length > 0 && (prefillReady.length === prefill.length || (outfits.data && !outfits.hasNextPage))) {
+    setPrefill([]);
+    setPickedOutfits(prefillReady);
+  }
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = outfits;
+  const prefillWaiting = prefill.length > 0 && !isFetchNextPageError;
+  useEffect(() => {
+    if (prefillWaiting && hasNextPage && !isFetchingNextPage) void fetchNextPage();
+  }, [prefillWaiting, hasNextPage, isFetchingNextPage, fetchNextPage]);
   const [title, setTitle] = useState('');
   const [hours, setHours] = useState<number | null>(null);
   // friends_except: excludedIds là những người bị loại; specific: recipientIds là những người được chọn.

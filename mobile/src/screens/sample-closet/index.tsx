@@ -8,6 +8,7 @@ import { ActivityIndicator, FlatList, Platform, View, useWindowDimensions, type 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { BottomSheet, HeroAnchor } from '@/components/bottom-sheet';
+import { FilterButton, FilterSheet, type FilterSection } from '@/components/filter-sheet';
 import { AppIcon } from '@/components/icon';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
@@ -111,7 +112,7 @@ export function SampleClosetScreen() {
 
   const lookOptions = (group: SampleLookGroup) => sampleLookCollectionsOf(group)
     .map((collection) => ({ id: collection.id, label: collection.label[language], count: sampleLooksOf(collection.id).length }));
-  const filterSections: { id: string; label?: string; options: { id: string; label: string; count: number }[] }[] = tab === LOOKS
+  const filterSections: FilterSection[] = tab === LOOKS
     ? [
         { id: 'all', options: [{ id: ALL_LOOK_COLLECTIONS, label: t('Tất cả'), count: sampleLooksOf(ALL_LOOK_COLLECTIONS).length }] },
         { id: 'men', label: t('Nam'), options: lookOptions('men') },
@@ -126,11 +127,9 @@ export function SampleClosetScreen() {
     { id: SAMPLE_CLOSET_PACKS[0]!.id, label: t('Món lẻ'), active: tab !== LOOKS },
   ];
   const pickFilter = (id: string) => {
-    haptic.select();
     if (tab === LOOKS) setLookCollection(id); else setTab(id);
     setError(null);
     setPage(1);
-    setFilterOpen(false);
   };
 
   return (
@@ -167,15 +166,7 @@ export function SampleClosetScreen() {
                 <AppText selectable={false} variant="caption" style={{ color: entry.active ? colors.onBrand : colors.label, fontWeight: '700' }}>{entry.label}</AppText>
               </PressableScale>)}
             </View>
-            <PressableScale
-              accessibilityRole="button"
-              accessibilityLabel={t('Lọc: {0}', filterLabel)}
-              onPress={() => { haptic.select(); setFilterOpen(true); }}
-              scaleTo={0.96}
-              style={{ flexShrink: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.sm + 6, borderRadius: radius.full, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface }}>
-              <AppIcon name="filter" size={18} color={brand.primary}/>
-              <AppText selectable={false} variant="caption" numberOfLines={1} style={{ flexShrink: 1, color: colors.label, fontWeight: '700' }}>{filterLabel}</AppText>
-            </PressableScale>
+            <FilterButton label={filterLabel} onPress={() => setFilterOpen(true)}/>
           </View>
           {tab === LOOKS && <AppText variant="subhead" style={{ color: colors.secondaryLabel }}>
             {t('Bấm một bộ để xem, rồi mặc thử cả bộ ngay ở Phòng thử.')}
@@ -196,26 +187,7 @@ export function SampleClosetScreen() {
             />}
       />
 
-      <BottomSheet visible={filterOpen} title={tab === LOOKS ? t('Bộ phối sẵn') : t('Món lẻ')} onClose={() => setFilterOpen(false)}>
-        {filterSections.map((section) => <View key={section.id} style={{ gap: spacing.sm }}>
-          {section.label && <AppText variant="caption" style={{ color: colors.secondaryLabel, fontWeight: '700' }}>{section.label}</AppText>}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-            {section.options.map((option) => {
-              const active = option.id === filterValue;
-              return <PressableScale
-                key={option.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => pickFilter(option.id)}
-                scaleTo={0.96}
-                style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs + 2, paddingHorizontal: spacing.md, borderRadius: radius.full, backgroundColor: active ? brand.primary : colors.surface }}>
-                <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{option.label}</AppText>
-                <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.secondaryLabel }}>{option.count}</AppText>
-              </PressableScale>;
-            })}
-          </View>
-        </View>)}
-      </BottomSheet>
+      <FilterSheet visible={filterOpen} title={tab === LOOKS ? t('Bộ phối sẵn') : t('Món lẻ')} sections={filterSections} value={filterValue} onChange={pickFilter} onClose={() => setFilterOpen(false)}/>
 
       <BottomSheet visible={lookSheet.visible} title={lookSheet.item ? sampleLookName(lookSheet.item, language) : ''} onClose={lookSheet.hide} onClosed={lookSheet.clear}
         hero={lookSheet.item && lookSheet.origin ? { source: { uri: sampleUri(sampleLookImagePath(lookSheet.item)) }, from: lookSheet.origin, aspect: 1 } : null}>
