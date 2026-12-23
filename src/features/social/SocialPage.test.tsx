@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { KocFeedCard, KocFeedPost } from '../../../server/koc/types'
 import type { SocialPoll, SocialSnapshot } from '../../../server/social/types'
+import { setFeatureFlags } from '../../lib/features'
 import { kocApi } from '../../services/koc-api'
 import { socialApi } from '../../services/social-api'
 import { SocialPage } from './SocialPage'
@@ -17,7 +18,7 @@ vi.mock('../../services/social-api', () => ({
 }))
 
 // Theo dõi đang tạm ẩn mặc định; các test này kiểm tra lúc đã bật lại.
-vi.mock('../../lib/features', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../lib/features')>()), followEnabled: true }))
+beforeAll(() => setFeatureFlags({ follow: true }))
 vi.mock('../../services/koc-api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../services/koc-api')>()),
   kocApi: {

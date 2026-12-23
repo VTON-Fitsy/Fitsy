@@ -2,9 +2,12 @@
  * Cờ tính năng bật/tắt từ trang admin, không cần sửa code hay build lại.
  * File chỉ chứa kiểu và hằng (web import được, không kéo theo thư viện Node).
  */
-export const FEATURE_KEYS = ['koc', 'shop', 'social', 'ai_extract', 'try_on', 'live_preview', 'recommendations', 'billing'] as const
+export const FEATURE_KEYS = ['koc', 'shop', 'social', 'ai_extract', 'try_on', 'live_preview', 'recommendations', 'billing', 'lookbook', 'follow'] as const
 export type FeatureKey = typeof FEATURE_KEYS[number]
 export type FeatureFlags = Record<FeatureKey, boolean>
+
+/** Tính năng chưa mở cho người dùng: tắt cho tới khi admin bật. */
+export const OFF_BY_DEFAULT = { lookbook: false, follow: false } as const satisfies Partial<FeatureFlags>
 
 export const FEATURE_INFO: Record<FeatureKey, { label: string; description: string }> = {
   koc: { label: 'KOL/KOC', description: 'KOC Studio, tab Cảm hứng, bài KOC, phối lại, "Muốn mua", duyệt bài KOC.' },
@@ -15,6 +18,8 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; description: stri
   live_preview: { label: 'Thử đồ trực tiếp', description: 'Phiên thử đồ qua camera (tốn chi phí AI).' },
   recommendations: { label: 'Gợi ý outfit', description: 'Gợi ý phối đồ theo thời tiết và hoàn cảnh.' },
   billing: { label: 'Thanh toán', description: 'Tạo đơn mua gói mới (webhook thanh toán vẫn chạy).' },
+  lookbook: { label: 'Lookbook', description: 'Nút "Lưu ảnh" tải bộ gợi ý thành ảnh Lookbook (mới có trên web).' },
+  follow: { label: 'Theo dõi KOL/KOC', description: 'Nút Theo dõi, số người theo dõi, lọc "Đang theo dõi". Tắt thì chỉ còn kết bạn, dữ liệu cũ vẫn giữ.' },
 }
 
 /** Một cờ như trang admin thấy: giá trị hiện tại, giá trị mặc định khi chưa ai đổi, ai đổi gần nhất. */

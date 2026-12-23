@@ -13,7 +13,7 @@ import { GridEmpty, ImageGrid, PersonName, PillButton, ProfileAvatar, ProfileSta
 import { ScreenError } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
 import { useFollowAction } from '@/hooks/use-follow-action';
-import { FOLLOW_ENABLED } from '@/hooks/use-feature-flags';
+import { useFeature } from '@/hooks/use-feature-flags';
 import { useModeration } from '@/hooks/use-moderation';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
@@ -50,6 +50,7 @@ export default function UserProfileRoute() {
     queryFn: () => apiRequest<SocialProfileView>('/api/social/profile/' + encodeURIComponent(id)),
     enabled: id.length > 0,
   });
+  const followOn = useFeature('follow');
   const follow = useFollowAction();
   const moderation = useModeration();
   // KOL/KOC không theo dõi, không kết bạn (vẫn bỏ theo dõi, từ chối, huỷ lời mời cũ được).
@@ -157,8 +158,8 @@ export default function UserProfileRoute() {
           <View style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-around' }}>
             <ProfileStat value={postCount} label={t('Bài đăng')}/>
             {/* Số người theo dõi chỉ chủ tài khoản KOL/KOC thấy; máy chủ không gửi cho người khác. */}
-            {FOLLOW_ENABLED && isMe && person.creator && view.followerCount !== undefined && <ProfileStat value={view.followerCount} label="Followers"/>}
-            {FOLLOW_ENABLED && isMe && view.followingCount !== undefined && <ProfileStat value={view.followingCount} label="Following"/>}
+            {followOn && isMe && person.creator && view.followerCount !== undefined && <ProfileStat value={view.followerCount} label="Followers"/>}
+            {followOn && isMe && view.followingCount !== undefined && <ProfileStat value={view.followingCount} label="Following"/>}
           </View>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -168,7 +169,7 @@ export default function UserProfileRoute() {
           </View>
           {isMe
             ? <PillButton title={t('Hồ sơ của bạn')} variant="outline" onPress={() => router.push('/profile')}/>
-            : FOLLOW_ENABLED && person.creator && (!isKoc || following)
+            : followOn && person.creator && (!isKoc || following)
               ? <PillButton title={following ? t('Đang theo dõi') : t('Theo dõi')} variant={following ? 'outline' : 'solid'} loading={follow.isPending} onPress={onFollowPress}/>
               : null}
         </View>
@@ -197,7 +198,7 @@ export default function UserProfileRoute() {
               <UnderlineTabs options={tabs} value={tab} onChange={setTab}/>
             </View>
             {tab === 'posts'
-              ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id ?? session?.user.id} emptyText={FOLLOW_ENABLED && person.creator && !following && !isMe && !isKoc ? t('Theo dõi để không bỏ lỡ outfit mới.') : undefined}/>
+              ? <ProfileFeed polls={polls} posts={posts} viewerId={social.data?.me.id ?? session?.user.id} emptyText={followOn && person.creator && !following && !isMe && !isKoc ? t('Theo dõi để không bỏ lỡ outfit mới.') : undefined}/>
               : view.outfits.length
                 ? <ImageGrid fit="cover" aspectRatio={3 / 4} items={view.outfits.map((outfit) => ({ key: outfit.id, path: outfit.frontImageUrl, title: 'Outfit' }))}/>
                 : <GridEmpty icon="hanger" title={t('Chưa có outfit được chia sẻ')}/>}

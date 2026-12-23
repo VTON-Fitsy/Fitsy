@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { followEnabled } from '../../lib/features'
+import { featureEnabled } from '../../lib/features'
 import { BadgeCheck, Check, Loader2, Lock, UserMinus, UserPlus, X } from 'lucide-react'
 import type { SocialProfileView, SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -80,8 +80,8 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
   // Số người theo dõi và đang theo dõi chỉ có khi xem hồ sơ của chính mình.
   const stats: [string, string | number][] = view ? [
     [t('Bài đăng'), (view.locked && !creator) ? '–' : postCount],
-    ...(followEnabled && view.followerCount !== undefined ? [['Followers', view.followerCount] as [string, number]] : []),
-    ...(followEnabled && view.followingCount !== undefined ? [['Following', view.followingCount] as [string, number]] : []),
+    ...(featureEnabled('follow') && view.followerCount !== undefined ? [['Followers', view.followerCount] as [string, number]] : []),
+    ...(featureEnabled('follow') && view.followingCount !== undefined ? [['Following', view.followingCount] as [string, number]] : []),
   ] : []
 
   return (
@@ -123,7 +123,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
             {!self && (
               <div className="mt-4 flex flex-wrap gap-2">
                 {/* KOL/KOC không theo dõi mới, nhưng vẫn bỏ theo dõi được. */}
-                {followEnabled && creator && (!koc || view.following) && (view.following
+                {featureEnabled('follow') && creator && (!koc || view.following) && (view.following
                   ? <button
                       className={outline}
                       onClick={() => setShowUnfollowConfirm(true)}

@@ -101,7 +101,7 @@ Chạy `029_koc_review.sql` trước khi deploy. Luồng đầy đủ, trạng t
 
 ## Cờ tính năng
 
-Tab **Tính năng** (chỉ admin) bật/tắt tám cờ: `koc`, `shop`, `social`, `ai_extract`, `try_on`, `live_preview`, `recommendations`, `billing` (`server/features/types.ts`). Cờ chưa có dòng trong DB dùng mặc định trong code (`koc` theo `FEATURE_KOC`, còn lại bật). Server chặn API của tính năng đã tắt; khi cờ `koc` tắt, các tab duyệt KOC bị ẩn khỏi trang quản trị. Mỗi lần đổi ghi audit `feature_flag.changed`.
+Tab **Tính năng** (chỉ admin) bật/tắt mười cờ: `koc`, `shop`, `social`, `ai_extract`, `try_on`, `live_preview`, `recommendations`, `billing`, `lookbook`, `follow` (`server/features/types.ts`). Cờ chưa có dòng trong DB dùng mặc định trong code (`koc` theo `FEATURE_KOC`; `lookbook` và `follow` tắt; còn lại bật). `lookbook` đang tắt vì ảnh món đồ còn nền trắng, ghép vào một khung chưa đẹp. Server chặn API của tính năng đã tắt; khi cờ `koc` tắt, các tab duyệt KOC bị ẩn khỏi trang quản trị. Mỗi lần đổi ghi audit `feature_flag.changed`.
 
 ## Mở rộng sau
 
