@@ -93,7 +93,7 @@ export default function PostCreateRoute() {
     setPreparing(true);
     try {
       // Thu nhỏ (và đổi HEIC sang JPEG) trước, rồi mới kiểm định dạng và dung lượng 10 MB.
-      const prepared = await Promise.all(result.assets.slice(0, MAX_IMAGES - assets.length).map(shrinkForUpload));
+      const prepared = await Promise.all(result.assets.slice(0, MAX_IMAGES - assets.length).map((asset) => shrinkForUpload(asset)));
       if (!mountedRef.current) return;
       const usable: ImagePicker.ImagePickerAsset[] = [];
       let firstError = '';
