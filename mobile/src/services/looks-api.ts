@@ -107,13 +107,6 @@ export function withWornDay(log: WornDay[], date: string, garmentIds: string[] |
   return [{ date, garmentIds: Array.from(new Set(garmentIds)) }, ...rest].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-/** Id các món đã mặc trong `days` ngày trước (không tính hôm nay), để gợi ý bớt lặp lại. */
-export function recentlyWornIds(log: WornDay[], days = 3): string[] {
-  const today = localDate();
-  const since = localDate(new Date(Date.now() - days * DAY_MS));
-  return Array.from(new Set(log.filter((entry) => entry.date < today && entry.date >= since).flatMap((entry) => entry.garmentIds)));
-}
-
 /* ---------- Chuyển dữ liệu cũ (chỉ lưu trên máy) lên tài khoản, một lần ---------- */
 
 /** Máy chủ từ chối hẳn mục này (dữ liệu cũ không hợp lệ): bỏ qua mục đó thay vì thử lại mãi. */

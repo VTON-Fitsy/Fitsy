@@ -1,5 +1,3 @@
-import type { OutfitAffinity } from '@recommendation/types';
-
 import { apiRequest } from '@/services/api-client';
 
 /**
@@ -9,14 +7,7 @@ import { apiRequest } from '@/services/api-client';
  */
 export type OutfitFeedbackKind = 'applied' | 'skipped' | 'swapped';
 
-export const affinityQueryKey = ['outfit-affinity'] as const;
-
 const MAX_IDS = 8;
-
-export async function fetchAffinity(signal?: AbortSignal): Promise<OutfitAffinity> {
-  const result = await apiRequest<OutfitAffinity & { eventCount: number }>('/api/outfit-feedback/affinity', { signal });
-  return { items: result.items ?? {}, pairs: result.pairs ?? {} };
-}
 
 export function sendOutfitFeedback(kind: OutfitFeedbackKind, garmentIds: string[], removedId?: string): void {
   const ids = [...new Set(garmentIds)].slice(0, MAX_IDS);

@@ -57,7 +57,7 @@ class MockImage {
   crossOrigin = ''
   private _src = ''
   onload: (() => void) | null = null
-  onerror: ((e: any) => void) | null = null
+  onerror: ((e: unknown) => void) | null = null
 
   get src() {
     return this._src

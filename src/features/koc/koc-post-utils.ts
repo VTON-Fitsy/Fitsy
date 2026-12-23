@@ -38,8 +38,6 @@ export const productStatusLabel: Record<ShopProductStatus, string> = {
   rejected: t('Bị từ chối'),
 }
 
-export const matchLabel: Record<KocMatchLevel, string> = { exact: t('Đúng sản phẩm'), similar: t('Món tương tự') }
-
 /** Loại món KOC chọn (không bắt buộc) để phòng thử thay đúng món khi người xem "Phối lại". */
 export const kocCategoryOptions: ReadonlyArray<{ id: GarmentCategory; label: string }> = [
   { id: 'tops', label: t('Áo') },

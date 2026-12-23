@@ -14,9 +14,6 @@ export const VIBE_OPTIONS: { id: Vibe; icon: string; label: Record<WardrobeLangu
   { id: 'traditional', icon: '🏮', label: { vi: 'Truyền thống', en: 'Traditional' } },
 ]
 
-/** Hoàn cảnh cũ (trước bộ luật mới) quy về tính chất gần nhất. */
-export const LEGACY_OCCASION_TO_VIBE = { casual: 'everyday', work: 'smart', party: 'elegant', sport: 'active' } as const satisfies Record<string, Vibe>
-
 /** Mặc định theo ngày: thứ 2 đến thứ 6 là Lịch sự, cuối tuần là Bình thường. */
 export function defaultVibe(date: Date): Vibe {
   const day = date.getDay()

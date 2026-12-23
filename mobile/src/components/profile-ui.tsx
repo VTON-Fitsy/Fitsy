@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { FitsyMark } from '@/components/fitsy-mark';
@@ -111,24 +111,6 @@ export function UnderlineTabs<T extends string>({ options, value, onChange }: { 
 }
 
 /** Hàng chip lọc cuộn ngang (Tất cả, Áo, Quần…). */
-export function FilterChips<T extends string>({ options, value, onChange }: { options: readonly { value: T; label: string }[]; value: T; onChange: (value: T) => void }) {
-  const colors = useColors();
-  const brand = useBrandColors();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm + 2 }}>
-    {options.map((option) => {
-      const active = option.value === value;
-      return <Pressable
-        key={option.value}
-        accessibilityRole="button"
-        accessibilityState={{ selected: active }}
-        onPress={() => onChange(option.value)}
-        style={{ paddingHorizontal: spacing.sm + 4, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: active ? brand.primary : 'transparent' }}>
-        <AppText variant="subhead" style={{ fontSize: 13, fontWeight: active ? '700' : '500', color: active ? colors.onBrand : colors.secondaryLabel }}>{option.label}</AppText>
-      </Pressable>;
-    })}
-  </ScrollView>;
-}
-
 export type GridItem = { key: string; path: string; title?: string };
 
 /**

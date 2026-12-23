@@ -201,7 +201,11 @@ export const needsLocalAttributes = (record: Pick<GarmentRecord, 'attributes' | 
     || (MATERIAL_CATEGORIES.includes(record.category) && attributes.material === undefined)
 }
 
+// Thư viện là gói tuỳ chọn, có thể không được cài nên không lấy kiểu từ nó.
+/* eslint-disable @typescript-eslint/no-explicit-any */
 type Loaded = { processor: any; vision: any; RawImage: any }
+type TransformersModule = any
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 const allPrompts = () => new Set(Object.values(SUBTYPE_LABELS).flat().concat(FIT_LABELS as never[], MATERIAL_LABELS as never[]).map((label) => promptOf(label.prompt)))
 
@@ -363,7 +367,7 @@ export class LocalAttributeModel {
       this.log(`Skip loading: RSS ${Math.round(process.memoryUsage().rss / 1048576)} MB is above the limit`)
       return null
     }
-    let lib: any
+    let lib: TransformersModule
     try {
       lib = await import(MODULE_NAME)
     } catch {

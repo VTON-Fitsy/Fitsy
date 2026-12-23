@@ -6,7 +6,7 @@ Tài liệu này chuyển đặc tả sản phẩm thành phạm vi kỹ thuật
 
 - Đăng ký, đăng nhập, quên và đặt lại mật khẩu.
 - Tủ đồ theo tài khoản: tải ảnh, tách nền, sửa tên/danh mục, ảnh trước/sau, xoá và xem lớn.
-- Tìm kiếm món đồ theo tên, lọc theo danh mục (`server/closet-search/`); hạn mức tủ đồ theo gói (Free 20, Plus 100, Pro 300, Max 1.000 món). Tủ mẫu 15 món (`/api/starter-closet`) đã có nhưng lối vào đang tạm ẩn sau `VITE_FEATURE_STARTER_CLOSET` / `EXPO_PUBLIC_FEATURE_STARTER_CLOSET`.
+- Tìm kiếm món đồ theo tên, lọc theo danh mục (`server/closet-search/`); hạn mức tủ đồ theo gói (Free 20, Plus 100, Pro 300, Max 1.000 món).
 - Chọn nhiều lớp trang phục, ảnh người mẫu, tạo và lưu kết quả thử đồ.
 - Bạn bè: tìm theo tên hoặc username, link/mã mời, lời mời, nhóm, chặn và báo cáo.
 - Bình chọn outfit riêng tư, thông báo, phân quyền outfit và thu hồi quyền khi huỷ kết bạn.

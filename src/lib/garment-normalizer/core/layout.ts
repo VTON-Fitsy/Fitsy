@@ -179,7 +179,7 @@ export function planGarmentPlacement(
 export function blitToCanvas(
   srcData: Uint8ClampedArray,
   srcWidth: number,
-  srcHeight: number,
+  _srcHeight: number,
   plan: PlacementPlan,
   canvasSize = 1024,
 ): { canvasData: Uint8ClampedArray; canvasMask: Uint8Array } {

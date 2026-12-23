@@ -66,10 +66,6 @@ type FittingRoomAppProps = {
   onGoToLanding?: () => void
 }
 
-const runViewTransition = (update: () => void) => {
-  update()
-}
-
 function PageFallback() {
   return (
     <div className="grid min-h-[45dvh] place-items-center" role="status" aria-live="polite">

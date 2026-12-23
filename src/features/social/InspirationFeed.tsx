@@ -61,7 +61,7 @@ export function InspirationFeed({ koc = false, onOpenPost, onOpenProfile, overri
       setError(cause instanceof Error ? cause.message : t('Không tải được bài cảm hứng.'))
       setStatus('error')
     })
-    // filterKey gom scope và hai danh sách thẻ.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- filterKey gom scope và hai danh sách thẻ
   }, [filterKey, reloadKey])
 
   const loadMore = async () => {

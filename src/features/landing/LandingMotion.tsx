@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 
 /** Máy có chuột/trackpad và người dùng không bật "Giảm chuyển động" thì mới chạy hiệu ứng theo con trỏ. */
 function usePointerMotionAllowed() {
@@ -47,51 +47,6 @@ export function ScrollProgress() {
         className="h-full origin-left bg-gradient-to-r from-[#8C6239] to-[#D4A86A]"
         style={{ transform: 'scaleX(0)', willChange: 'transform' }}
       />
-    </div>
-  )
-}
-
-/**
- * Thẻ có vệt sáng tím đi theo con trỏ và nghiêng nhẹ (tối đa ~5°) theo hướng chuột.
- * Trên cảm ứng hoặc khi giảm chuyển động thì chỉ còn hiệu ứng hover CSS thường.
- */
-export function SpotlightCard({ children, className = '' }: { children: ReactNode; className?: string }) {
-  const allowed = usePointerMotionAllowed()
-  const ref = useRef<HTMLDivElement>(null)
-
-  const onMove = (event: PointerEvent<HTMLDivElement>) => {
-    const el = ref.current
-    if (!el || !allowed) return
-    const rect = el.getBoundingClientRect()
-    const x = event.clientX - rect.left
-    const y = event.clientY - rect.top
-    el.style.setProperty('--mx', `${x}px`)
-    el.style.setProperty('--my', `${y}px`)
-    const tiltX = ((y / rect.height) - 0.5) * -8
-    const tiltY = ((x / rect.width) - 0.5) * 8
-    el.style.transform = `perspective(800px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) translateY(-4px)`
-  }
-  const onLeave = () => {
-    const el = ref.current
-    if (el) el.style.transform = ''
-  }
-
-  return (
-    <div
-      ref={ref}
-      onPointerMove={onMove}
-      onPointerLeave={onLeave}
-      className={`group relative h-full overflow-hidden transition-[transform,box-shadow,border-color] duration-200 ease-out ${className}`}
-      style={{ transformStyle: 'preserve-3d' } as CSSProperties}
-    >
-      {allowed && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
-          style={{ background: 'radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(110,75,242,0.14), transparent 70%)' }}
-        />
-      )}
-      <div className="relative flex h-full flex-col">{children}</div>
     </div>
   )
 }

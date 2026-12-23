@@ -2,7 +2,7 @@ import { AuthError } from '../auth/auth-service.js'
 import { GARMENT_CATEGORIES, type GarmentCategory } from '../garments/garment.js'
 import {
   KOC_LIMITS, KOC_OCCASION_TAGS, KOC_REPORT_NOTE_LIMIT, KOC_REPORT_REASONS, KOC_STYLE_TAGS, textLength,
-  type KocFeedQuery, type KocMatchLevel, type KocPostInput, type KocPostReview, type KocProductReview, type KocRemixRef, type KocReportReason,
+  type KocFeedQuery, type KocMatchLevel, type KocPostInput, type KocPostReview, type KocProductReview, type KocReportReason,
 } from './types.js'
 
 const STYLE_IDS = new Set<string>(KOC_STYLE_TAGS.map(tag => tag.id))
@@ -164,24 +164,4 @@ export const parseReportInput = (raw: unknown): { reason: KocReportReason; note:
 export const parseWishlistInput = (raw: unknown): { productId: string; sourcePostId: string | null } => {
   if (!isRecord(raw) || !isUuid(raw.productId)) throw new AuthError(404, 'Sản phẩm không còn bán.')
   return { productId: raw.productId.toLowerCase(), sourcePostId: isUuid(raw.sourcePostId) ? raw.sourcePostId.toLowerCase() : null }
-}
-
-const REMIX_INVALID = 'Món từ bài KOC không hợp lệ. Hãy tải lại bài.'
-
-/**
- * Món KOC gửi kèm yêu cầu tạo ảnh: cùng một bài, vị trí 0..19, bỏ trùng, sắp theo vị trí, tối đa 8 món.
- * Thiếu hoặc rỗng thì trả mảng rỗng.
- */
-export const parseRemixRefs = (raw: unknown): KocRemixRef[] => {
-  if (raw === undefined || raw === null) return []
-  if (!Array.isArray(raw)) throw invalid(REMIX_INVALID)
-  const refs = raw.map(item => {
-    const position = isRecord(item) && typeof item.position === 'number' && Number.isInteger(item.position) ? item.position : -1
-    if (!isRecord(item) || !isUuid(item.postId) || position < 0 || position >= KOC_LIMITS.items) throw invalid(REMIX_INVALID)
-    return { postId: item.postId.toLowerCase(), position }
-  })
-  if (new Set(refs.map(ref => ref.postId)).size > 1) throw invalid('Chỉ phối lại món từ một bài KOC mỗi lần.')
-  const unique = [...new Map(refs.map(ref => [ref.position, ref])).values()].sort((a, b) => a.position - b.position)
-  if (unique.length > REMIX_ITEMS_MAX) throw invalid(`Chọn tối đa ${REMIX_ITEMS_MAX} món từ bài KOC.`)
-  return unique
 }

@@ -85,8 +85,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
   const [backProcessed, setBackProcessed] = useState<Blob | null>(null)
   const [isRemoving, setIsRemoving] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [stepMessage, setStepMessage] = useState<string>('')
   const [isFluxRegenerated, setIsFluxRegenerated] = useState(false)
   // Thuộc tính AI của món vừa tách (gửi kèm khi lưu để bộ máy gợi ý dùng).
   const [aiAttributes, setAiAttributes] = useState<GarmentAttributes | null>(null)
@@ -230,8 +228,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     setBackFile(null)
     setFrontProcessed(null)
     setBackProcessed(null)
-    setProgress(0)
-    setStepMessage('')
     setIsFluxRegenerated(false)
     setAiAttributes(null)
     setAiNames(null)
@@ -336,7 +332,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     }
     setError(null)
     setIsRemoving(true)
-    setProgress(10)
     // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
     if (noCredits) {
       setError(extractPhotoCopy[language].noCredits)
@@ -363,7 +358,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     waitAbort.current = controller
     setError(null)
     setIsRemoving(true)
-    setProgress((value) => Math.max(value, 35))
     let aiResponse: AiExtractResponse | null = null
     try {
       aiResponse = await garmentApi.waitAiExtract(job.id, { signal: controller.signal, expectedUserId: userId })
@@ -390,7 +384,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       // Tách nền trên trình duyệt (chậm, chạy WASM) chỉ cần khi AI không trả được ảnh sản phẩm.
       const localForeground = async () => {
         try {
-          return await removeImageBackground(frontFile, (value) => setProgress(Math.round(75 + value * 0.1)))
+          return await removeImageBackground(frontFile)
         } catch (clientRemError) {
           console.warn('Client background removal error:', clientRemError)
           return frontFile as Blob
@@ -398,7 +392,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       }
 
       const aiItems: AiExtractedGarment[] = aiResponse?.items ?? []
-      const aiFailed = !aiResponse
       const skipped = aiResponse?.failed ?? []
       if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
         // Ảnh không có món đúng loại (vd. ảnh phòng, đồ của thú bông): báo rõ thay vì "chưa tạo được ảnh".
@@ -408,8 +401,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       } else if (skipped.length > 0) {
         setError(t('Chưa tạo được ảnh cho: {0}. Lượt của các món này đã được hoàn lại.', skipped.map((item) => item.name).join(', ')))
       }
-
-      setProgress(75)
 
       if (aiItems.length > 1) {
         const multiCards: ExtractedGarmentCard[] = []
@@ -502,9 +493,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
       }
 
       if (backFile) {
-        const rawBack = await removeImageBackground(backFile, (value) =>
-          setProgress(85 + Math.round(value * 0.1)),
-        )
+        const rawBack = await removeImageBackground(backFile)
         try {
           const normBack = await normalizeBlob(rawBack, {
             category: normalizerCategoryMap[category] ?? 'top',
@@ -515,9 +504,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           setBackProcessed(rawBack)
         }
       }
-
-      setProgress(100)
-      setStepMessage(aiFailed ? t('Lỗi') : t('Thành công'))
     } catch (processingError) {
       console.error(
         'Background removal failed:',

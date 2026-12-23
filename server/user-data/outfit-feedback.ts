@@ -26,7 +26,6 @@ export type AffinityProfile = {
 
 export const FEEDBACK_KEEP_DAYS = 120
 export const MAX_FEEDBACK_EVENTS = 1000
-export const MAX_FEEDBACK_ITEMS = 8
 const HALF_LIFE_DAYS = 30
 const DAY_MS = 86_400_000
 const MAX_ITEMS_OUT = 300

@@ -106,22 +106,13 @@ export const cropTransparentArea = async (blob: Blob): Promise<Blob> => {
 
 export async function removeImageBackground(
   file: File,
-  onProgress: (progress: number) => void,
   options: { cropTransparentArea?: boolean } = {},
 ): Promise<Blob> {
   const { removeBackground } = await import('@imgly/background-removal')
-  onProgress(2)
   const result = await removeBackground(file, {
     model: 'isnet_fp16',
     output: { format: 'image/webp', quality: 0.92, type: 'foreground' },
-    progress: (_key: string, current: number, total: number) => {
-      if (total > 0) onProgress(Math.min(95, Math.round((current / total) * 90)))
-    },
   })
-  onProgress(96)
-  const croppedResult = options.cropTransparentArea === false
-    ? result
-    : await cropTransparentArea(result).catch(() => result)
-  onProgress(100)
-  return croppedResult
+  if (options.cropTransparentArea === false) return result
+  return cropTransparentArea(result).catch(() => result)
 }

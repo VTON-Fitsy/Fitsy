@@ -58,6 +58,7 @@ export function UserProfileModal({ id, data, act, onClose, onZoom, onOpenKocPost
         setTab('outfits')
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chọn tab khi mở hồ sơ, không đổi tab mỗi lần làm mới
   }, [view?.person.id, view?.person.creator])
 
   useEffect(() => {

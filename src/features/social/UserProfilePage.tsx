@@ -105,6 +105,7 @@ export function UserProfilePage({
         setTab('outfits')
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chọn tab khi mở hồ sơ, không đổi tab mỗi lần làm mới
   }, [view?.person.id, view?.person.creator])
 
   const act = async (action: string, body: Record<string, unknown>) => {
