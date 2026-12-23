@@ -184,9 +184,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function GarmentStrip({ items }: { items: { item: Garment; note?: string }[] }) {
   return (
-    <div className="scrollbar-none flex gap-3 overflow-x-auto pb-1">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(92px,1fr))] gap-3">
       {items.map(({ item, note }) => (
-        <div key={item.id} className="w-24 shrink-0">
+        <div key={item.id} className="min-w-0">
           <div className="garment-well aspect-square overflow-hidden rounded-2xl">
             <img {...thumbnailProps(item.frontProcessedUrl || item.frontOriginalUrl)} alt={item.name} loading="lazy" className="h-full w-full object-contain p-2" />
           </div>
