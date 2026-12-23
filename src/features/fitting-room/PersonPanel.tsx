@@ -382,7 +382,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
           )}
         </button>
         <p className="mt-2 text-center text-xs leading-4 text-ink/65 font-medium">
-          {!hasCredits ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.') : !personImage ? t('Cần tải ảnh toàn thân trước.') : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.') : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.') : ''}
+          {isGenerating ? '' : !hasCredits ? t('Cần đăng ký thêm để tiếp tục tạo ảnh.') : !personImage ? t('Cần tải ảnh toàn thân trước.') : !privacyConsent ? t('Cần tích chọn xác nhận quyền riêng tư.') : selectedCount === 0 ? t('Cần chọn ít nhất 1 món đồ trong tủ đồ.') : ''}
         </p>
       </div>
 

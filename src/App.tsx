@@ -121,7 +121,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   // Hidden until the server confirms the feature is configured (DECART_API_KEY).
   const [livePreviewEnabled, setLivePreviewEnabled] = useState(false)
   const entitlements = plan.snapshot?.current.entitlements ?? FREE_ENTITLEMENTS
-  const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits', entitlements.savedOutfits)
+  const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits', entitlements.savedOutfits, user.id)
   useSelectionPersistence(user.id)
   // Đồ trong tủ cộng món tạm từ bài KOC (khay "Từ bài KOC").
   const sampleLook = useFittingRoomStore((state) => state.sampleLook)

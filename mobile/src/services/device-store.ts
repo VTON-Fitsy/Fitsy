@@ -3,6 +3,7 @@ import { cacheStorage } from '@/services/cache-storage';
 import type { RecommendationResponse } from '@/types/api';
 import { parseWardrobePageSize, type WardrobePageSize } from '../../../src/shared/wardrobe/pagination';
 import { isSampleLookId } from '../../../src/shared/sample-closet/catalog';
+import { parsePendingGeneration, type PendingGeneration } from '../../../src/shared/pending-generation';
 import { t } from '@/i18n';
 
 /** Lưu nhỏ trên máy (SecureStore trên native, localStorage trên web). */
@@ -48,6 +49,20 @@ export async function markPendingExtract(userId: string, baseTotal: number, kind
 
 export async function clearPendingExtract(userId: string) {
   await authStorage.removeItem(pendingExtractKey(userId)).catch(() => undefined);
+}
+
+const pendingGenerationKey = (userId: string) => 'fitsy.pending-generation.' + userId;
+
+export async function readPendingGeneration(userId: string): Promise<PendingGeneration | null> {
+  return parsePendingGeneration(await authStorage.getItem(pendingGenerationKey(userId)).catch(() => null));
+}
+
+export async function writePendingGeneration(userId: string, value: PendingGeneration) {
+  await authStorage.setItem(pendingGenerationKey(userId), JSON.stringify(value)).catch(() => undefined);
+}
+
+export async function clearPendingGeneration(userId: string) {
+  await authStorage.removeItem(pendingGenerationKey(userId)).catch(() => undefined);
 }
 
 /** Món đang chọn ở phòng thử (đồ trong tủ và món từ bài KOC), nhớ theo tài khoản để mở lại app không mất. */

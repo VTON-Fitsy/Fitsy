@@ -10,6 +10,7 @@ vi.mock('../../services/try-on-api', () => ({
     listOutfits: vi.fn(),
     getCredits: vi.fn(),
     generateAngle: vi.fn(),
+    resumeGeneration: vi.fn(),
     deleteOutfit: vi.fn(),
   },
 }))
@@ -17,6 +18,7 @@ vi.mock('../../services/try-on-api', () => ({
 describe('useTryOnGeneration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    window.localStorage.clear()
     useFittingRoomStore.setState({
       outfit: { tops: 'shirt-1', outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
       privacyConsent: true,
@@ -44,13 +46,13 @@ describe('useTryOnGeneration', () => {
 
     await act(async () => result.current.generateAll())
     expect(tryOnApi.generateAngle).toHaveBeenCalledTimes(1)
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, undefined, expect.any(Function))
     expect(result.current.states.back.status).toBe('idle')
     expect(result.current.creditStatus?.remaining).toBe(9)
 
     await act(async () => result.current.regenerate('back'))
     expect(tryOnApi.generateAngle).toHaveBeenCalledTimes(2)
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, undefined, expect.any(Function))
   })
 
   it('gửi cờ preservePose độc lập cho ảnh trước và ảnh sau', async () => {
@@ -62,10 +64,10 @@ describe('useTryOnGeneration', () => {
     await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
 
     await act(async () => result.current.generateAll())
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], false, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], false, true, undefined, expect.any(Function))
 
     await act(async () => result.current.regenerate('back'))
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, undefined, expect.any(Function))
   })
 
   it('gửi kèm món từ bài KOC (sắp theo vị trí) và cờ ghi nguồn cảm hứng', async () => {
@@ -81,10 +83,10 @@ describe('useTryOnGeneration', () => {
 
     const remix = { kocItems: [{ postId: 'post-1', position: 1 }, { postId: 'post-1', position: 4 }], creditInspiration: false }
     await act(async () => result.current.generateAll())
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, remix)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', ['shirt-1'], true, true, remix, expect.any(Function))
 
     await act(async () => result.current.regenerate('back'))
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, remix)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['shirt-1'], true, true, remix, expect.any(Function))
   })
 
   it('tạo được ảnh chỉ với món từ bài KOC khi chưa chọn đồ trong tủ', async () => {
@@ -105,7 +107,7 @@ describe('useTryOnGeneration', () => {
     expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('front', [], true, true, {
       kocItems: [{ postId: 'post-1', position: 0 }],
       creditInspiration: true,
-    })
+    }, expect.any(Function))
   })
 
   it('không gửi gì khi không có món nào', async () => {
@@ -149,7 +151,7 @@ describe('useTryOnGeneration', () => {
 
     expect(useFittingRoomStore.getState().outfit).toMatchObject({ onepiece: 'kimono-1', shoes: 'sandal-1' })
     await act(async () => result.current.regenerate('back'))
-    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['kimono-1', 'sandal-1'], true, true)
+    expect(tryOnApi.generateAngle).toHaveBeenLastCalledWith('back', ['kimono-1', 'sandal-1'], true, true, undefined, expect.any(Function))
   })
 
   it('tải lại trang thì chọn lại các món của bộ góc trước sau khi tủ đồ tải xong, nếu chưa chọn món nào', async () => {
@@ -179,5 +181,56 @@ describe('useTryOnGeneration', () => {
     await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(useFittingRoomStore.getState().outfit).toMatchObject({ tops: 'shirt-1', onepiece: null })
+  })
+
+  describe('lượt đang tạo khi tải lại trang', () => {
+    const storageKey = 'fitsy:pending-generation:user-1:v1'
+    const oldFront = { angle: 'front' as const, imageUrl: '/old-front.png', createdAt: '2026-01-01T00:00:00.000Z' }
+    const generated = { angle: 'front' as const, imageUrl: '/new-front.png', createdAt: '2026-01-02T00:00:00.000Z', credits: { remaining: 8, limit: 10, unlimited: false } }
+
+    it('lưu mã lượt và lúc bắt đầu trong khi tạo, xong thì xoá', async () => {
+      let finish = () => {}
+      vi.mocked(tryOnApi.generateAngle).mockImplementation((_angle, _ids, _pose, _consent, _remix, onKey) => {
+        onKey?.('key-12345')
+        return new Promise((resolve) => { finish = () => resolve(generated) })
+      })
+      const { result } = renderHook(() => useTryOnGeneration(true, 10, 'user-1'))
+      await waitFor(() => expect(tryOnApi.listOutfits).toHaveBeenCalledOnce())
+
+      let running = Promise.resolve()
+      act(() => { running = result.current.generateAll() })
+      const stored = JSON.parse(window.localStorage.getItem(storageKey) ?? 'null')
+      expect(stored).toMatchObject({ key: 'key-12345', angle: 'front' })
+      expect(result.current.states.front).toMatchObject({ status: 'loading', startedAt: stored.startedAt })
+
+      await act(async () => { finish(); await running })
+      expect(window.localStorage.getItem(storageKey)).toBeNull()
+    })
+
+    it('hiện tiếp vòng số từ lúc bắt đầu cũ, không để kết quả cũ đè lên, rồi nhận ảnh mới', async () => {
+      const pending = { key: 'key-12345', angle: 'front', startedAt: Date.now() - 20_000 }
+      window.localStorage.setItem(storageKey, JSON.stringify(pending))
+      let finish = () => {}
+      vi.mocked(tryOnApi.resumeGeneration).mockReturnValue(new Promise((resolve) => { finish = () => resolve(generated) }))
+      vi.mocked(tryOnApi.listResults).mockResolvedValue([oldFront])
+
+      const { result } = renderHook(() => useTryOnGeneration(true, 10, 'user-1'))
+      expect(result.current.states.front).toMatchObject({ status: 'loading', startedAt: pending.startedAt })
+      await waitFor(() => expect(result.current.isHistoryLoading).toBe(false))
+      expect(result.current.states.front.status).toBe('loading')
+
+      await act(async () => finish())
+      expect(result.current.states.front).toMatchObject({ status: 'success', result: { imageUrl: '/new-front.png' } })
+      expect(result.current.creditStatus?.remaining).toBe(8)
+      expect(window.localStorage.getItem(storageKey)).toBeNull()
+      expect(tryOnApi.generateAngle).not.toHaveBeenCalled()
+    })
+
+    it('bỏ qua lượt đã quá hạn', () => {
+      window.localStorage.setItem(storageKey, JSON.stringify({ key: 'key-12345', angle: 'front', startedAt: Date.now() - 60 * 60_000 }))
+      const { result } = renderHook(() => useTryOnGeneration(true, 10, 'user-1'))
+      expect(result.current.states.front.status).toBe('idle')
+      expect(tryOnApi.resumeGeneration).not.toHaveBeenCalled()
+    })
   })
 })

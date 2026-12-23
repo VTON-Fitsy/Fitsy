@@ -8,6 +8,8 @@ import { buildDotMatrixGrid, MATRIX_COLS } from '../../../src/shared/dot-matrix-
 import { t } from '@/i18n';
 
 type DotMatrixRingLoaderProps = {
+  /** Lúc bắt đầu tạo ảnh (ms), để mở lại màn vẫn đếm tiếp. */
+  startedAt: number;
   accessibilityLabel?: string;
 };
 
@@ -16,22 +18,21 @@ const CENTER = RING_SIZE / 2;
 const RADIUS = 76;
 const RING_DOTS = 48;
 
+const progressSince = (startedAt: number) => {
+  const elapsedSec = Math.max(0, (Date.now() - startedAt) / 1000);
+  return Math.min(95, Math.max(1, 1 + 94 * (1 - Math.exp(-elapsedSec / 16))));
+};
+
 /**
  * Khung loading vòng chấm phát sáng + ma trận điểm ở giữa cho Mobile, mô phỏng hiệu ứng Cairn.
  */
-export function DotMatrixRingLoader({ accessibilityLabel = t('Đang tạo outfit') }: DotMatrixRingLoaderProps) {
-  const [progress, setProgress] = useState(1);
+export function DotMatrixRingLoader({ startedAt, accessibilityLabel = t('Đang tạo outfit') }: DotMatrixRingLoaderProps) {
+  const [progress, setProgress] = useState(() => progressSince(startedAt));
 
   useEffect(() => {
-    const startedAt = Date.now();
-    const timer = setInterval(() => {
-      const elapsedSec = (Date.now() - startedAt) / 1000;
-      const next = Math.min(95, Math.max(1, 1 + 94 * (1 - Math.exp(-elapsedSec / 16))));
-      setProgress(next);
-    }, 80);
-
+    const timer = setInterval(() => setProgress(progressSince(startedAt)), 80);
     return () => clearInterval(timer);
-  }, []);
+  }, [startedAt]);
 
   const percent = Math.round(progress);
   const matrix = useMemo(() => buildDotMatrixGrid(percent, false), [percent]);

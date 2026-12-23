@@ -3,6 +3,7 @@ import { applyOutfitCustomizations, removeOutfitCustomization } from './outfit-c
 import type { CreditStatus, GeneratedTryOnResult, SavedOutfit, TryOnAngle, TryOnResult } from '../types/fitting-room'
 import { apiFetch, shareInflight } from './api-client'
 import { t, tServer } from '../i18n'
+import { waitForGenerationReceipt, type PendingGeneration } from '../shared/pending-generation'
 
 /** Chọn quá số món của gói hiện tại (gói vừa đổi mà trang còn giữ thông tin cũ): kèm giới hạn đúng từ máy chủ. */
 export class SelectionLimitError extends Error {
@@ -24,6 +25,7 @@ const generationRequests = new Map<string, Promise<GeneratedTryOnResult>>()
  * hoặc một "Bộ phối sẵn" của Tủ đồ mẫu.
  */
 export type GenerationRemix = { kocItems: KocRemixRef[]; creditInspiration: boolean; sampleLookId?: string }
+const resumedRequests = new Map<string, Promise<GeneratedTryOnResult>>()
 type GenerationReceipt = { status: number | null; body?: GeneratedTryOnResult & { message?: string } }
 
 async function readGenerationReceipt(key: string): Promise<GenerationReceipt | null> {
@@ -38,6 +40,23 @@ async function readGenerationReceipt(key: string): Promise<GenerationReceipt | n
   }
   return null
 }
+
+/** Không đọc được (mất mạng, máy chủ khởi động lại) thì coi như còn chờ để hỏi lại. */
+async function readReceiptOnce(key: string): Promise<GenerationReceipt | 'pending' | 'missing'> {
+  try {
+    const response = await apiFetch('/api/generations/receipt', {
+      headers: { 'Idempotency-Key': key }, cache: 'no-store', signal: AbortSignal.timeout(10_000),
+    })
+    if ([400, 401, 403, 404].includes(response.status)) return 'missing'
+    if (response.status !== 200) return 'pending'
+    const receipt = await response.json() as GenerationReceipt
+    return receipt.status !== null && receipt.body ? receipt : 'pending'
+  } catch {
+    return 'pending'
+  }
+}
+
+const unconfirmedError = () => new Error(t('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.'))
 
 const invalidateOutfits = () => {
   outfitsEpoch += 1
@@ -74,7 +93,7 @@ export const tryOnApi = {
     return response.json() as Promise<CreditStatus>
   }),
 
-  async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, remix?: GenerationRemix): Promise<GeneratedTryOnResult> {
+  async generateAngle(angle: TryOnAngle, garmentIds: string[], preservePose = true, privacyConfirmed = false, remix?: GenerationRemix, onKey?: (key: string) => void): Promise<GeneratedTryOnResult> {
     const kocBody = remix?.kocItems.length ? { kocItems: remix.kocItems, creditInspiration: remix.creditInspiration } : null
     const remixBody = remix?.sampleLookId ? { ...kocBody, sampleLookId: remix.sampleLookId } : kocBody
     const fingerprint = JSON.stringify([angle, garmentIds, preservePose, privacyConfirmed, remixBody])
@@ -83,6 +102,7 @@ export const tryOnApi = {
     const key = generationKeys.get(fingerprint) ?? (crypto.randomUUID?.()
       ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join(''))
     generationKeys.set(fingerprint, key)
+    onKey?.(key)
     const epoch = outfitsEpoch
     const run = async () => {
       try {
@@ -111,7 +131,7 @@ export const tryOnApi = {
       }
       const receipt = await readGenerationReceipt(key)
       if (receipt?.status == null || !receipt.body) {
-        throw new Error(t('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.'))
+        throw unconfirmedError()
       }
       generationKeys.delete(fingerprint)
       if (receipt.status >= 300) throw new Error(tServer(receipt.body.message) ?? t('Không thể tạo ảnh.'))
@@ -122,6 +142,22 @@ export const tryOnApi = {
     generationRequests.set(fingerprint, request)
     try { return await request }
     finally { if (generationRequests.get(fingerprint) === request) generationRequests.delete(fingerprint) }
+  },
+
+  /** Chờ tiếp kết quả của lượt đang tạo từ trước khi tải lại trang; không gửi yêu cầu tạo mới nên không trừ thêm lượt. */
+  resumeGeneration(pending: PendingGeneration): Promise<GeneratedTryOnResult> {
+    const running = resumedRequests.get(pending.key)
+    if (running) return running
+    const run = async () => {
+      const receipt = await waitForGenerationReceipt(pending.startedAt, () => readReceiptOnce(pending.key))
+      if (receipt?.status == null || !receipt.body) throw unconfirmedError()
+      if (receipt.status >= 300) throw new Error(tServer(receipt.body.message) ?? t('Không thể tạo ảnh.'))
+      invalidateOutfits()
+      return receipt.body
+    }
+    const request = run().finally(() => resumedRequests.delete(pending.key))
+    resumedRequests.set(pending.key, request)
+    return request
   },
 
   async listOutfits(options?: { force?: boolean }): Promise<SavedOutfit[]> {

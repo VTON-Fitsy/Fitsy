@@ -27,13 +27,14 @@ import { router, useFocusEffect } from 'expo-router';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useAuth } from '@/providers/auth-provider';
 import { ApiError, apiRequest, protectedImageSource } from '@/services/api-client';
-import { generateTryOn } from '@/services/generation-api';
+import { generateTryOn, resumeTryOn } from '@/services/generation-api';
 import { fetchKocPost, kocKeys, kocPostHref } from '@/services/koc-api';
 import { imageUploadFile, shrinkForUpload } from '@/services/image-upload';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import { categoryNames } from '@/screens/wardrobe';
 import { PersonImageHistoryStrip } from '@/components/person-image-history';
-import { readTryOnSelection, writeTryOnSelection, type TryOnSelection } from '@/services/device-store';
+import { clearPendingGeneration, readPendingGeneration, readTryOnSelection, writePendingGeneration, writeTryOnSelection, type TryOnSelection } from '@/services/device-store';
+import type { PendingGeneration } from '../../../../src/shared/pending-generation';
 import { isSampleLookId, sampleLookImagePath } from '../../../../src/shared/sample-closet/catalog';
 import type { Garment, GarmentCategory, KocFeedItem, KocFeedProduct, LivePreviewStatus, PageResponse, PersonImage, PersonImageHistory, PersonImageHistoryItem, PlanSnapshot, SavedOutfit, TryOnResult } from '@/types/api';
 import { featureFlagsKey, useFeatureFlags } from '@/hooks/use-feature-flags';
@@ -376,10 +377,19 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       setNotice({ tone: 'success', text: t('Đã xoá ảnh khỏi lịch sử.') });
     },
   });
+  // Lượt còn dở từ trước khi app bị tắt; khác null thì `generate` chờ tiếp lượt đó thay vì tạo mới.
+  const [resumed, setResumed] = useState<PendingGeneration | null>(null);
+  const resumeRef = useRef<PendingGeneration | null>(null);
+  const generatingRef = useRef(false);
   const generate = useMutation({
     // Không tự gửi lại ở tầng react-query: mỗi lần thử lại phải dùng đúng Idempotency-Key của generateTryOn.
     retry: false,
-    mutationFn: (angle: 'front' | 'back') => generateTryOn(angle,
+    mutationFn: (angle: 'front' | 'back') => {
+      const pending = resumeRef.current;
+      resumeRef.current = null;
+      if (pending) return resumeTryOn(pending);
+      const startedAt = Date.now();
+      return generateTryOn(angle,
       {
         garmentIds: selectedGarmentIds,
         privacyConfirmed: privacyConsent,
@@ -396,7 +406,9 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         userId: session?.user.id ?? '',
         personImage: person.data?.item?.imageUrl ?? '',
         frontReference: angle === 'back' ? results.data?.items.find((item) => item.angle === 'front')?.imageUrl ?? '' : '',
-      }),
+      }, (key) => { if (userId) void writePendingGeneration(userId, { key, angle, startedAt }); });
+    },
+    onSettled: () => { if (userId) void clearPendingGeneration(userId); },
     onError: (error) => {
       // Gói đã đổi (vd. hạ gói) mà app còn giữ giới hạn cũ: tải lại gói để bộ đếm và bước chọn đồ đúng giới hạn mới.
       if (error instanceof ApiError && error.code === 'selection_limit') void queryClient.invalidateQueries({ queryKey: ['plans'] });
@@ -430,6 +442,20 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       setNotice({ tone: 'success', text: item.angle === 'front' ? t('Đã tạo và lưu góc trước outfit.') : t('Đã bổ sung góc sau cho outfit.') });
     },
   });
+  // Mở lại app giữa lúc đang tạo: đếm tiếp và nhận kết quả. Chờ tải xong kết quả cũ để nó không đè lên kết quả mới.
+  const resumeCheckedRef = useRef(false);
+  const resultsLoaded = Boolean(results.data);
+  const { mutate: runGenerate } = generate;
+  useEffect(() => {
+    if (resumeCheckedRef.current || !userId || !resultsLoaded) return;
+    resumeCheckedRef.current = true;
+    void readPendingGeneration(userId).then((pending) => {
+      if (!pending || generatingRef.current) return;
+      resumeRef.current = pending;
+      setResumed(pending);
+      runGenerate(pending.angle);
+    });
+  }, [userId, resultsLoaded, runGenerate]);
   // Lắc máy để phối ngẫu nhiên từ tủ đồ (chỉ khi phòng thử đang hiện).
   const shakeMax = plans.data?.current.entitlements.selectedGarments ?? 8;
   useShake(active && focused && garmentItems.length >= 2 && !generate.isPending, () => void (async () => {
@@ -611,7 +637,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       setNotice({ tone: 'info', text: t('Mục Outfit đã đầy ({0} bộ theo gói). Xoá bớt outfit cũ hoặc nâng gói để tạo thêm.', outfitLimit) });
       return;
     }
-    setNotice(null); upload.reset(); deletePerson.reset(); resetPersonHistory(); generate.mutate(angle);
+    setNotice(null); upload.reset(); deletePerson.reset(); resetPersonHistory(); setResumed(null); generatingRef.current = true; generate.mutate(angle);
   };
 
   const personItem = person.data!.item;
@@ -709,7 +735,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
                   } })
                 : router.push({ pathname: '/image-viewer', params: { uri, title: t('Ảnh toàn thân') } })}
               overlay={generate.isPending
-                ? <DotMatrixRingLoader key={generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? t('Đang tạo góc sau') : t('Đang tạo outfit')}/>
+                ? <DotMatrixRingLoader key={generate.submittedAt} startedAt={resumed?.startedAt ?? generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? t('Đang tạo góc sau') : t('Đang tạo outfit')}/>
                 : revealFrom ? <RevealOverlay key={revealFrom} from={revealFrom} onDone={clearReveal}/> : null}
             />
           : <Pressable accessibilityRole="button" accessibilityLabel={t('Thêm ảnh toàn thân')} onPress={startUpload} disabled={upload.isPending} style={({ pressed }) => ({ width: '100%', aspectRatio: 3 / 5, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>

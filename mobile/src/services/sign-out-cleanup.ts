@@ -8,6 +8,7 @@ import {
   clearLocalSavedLooks,
   clearLocalWornLog,
   clearPendingExtract,
+  clearPendingGeneration,
   clearTryOnSelection,
   clearWardrobePageSize,
   clearWeatherCity,
@@ -41,7 +42,7 @@ export async function clearDeviceDataOnSignOut(userId: string | undefined) {
     clearLocalWornLog(),
     clearLocalSavedLooks(),
   ];
-  if (userId) tasks.push(clearLastRecommendations(userId), clearPendingExtract(userId), clearTryOnSelection(userId), forgetRole(userId), clearPublishing(userId));
+  if (userId) tasks.push(clearLastRecommendations(userId), clearPendingExtract(userId), clearPendingGeneration(userId), clearTryOnSelection(userId), forgetRole(userId), clearPublishing(userId));
   if (Platform.OS !== 'web') {
     tasks.push(Promise.resolve().then(clearExportFiles));
     if (userId) tasks.push(Promise.resolve().then(() => clearWardrobePhotos(userId)));

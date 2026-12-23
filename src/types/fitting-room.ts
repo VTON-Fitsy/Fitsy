@@ -125,6 +125,8 @@ export type AngleGenerationState = {
   error: string | null
   /** Lỗi do đã đầy số outfit được lưu: giao diện dẫn tới Bộ đồ của tôi thay vì nút Thử lại. */
   limitReached?: boolean
+  /** Lúc bắt đầu tạo (ms), để vòng số đếm tiếp khi chuyển trang hay tải lại trang. */
+  startedAt?: number
 }
 
 export const garmentCategoryLabels: Record<GarmentCategory, string> = {
