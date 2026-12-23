@@ -94,7 +94,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `VILAO_TRYON_MODEL` | trống (mọi gói dùng `IMAGE_PROVIDER`) | Cùng `VILAO_API_KEY`: thử đồ của gói Free và admin gọi Vilao, vd. `dw/xai/grok-imagine-image~r2`. Model phải sửa được ảnh và nhận 2 ảnh tham chiếu. Gói trả phí vẫn dùng `IMAGE_PROVIDER` |
 | `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
 | `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
-| `PHOTO_CHECK_MAX_RSS_MB` | `300` | Tìm mặt người trong ảnh toàn thân bằng YuNet chạy trên máy chủ, chỉ cảnh báo chứ không chặn. Bỏ qua khi RSS vượt ngưỡng; `0` để tắt |
+| `PHOTO_CHECK_MAX_MEMORY_MB` | `340` | Tìm mặt người trong ảnh toàn thân bằng YuNet chạy trên máy chủ, chỉ cảnh báo chứ không chặn. Bỏ qua khi máy chủ đang dùng quá ngưỡng RAM này; `0` để tắt |
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |
 | `OPENROUTER_IMAGE_ASPECT_RATIO` | `match` | Tỷ lệ ảnh thử đồ: `match` theo tỉ lệ ảnh người (dọc từ 1:2 tới 1:1), hoặc tỉ lệ cố định như `4:5` |
 | `OPENROUTER_TIMEOUT_MS` | `120000` | Timeout mỗi request OpenRouter |
