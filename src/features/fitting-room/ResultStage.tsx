@@ -283,7 +283,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                 className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-black/[0.06] bg-white/85 p-1.5 pr-3 text-xs font-bold text-ink shadow-2xs backdrop-blur-sm transition-transform hover:-translate-y-0.5 dark:border-white/10 dark:bg-white/[0.06]"
               >
                 <div className="relative size-9 overflow-hidden rounded-xl bg-[#f4f2ec] p-0.5 dark:bg-white/[0.08]">
-                  <img src={thumbnailUrl(garment.frontProcessedUrl, 160)} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
+                  <img src={thumbnailUrl(garment.frontProcessedUrl, 320)} alt="" loading="lazy" decoding="async" className="size-full object-contain" />
                   <span className="absolute bottom-0 right-0 rounded-tl-md bg-black/60 px-1 font-mono text-[10px] font-bold text-white">
                     {idx + 1}
                   </span>

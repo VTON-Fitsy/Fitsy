@@ -54,6 +54,8 @@ export function imageUploadFile(asset: ImagePickerAsset, fallbackName: string): 
 const MAX_UPLOAD_EDGE = 2048;
 /** Ảnh tách đồ: máy chủ chỉ dùng tới cạnh dài 1536 px (server/garments/router.ts), gửi to hơn chỉ tốn mạng. */
 export const EXTRACT_UPLOAD_EDGE = 1536;
+/** Kiểm tra ảnh trùng: máy chủ chỉ lấy vân ảnh 72×64. */
+export const DUPLICATE_CHECK_EDGE = 512;
 
 /** Định dạng đã khai báo của ảnh (mime, rồi tới đuôi tệp); '' khi không rõ. */
 const declaredMimeType = (asset: ImagePickerAsset) => {

@@ -1,3 +1,4 @@
+import { shrinkPhoto } from '../lib/shrink-photo'
 import type {
   KocFeedPage,
   KocFeedPost,
@@ -58,7 +59,7 @@ export const kocApi = {
   /** Tạo bản nháp: ảnh gửi ở trường 'images', phần còn lại là JSON ở trường 'data'. */
   async createPost(images: File[], input: KocPostInput): Promise<KocPost> {
     const form = new FormData()
-    images.forEach((file) => form.append('images', file))
+    for (const file of images) form.append('images', await shrinkPhoto(file))
     form.set('data', JSON.stringify(input))
     return readJson(await apiFetch('/api/koc/posts', { method: 'POST', body: form }), t('Không lưu được bài.'))
   },

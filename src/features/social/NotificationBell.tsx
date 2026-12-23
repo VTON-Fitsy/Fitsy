@@ -51,8 +51,7 @@ export function NotificationBell() {
   const load = async (showLoading = false) => {
     if (showLoading) setIsLoading(true)
     try {
-      const data = await socialApi.snapshot()
-      setNotifications(data.notifications)
+      setNotifications(await socialApi.notifications())
       setError('')
     } catch {
       setError(t('Không thể tải thông báo.'))
@@ -107,7 +106,7 @@ export function NotificationBell() {
     if (!notification.read) {
       setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, read: true } : item))
       try {
-        await socialApi.act('notification-read', { id: notification.id })
+        await socialApi.updateNotifications('notification-read', notification.id)
       } catch {
         // Navigation still succeeds; a later refresh restores server state if needed.
       }
@@ -129,7 +128,7 @@ export function NotificationBell() {
     const previous = allNotifications
     setNotifications((current) => current.map((item) => ({ ...item, read: true })))
     try {
-      await socialApi.act('notification-read', {})
+      await socialApi.updateNotifications('notification-read')
     } catch {
       setNotifications(previous)
       setError(t('Không thể đánh dấu đã đọc.'))
@@ -141,7 +140,7 @@ export function NotificationBell() {
     const previous = allNotifications
     setNotifications((current) => id ? current.filter((item) => item.id !== id) : [])
     try {
-      await socialApi.act('notification-delete', id ? { id } : {})
+      await socialApi.updateNotifications('notification-delete', id)
       setError('')
     } catch {
       setNotifications(previous)

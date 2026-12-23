@@ -67,7 +67,7 @@ import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
 import { ExcelPaymentLedger } from './billing/excel-payment-ledger.js'
 import { configureSharp } from './storage/sharp-config.js'
-import { withThumbnailWarmup } from './storage/thumbnails.js'
+import { ThumbnailService, withThumbnailWarmup } from './storage/thumbnails.js'
 
 configureSharp()
 
@@ -179,7 +179,8 @@ if (imageStorageBackend === 'r2') {
 } else {
   throw new Error(`IMAGE_STORAGE="${imageStorageBackend}" không được hỗ trợ.`)
 }
-imageStorage = withThumbnailWarmup(imageStorage)
+const thumbnails = new ThumbnailService(imageStorage)
+imageStorage = withThumbnailWarmup(imageStorage, thumbnails)
 
 if (authBackend === 'supabase') {
   // Supabase accounts live in PostgreSQL `profiles`; the SQLite stores only know local
@@ -358,6 +359,7 @@ const app = createApp(
   kocService,
   featureFlags,
   photoCheck,
+  thumbnails,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined

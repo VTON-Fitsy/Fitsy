@@ -41,7 +41,7 @@ export function PickBar({ picked, max, note, accessToken, onRemove, onCancel, on
     </AppText>
     {picked.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.xs, paddingTop: 6 }}>
       {picked.map((item) => <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={t('Bỏ chọn {0}', item.name)} hitSlop={4} onPress={() => onRemove(item)}>
-        <Image source={protectedImageSource(item.frontProcessedUrl || item.frontOriginalUrl, accessToken, 160)} style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="contain"/>
+        <Image source={protectedImageSource(item.frontProcessedUrl || item.frontOriginalUrl, accessToken, 320)} style={{ width: 48, height: 48, borderRadius: radius.md, backgroundColor: colors.groupedBackground }} contentFit="contain"/>
         <View style={{ position: 'absolute', top: -5, right: -5, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: brand.primary }}>
           <AppIcon name="close" size={10} color={colors.onBrand}/>
         </View>

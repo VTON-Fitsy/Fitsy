@@ -169,6 +169,24 @@ describe('HTTP API', () => {
     expect(await check(await stripes(false))).toEqual([])
   })
 
+  it('stores one image when both garment slots receive the same file', async () => {
+    const image = await stripes(true)
+    const save = async (processed: Buffer) => {
+      const form = new FormData()
+      form.set('name', 'Áo')
+      form.set('category', 'tops')
+      form.set('frontOriginal', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'front.png')
+      form.set('frontProcessed', new Blob([new Uint8Array(processed)], { type: 'image/png' }), 'removed.png')
+      const response = await fetch(`${baseUrl}/api/garments`, { method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: form })
+      expect(response.status).toBe(201)
+      return await response.json() as { frontOriginalUrl: string; frontProcessedUrl: string }
+    }
+    const shared = await save(image)
+    expect(shared.frontProcessedUrl).toBe(shared.frontOriginalUrl)
+    const separate = await save(await stripes(false))
+    expect(separate.frontProcessedUrl).not.toBe(separate.frontOriginalUrl)
+  })
+
   it('deletes several garments at once and skips ids that are not the caller’s', async () => {
     const first = await addGarment('Áo 1', await stripes(true))
     const second = await addGarment('Áo 2', await stripes(false))

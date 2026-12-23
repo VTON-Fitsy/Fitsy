@@ -1,4 +1,4 @@
-/** Máy chủ thu về cạnh dài 1600 px, gửi to hơn chỉ tốn mạng. */
+/** Máy chủ lưu ảnh cạnh dài tối đa 2048 px, gửi to hơn chỉ tốn mạng. */
 const MAX_EDGE = 2048
 const SMALL_ENOUGH_BYTES = 1_500_000
 
@@ -17,8 +17,8 @@ export async function shrinkPhoto(file: File): Promise<File> {
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       const encode = (type: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.9))
       let blob = await encode('image/webp')
-      // Safari không ghi được WebP. PNG có thể trong suốt nên không đổi sang JPEG.
-      if (blob?.type !== 'image/webp') blob = file.type === 'image/png' ? null : await encode('image/jpeg')
+      // Safari không ghi được WebP. PNG và WebP có thể trong suốt nên không đổi sang JPEG.
+      if (blob?.type !== 'image/webp') blob = file.type === 'image/jpeg' ? await encode('image/jpeg') : null
       if (!blob || blob.size >= file.size) return file
       const extension = blob.type === 'image/webp' ? '.webp' : '.jpg'
       return new File([blob], file.name.replace(/\.[^.]*$/, '') + extension, { type: blob.type })

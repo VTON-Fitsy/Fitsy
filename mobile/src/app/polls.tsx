@@ -421,7 +421,7 @@ function ResultCard({ poll, serverNow, clockOffset, owner = false, focused = fal
           const mine = poll.myVote === outfit.id;
           return <View key={outfit.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, zIndex: leading ? 1 : 0 }}>
             <Celebrate trigger={leading && (!poll.winnerId || poll.winnerId === outfit.id) ? celebration : 0} reach={60} delay={250}>
-              <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 160)} style={{ width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
+              <Image source={protectedImageSource(outfit.frontImageUrl, session?.access_token, 320)} style={{ width: 44, height: 55, borderRadius: radius.sm, backgroundColor: colors.groupedBackground }} contentFit="cover"/>
             </Celebrate>
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>

@@ -44,6 +44,12 @@ export const socialApi = {
   myAvatar: () => shareInflight('/api/social/avatar', () => request<{ avatar: string }>('/avatar').then((data) => data.avatar)),
   /** Chỉ danh sách thông báo, nhẹ hơn snapshot (chuông tải lại định kỳ). */
   notifications: () => shareInflight('/api/social/notifications', () => request<{ notifications: SocialSnapshot['notifications'] }>('/notifications').then((data) => data.notifications)),
+  /** Đánh dấu đã đọc / xoá thông báo (bỏ trống id: tất cả), không tải lại snapshot. */
+  updateNotifications: async (action: 'notification-read' | 'notification-delete', id?: string): Promise<void> => {
+    socialApi.clearCache()
+    await request<unknown>(`/${action}?view=notifications`, id ? { id } : {})
+    socialApi.clearCache()
+  },
   act: (action: string, body: Record<string, unknown>) => {
     const epoch = ++snapshotEpoch
     snapshotRequest = null

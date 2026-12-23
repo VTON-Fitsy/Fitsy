@@ -7,6 +7,7 @@ import {
 } from './garment.js'
 import type { GarmentRepository } from './garment-repository.js'
 import type { ImageStorage } from '../storage/image-storage.js'
+import { isReusableWebp } from '../storage/optimize-image.js'
 import { GarmentExtractorService, isDefaultGarmentName, MAX_DETECTED_TARGETS, parseNameLanguage } from './garment-extractor.js'
 import type { SocialService } from '../social/social-service.js'
 import { runtimeConfig } from '../config/runtime-config.js'
@@ -247,11 +248,13 @@ export function createGarmentRouter(
         return
       }
       await validateImageContent(file)
-      const optimizedInput = await sharp(file.buffer, { limitInputPixels: 24_000_000 })
-        .rotate()
-        .resize({ width: 1_536, height: 1_536, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 88, effort: 3 })
-        .toBuffer()
+      const optimizedInput = await isReusableWebp(file.buffer, { maxEdge: 1_536, maxBytes: 1_500_000 })
+        ? file.buffer
+        : await sharp(file.buffer, { limitInputPixels: 24_000_000 })
+          .rotate()
+          .resize({ width: 1_536, height: 1_536, fit: 'inside', withoutEnlargement: true })
+          .webp({ quality: 88, effort: 3 })
+          .toBuffer()
 
       let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : extractCount)
       if (credits) {
@@ -454,8 +457,14 @@ export function createGarmentRouter(
         return key
       }
 
+      // Món AI tách và đồ mẫu chỉ có một ảnh, client gửi ảnh đó ở cả hai ô: lưu một lần, hai ô dùng chung khoá.
+      const savePair = (original: Express.Multer.File | undefined, processed: Express.Multer.File | undefined) => {
+        const saved = save(original)
+        return [saved, original && processed?.buffer.equals(original.buffer) ? saved : save(processed)]
+      }
+
       // Encode and upload the (up to four) images together instead of one after another.
-      const uploads = await Promise.allSettled([save(frontOriginal), save(frontProcessed), save(backOriginal), save(backProcessed)])
+      const uploads = await Promise.allSettled([...savePair(frontOriginal, frontProcessed), ...savePair(backOriginal, backProcessed)])
       const failedUpload = uploads.find((result): result is PromiseRejectedResult => result.status === 'rejected')
       if (failedUpload) throw failedUpload.reason
       const [frontOriginalKey, frontProcessedKey, backOriginalKey, backProcessedKey] = uploads

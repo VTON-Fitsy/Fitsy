@@ -91,7 +91,7 @@ export function OutfitThumbnails({ outfits, selectedIndex, onSelect }: OutfitThu
                       zIndex: garments.length - gIdx,
                     }}>
                     <Image
-                      source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 160)}
+                      source={protectedImageSource(item.frontProcessedUrl, session?.access_token, 320)}
                       style={{ flex: 1 }}
                       contentFit="contain"
                     />

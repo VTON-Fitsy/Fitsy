@@ -68,6 +68,18 @@ describe('ThumbnailService', () => {
     expect((await warmed.read(key)).buffer.length).toBeGreaterThan(0)
   })
 
+  it('reads the stored image once for every warmed size and shares the work with viewers', async () => {
+    const read = vi.spyOn(storage, 'read')
+    const exists = vi.spyOn(storage, 'exists')
+    const service = new ThumbnailService(storage)
+    const key = await withThumbnailWarmup(storage, service).save(await sharp({ create: { width: 800, height: 1000, channels: 3, background: '#335577' } }).png().toBuffer(), 'image/png')
+    const [small, large] = await Promise.all([service.ensure(key, 320), service.ensure(key, 640)])
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(exists).not.toHaveBeenCalled()
+    expect((await sharp((await storage.read(small)).buffer).metadata()).width).toBe(320)
+    expect((await sharp((await storage.read(large)).buffer).metadata()).width).toBe(640)
+  })
+
   it('reuses a thumbnail stored by an earlier process', async () => {
     const key = await original()
     await new ThumbnailService(storage).ensure(key, 160)

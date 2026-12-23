@@ -1,3 +1,4 @@
+import { shrinkPhoto } from '../lib/shrink-photo'
 import type { KocFeedPost, KocRemixRef } from '../../server/koc/types'
 import { applyOutfitCustomizations, removeOutfitCustomization } from './outfit-customizations'
 import type { CreditStatus, GeneratedTryOnResult, SavedOutfit, TryOnAngle, TryOnResult } from '../types/fitting-room'
@@ -222,7 +223,7 @@ export const tryOnApi = {
   /** Tải một ảnh bộ đồ lên trực tiếp (không gắn món trong tủ đồ). Máy chủ nén ảnh và lưu như bộ đồ thường. */
   async uploadOutfitPhoto(file: File): Promise<SavedOutfit> {
     const form = new FormData()
-    form.append('photo', file)
+    form.append('photo', await shrinkPhoto(file))
     const response = await apiFetch('/api/generations/outfit-photo', { method: 'POST', body: form })
     if (!response.ok) throw new Error(await parseError(response))
     invalidateOutfits()

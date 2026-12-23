@@ -90,6 +90,8 @@ export function createApp(
   kocService?: KocService,
   featureFlags: FeatureFlagService = new FeatureFlagService(new MemoryFeatureFlagStore(), defaultFeatureFlags(runtimeConfig.featureKoc)),
   photoCheck?: PhotoCheck,
+  /** Dùng chung với phần tạo sẵn ảnh thu nhỏ khi lưu, để ảnh vừa lưu không bị thu nhỏ hai lần. */
+  thumbnails: ThumbnailService = new ThumbnailService(images),
 ) {
   const feature = (key: FeatureKey) => requireFeature(featureFlags, key)
   const kocEnabled = () => featureFlags.isEnabled('koc')
@@ -98,7 +100,6 @@ export function createApp(
   const app = express()
   const signedImageTtlSeconds = Math.min(3_600, Math.max(60, Number(process.env.R2_SIGNED_READ_TTL_SECONDS ?? 300) || 300))
   const ownImageKeyRequests = new Map<string, Promise<Set<string>>>()
-  const thumbnails = new ThumbnailService(images)
   const thumbnailWaitMs = Number(process.env.THUMBNAIL_WAIT_MS ?? 1500)
   const sharedRateLimits = rateLimitStore ?? new MemoryRateLimitStore()
   const plans = planService ?? new PlanService(new MemoryPlanRepository())
@@ -397,9 +398,9 @@ export function createApp(
   }
   if (social) {
     // Tắt "Mạng xã hội" chỉ chặn tính năng mạng xã hội; hồ sơ của chính mình (snapshot, ảnh đại diện,
-    // cài đặt, đánh dấu đã đọc) vẫn dùng được để trang Cá nhân không hỏng.
+    // cài đặt, danh sách thông báo, đánh dấu đã đọc) vẫn dùng được để trang Cá nhân không hỏng.
     const socialOwnProfile = (request: express.Request) =>
-      (request.method === 'GET' && request.path === '/')
+      (request.method === 'GET' && (request.path === '/' || request.path === '/notifications'))
       || request.path === '/avatar'
       || (request.method === 'POST' && (request.path === '/settings' || request.path === '/notification-read'))
     const socialGate: express.RequestHandler = (request, response, next) => {
@@ -451,7 +452,7 @@ export function createApp(
   app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer, localAttributes))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup, photoCheck))
   // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
-  const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher(), isEnabled: kocEnabled } : undefined
+  const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher({ maxEdge: 1024 }), isEnabled: kocEnabled } : undefined
   app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, sharedRateLimits, plans, cleanup, remix))
   app.use('/api/mock-images', requireAuth, createMockImageRouter())
 

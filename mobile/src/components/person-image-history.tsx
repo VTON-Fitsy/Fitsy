@@ -61,7 +61,7 @@ export function PersonImageHistoryStrip({ items, max, busyId, disabled, onSelect
           borderWidth: 2, borderColor: item.active ? brand.primary : 'transparent',
           backgroundColor: colors.groupedBackground, opacity: pressed ? 0.7 : 1,
         })}>
-        <Image source={protectedImageSource(item.imageUrl, session?.access_token, 160)} style={{ flex: 1 }} contentFit="cover" transition={150}/>
+        <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} style={{ flex: 1 }} contentFit="cover" transition={150}/>
         {busyId === item.id && <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' }}>
           <ActivityIndicator color="#fff"/>
         </View>}

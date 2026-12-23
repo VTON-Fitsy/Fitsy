@@ -49,6 +49,8 @@ export interface SocialService {
   snapshot(userId: string): MaybePromise<SocialSnapshot>
   /** Chỉ danh sách thông báo; không có thì router lấy từ snapshot. */
   notifications?(userId: string): MaybePromise<SocialNotification[]>
+  /** Đánh dấu đã đọc / xoá một hoặc mọi thông báo mà không dựng snapshot; không có thì router dùng act(). */
+  updateNotifications?(userId: string, action: 'read' | 'delete', id?: string): MaybePromise<void>
   search(userId: string, query: string): MaybePromise<SocialPerson[]>
   resolveInvite(userId: string, code: string): MaybePromise<SocialPerson>
   profile(userId: string, targetId: string): MaybePromise<unknown>

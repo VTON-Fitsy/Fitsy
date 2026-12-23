@@ -1,5 +1,6 @@
 import { buildTryOnPrompt } from '../prompts/try-on-prompt.js'
 import type { ImageStorage } from '../storage/image-storage.js'
+import { isReusableWebp } from '../storage/optimize-image.js'
 import type { GarmentImageSource, GenerateImageInput, GeneratedImage, ImageProvider } from './image-provider.js'
 import { ImageProviderError } from './image-provider-error.js'
 import { ReferenceImageEncoder } from '../services/reference-image-encoder.js'
@@ -11,6 +12,7 @@ const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_INPUT_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_OUTPUT_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_REFERENCE_IMAGES = 10
+const REUSABLE_REFERENCE = { maxEdge: 1024, maxBytes: 400_000 }
 
 export type LoadedImage = {
   data: string
@@ -349,6 +351,7 @@ export class OpenRouterImageProvider implements ImageProvider {
   clearCache() { this.referenceEncoder.clear() }
 
   private async prepareReference(buffer: Buffer): Promise<LoadedImage> {
+    if (await isReusableWebp(buffer, REUSABLE_REFERENCE)) return { data: buffer.toString('base64'), mimeType: 'image/webp' }
     const prepared = await this.referenceEncoder.encode(buffer)
     if (prepared.data.length > Math.ceil(MAX_INPUT_IMAGE_BYTES * 4 / 3)) {
       throw new ImageProviderError('invalid_input', 400, 'Ảnh đầu vào vượt quá giới hạn sau khi tối ưu.')

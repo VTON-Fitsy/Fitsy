@@ -37,7 +37,7 @@ type Inspirations = { posts: Map<string, { kocId: string; name: string; username
 type Context = { users: { id: string; name: string; role: string }[]; outfits: DbOutfit[]; followerCounts: Map<string, number>; inspirations?: Inspirations }
 type Db = PostgresPool | PoolClient
 type Loaded = { state: State; context: Context }
-type LoadMode = 'full' | 'notifications' | 'media' | 'action'
+type LoadMode = 'full' | 'notifications' | 'media' | 'action' | 'profile'
 const noRows = <T>() => Promise.resolve({ rows: [] as T[] })
 type PostRow = { id: string; owner_id: string; caption: string; image_urls: string[]; visibility: SocialVisibility; group_ids: string[]; hidden_at: Date | null; created_at: Date }
 
@@ -165,11 +165,13 @@ export class PostgresSocialStore implements SocialService {
    * Loads the social neighbourhood of `focus` users. Relations are complete for
    * focus users; for everyone else only what is needed to evaluate visibility.
    */
-  private async load(db: Db, focusInput: string[], extra: { postIds?: string[]; pollIds?: string[]; transactional?: boolean; followersOf?: string[]; mode?: LoadMode } = {}): Promise<Loaded> {
+  private async load(db: Db, focusInput: string[], extra: { postIds?: string[]; pollIds?: string[]; transactional?: boolean; followersOf?: string[]; mode?: LoadMode; postOwner?: string } = {}): Promise<Loaded> {
     // notifications: chuông chỉ cần bình chọn, lời mời, người liên quan. media: kiểm quyền một ảnh, chỉ cần quan hệ
     // và đúng các bài/bình chọn chứa ảnh. Cả hai bỏ bảng tin, creator, số người theo dõi và nguồn cảm hứng.
+    // profile: như full nhưng chỉ tải bài của chủ hồ sơ (postOwner), không tải bảng tin và danh sách creator.
     const mode = extra.mode ?? 'full'
-    const lite = mode !== 'full'
+    const profile = mode === 'profile'
+    const lite = mode !== 'full' && !profile
     const media = mode === 'media'
     const focus = uniq(focusInput.filter(isUuid))
     const state = freshState()
@@ -227,7 +229,9 @@ export class PostgresSocialStore implements SocialService {
     const [polls, postRows, creatorRows] = await this.all(db, [
       () => this.loadPolls(db, pollIds),
       () => media ? db.query<PostRow>('SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM social_posts WHERE id = ANY($1::uuid[])', [(extra.postIds ?? []).filter(isUuid)])
-        : lite ? noRows<PostRow>() : db.query<PostRow>(
+        : lite ? noRows<PostRow>()
+        : profile ? db.query<PostRow>(`SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM social_posts WHERE owner_id = $1 ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT}`, [extra.postOwner])
+        : db.query<PostRow>(
         `SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM (
            (SELECT * FROM social_posts WHERE owner_id = ANY($1::uuid[]) ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT})
            UNION
@@ -244,7 +248,7 @@ export class PostgresSocialStore implements SocialService {
            (SELECT * FROM social_posts WHERE id = ANY($5::uuid[]))
          ) posts`,
         [focus, friendIds, followedCreators, myGroupIds, (extra.postIds ?? []).filter(isUuid)]),
-      () => lite ? noRows<{ id: string }>() : db.query<{ id: string }>(`SELECT id FROM profiles WHERE role IN ('koc','admin') ORDER BY created_at LIMIT ${CREATOR_LIMIT}`),
+      () => lite || profile ? noRows<{ id: string }>() : db.query<{ id: string }>(`SELECT id FROM profiles WHERE role IN ('koc','admin') ORDER BY created_at LIMIT ${CREATOR_LIMIT}`),
     ])
     state.polls = polls
     state.posts = postRows.rows.map(row => ({
@@ -267,6 +271,9 @@ export class PostgresSocialStore implements SocialService {
     // P6: bộ đồ của người khác chỉ cần những bộ nằm trong các bình chọn đã tải, không phải mọi bộ họ đã lưu.
     const pollOutfitIds = uniq(state.polls.filter(poll => !poll.imageOptions?.length).flatMap(poll => poll.outfitIds)).filter(isUuid)
 
+    // Hai chế độ này chỉ xét bộ đồ nằm trong bình chọn, không cần mọi bộ đã lưu.
+    const ownOutfits = mode !== 'media' && mode !== 'notifications'
+
     const [profileRows, pairRows, blockPairRows, followPairRows, outfitRows, policyRows, followerRows] = await this.all(db, [
       () => db.query<{ id: string; name: string; role: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
         `SELECT p.id, p.display_name AS name, p.role, s.username, s.avatar, to_char(s.birth_date, 'YYYY-MM-DD') AS birth_date,
@@ -276,7 +283,7 @@ export class PostgresSocialStore implements SocialService {
       () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])', [related]),
       () => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) AND creator_id = ANY($1::uuid[])', [related]),
       () => db.query<{ id: string; user_id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null; back_image_key: string | null; garment_ids: string[]; created_at: Date; inspiration_post_id: string | null; inspiration_credit: boolean | null }>(
-        'SELECT id, user_id, front_image_url, front_image_key, back_image_url, back_image_key, garment_ids::text[] AS garment_ids, created_at, inspiration_post_id, inspiration_credit FROM saved_outfits WHERE user_id = ANY($1::uuid[]) OR id = ANY($2::uuid[]) ORDER BY created_at', [focus, pollOutfitIds]),
+        'SELECT id, user_id, front_image_url, front_image_key, back_image_url, back_image_key, garment_ids::text[] AS garment_ids, created_at, inspiration_post_id, inspiration_credit FROM saved_outfits WHERE user_id = ANY($1::uuid[]) OR id = ANY($2::uuid[]) ORDER BY created_at', [ownOutfits ? focus : [], pollOutfitIds]),
       () => db.query<{ outfit_id: string; owner_id: string; visibility: OutfitPolicy['visibility']; group_ids: string[]; official: boolean }>(
         'SELECT outfit_id, owner_id, visibility, group_ids::text[] AS group_ids, official FROM outfit_policies WHERE owner_id = ANY($1::uuid[]) OR outfit_id = ANY($2::uuid[])', [focus, pollOutfitIds]),
       // Số người theo dõi chỉ trả cho chính chủ, nên chỉ cần đếm cho focus users.
@@ -467,8 +474,20 @@ export class PostgresSocialStore implements SocialService {
       ({ state, context } = await this.load(this.pool, [user], { mode: 'notifications' }))
     }
     if (!state.profiles.some(profile => profile.id === user)) return fail('Không tìm thấy người dùng.', 404)
-    const hidden = await this.hiddenFor(user)
-    return this.notificationList(state, context, user).filter(item => !(item.kind === 'poll' || item.kind === 'result') || !hidden.polls.has(item.targetId))
+    const hiddenPolls = await this.hiddenPollIds(user)
+    return this.notificationList(state, context, user).filter(item => !(item.kind === 'poll' || item.kind === 'result') || !hiddenPolls.has(item.targetId))
+  }
+
+  async updateNotifications(user: string, action: 'read' | 'delete', id?: string): Promise<void> {
+    if (!isUuid(user)) return fail('Không tìm thấy người dùng.', 404)
+    if (id !== undefined && !isUuid(id)) return fail('Thông báo không còn tồn tại.', 404)
+    await this.pool.query(action === 'read'
+      ? 'UPDATE social_notifications SET read = true WHERE user_id = $1 AND NOT read AND ($2::uuid IS NULL OR id = $2::uuid)'
+      : 'DELETE FROM social_notifications WHERE user_id = $1 AND ($2::uuid IS NULL OR id = $2::uuid)', [user, id ?? null])
+  }
+
+  private hiddenPollIds(user: string) {
+    return this.hiddenIds('SELECT poll_id AS id FROM social_hidden_polls WHERE user_id = $1', user)
   }
 
   /** Id trong một bảng ẩn của người xem. Chưa chạy migration (033 bài, 040 bình chọn) thì coi như chưa ẩn gì. */
@@ -485,7 +504,7 @@ export class PostgresSocialStore implements SocialService {
   private async hiddenFor(user: string): Promise<{ posts: Set<string>; polls: Set<string> }> {
     const [posts, polls] = await Promise.all([
       this.hiddenIds('SELECT post_id AS id FROM social_hidden_posts WHERE user_id = $1', user),
-      this.hiddenIds('SELECT poll_id AS id FROM social_hidden_polls WHERE user_id = $1', user),
+      this.hiddenPollIds(user),
     ])
     return { posts, polls }
   }
@@ -609,14 +628,14 @@ export class PostgresSocialStore implements SocialService {
     const row = await this.pool.query<{ user_id: string }>('SELECT user_id FROM social_profiles WHERE invite_code = $1', [code])
     const target = row.rows[0]?.user_id
     if (!target) return fail('Mã mời không còn hiệu lực.', 404)
-    const { state, context } = await this.load(this.pool, [user, target])
+    const { state, context } = await this.load(this.pool, [user, target], { mode: 'media' })
     if (this.blocked(state, user, target)) return fail('Mã mời không còn hiệu lực.', 404)
     return this.person(state, context, target)
   }
 
   async profile(user: string, target: string): Promise<SocialProfileView> {
     if (!isUuid(target)) return fail('Hồ sơ không khả dụng.', 404)
-    const { state, context } = await this.load(this.pool, [user, target])
+    const { state, context } = await this.load(this.pool, [user, target], { mode: 'profile', postOwner: target })
     if (!this.known(state, context, target)) return fail('Hồ sơ không khả dụng.', 404)
     const person = this.person(state, context, target)
     const friend = this.friend(state, user, target)
@@ -659,10 +678,16 @@ export class PostgresSocialStore implements SocialService {
     if (direct.rows[0]?.allowed) return true
 
     const [posts, polls, outfits] = await Promise.all([
-      this.pool.query<{ id: string; owner_id: string }>('SELECT id, owner_id FROM social_posts WHERE image_urls && $1::text[] AND hidden_at IS NULL LIMIT 20', [urls]),
+      this.pool.query<{ id: string; owner_id: string; open: boolean }>(
+        `SELECT id, owner_id, visibility = 'public' AND NOT EXISTS (
+                  SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = p.owner_id) OR (b.blocker_id = p.owner_id AND b.blocked_id = $2)
+                ) AS open
+         FROM social_posts p WHERE image_urls && $1::text[] AND hidden_at IS NULL LIMIT 20`, [urls, user]),
       this.pool.query<{ poll_id: string; owner_id: string }>('SELECT o.poll_id, p.owner_id FROM social_poll_options o JOIN social_polls p ON p.id = o.poll_id WHERE o.image_url = ANY($1::text[]) LIMIT 20', [urls]),
       this.pool.query<{ id: string; user_id: string }>('SELECT id, user_id FROM saved_outfits WHERE front_image_key = $1 OR back_image_key = $1 LIMIT 20', [key]),
     ])
+    // Bài công khai: cùng quy tắc với visiblePost, khỏi tải các quan hệ.
+    if (posts.rows.some(row => row.open)) return true
     if (!posts.rows.length && !polls.rows.length && !outfits.rows.length) return false
     const owners = uniq([...posts.rows.map(row => row.owner_id), ...polls.rows.map(row => row.owner_id), ...outfits.rows.map(row => row.user_id)])
     const outfitPollIds = outfits.rows.length

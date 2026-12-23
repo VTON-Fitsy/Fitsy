@@ -960,7 +960,7 @@ Return strictly one JSON object and nothing else:
     let referenceMimeType = mimeType
 
     // Cắt riêng vùng của món để model vẽ không lẫn các món khác trong ảnh
-    if (item.box_2d) {
+    if (!textOnly && item.box_2d) {
       try {
         referenceBuffer = await cropGarmentBox(imageBuffer, item.box_2d)
         referenceMimeType = 'image/png'
