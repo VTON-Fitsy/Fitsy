@@ -259,7 +259,8 @@ const OUTFIT_REPLACEMENT_RULE = `OUTFIT REPLACEMENT:
  */
 const NON_APPAREL_OBJECT_RULE = `SUPPORTING OBJECTS:
 - Only if the person in IMAGE 1 is sitting on, leaning on, riding, or standing on a raised object (a chair, stool, sofa, bench, stairs, railing, table, motorbike, bicycle, car, or similar), remove that object and use the DEFAULT POSE instead of the pose that depends on it: standing upright, relaxed, facing the camera, feet on the ground, arms naturally at the sides.
-- This does NOT apply to things held in the hands (bag, phone, cup, flowers) or to scenery behind or beside the person (plants, walls, doors, windows): remove them, but keep the person's own pose exactly.
+- This does NOT apply to things held in the hands (bag, phone, cup, flowers, sword, cane, umbrella), even when the object's tip rests on the ground, or to scenery behind or beside the person (plants, walls, doors, windows): remove them, but keep the person's own pose exactly.
+- Remove a held object COMPLETELY, from the part in the hand to its far end, including every part in front of the body, between the legs, or showing through an open coat. Redraw the clothing, legs or background that was behind it. Never leave a fragment such as a handle, blade, shaft or strap.
 - Never draw the chair, vehicle, or any such prop in the result.`
 
 function buildGarmentDetails(garments?: GarmentPromptInfo[]): string {
@@ -374,6 +375,7 @@ ${garmentDetails}
 
 QUALITY / FAILURE AVOIDANCE:
 - No extra limbs, duplicated hands, duplicated items, floating accessories, or fused clothing layers.
+- No leftover piece of any object from the person's photo: nothing hanging in the air, standing on the ground, or crossing the clothing that is not a supplied item or the person's kept clothing.
 - No unintended text, logos, patterns, hats, bags, or accessories.
 - Do not convert sandals into shoes, shoes into sandals, a thigh garter into a waist belt, or one accessory type into another merely because of a broad category hint.
 - Keep anatomy, fit, occlusion, perspective, and item placement physically coherent.
@@ -449,6 +451,7 @@ ${framing}
 
 QUALITY / FAILURE AVOIDANCE:
 - No extra limbs, duplicated hands, duplicated items, floating accessories, or fused clothing layers.
+- No leftover piece of any object from the person's photo: nothing hanging in the air, standing on the ground, or crossing the clothing that is not a supplied item or the person's kept clothing.
 - Keep every accessory attached to its natural anatomical location.
 - Keep left/right anatomical placement consistent.
 - Do not convert sandals into shoes, shoes into sandals, a thigh garter into a waist belt, or one accessory type into another because of a broad category hint.
