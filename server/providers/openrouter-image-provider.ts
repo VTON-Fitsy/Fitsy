@@ -12,7 +12,7 @@ const MAX_INPUT_IMAGE_BYTES = 10 * 1024 * 1024
 const MAX_OUTPUT_IMAGE_BYTES = 20 * 1024 * 1024
 const MAX_REFERENCE_IMAGES = 10
 
-type LoadedImage = {
+export type LoadedImage = {
   data: string
   mimeType: string
 }
@@ -159,10 +159,10 @@ const validatedBuffer = (source: { buffer: Buffer; mimeType: string }): Buffer =
 
 export class OpenRouterImageProvider implements ImageProvider {
   private readonly referenceEncoder = new ReferenceImageEncoder()
-  private readonly fetchImpl: typeof fetch
-  private readonly timeoutMs: number
+  protected readonly fetchImpl: typeof fetch
+  protected readonly timeoutMs: number
 
-  constructor(private readonly options: OpenRouterImageProviderOptions) {
+  constructor(protected readonly options: OpenRouterImageProviderOptions) {
     this.fetchImpl = options.fetchImpl ?? fetch
     this.timeoutMs = options.timeoutMs ?? 120_000
   }
@@ -201,34 +201,15 @@ export class OpenRouterImageProvider implements ImageProvider {
         const images: LoadedImage[] = await Promise.all(referenceUrls.map((url) => this.loadImage(url)))
         // Ảnh 1 là ảnh người (góc trước) hoặc ảnh góc trước đã tạo (góc sau): theo khung của nó.
         const aspectRatio = await outputAspectRatio(this.options.aspectRatio, images[0]?.data)
-        const response = await this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.options.apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model: this.options.model,
-          prompt: buildTryOnPrompt({
-            angle: input.angle,
-            garmentCount: input.garmentImageUrls.length,
-            hasReferenceImage: Boolean(input.referenceImageUrl),
-            garments: input.garments,
-            preservePose: input.preservePose,
-            hasOriginalPersonImage: Boolean(input.referenceImageUrl) && input.referenceImageUrl !== input.personImageUrl,
-          }),
-          input_references: images.map((image) => ({
-            type: 'image_url',
-            image_url: {
-              url: `data:${image.mimeType};base64,${image.data}`,
-            },
-          })),
-          resolution: this.options.resolution,
-          aspect_ratio: aspectRatio,
-          n: 1,
-        }),
-          signal: AbortSignal.timeout(this.timeoutMs),
+        const prompt = buildTryOnPrompt({
+          angle: input.angle,
+          garmentCount: input.garmentImageUrls.length,
+          hasReferenceImage: Boolean(input.referenceImageUrl),
+          garments: input.garments,
+          preservePose: input.preservePose,
+          hasOriginalPersonImage: Boolean(input.referenceImageUrl) && input.referenceImageUrl !== input.personImageUrl,
         })
+        const response = await this.requestImage(images, prompt, aspectRatio)
 
       if (!response.ok) {
         throw mapHttpError(response.status, await responseMessage(response))
@@ -278,6 +259,30 @@ export class OpenRouterImageProvider implements ImageProvider {
     } catch (error) {
       throw mapUnknownError(error)
     }
+  }
+
+  protected requestImage(images: LoadedImage[], prompt: string, aspectRatio: string): Promise<Response> {
+    return this.fetchImpl(OPENROUTER_IMAGE_API_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${this.options.apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.options.model,
+        prompt,
+        input_references: images.map((image) => ({
+          type: 'image_url',
+          image_url: {
+            url: `data:${image.mimeType};base64,${image.data}`,
+          },
+        })),
+        resolution: this.options.resolution,
+        aspect_ratio: aspectRatio,
+        n: 1,
+      }),
+      signal: AbortSignal.timeout(this.timeoutMs),
+    })
   }
 
   private async loadImage(source: GarmentImageSource): Promise<LoadedImage> {

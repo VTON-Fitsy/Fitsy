@@ -90,7 +90,8 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `OPENROUTER_TAGGING_MODEL`, `OPENROUTER_TAGGING_REASONING` | trống (dùng model vision) | Model rẻ hơn chấm thuộc tính món đồ cũ cho gợi ý outfit, và mức suy luận của nó |
 | `VILAO_API_KEY`, `VILAO_TAGGING_MODEL` | trống (dùng OpenRouter) | Đặt đủ cả hai thì việc chấm thuộc tính gọi Vilao (`api.vilao.ai`) với model bên đó, vd. `ktv/gpt-5.6-terra` |
 | `VILAO_VISION_MODEL` | trống (dùng `OPENROUTER_VISION_MODEL`) | Cùng `VILAO_API_KEY`: bước nhận diện món trong ảnh outfit gọi Vilao, vd. `gem/gemini-3.6-flash` (nên dùng model Gemini vì prompt đòi `box_2d`) |
-| `VILAO_SINGLE_ITEM_IMAGE_MODEL`, `VILAO_OUTFIT_ITEM_IMAGE_MODEL` | trống (dùng FLUX) | Cùng `VILAO_API_KEY`: vẽ ảnh sản phẩm qua Vilao ở luồng "Thêm 1 món" (vd. `dw/xai/grok-imagine-image`) và khi tách món từ ảnh outfit. Thử đồ vẫn dùng FLUX |
+| `VILAO_SINGLE_ITEM_IMAGE_MODEL`, `VILAO_OUTFIT_ITEM_IMAGE_MODEL` | trống (dùng FLUX) | Cùng `VILAO_API_KEY`: vẽ ảnh sản phẩm qua Vilao ở luồng "Thêm 1 món" (vd. `dw/xai/grok-imagine-image`) và khi tách món từ ảnh outfit |
+| `VILAO_TRYON_MODEL` | trống (mọi gói dùng `IMAGE_PROVIDER`) | Cùng `VILAO_API_KEY`: thử đồ của gói Free và admin gọi Vilao, vd. `dw/xai/grok-imagine-image~r2`. Model phải sửa được ảnh và nhận 2 ảnh tham chiếu. Gói trả phí vẫn dùng `IMAGE_PROVIDER` |
 | `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
 | `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
 | `OPENROUTER_IMAGE_RESOLUTION` | `768` | Độ phân giải output |

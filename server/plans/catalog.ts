@@ -3,7 +3,7 @@ import type { SubscriptionPlan, SubscriptionPlanId } from './types.js'
 export const SUBSCRIPTION_PLANS: Readonly<Record<SubscriptionPlanId, SubscriptionPlan>> = {
   free: {
     id: 'free', name: 'Free', description: 'Dùng thử các tính năng cốt lõi của Fitsy.', monthlyPriceVnd: 0, recommended: false,
-    entitlements: { imageCredits: 5, wardrobeItems: 20, savedOutfits: 10, selectedGarments: 2, livePreviewSessions: 0, livePreviewSeconds: 10, livePreviewFastMode: false, extractItemsPerPhoto: 0 },
+    entitlements: { imageCredits: 5, wardrobeItems: 20, savedOutfits: 10, selectedGarments: 1, livePreviewSessions: 0, livePreviewSeconds: 10, livePreviewFastMode: false, extractItemsPerPhoto: 0 },
     highlights: ['5 ảnh tạo thử trọn đời', 'Tủ đồ 20 món', 'Lưu 10 outfit'],
   },
   plus: {

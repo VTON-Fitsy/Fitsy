@@ -4,6 +4,8 @@ import { BflImageProvider } from './bfl-image-provider.js'
 import { GeminiImageProvider } from './gemini-image-provider.js'
 import { MockImageProvider } from './mock-image-provider.js'
 import { OpenRouterImageProvider } from './openrouter-image-provider.js'
+import { VilaoImageProvider } from './vilao-image-provider.js'
+import { PlanRoutedImageProvider } from './plan-routed-image-provider.js'
 import { MATCH_PERSON_ASPECT } from './aspect-ratio.js'
 
 type ProviderFactoryOptions = {
@@ -19,6 +21,21 @@ export function createImageProvider(
   const baseUrl = process.env.APP_BASE_URL?.trim()
     || process.env.RENDER_EXTERNAL_URL?.trim()
     || `http://127.0.0.1:${port}`
+  const main = createMainProvider(provider, images, baseUrl)
+  const vilaoModel = process.env.VILAO_TRYON_MODEL?.trim()
+  // Mock dùng để chạy không tốn tiền nên không được gọi Vilao.
+  if (!vilaoModel || provider === 'mock') return main
+  const apiKey = process.env.VILAO_API_KEY?.trim()
+  if (!apiKey) throw new Error('VILAO_TRYON_MODEL cần VILAO_API_KEY. Vui lòng cấu hình VILAO_API_KEY hoặc bỏ trống VILAO_TRYON_MODEL.')
+  return new PlanRoutedImageProvider(main, new VilaoImageProvider({
+    apiKey,
+    model: vilaoModel,
+    baseUrl,
+    outputStorage: images,
+  }))
+}
+
+function createMainProvider(provider: string, images: ImageStorage, baseUrl: string): ImageProvider {
   if (provider === 'mock') {
     return new MockImageProvider(Number(process.env.MOCK_DELAY_MS ?? 2000))
   }

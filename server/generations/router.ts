@@ -345,7 +345,8 @@ export function createGenerationRouter(
         return
       }
       // Món KOC tạm thời không vào tủ đồ nhưng vẫn tính chung giới hạn món mỗi lần tạo ảnh của gói.
-      const maxGarments = plans ? (await plans.status(request.authUser)).entitlements.selectedGarments : MAX_GARMENTS_PER_GENERATION
+      const planStatus = plans ? await plans.status(request.authUser) : null
+      const maxGarments = planStatus?.entitlements.selectedGarments ?? MAX_GARMENTS_PER_GENERATION
       if (garmentIds.length + kocRefs.length + lookCount > maxGarments) {
         // Kèm giới hạn hiện tại của gói để client cập nhật lại khi đang giữ thông tin gói cũ.
         response.status(400).json({ message: `Chỉ được chọn tối đa ${maxGarments} món đồ.`, code: 'selection_limit', limit: maxGarments })
@@ -454,6 +455,7 @@ export function createGenerationRouter(
           angle,
           referenceImageUrl: frontReference,
           preservePose,
+          preferVilao: planStatus?.planId === 'free' || request.authUser.role === 'admin',
         })
       } catch (providerError) {
         try {
