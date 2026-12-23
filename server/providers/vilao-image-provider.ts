@@ -3,6 +3,7 @@ import type { GenerateImageInput, GeneratedImage } from './image-provider.js'
 import { MATCH_PERSON_ASPECT } from './aspect-ratio.js'
 import { ImageProviderError } from './image-provider-error.js'
 import { OpenRouterImageProvider, type LoadedImage } from './openrouter-image-provider.js'
+import { sendWithVilaoSize, vilaoSizes } from './vilao-size.js'
 
 const VILAO_IMAGE_EDIT_URL = 'https://api.vilao.ai/v1/images/edits'
 
@@ -13,15 +14,6 @@ export type VilaoImageProviderOptions = {
   outputStorage: ImageStorage
   timeoutMs?: number
   fetchImpl?: typeof fetch
-}
-
-/** gpt-image nhận cỡ pixel; Grok/Nano Banana nhận tỉ lệ và chỉ có 9:16, 3:4, 1:1 cho ảnh dọc/vuông. */
-export function vilaoSize(model: string, aspectRatio: string): string {
-  const [width, height] = aspectRatio.split(':').map(Number)
-  const ratio = width! / height!
-  if (/gpt-image/i.test(model)) return ratio >= 0.9 ? '1024x1024' : '1024x1536'
-  if (ratio >= 0.9) return '1:1'
-  return ratio < 0.65 ? '9:16' : '3:4'
 }
 
 const publicError = (error: ImageProviderError): ImageProviderError => {
@@ -59,12 +51,16 @@ export class VilaoImageProvider extends OpenRouterImageProvider {
   }
 
   protected override requestImage(images: LoadedImage[], prompt: string, aspectRatio: string): Promise<Response> {
+    return sendWithVilaoSize(vilaoSizes(this.options.model, aspectRatio), (size) => this.sendEdit(images, prompt, size))
+  }
+
+  private sendEdit(images: LoadedImage[], prompt: string, size: string): Promise<Response> {
     const { apiKey, model } = this.options
     const form = new FormData()
     form.append('model', model)
     form.append('prompt', prompt)
     form.append('n', '1')
-    form.append('size', vilaoSize(model, aspectRatio))
+    form.append('size', size)
     // Vilao chỉ nhận nhiều ảnh qua trường `image[]`.
     const field = images.length > 1 ? 'image[]' : 'image'
     images.forEach((image, index) => {
