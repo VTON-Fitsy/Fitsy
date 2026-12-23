@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image, type ImageProps } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, type ViewStyle, type HostInstance } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, TextInput, View, useWindowDimensions, type ViewStyle, type HostInstance } from 'react-native';
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Animated, { FadeIn, FadeOut, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
 
@@ -20,6 +20,7 @@ import { useShake } from '@/hooks/use-shake';
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { haptic } from '@/services/haptics';
 import { pickOutfit } from '@/services/outfit-picker';
+import { clashes, conflictNotice, conflictsOf, inConflicts, type PickRequest } from '@/services/outfit-rules';
 import { DEFAULT_WEATHER_INPUT, fetchOutfitSuggestions, getDefaultVibe, toWeatherInput, type RecommendedOutfit, type Vibe } from '@/services/recommendation';
 import type { WeatherNow } from '@/services/weather';
 import { router, useFocusEffect } from 'expo-router';
@@ -50,34 +51,30 @@ const GARMENT_PAGE_SIZE = 40;
 /** Món KOC thử được: còn bán và có ảnh sản phẩm. */
 type KocTrayItem = KocFeedItem & { product: KocFeedProduct & { imageUrl: string } };
 const isKocTrayItem = (item: KocFeedItem): item is KocTrayItem => Boolean(item.product?.imageUrl);
-/** Đồ một mảnh chiếm cả ô áo trong lẫn ô quần: chọn bên này thì bỏ bên kia. Món KOC chưa có loại thì không vướng. */
-const conflictsOf = (category: GarmentCategory | null | undefined): GarmentCategory[] =>
-  category === 'onepiece' ? ['tops', 'bottoms'] : category === 'tops' || category === 'bottoms' ? ['onepiece'] : [];
-const clashes = (category: GarmentCategory | null | undefined, others: readonly (GarmentCategory | null | undefined)[]) =>
-  conflictsOf(category).some((conflict) => others.includes(conflict));
-const inConflicts = (conflicts: readonly GarmentCategory[], category: GarmentCategory | null | undefined) =>
-  Boolean(category && conflicts.includes(category));
 /** Món trong tủ đi cùng món KOC được không: không trùng ô (trừ phụ kiện) và không vướng đồ một mảnh. */
 const fitsWithKoc = (category: GarmentCategory | null | undefined, kocCategories: readonly (GarmentCategory | null | undefined)[]) =>
   !(category && category !== 'accessories' && kocCategories.includes(category)) && !clashes(category, kocCategories);
-const conflictNotice = (category: GarmentCategory | null | undefined) =>
-  category === 'onepiece' ? t('Đồ một mảnh thay cho áo trong và quần đã chọn.') : t('Đã bỏ đồ một mảnh để mặc áo và quần riêng.');
 
 /**
  * `kocPostId`: id bài KOC từ nút "Phối lại" (tham số của tab). Màn mở khay "Từ bài KOC" rồi gọi
  * `onKocPostConsumed` để xoá tham số, quay lại tab sau không thêm lại món.
  */
-export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPostConsumed, sampleLookId, onSampleLookConsumed }: {
-  onOpenWardrobe?: () => void;
+export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPostConsumed, sampleLookId, onSampleLookConsumed, pickedGarmentIds, onPickedGarmentsConsumed }: {
+  /** Có `pick` thì mở Tủ đồ ở chế độ chọn đồ để phối, chọn sẵn các món đó. */
+  onOpenWardrobe?: (pick?: PickRequest) => void;
   active?: boolean;
   kocPostId?: string;
   onKocPostConsumed?: () => void;
   /** "Bộ phối sẵn" chọn ở Tủ đồ mẫu (tham số của tab): mặc riêng cả bộ, bỏ các món đang chọn. */
   sampleLookId?: string;
   onSampleLookConsumed?: () => void;
+  /** Id các món vừa chọn bên Tủ đồ, cách nhau dấu phẩy (tham số của tab). */
+  pickedGarmentIds?: string;
+  onPickedGarmentsConsumed?: () => void;
 } = {}) {
   const colors = useColors();
   const brand = useBrandColors();
+  const { width: windowWidth } = useWindowDimensions();
   // Admin tắt "Thử đồ trực tiếp" / "Gợi ý outfit" (trang admin → Tính năng) thì ẩn lối vào.
   const features = useFeatureFlags();
   const queryClient = useQueryClient();
@@ -120,6 +117,18 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   const kocTrayIdRef = useRef(kocTrayId);
   useEffect(() => { kocTrayIdRef.current = kocTrayId; }, [kocTrayId]);
   const [notice, setNotice] = useState<TryOnNotice | null>(null);
+  // Món vừa chọn bên Tủ đồ (cách nhau dấu phẩy): thay cho các món trong tủ đang phối, giữ món từ bài KOC.
+  const [pickedParamSeen, setPickedParamSeen] = useState<string | undefined>(undefined);
+  const [pickedPending, setPickedPending] = useState(false);
+  if (pickedGarmentIds !== pickedParamSeen) {
+    setPickedParamSeen(pickedGarmentIds);
+    if (pickedGarmentIds) {
+      setSelected(pickedGarmentIds.split(',').filter(Boolean));
+      setPickedPending(true);
+      setSampleLook(null);
+    }
+  }
+  useEffect(() => { if (pickedGarmentIds) onPickedGarmentsConsumed?.(); }, [pickedGarmentIds, onPickedGarmentsConsumed]);
   // Nâng state dịp và thời tiết để lắc máy dùng đúng dữ liệu hiển thị trên thẻ
   const [occasion, setOccasion] = useState<Vibe>(getDefaultVibe);
   const [currentWeather, setCurrentWeather] = useState<WeatherNow | null>(null);
@@ -206,11 +215,32 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       });
     }
   }
+  // Món vừa chọn bên Tủ đồ được ưu tiên như khi chạm ở đây: món KOC vướng đồ một mảnh thì nhường chỗ.
+  if (pickedPending && plans.data && garments.data && !(kocTrayId && kocSelected === null)
+    && (selectedGarmentIds.length === selected.length || !garments.hasNextPage)) {
+    const categories = selectedGarmentIds.map(categoryOfGarment);
+    const keptKoc = kocSelectedItems.filter((item) => !clashes(item.category, categories));
+    const fitted = selectedGarmentIds.slice(0, Math.max(0, plans.data.current.entitlements.selectedGarments - keptKoc.length));
+    setPickedPending(false);
+    if (keptKoc.length !== kocCount) {
+      setKocSelected(keptKoc.map((item) => item.position));
+      setNotice({ tone: 'info', text: conflictNotice(categories.includes('onepiece') ? 'onepiece' : 'tops') });
+    }
+    if (fitted.length !== selectedGarmentIds.length) {
+      setSelected(fitted);
+      setNotice({ tone: 'info', text: t('Một số món trong tủ đã được bỏ bớt cho vừa bộ.') });
+    }
+  }
   const searchTerm = normalize(deferredSearch);
-  const visibleGarments = useMemo(() => garmentItems.filter((item) =>
+  const matchedGarments = useMemo(() => garmentItems.filter((item) =>
     (categoryFilter === 'all' || item.category === categoryFilter)
     && (!searchTerm || normalize(item.name + ' ' + categoryNames[item.category]).includes(searchTerm))),
   [garmentItems, searchTerm, categoryFilter]);
+  // Món đang chọn đứng đầu danh sách theo thứ tự đã chọn, bỏ chọn thì về lại chỗ cũ.
+  const visibleGarments = useMemo(() => {
+    const chosen = selected.map((id) => matchedGarments.find((item) => item.id === id)).filter((item): item is Garment => Boolean(item));
+    return chosen.length > 0 ? [...chosen, ...matchedGarments.filter((item) => !selected.includes(item.id))] : matchedGarments;
+  }, [matchedGarments, selected]);
   // Chỉ hiện các loại đang có trong tủ, theo thứ tự mặc từ trên xuống.
   const presentCategories = useMemo(() => (['tops', 'outerwear', 'onepiece', 'bottoms', 'shoes', 'accessories'] as const)
     .filter((category) => garmentItems.some((item) => item.category === category)), [garmentItems]);
@@ -612,8 +642,17 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       onRemove: () => { haptic.select(); setNotice(null); setSampleLook(null); },
     }] : []),
   ];
-  // Từ món thứ 4: cột món đã chọn chuyển sang lưới 2 cột thẻ nhỏ để thấy đủ mọi món (không gộp "+N").
-  const gridSelected = previewEntries.length > 3;
+  // Khung món đang phối luôn cao bằng 2 ô vuông, các ô tự chia nhỏ cho vừa: khung cao thấp theo số món
+  // sẽ đẩy cả trang lên xuống mỗi lần chọn món ở cuối trang.
+  const canAddMore = previewEntries.length > 0 && !sampleLook && totalSelected < maxSelected;
+  const trayCells = previewEntries.length + (canAddMore ? 1 : 0);
+  const gridSelected = trayCells > 2;
+  const trayWidth = Math.floor((windowWidth - spacing.md * 2) * 0.36);
+  const trayGap = gridSelected ? 6 : spacing.sm;
+  const trayHeight = trayWidth * 2 + spacing.sm;
+  const trayRows = Math.min(4, Math.ceil(trayCells / 2));
+  const trayCellWidth = gridSelected ? Math.floor((trayWidth - trayGap) / 2) : trayWidth;
+  const trayCellHeight = gridSelected ? Math.min(trayCellWidth * 1.6, (trayHeight - trayGap * (trayRows - 1)) / trayRows) : trayWidth;
   const preview = latestFront?.imageUrl ?? personItem?.imageUrl ?? null;
   const generatingFront = generate.isPending && generate.variables === 'front';
   // Admin tắt "Thử đồ" (trang admin → Tính năng): khoá nút tạo và nói rõ lý do, không gửi để chờ lỗi.
@@ -634,17 +673,25 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   return <View ref={rootRef} collapsable={false} style={{ flex: 1, backgroundColor: colors.background }}>
   <ScrollView contentInsetAdjustmentBehavior="automatic" scrollEventThrottle={16} onScroll={onChromeScroll} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.lg }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-      <View ref={trayRef} collapsable={false} style={{ width: '36%', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: spacing.sm }}>
+      <View ref={trayRef} collapsable={false} style={{ width: trayWidth, minHeight: trayHeight, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', gap: trayGap }}>
         {previewEntries.length === 0
-          ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn món đồ')} onPress={onOpenWardrobe} style={({ pressed }) => ({ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+          ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn đồ để phối')} onPress={() => { haptic.select(); onOpenWardrobe?.({ ids: [], reserved: 0 }); }} style={({ pressed }) => ({ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="plus" size={22} color={brand.primary}/>
-              <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Chọn đồ bên dưới')}</AppText>
+              <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Chọn đồ để phối')}</AppText>
             </Pressable>
-          : previewEntries.map((item) => <Animated.View key={item.key} entering={ZoomIn.springify().damping(11).stiffness(190).delay(FLY_MS - 100)} exiting={ZoomOut.duration(160)} layout={LinearTransition.springify().damping(18).stiffness(180)} style={{ width: gridSelected ? '47%' : '100%', aspectRatio: 1, borderRadius: gridSelected ? radius.md : radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
+          : previewEntries.map((item) => <Animated.View key={item.key} entering={ZoomIn.springify().damping(11).stiffness(190).delay(FLY_MS - 100)} exiting={ZoomOut.duration(160)} layout={LinearTransition.springify().damping(18).stiffness(180)} style={{ width: trayCellWidth, height: trayCellHeight, borderRadius: gridSelected ? radius.md : radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
               <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} accessibilityLabel={item.koc ? item.name + t(', từ bài KOC') : item.name} style={{ flex: 1, margin: gridSelected ? spacing.xs : spacing.sm }} contentFit="contain"/>
               <RemoveBadge name={item.name} onPress={item.onRemove} small={gridSelected}/>
               {item.koc && <View style={{ position: 'absolute', bottom: gridSelected ? 3 : 6, left: gridSelected ? 3 : 6, paddingHorizontal: gridSelected ? 4 : 6, paddingVertical: 1, borderRadius: radius.full, backgroundColor: colors.groupedBackground }}><AppText variant="caption" style={{ fontSize: gridSelected ? 9 : 11, fontWeight: '700', color: brand.primary }}>KOC</AppText></View>}
             </Animated.View>)}
+        {canAddMore && <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('Thêm món')}
+          onPress={() => { haptic.select(); onOpenWardrobe?.({ ids: selectedGarmentIds, reserved: kocCount }); }}
+          style={({ pressed }) => ({ width: trayCellWidth, height: trayCellHeight, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, borderRadius: gridSelected ? radius.md : radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+          <AppIcon name="plus" size={22} color={brand.primary}/>
+          {!gridSelected && <AppText selectable={false} variant="caption">{t('Thêm món')}</AppText>}
+        </Pressable>}
       </View>
       <AppIcon name="arrow" size={26} color={brand.primary}/>
       <View style={{ flex: 1 }}>
@@ -682,7 +729,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       onPress={() => startGenerate('back')}/>}
     {mutationError && <Notice tone="error" title={mutationTitle} text={exhausted ? t('Hãy đăng ký thêm để tiếp tục tạo ảnh.') : mutationError instanceof Error ? mutationError.message : t('Dịch vụ chưa được hỗ trợ, vui lòng thử ảnh khác.')}/>}
     {exhausted && <AppButton title={t('Xem các gói đăng ký')} variant="secondary" onPress={() => router.push('/plans')}/>}
-    {notice && <Notice key={notice.text} tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} autoHideMs={notice.tone === 'success' ? 4000 : 7000}/>}
     {/* Tùy chọn ảnh, giống web: giữ dáng riêng cho góc trước/sau. */}
     <View style={{ gap: spacing.xs }}>
       <AppText variant="caption" style={{ fontWeight: '700', letterSpacing: 0.6, color: colors.secondaryLabel }}>{t('TÙY CHỌN ẢNH')}</AppText>
@@ -750,7 +796,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       occasion={occasion}
       onOccasionChange={setOccasion}
       onWeatherChange={setCurrentWeather}
-      onOpenWardrobe={onOpenWardrobe}
+      onOpenWardrobe={onOpenWardrobe ? () => onOpenWardrobe() : undefined}
       onApply={(ids) => {
         // Có món từ bài KOC: giữ khay, chỉ thay phần món trong tủ cho vừa bộ.
         const fitted = fitAroundKoc(ids, maxSelected);
@@ -826,7 +872,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         ? <View style={{ paddingVertical: spacing.xl, alignItems: 'center', gap: spacing.sm, borderRadius: radius.xl, backgroundColor: colors.surface }}>
             <AppText variant="headline">{t('Tủ đồ đang trống')}</AppText>
             <AppText variant="subhead" style={{ textAlign: 'center' }}>{t('Thêm món đầu tiên trong mục Tủ đồ.')}</AppText>
-            {onOpenWardrobe && <AppButton title={t('Mở Tủ đồ')} variant="secondary" onPress={onOpenWardrobe}/>}
+            {onOpenWardrobe && <AppButton title={t('Mở Tủ đồ')} variant="secondary" onPress={() => onOpenWardrobe()}/>}
           </View>
         : visibleGarments.length === 0 && (!searchTerm || !hasNextPage)
           ? <AppText variant="subhead" style={{ paddingVertical: spacing.lg, textAlign: 'center' }}>{searchTerm ? t('Không tìm thấy món nào khớp “') + search.trim() + '”.' : t('Chưa có món nào thuộc loại này.')}</AppText>
@@ -872,6 +918,10 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         </Pressable>
       </View>}
   </View>
+  {/* Nổi trên trang thay vì chèn vào giữa: không đẩy nội dung, và đang ở cuối trang vẫn đọc được. */}
+  {notice && <View pointerEvents="none" style={{ position: 'absolute', top: spacing.sm, left: spacing.md, right: spacing.md }}>
+    <Notice key={notice.text} tone={notice.tone} text={notice.text} onDismiss={() => setNotice(null)} autoHideMs={notice.tone === 'success' ? 4000 : 7000} style={{ boxShadow: '0 8px 24px rgba(20, 26, 60, 0.18)' }}/>
+  </View>}
   {flyLayer}
   </View>;
 }

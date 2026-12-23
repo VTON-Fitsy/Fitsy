@@ -1,4 +1,4 @@
-import { Camera, Crown, ImagePlus, LoaderCircle, RotateCcw, X, Zap } from 'lucide-react'
+import { Camera, Check, Crown, ImagePlus, LoaderCircle, RotateCcw, X, Zap } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { RealTimeClient } from '@decartai/sdk'
@@ -7,6 +7,8 @@ import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, type GarmentCategory } from '../../types/fitting-room'
 import type { LivePreviewSpeed, LivePreviewStatus } from '../../types/live-preview'
 import { thumbnailUrl } from '../../services/image-url'
+import { matchGarments } from '../../../server/closet-search/match'
+import { SearchField } from '../../shared/components/SearchField'
 import { checkCameraExposure, type CameraExposure } from './camera-exposure'
 import { appLocale, t } from '../../i18n'
 
@@ -15,6 +17,8 @@ const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024
 /** Give up if the stream never starts: the session is charged, but nobody is left waiting. */
 const CONNECT_TIMEOUT_MS = 45_000
+/** Tủ ít món thì nhìn một lượt là thấy, không cần ô tìm. */
+const SEARCH_FROM = 13
 
 type Phase = 'idle' | 'starting' | 'framing' | 'connecting' | 'live' | 'ended'
 const SPEED_STORAGE_KEY = 'fitsy.livePreview.speed'
@@ -44,9 +48,16 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
   const selectedIds = useMemo(
-    () => [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.shoes, ...outfit.accessories].filter((id): id is string => Boolean(id)),
+    () => [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes, ...outfit.accessories].filter((id): id is string => Boolean(id)),
     [outfit],
   )
+  const [query, setQuery] = useState('')
+  // Món đang phối ở Phòng thử đứng đầu: thường đó là món người dùng muốn xem trên người.
+  const pickable = useMemo(() => {
+    const inOutfit = garments.filter((item) => selectedIds.includes(item.id))
+    const ordered = [...inOutfit, ...garments.filter((item) => !selectedIds.includes(item.id))]
+    return query.trim() ? matchGarments(ordered, query) : ordered
+  }, [garments, query, selectedIds])
   const [status, setStatus] = useState<LivePreviewStatus | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
   const [source, setSource] = useState<Source>('wardrobe')
@@ -291,6 +302,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
   const exhausted = status !== null && status.included && !status.unlimited && status.remaining === 0
   const reset = formatReset(status?.nextResetAt ?? null)
   const showStage = phase !== 'idle'
+  const chosen = garments.find((item) => item.id === garmentId)
 
   return createPortal(
     <div
@@ -384,14 +396,30 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                     garments.length === 0 ? (
                       <p className="mt-4 text-center text-xs text-ink/65">{t('Tủ đồ đang trống. Hãy thêm món đồ hoặc chọn “Tải ảnh lên”.')}</p>
                     ) : (
-                      <div className="mt-4 grid max-h-64 grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
-                        {garments.map((item) => (
-                          <button key={item.id} type="button" onClick={() => setGarmentId(item.id)} title={item.name}
-                            className={`relative aspect-square overflow-hidden rounded-2xl border-2 bg-black/[0.03] transition ${garmentId === item.id ? 'border-sage-700' : 'border-transparent hover:border-black/15'}`}>
-                            <img src={thumbnailUrl(item.frontProcessedUrl || item.frontOriginalUrl, 320)} alt={item.name} loading="lazy" className="size-full object-contain p-1" />
-                            {selectedIds.includes(item.id) && <span className="absolute left-1 top-1 rounded-full bg-sage-700 px-1.5 text-[11px] font-bold text-white">{t('Đang chọn')}</span>}
-                          </button>
-                        ))}
+                      <div className="mt-4 space-y-3">
+                        <div className="flex items-center gap-3 rounded-2xl bg-sage-50 p-2 pr-3">
+                          {chosen && <img src={thumbnailUrl(chosen.frontProcessedUrl || chosen.frontOriginalUrl, 320)} alt="" className="size-12 shrink-0 rounded-xl bg-white object-contain p-0.5" />}
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-ink">{chosen ? t('Sẽ thử: {0}', chosen.name) : t('Chọn một món để thử')}</p>
+                            <p className="text-xs text-ink/70">{t('Mỗi phiên camera thử được một món.')}</p>
+                          </div>
+                        </div>
+                        {garments.length >= SEARCH_FROM && <SearchField label={t('Tìm món đồ')} placeholder={t('Tìm theo tên hoặc loại đồ')} value={query} onChange={setQuery} />}
+                        {pickable.length === 0 ? <p role="status" className="py-4 text-center text-xs text-ink/65">{t('Không tìm thấy món phù hợp')}</p> : (
+                          <div role="radiogroup" aria-label={t('Chọn một món để thử')} className="grid max-h-64 grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
+                            {pickable.map((item) => {
+                              const active = garmentId === item.id
+                              return (
+                                <button key={item.id} type="button" role="radio" aria-checked={active} aria-label={item.name} onClick={() => setGarmentId(item.id)} title={item.name}
+                                  className={`relative aspect-square overflow-hidden rounded-2xl border-2 transition ${active ? 'border-sage-700 bg-sage-50' : 'border-transparent bg-black/[0.03] hover:border-black/15'}`}>
+                                  <img src={thumbnailUrl(item.frontProcessedUrl || item.frontOriginalUrl, 320)} alt="" loading="lazy" className="size-full object-contain p-1" />
+                                  {active && <span className="absolute right-1 top-1 grid size-5 place-items-center rounded-full bg-sage-700 text-white ring-2 ring-white"><Check size={12} strokeWidth={3} aria-hidden="true" /></span>}
+                                  {selectedIds.includes(item.id) && <span className="absolute inset-x-1 bottom-1 truncate rounded-full bg-white/90 px-1 text-center text-[11px] font-semibold text-ink/75">{t('Trong bộ')}</span>}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
                       </div>
                     )
                   ) : (
@@ -461,7 +489,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                 ) : framing ? (
                   <>
                     <button type="button" onClick={() => stop('idle')} className="rounded-full border border-black/10 px-5 py-2.5 text-xs font-bold text-ink transition hover:bg-black/5">{t('Quay lại chọn đồ')}</button>
-                    <button type="button" disabled={!canUseSession} onClick={confirmFrame} className="rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{t('Bắt đầu')}{' '}{status?.sessionSeconds ?? 10}{' '}{t('giây (dùng')}{' '}{sessionCost}{' '}{t('lượt)')}</button>
+                    <button type="button" disabled={!canUseSession} onClick={confirmFrame} className="rounded-full bg-[#16171b] px-5 py-2.5 text-xs font-bold text-white disabled:opacity-40">{t('Bắt đầu {0} giây (dùng {1} lượt)', status?.sessionSeconds ?? 10, sessionCost)}</button>
                   </>
                 ) : (
                   <button
