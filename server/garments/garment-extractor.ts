@@ -789,7 +789,7 @@ Return strictly one JSON object and nothing else:
           ],
           response_format: { type: 'json_object' },
         }),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(120_000),
       })
 
       if (!res.ok) {
