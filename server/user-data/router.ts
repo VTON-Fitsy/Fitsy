@@ -22,6 +22,8 @@ import {
   type FeedbackKind,
 } from './outfit-feedback.js'
 import { sanitizeStyleProfile } from '../recommendations/style-profile.js'
+import type { PhotoCheck } from '../photo-check/face-photo-check.js'
+import { PHOTO_ISSUE_PREFIX } from '../photo-check/photo-issue.js'
 import { DEFAULT_STYLE_PROFILE } from '../recommendations/types.js'
 
 const upload = createImageUpload(1)
@@ -52,7 +54,8 @@ const parseWarnings = (value: unknown): string[] => {
     const parsed = JSON.parse(value) as unknown
     if (!Array.isArray(parsed)) return []
     return parsed
-      .filter((warning): warning is string => typeof warning === 'string')
+      // Mã "face:" chỉ do máy chủ tự ghi.
+      .filter((warning): warning is string => typeof warning === 'string' && !warning.startsWith(PHOTO_ISSUE_PREFIX))
       .map((warning) => warning.slice(0, 200))
       .slice(0, 5)
   } catch {
@@ -97,8 +100,20 @@ export function createUserDataRouter(
   repository: UserDataRepository,
   images: ImageStorage,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
+  photoCheck?: PhotoCheck,
 ) {
   const router = Router()
+
+  /** Ảnh vừa tải lên đang được kiểm tra, theo khoá ảnh. */
+  const photoChecks = new Map<string, Promise<void>>()
+  const startPhotoCheck = (userId: string, imageKey: string, image: Buffer) => {
+    if (!photoCheck) return
+    const task = photoCheck.check(image)
+      .then(async (issue) => { if (issue) await repository.addPersonImageWarning(userId, imageKey, issue) })
+      .catch((error: unknown) => console.warn('[photo-check] Không lưu được cảnh báo ảnh:', error instanceof Error ? error.message : 'unknown'))
+      .finally(() => photoChecks.delete(imageKey))
+    photoChecks.set(imageKey, task)
+  }
 
   const readWeather = createWeatherReader()
   router.get('/weather/:city', async (req, res) => {
@@ -138,6 +153,22 @@ export function createUserDataRouter(
     }
   })
 
+  /** Chờ kiểm tra xong ảnh đang dùng rồi trả lại ảnh kèm cảnh báo, để lúc tải ảnh lên không phải đợi. */
+  router.get('/person-image/check', async (request, response, next) => {
+    try {
+      const userId = request.authUser.id
+      let personImage = await repository.getPersonImage(userId)
+      const running = personImage && photoChecks.get(personImage.imageKey)
+      if (running) {
+        await running
+        personImage = await repository.getPersonImage(userId)
+      }
+      response.json({ item: personImage ? toResponse(personImage, images) : null })
+    } catch (error) {
+      next(error)
+    }
+  })
+
   router.post('/person-image', upload.single('personImage'), async (request, response, next) => {
     let newImageKey: string | null = null
     let stored = false
@@ -168,6 +199,7 @@ export function createUserDataRouter(
       const dropped = await repository.upsertPersonImage(userId, record)
       // From here the new image is the user's current photo and must not be removed.
       stored = true
+      startPhotoCheck(userId, newImageKey, normalized.data)
       await discardUnused(userId, dropped.filter((key) => key !== newImageKey), 'person_image_history_trimmed')
       response.status(201).json(toResponse(record, images))
     } catch (error) {

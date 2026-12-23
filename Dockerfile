@@ -3,7 +3,7 @@
 # Image chạy server Fitsy (API + web đã build). Hai tầng:
 #   build:   cài toàn bộ thư viện, build web (dist/) và server (dist-server/).
 #   runtime: chỉ cài thư viện server (dependencies), chép kết quả build sang.
-# Thư viện chỉ dùng cho giao diện web (react, lucide-react, onnxruntime…) nằm ở devDependencies
+# Thư viện chỉ dùng cho giao diện web (react, lucide-react…) nằm ở devDependencies
 # và đã được Vite gói vào dist/, nên không có trong image chạy.
 #
 # Build:  docker build -t fitsy .
@@ -43,6 +43,7 @@ RUN node -e "new (require('better-sqlite3'))(':memory:').close(); require('sharp
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 COPY supabase/migrations ./supabase/migrations
+COPY server/photo-check/face_detection_yunet_2023mar.onnx ./server/photo-check/
 RUN mkdir -p /app/data && chown -R node:node /app/data
 USER node
 

@@ -8,6 +8,7 @@ import { createServer as createHttpServer } from 'node:http'
 import path from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { createApp } from './app.js'
+import { FacePhotoCheck } from './photo-check/face-photo-check.js'
 import { PostgresOAuthStore } from './auth/oauth-store.js'
 import { LocalImageStorage } from './storage/local-image-storage.js'
 import type { ImageStorage } from './storage/image-storage.js'
@@ -316,6 +317,9 @@ const featureFlags = new FeatureFlagService(featureFlagStore, defaultFeatureFlag
 // Đăng bài KOC hẹn giờ: chạy ngay khi khởi động rồi mỗi phút (an toàn khi nhiều instance cùng chạy).
 // Cờ KOC tắt thì bỏ qua lượt đó.
 kocService.start(60_000, () => featureFlags.isEnabled('koc'))
+// 0 = tắt kiểm tra khuôn mặt trong ảnh toàn thân.
+const photoCheckMaxRssMb = Number(process.env.PHOTO_CHECK_MAX_RSS_MB || 300)
+const photoCheck = photoCheckMaxRssMb > 0 ? new FacePhotoCheck(photoCheckMaxRssMb) : undefined
 const app = createApp(
   repository,
   userDataRepository,
@@ -353,6 +357,7 @@ const app = createApp(
   generationRequests,
   kocService,
   featureFlags,
+  photoCheck,
 )
 const server = createHttpServer(app)
 let closeVite: (() => Promise<void>) | undefined
@@ -421,6 +426,7 @@ const shutdown = async (signal: string) => {
     storageCleanup.stop?.()
     clearInterval(generationSweepTimer)
     kocService.stop()
+    photoCheck?.stop()
     await Promise.allSettled([
       Promise.resolve(repository.close()),
       Promise.resolve(userDataRepository.close()),
