@@ -1,6 +1,7 @@
 import { ApiError, apiRequest } from './api-client';
 import type { CreditStatus, KocRemixRef, TryOnResult } from '@/types/api';
-import { t } from '@/i18n';
+import { t, tServer } from '@/i18n';
+import { waitForGenerationReceipt, type PendingGeneration } from '../../../src/shared/pending-generation';
 
 /**
  * `garmentIds` có thể rỗng khi có `kocItems`; tổng hai danh sách từ 1 đến giới hạn món của gói.
@@ -30,11 +31,32 @@ async function readGenerationReceipt(key: string) {
   return null;
 }
 
+const unconfirmedError = () =>
+  new ApiError(t('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.'), 0, 'generation_unconfirmed');
+
+/** Chờ tiếp kết quả của lượt đang tạo từ trước khi app bị tắt; không gửi yêu cầu tạo mới nên không trừ thêm lượt. */
+export async function resumeTryOn(pending: PendingGeneration): Promise<GenerationResult> {
+  const receipt = await waitForGenerationReceipt(pending.startedAt, async () => {
+    try {
+      const value = await apiRequest<GenerationReceipt>('/api/generations/receipt', {
+        headers: { 'Idempotency-Key': pending.key }, timeoutMs: 10_000,
+      });
+      return value.status !== null && value.body ? value : 'pending' as const;
+    } catch (error) {
+      return error instanceof ApiError && [400, 401, 403, 404].includes(error.status) ? 'missing' as const : 'pending' as const;
+    }
+  });
+  if (receipt?.status == null || !receipt.body) throw unconfirmedError();
+  if (receipt.status >= 300) throw new ApiError(tServer(receipt.body.message) ?? t('Không thể tạo ảnh.'), receipt.status, receipt.body.code);
+  return receipt.body;
+}
+
 /** Stable only for a retry of the same intent, never a cross-user image cache. */
 export async function generateTryOn(
   angle: 'front' | 'back',
   body: GenerationBody,
   context: { userId: string; personImage: string; frontReference: string },
+  onKey?: (key: string) => void,
 ): Promise<GenerationResult> {
   const fingerprint = JSON.stringify([context, angle, body]);
   let receipt = receipts.get(fingerprint);
@@ -44,6 +66,7 @@ export async function generateTryOn(
     receipts.set(fingerprint, receipt);
   }
   const entry = receipt;
+  onKey?.(entry.key);
   const run = async () => {
     try {
       const result = await apiRequest<GenerationResult>('/api/generations/angles/' + angle, {
@@ -64,7 +87,7 @@ export async function generateTryOn(
       }
       const recovered = await readGenerationReceipt(entry.key);
       if (recovered?.status == null || !recovered.body) {
-        throw new ApiError(t('Chưa xác nhận được kết quả. Hãy kiểm tra mục Outfit hoặc thử lại cùng lựa chọn.'), 0, 'generation_unconfirmed');
+        throw unconfirmedError();
       }
       receipts.delete(fingerprint);
       if (recovered.status >= 300) throw new ApiError(recovered.body.message ?? t('Không thể tạo ảnh.'), recovered.status, recovered.body.code);
