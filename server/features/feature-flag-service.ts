@@ -1,8 +1,8 @@
 import type { NextFunction, Request, Response } from 'express'
 import type { FeatureFlagStore } from './feature-flag-store.js'
-import { FEATURE_INFO, FEATURE_KEYS, type FeatureFlags, type FeatureFlagView, type FeatureKey } from './types.js'
+import { FEATURE_INFO, FEATURE_KEYS, OFF_BY_DEFAULT, type FeatureFlags, type FeatureFlagView, type FeatureKey } from './types.js'
 
-/** Giá trị khi admin chưa đổi cờ nào. KOC đi theo FEATURE_KOC (chưa ra mắt), còn lại bật. */
+/** Giá trị khi admin chưa đổi cờ nào. KOC đi theo FEATURE_KOC, OFF_BY_DEFAULT tắt, còn lại bật. */
 export const defaultFeatureFlags = (kocEnabled: boolean): FeatureFlags => ({
   koc: kocEnabled,
   shop: true,
@@ -12,6 +12,7 @@ export const defaultFeatureFlags = (kocEnabled: boolean): FeatureFlags => ({
   live_preview: true,
   recommendations: true,
   billing: true,
+  ...OFF_BY_DEFAULT,
 })
 
 export const FEATURE_DISABLED_MESSAGE = 'Tính năng này đang tạm dừng. Vui lòng thử lại sau.'

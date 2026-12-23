@@ -1,6 +1,6 @@
 import { AlertCircle, BadgeCheck, Bookmark, Loader2, Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { followEnabled } from '../../lib/features'
+import { featureEnabled } from '../../lib/features'
 import { KOC_OCCASION_TAGS, KOC_STYLE_TAGS, type KocFeedCard } from '../../../server/koc/types'
 import { kocApi, type InspirationScope } from '../../services/koc-api'
 import { thumbnailProps } from '../../services/image-url'
@@ -91,7 +91,7 @@ export function InspirationFeed({ koc = false, onOpenPost, onOpenProfile, overri
   const tagFiltered = styleTags.length > 0 || occasionTags.length > 0
   const scopes: Array<{ id: InspirationScope; label: string }> = [
     { id: 'all', label: t('Tất cả') },
-    ...(koc || !followEnabled ? [] : [{ id: 'following' as const, label: t('Đang theo dõi') }]),
+    ...(koc || !featureEnabled('follow') ? [] : [{ id: 'following' as const, label: t('Đang theo dõi') }]),
     { id: 'saved', label: t('Đã lưu') },
   ]
 

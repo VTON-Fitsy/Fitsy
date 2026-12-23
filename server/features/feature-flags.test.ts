@@ -15,6 +15,8 @@ describe('FeatureFlagService', () => {
     const flags = new FeatureFlagService(new MemoryFeatureFlagStore(), defaultFeatureFlags(false))
     expect(await flags.isEnabled('koc')).toBe(false)
     expect(await flags.isEnabled('try_on')).toBe(true)
+    expect(await flags.isEnabled('lookbook')).toBe(false)
+    expect(await flags.isEnabled('follow')).toBe(false)
   })
 
   it('admin đổi thì đọc ngay giá trị mới và trả giá trị trước đó', async () => {

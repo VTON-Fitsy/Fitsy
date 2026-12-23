@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { featureEnabled } from '../../../lib/features'
 import { thumbnailProps } from '../../../services/image-url'
 import { sendOutfitFeedback } from '../../../services/outfit-feedback-api'
 import { fetchRecommendations, readCachedRecommendations, swapRecommendation, writeCachedRecommendations } from '../../../services/recommendation-api'
@@ -674,8 +675,8 @@ export function OutfitRecommendationModal({
                       </p>
 
                       {/* Single Primary Black Button: "Thử ngay" */}
-                      <div className="flex items-center justify-between gap-3 pt-3 border-t border-black/[0.06] dark:border-white/10">
-                        <button
+                      <div className="flex items-center gap-3 pt-3 empty:hidden border-t border-black/[0.06] dark:border-white/10">
+                        {featureEnabled('lookbook') && <button
                           type="button"
                           onClick={() => void handleDownloadLookbook(outfitList[0])}
                           disabled={exportingOutfitId === outfitList[0].id}
@@ -683,13 +684,13 @@ export function OutfitRecommendationModal({
                         >
                           {exportingOutfitId === outfitList[0].id ? <LoaderCircle size={13} className="animate-spin" /> : <Download size={13} />}
                           <span>{tx('Lưu ảnh')}</span>
-                        </button>
+                        </button>}
 
                         {/* Món tủ mẫu không có trong tủ người dùng nên Phòng thử không chọn được: chỉ để xem cách phối. */}
                         {!useSampleWardrobe && <button
                           type="button"
                           onClick={() => handleApply(outfitList[0])}
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#111114] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-black active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] shadow-sm dark:bg-white dark:text-black dark:hover:bg-stone-200 dark:focus-visible:ring-white"
+                          className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#111114] px-6 py-2.5 text-xs font-bold text-white transition hover:bg-black active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] shadow-sm dark:bg-white dark:text-black dark:hover:bg-stone-200 dark:focus-visible:ring-white"
                         >
                           <span>{tx('Thử ngay')}</span>
                           <ArrowRight size={14} />

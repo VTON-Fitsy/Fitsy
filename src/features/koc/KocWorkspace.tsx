@@ -1,6 +1,6 @@
 import { ArrowLeft, BarChart3, CalendarClock, Eye, Images, Loader2, Pencil, Plus, RotateCcw, ShoppingBag, Trash2, Undo2, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { followEnabled } from '../../lib/features'
+import { featureEnabled } from '../../lib/features'
 import type { KocPost, KocPostStatus } from '../../../server/koc/types'
 import type { SocialSnapshot } from '../../../server/social/types'
 import type { AppView } from '../../navigation'
@@ -232,8 +232,8 @@ export function KocWorkspace({ user, onNavigate }: { user: AuthUser; onNavigate:
       </div>
       {error && <p role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-      <section className={`mb-6 grid gap-3 ${followEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
-        {followEnabled && (
+      <section className={`mb-6 grid gap-3 ${featureEnabled('follow') ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        {featureEnabled('follow') && (
           <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-sm">
             <Users className="mb-5 text-sage-300" aria-hidden="true" />
             <b className="text-3xl">{snapshot ? snapshot.followerCount : '–'}</b>

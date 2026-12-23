@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { followEnabled } from '../../lib/features'
+import { featureEnabled } from '../../lib/features'
 import { Globe2, Lock, UserMinus, UserCheck, Users } from 'lucide-react'
 import type { PollAudience, SocialPerson, SocialPoll } from '../../../server/social/types'
 import { Avatar } from '../../shared/components/Avatar'
@@ -7,7 +7,7 @@ import type { Act } from './SocialPage'
 import { t } from '../../i18n'
 
 export const AUDIENCE_OPTIONS: { id: PollAudience; label: string; hint: string; Icon: typeof Users }[] = [
-  { id: 'public', label: t('Công khai'), hint: followEnabled ? t('Bạn bè và người theo dõi bạn') : t('Mọi bạn bè'), Icon: Globe2 },
+  { id: 'public', label: t('Công khai'), get hint() { return featureEnabled('follow') ? t('Bạn bè và người theo dõi bạn') : t('Mọi bạn bè') }, Icon: Globe2 },
   { id: 'friends', label: t('Bạn bè'), hint: t('Tất cả bạn bè'), Icon: Users },
   { id: 'friends_except', label: t('Bạn bè ngoại trừ…'), hint: t('Ẩn với vài người bạn chọn'), Icon: UserMinus },
   { id: 'specific', label: t('Bạn bè cụ thể'), hint: t('Chỉ những người bạn chọn'), Icon: UserCheck },
@@ -132,7 +132,7 @@ function OwnerPollPrivacy({ poll, friends, act, editable }: { poll: SocialPoll; 
           className="inline-flex items-center gap-1.5 rounded-full bg-[#16171b] px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-black disabled:opacity-40"
         >{t('Lưu')}</button>
         <button type="button" onClick={() => setEditing(false)} className="rounded-full border border-black/[0.09] bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-ink/70 transition hover:bg-white hover:text-ink">{t('Huỷ')}</button>
-        <span className="text-xs text-ink/65">{count === null ? (followEnabled ? t('Bạn bè và người theo dõi') : t('Mọi bạn bè')) : t('{0} người nhận', count)}{' '}{t('· Người mới được thêm sẽ nhận thông báo.')}</span>
+        <span className="text-xs text-ink/65">{count === null ? (featureEnabled('follow') ? t('Bạn bè và người theo dõi') : t('Mọi bạn bè')) : t('{0} người nhận', count)}{' '}{t('· Người mới được thêm sẽ nhận thông báo.')}</span>
       </div>
     </div>
   )

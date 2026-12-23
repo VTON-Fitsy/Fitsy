@@ -1,18 +1,15 @@
-import { FEATURE_KEYS, type FeatureFlags, type FeatureKey } from '../../server/features/types'
+import { FEATURE_KEYS, OFF_BY_DEFAULT, type FeatureFlags, type FeatureKey } from '../../server/features/types'
 
 /**
  * Cờ tính năng do admin bật/tắt (trang admin → Tính năng). Tải từ /api/config một lần trước khi
  * vẽ giao diện; đổi cờ thì người dùng thấy khi tải lại trang. Máy chủ vẫn tự chặn API của tính năng tắt.
- * Không tải được thì dùng mặc định: KOC theo VITE_FEATURE_KOC, còn lại bật.
+ * Không tải được thì dùng mặc định: KOC theo VITE_FEATURE_KOC, OFF_BY_DEFAULT tắt, còn lại bật.
  */
 const envDefaults = (): FeatureFlags => ({
   ...(Object.fromEntries(FEATURE_KEYS.map(key => [key, true])) as FeatureFlags),
+  ...OFF_BY_DEFAULT,
   koc: import.meta.env.VITE_FEATURE_KOC === 'true',
 })
-
-/** Theo dõi KOL/KOC (nút Theo dõi, số người theo dõi/đang theo dõi, lọc "Đang theo dõi") đang tạm ẩn, chỉ còn kết bạn.
- * Máy chủ và dữ liệu giữ nguyên. Bật lại: VITE_FEATURE_FOLLOW=true rồi build lại. */
-export const followEnabled = import.meta.env.VITE_FEATURE_FOLLOW === 'true'
 
 let current: FeatureFlags = envDefaults()
 

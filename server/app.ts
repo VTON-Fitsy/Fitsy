@@ -406,6 +406,8 @@ export function createApp(
       if (socialOwnProfile(request)) { next(); return }
       void feature('social')(request, response, next)
     }
+    // Chỉ chặn theo dõi mới; bỏ theo dõi vẫn dùng được khi cờ tắt.
+    app.post('/api/social/follow', requireAuth, feature('follow'))
     app.use('/api/social', requireAuth, socialGate, createSocialRouter(social, images, cleanup, {
       kocEnabled,
       // Xoá bài KOC từ bảng tin: KocService gỡ dòng social, xoá bài KOC và ảnh.

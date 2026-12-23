@@ -3,10 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/services/api-client';
 
 /** Cờ tính năng do admin bật/tắt trên web (trang admin → Tính năng). Khớp server/features/types.ts. */
-export type FeatureKey = 'koc' | 'shop' | 'social' | 'ai_extract' | 'try_on' | 'live_preview' | 'recommendations' | 'billing';
+export type FeatureKey = 'koc' | 'shop' | 'social' | 'ai_extract' | 'try_on' | 'live_preview' | 'recommendations' | 'billing' | 'lookbook' | 'follow';
 export type FeatureFlags = Record<FeatureKey, boolean>;
 
-/** Chưa tải được cấu hình: KOC theo EXPO_PUBLIC_FEATURE_KOC, còn lại bật. Máy chủ vẫn tự chặn tính năng đang tắt. */
+/** Chưa tải được cấu hình: KOC theo EXPO_PUBLIC_FEATURE_KOC, tính năng chưa mở thì tắt, còn lại bật. Máy chủ vẫn tự chặn tính năng đang tắt. */
 const DEFAULT_FLAGS: FeatureFlags = {
   koc: process.env.EXPO_PUBLIC_FEATURE_KOC === 'true',
   shop: true,
@@ -16,11 +16,9 @@ const DEFAULT_FLAGS: FeatureFlags = {
   live_preview: true,
   recommendations: true,
   billing: true,
+  lookbook: false,
+  follow: false,
 };
-
-/** Theo dõi KOL/KOC (nút Theo dõi, số người theo dõi/đang theo dõi, màn Theo dõi, lọc "Đang theo dõi") đang tạm ẩn, chỉ còn kết bạn.
- * Máy chủ và dữ liệu giữ nguyên. Bật lại: EXPO_PUBLIC_FEATURE_FOLLOW=true rồi build lại. */
-export const FOLLOW_ENABLED = process.env.EXPO_PUBLIC_FEATURE_FOLLOW === 'true';
 
 export const featureFlagsKey = ['feature-flags'] as const;
 

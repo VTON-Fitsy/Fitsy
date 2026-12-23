@@ -1,6 +1,6 @@
 import { ArrowLeft, BadgeCheck, Images, Loader2, Plus, UserMinus, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { followEnabled } from '../../lib/features'
+import { featureEnabled } from '../../lib/features'
 import type { SocialSnapshot } from '../../../server/social/types'
 import type { AppView } from '../../navigation'
 import { socialApi } from '../../services/social-api'
@@ -125,8 +125,8 @@ function CreatorDirectory({
         <>
           {isCreator && (
             <>
-              <section className={`mb-6 grid gap-3 ${followEnabled ? 'grid-cols-2' : 'grid-cols-1'}`}>
-                {followEnabled && (
+              <section className={`mb-6 grid gap-3 ${featureEnabled('follow') ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {featureEnabled('follow') && (
                   <div className="rounded-3xl bg-[#15251f] p-5 text-white shadow-xs">
                     <Users className="mb-5 text-sage-300" />
                     <b className="text-3xl">{followers}</b>
@@ -202,7 +202,7 @@ function CreatorDirectory({
                           onClick={() => openProfile(item.person.id)}
                           className="w-full rounded-full border border-black/10 bg-white py-2 text-xs font-bold text-ink/80 transition hover:bg-black/5 active:scale-95"
                         >{t('Xem hồ sơ')}</button>
-                        {followEnabled && <button
+                        {featureEnabled('follow') && <button
                           type="button"
                           disabled={busyId === item.person.id}
                           onClick={() => {
