@@ -185,6 +185,17 @@ export class PostgresUserDataRepository implements UserDataRepository {
     })
   }
 
+  async addPersonImageWarning(userId: string, imageKey: string, warning: string): Promise<void> {
+    await this.withPersonImageLock(userId, async (client) => {
+      for (const table of ['person_images', 'person_image_history']) {
+        await client.query(
+          `UPDATE ${table} SET warnings = array_append(warnings, $3::text) WHERE user_id = $1 AND image_key = $2`,
+          [userId, imageKey, warning],
+        )
+      }
+    })
+  }
+
   async deletePersonImage(userId: string): Promise<string | null> {
     return this.withPersonImageLock(userId, async (client) => {
       const result = await client.query<{ image_key: string }>(

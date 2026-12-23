@@ -65,6 +65,19 @@ describe.each(backends)('lịch sử ảnh toàn thân (%s)', (_name, setup) => 
     expect((await repository.listPersonImageHistory(USER)).find((item) => item.active)?.results).toEqual([])
   })
 
+  it('thêm cảnh báo cho đúng ảnh, chọn lại ảnh thì cảnh báo vẫn còn', async () => {
+    const repository = await open()
+    await repository.upsertPersonImage(USER, { ...photo(1), warnings: ['Ảnh khá vuông'] })
+    await repository.addPersonImageWarning(USER, 'person-1.webp', 'face:none')
+    await repository.addPersonImageWarning(OTHER, 'person-1.webp', 'face:many')
+    expect((await repository.getPersonImage(USER))?.warnings).toEqual(['Ảnh khá vuông', 'face:none'])
+
+    await repository.upsertPersonImage(USER, photo(2))
+    expect((await repository.getPersonImage(USER))?.warnings).toEqual([])
+    const first = (await repository.listPersonImageHistory(USER)).find((item) => item.imageKey === 'person-1.webp')!
+    expect((await repository.activatePersonImage(USER, first.id))?.warnings).toEqual(['Ảnh khá vuông', 'face:none'])
+  })
+
   it(`chỉ giữ ${MAX_PERSON_IMAGE_HISTORY} ảnh và trả khoá của ảnh bị bỏ cùng kết quả của nó`, async () => {
     const repository = await open()
     await repository.upsertPersonImage(USER, photo(1))

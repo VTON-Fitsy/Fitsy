@@ -29,6 +29,13 @@ export const personApi = {
     return ((await response.json()) as PersonImageResponse).item
   },
 
+  /** Ảnh đang dùng kèm cảnh báo, sau khi máy chủ kiểm tra xong ảnh vừa tải lên. */
+  async getChecked(): Promise<PersonImage | null> {
+    const response = await apiFetch('/api/person-image/check', { cache: 'no-store' })
+    if (!response.ok) throw new Error(await parseError(response))
+    return ((await response.json()) as PersonImageResponse).item
+  },
+
   async upload(input: UploadPersonImageInput): Promise<PersonImage> {
     const form = new FormData()
     form.set('personImage', input.file)

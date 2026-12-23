@@ -12,6 +12,7 @@ import type { UserDataRepository } from './user-data/user-data-repository.js'
 import { createGarmentRouter } from './garments/router.js'
 import { GarmentAttributeAnalyzer } from './garments/attribute-analyzer.js'
 import { createUserDataRouter } from './user-data/router.js'
+import type { PhotoCheck } from './photo-check/face-photo-check.js'
 import { historyImageKeys } from './user-data/person-image.js'
 import { createGenerationRouter } from './generations/router.js'
 import { createMockImageRouter } from './providers/mock-images-router.js'
@@ -88,6 +89,7 @@ export function createApp(
   generationRequests: GenerationRequestStore = new MemoryGenerationRequestStore(),
   kocService?: KocService,
   featureFlags: FeatureFlagService = new FeatureFlagService(new MemoryFeatureFlagStore(), defaultFeatureFlags(runtimeConfig.featureKoc)),
+  photoCheck?: PhotoCheck,
 ) {
   const feature = (key: FeatureKey) => requireFeature(featureFlags, key)
   const kocEnabled = () => featureFlags.isEnabled('koc')
@@ -445,7 +447,7 @@ export function createApp(
   }
   app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images, { analyzer: attributeAnalyzer, plans, localAttributes }))
   app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer, localAttributes))
-  app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup))
+  app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup, photoCheck))
   // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
   const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher(), isEnabled: kocEnabled } : undefined
   app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, sharedRateLimits, plans, cleanup, remix))

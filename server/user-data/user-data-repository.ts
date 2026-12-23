@@ -30,6 +30,8 @@ export interface UserDataRepository {
    * MAX_PERSON_IMAGE_HISTORY ảnh; trả về khoá ảnh của các mục bị bỏ ra.
    */
   upsertPersonImage(userId: string, record: PersonImageRecord): MaybePromise<string[]>
+  /** Thêm cảnh báo cho ảnh toàn thân (ảnh đang dùng và mục lịch sử của nó). */
+  addPersonImageWarning(userId: string, imageKey: string, warning: string): MaybePromise<void>
   /** Xoá ảnh đang dùng (và mục lịch sử của nó). Trả về khoá ảnh đã xoá. */
   deletePersonImage(userId: string): MaybePromise<string | null>
   /** Ảnh đang dùng trước, sau đó ảnh dùng gần nhất trước. */

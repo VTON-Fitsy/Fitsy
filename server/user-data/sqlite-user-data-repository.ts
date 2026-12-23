@@ -333,6 +333,15 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     `).run({ userId, ...record, warningsJson: JSON.stringify(record.warnings) })
   }
 
+  addPersonImageWarning(userId: string, imageKey: string, warning: string): void {
+    this.database.transaction(() => {
+      for (const table of ['person_image', 'person_image_history']) {
+        this.database.prepare(`UPDATE ${table} SET warnings_json = json_insert(warnings_json, '$[#]', ?) WHERE user_id = ? AND image_key = ?`)
+          .run(warning, userId, imageKey)
+      }
+    })()
+  }
+
   private upsertHistory(userId: string, record: Omit<PersonImageRecord, 'id'>, results: TryOnResultRecord[]): void {
     this.database.prepare(`
       INSERT INTO person_image_history (id, user_id, image_key, width, height, warnings_json, results_json, created_at, last_used_at)
