@@ -78,6 +78,13 @@ describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
     expect(prompt).toContain('never move the arm because an object was removed')
   })
 
+  it.each([['front', false], ['back', true]] as const)('góc %s: xoá trọn đạo cụ cầm tay chống xuống đất, không để sót mảnh', (angle, hasReferenceImage) => {
+    const prompt = buildTryOnPrompt({ ...base, angle, hasReferenceImage, preservePose: true })
+    expect(prompt).toContain("even when the object's tip rests on the ground")
+    expect(prompt).toContain('Remove a held object COMPLETELY')
+    expect(prompt).toContain("No leftover piece of any object from the person's photo")
+  })
+
   it('có giày mà ảnh gốc không thấy chân: chỉ lùi máy vừa đủ, chân theo tỉ lệ người thật', () => {
     const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
     expect(prompt).toContain('FOOTWEAR EXCEPTION')
