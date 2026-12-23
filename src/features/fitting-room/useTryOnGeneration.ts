@@ -3,8 +3,10 @@ import { applyOutfitCustomizations, removeOutfitCustomization } from '../../serv
 import { SelectionLimitError, tryOnApi, type GenerationRemix } from '../../services/try-on-api'
 import { PLAN_CHANGED_EVENT } from '../plans/usePlanStatus'
 import { selectedItemCount, useFittingRoomStore } from '../../store/useFittingRoomStore'
-import { MAX_SAVED_OUTFITS, type AngleGenerationState, type CreditStatus, type SavedOutfit, type TryOnAngle, type TryOnResult } from '../../types/fitting-room'
+import { MAX_SAVED_OUTFITS, type AngleGenerationState, type CreditStatus, type GeneratedTryOnResult, type SavedOutfit, type TryOnAngle, type TryOnResult } from '../../types/fitting-room'
 import { t } from '../../i18n'
+import { readStoredValue, removeStoredValue, storageKeys, writeStoredValue } from '../../services/local-storage-keys'
+import { parsePendingGeneration, type PendingGeneration } from '../../shared/pending-generation'
 
 const angles: TryOnAngle[] = ['front', 'back']
 const FULL_RELOAD_AFTER_MS = 60_000
@@ -12,6 +14,31 @@ const createInitialState = (): Record<TryOnAngle, AngleGenerationState> => ({
   front: { status: 'idle', result: null, error: null },
   back: { status: 'idle', result: null, error: null },
 })
+
+const readPending = (userId?: string) =>
+  userId ? parsePendingGeneration(readStoredValue(storageKeys.pendingGeneration(userId))) : null
+
+/** Chỉ xoá đúng lượt vừa xong: tab khác có thể đã ghi lượt mới hơn. */
+const clearPending = (userId: string | undefined, key: string | null) => {
+  if (userId && key && readPending(userId)?.key === key) removeStoredValue(storageKeys.pendingGeneration(userId))
+}
+
+/** Gộp kết quả đã lưu trên máy chủ, không đè lên góc đang tạo hoặc kết quả vừa tạo xong mới hơn. */
+const mergeResults = (current: Record<TryOnAngle, AngleGenerationState>, results: TryOnResult[]) => {
+  const isAhead = (angle: TryOnAngle) => {
+    if (current[angle].status === 'loading') return true
+    const shown = current[angle].result
+    const saved = results.find((result) => result.angle === angle)
+    return Boolean(shown && saved && Date.parse(shown.createdAt) > Date.parse(saved.createdAt))
+  }
+  // Góc trước mới hơn thì góc sau đã lưu là của bộ cũ.
+  if (isAhead('front')) return current
+  const next = { ...current }
+  for (const result of results) {
+    if (!isAhead(result.angle)) next[result.angle] = { status: 'success', result, error: null }
+  }
+  return next
+}
 
 /** Chờ tủ đồ tải xong (tối đa 30 giây); tủ đồ đã có sẵn thì xong ngay. */
 const waitForGarments = () => new Promise<void>((resolve) => {
@@ -21,8 +48,14 @@ const waitForGarments = () => new Promise<void>((resolve) => {
   const unsubscribe = useFittingRoomStore.subscribe((state) => { if (!state.isLoadingGarments) done() })
 })
 
-export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_OUTFITS) {
-  const [states, setStates] = useState(createInitialState)
+export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_OUTFITS, userId?: string) {
+  // Lượt còn dở từ trước khi tải lại trang: hiện vòng số ngay từ lần vẽ đầu.
+  const [resumable] = useState<PendingGeneration | null>(() => readPending(userId))
+  const [states, setStates] = useState(() => {
+    const initial = createInitialState()
+    if (resumable) initial[resumable.angle] = { status: 'loading', result: null, error: null, startedAt: resumable.startedAt }
+    return initial
+  })
   const [history, setHistory] = useState<SavedOutfit[]>([])
   const [isHistoryLoading, setIsHistoryLoading] = useState(true)
   const [historyError, setHistoryError] = useState<string | null>(null)
@@ -114,20 +147,14 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
     Promise.all([tryOnApi.listResults(), tryOnApi.listOutfits(), tryOnApi.getCredits()])
       .then(([results, outfits, credits]) => {
         if (!active) return
-        setStates((current) => {
-          const next = { ...current }
-          results.forEach((result) => {
-            next[result.angle] = { status: 'success', result, error: null }
-          })
-          return next
-        })
+        setStates((current) => mergeResults(current, results))
         setHistory(applyOutfitCustomizations(outfits))
         setCreditStatus(credits)
         lastFullLoad.current = Date.now()
         // Tải lại trang: góc trước hiện lại thì chọn lại luôn các món của bộ đó để tạo góc sau ngay.
         const front = results.find((result) => result.angle === 'front')
         const saved = front ? outfits.find((outfit) => outfit.frontImageUrl === front.imageUrl) : undefined
-        if (saved) void restoreSelection(saved, true)
+        if (saved && readPending(userId)?.angle !== 'front') void restoreSelection(saved, true)
       })
       .catch((error: unknown) => {
         if (active) setHistoryError(error instanceof Error ? error.message : t('Không thể tải dữ liệu kết quả.'))
@@ -138,43 +165,70 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
       window.removeEventListener('focus', syncHistory)
       document.removeEventListener('visibilitychange', syncHistory)
     }
-  }, [enabled, restoreSelection])
+  }, [enabled, restoreSelection, userId])
 
-  const runAngle = useCallback(async (angle: TryOnAngle, ids: string[], remixItems: GenerationRemix | null) => {
+  const showGenerated = useCallback((generated: GeneratedTryOnResult) => {
+    const result: TryOnResult = {
+      angle: generated.angle,
+      imageUrl: generated.imageUrl,
+      createdAt: generated.createdAt,
+    }
+    setCreditStatus(generated.credits)
+    setStates((current) => ({ ...current, [generated.angle]: { status: 'success', result, error: null } }))
+    return result
+  }, [])
+
+  const showFailed = useCallback((angle: TryOnAngle, error: unknown) => {
+    const message = error instanceof Error ? error.message : t('Không thể tạo ảnh.')
     setStates((current) => ({
       ...current,
-      [angle]: { ...current[angle], status: 'loading', error: null, limitReached: false },
+      [angle]: { ...current[angle], status: 'error', error: message, limitReached: false },
+    }))
+  }, [])
+
+  useEffect(() => {
+    if (!resumable) return
+    let active = true
+    tryOnApi.resumeGeneration(resumable)
+      .then((generated) => {
+        clearPending(userId, resumable.key)
+        if (!active) return
+        showGenerated(generated)
+        void refreshHistory()
+      })
+      .catch((error: unknown) => {
+        clearPending(userId, resumable.key)
+        if (active) showFailed(resumable.angle, error)
+      })
+    return () => { active = false }
+  }, [refreshHistory, resumable, showFailed, showGenerated, userId])
+
+  const runAngle = useCallback(async (angle: TryOnAngle, ids: string[], remixItems: GenerationRemix | null) => {
+    const startedAt = Date.now()
+    let requestKey: string | null = null
+    const remember = (key: string) => {
+      requestKey = key
+      if (userId) writeStoredValue(storageKeys.pendingGeneration(userId), JSON.stringify({ key, angle, startedAt } satisfies PendingGeneration))
+    }
+    setStates((current) => ({
+      ...current,
+      [angle]: { ...current[angle], status: 'loading', error: null, limitReached: false, startedAt },
     }))
     try {
       const preservePose = angle === 'front' ? preservePoseFront : preservePoseBack
-      const generated = remixItems
-        ? await tryOnApi.generateAngle(angle, ids, preservePose, privacyConsent, remixItems)
-        : await tryOnApi.generateAngle(angle, ids, preservePose, privacyConsent)
-      const result: TryOnResult = {
-        angle: generated.angle,
-        imageUrl: generated.imageUrl,
-        createdAt: generated.createdAt,
-      }
-      setCreditStatus(generated.credits)
-      setStates((current) => ({
-        ...current,
-        [angle]: { status: 'success', result, error: null },
-      }))
-      return result
+      return showGenerated(await tryOnApi.generateAngle(angle, ids, preservePose, privacyConsent, remixItems ?? undefined, remember))
     } catch (error) {
       if (error instanceof SelectionLimitError) {
         // Gói đã đổi: cập nhật giới hạn ngay và báo App tải lại thông tin gói.
         useFittingRoomStore.getState().setSelectionLimit(error.limit)
         window.dispatchEvent(new Event(PLAN_CHANGED_EVENT))
       }
-      const message = error instanceof Error ? error.message : t('Không thể tạo ảnh.')
-      setStates((current) => ({
-        ...current,
-        [angle]: { ...current[angle], status: 'error', error: message, limitReached: false },
-      }))
+      showFailed(angle, error)
       throw error
+    } finally {
+      clearPending(userId, requestKey)
     }
-  }, [preservePoseFront, preservePoseBack, privacyConsent])
+  }, [preservePoseFront, preservePoseBack, privacyConsent, showFailed, showGenerated, userId])
 
   const hasItems = garmentIds.length > 0 || remix !== null
 

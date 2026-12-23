@@ -8,6 +8,7 @@ export const storageKeys = {
   stylePreferences: (userId: string) => `${PREFIX}style-preferences:${userId}:v1`,
   notificationPrefs: `${PREFIX}notification-prefs:v1`,
   fittingSelection: (userId: string) => `${PREFIX}fitting-selection:${userId}:v1`,
+  pendingGeneration: (userId: string) => `${PREFIX}pending-generation:${userId}:v1`,
 }
 
 export function readStoredValue(key: string): string | null {
@@ -15,6 +16,14 @@ export function readStoredValue(key: string): string | null {
     return window.localStorage.getItem(key)
   } catch {
     return null
+  }
+}
+
+export function removeStoredValue(key: string) {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Như writeStoredValue: trình duyệt chặn bộ nhớ thì không có gì để xoá.
   }
 }
 

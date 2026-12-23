@@ -31,10 +31,6 @@ function downloadUrl(url: string) {
   return url.startsWith('/uploads/') ? url + (url.includes('?') ? '&' : '?') + 'proxy=1' : url
 }
 
-function GenerationPlaceholder({ label }: { label: string }) {
-  return <DotMatrixRingLoader label={label} />
-}
-
 export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason = null, onOpenOutfits }: ResultStageProps) {
   // Dải món đã chọn: lăn chuột dọc thì cuộn ngang (chuột thường không có cuộn ngang), hết chỗ cuộn thì để trang cuộn.
   const wheelCleanup = useRef<(() => void) | null>(null)
@@ -209,7 +205,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                     </div>
                   </>
                 ) : state.status === 'loading' ? (
-                  <GenerationPlaceholder label={angle.label} />
+                  <DotMatrixRingLoader label={angle.label} startedAt={state.startedAt ?? Date.now()} />
                 ) : state.status === 'error' ? (
                   <div className="max-w-xs px-5 text-center">
                     <div className="mx-auto mb-2.5 grid size-10 place-items-center rounded-2xl bg-red-100 text-red-600">

@@ -4,6 +4,8 @@ import { t } from '../../i18n'
 
 type DotMatrixRingLoaderProps = {
   label?: string
+  /** Lúc bắt đầu tạo ảnh (ms). */
+  startedAt: number
 }
 
 const RING_DOTS = 60
@@ -20,15 +22,16 @@ const STAGES = [
   { from: 25, label: () => t('Đang hoàn thiện chi tiết') },
 ]
 
-export function DotMatrixRingLoader({ label }: DotMatrixRingLoaderProps) {
-  const [elapsed, setElapsed] = useState(0)
+const secondsSince = (startedAt: number) => Math.max(0, (Date.now() - startedAt) / 1000)
+
+export function DotMatrixRingLoader({ label, startedAt }: DotMatrixRingLoaderProps) {
+  const [elapsed, setElapsed] = useState(() => secondsSince(startedAt))
 
   useEffect(() => {
-    const start = performance.now()
     // 4 lần/giây là đủ mượt cho vòng chấm; trước đây cập nhật mỗi khung hình (60 lần/giây).
-    const timer = window.setInterval(() => setElapsed((performance.now() - start) / 1000), 250)
+    const timer = window.setInterval(() => setElapsed(secondsSince(startedAt)), 250)
     return () => window.clearInterval(timer)
-  }, [])
+  }, [startedAt])
 
   const progress = Math.min(95, Math.max(1, 1 + 94 * (1 - Math.exp(-elapsed / 16))))
   const stage = [...STAGES].reverse().find((item) => elapsed >= item.from) ?? STAGES[0]

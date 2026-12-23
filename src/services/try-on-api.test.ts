@@ -85,3 +85,25 @@ it('admin tắt thử đồ (503 feature_disabled): báo ngay, không đọc bi�
   await expect(tryOnApi.generateAngle('front', ['garment'], true, true)).rejects.toThrow('Tính năng này đang tạm dừng')
   expect(mock).toHaveBeenCalledTimes(1)
 })
+
+it('chờ tiếp lượt đang tạo qua biên nhận, không gửi yêu cầu tạo mới', async () => {
+  const generated = { angle: 'front', imageUrl: '/uploads/one.webp', createdAt: 'now', credits: { remaining: 9 } }
+  mock.mockResolvedValueOnce(new Response(JSON.stringify({ status: null }), { status: 202 }))
+  mock.mockRejectedValueOnce(new TypeError('connection lost'))
+  mock.mockResolvedValueOnce(new Response(JSON.stringify({ status: 200, body: generated })))
+
+  const resumed = tryOnApi.resumeGeneration({ key: 'key-12345', angle: 'front', startedAt: Date.now() })
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(await resumed).toEqual(generated)
+  expect(mock.mock.calls.map(([path]) => path)).toEqual(Array(3).fill('/api/generations/receipt'))
+  expect(requestedKey(0)).toBe('key-12345')
+})
+
+it('máy chủ không có yêu cầu đó thì báo chưa xác nhận được', async () => {
+  mock.mockImplementation(async () => new Response('{}', { status: 404 }))
+  const missing = expect(tryOnApi.resumeGeneration({ key: 'key-12345', angle: 'front', startedAt: Date.now() }))
+    .rejects.toThrow('Chưa xác nhận được kết quả')
+  await vi.runAllTimersAsync()
+  await missing
+  expect(mock).toHaveBeenCalledTimes(4)
+})
