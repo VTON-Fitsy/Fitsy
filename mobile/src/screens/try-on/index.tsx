@@ -394,7 +394,6 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       const pending = resumeRef.current;
       resumeRef.current = null;
       if (pending) return resumeTryOn(pending);
-      const startedAt = Date.now();
       return generateTryOn(angle,
       {
         garmentIds: selectedGarmentIds,
@@ -412,7 +411,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         userId: session?.user.id ?? '',
         personImage: person.data?.item?.imageUrl ?? '',
         frontReference: angle === 'back' ? results.data?.items.find((item) => item.angle === 'front')?.imageUrl ?? '' : '',
-      }, (key) => { if (userId) void writePendingGeneration(userId, { key, angle, startedAt }); });
+      }, (key, startedAt) => { if (userId) void writePendingGeneration(userId, { key, angle, startedAt }); });
     },
     onSettled: () => { if (userId) void clearPendingGeneration(userId); },
     onError: (error) => {

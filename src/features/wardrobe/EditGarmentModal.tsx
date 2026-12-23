@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, Maximize2, Pencil, X } from 'lucide-react'
+import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'

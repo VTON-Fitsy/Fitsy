@@ -1,9 +1,5 @@
 import { useState, useEffect } from 'react'
-import {
-  ArrowRight,
-  Sun,
-  Moon,
-} from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { AuthUser } from '../../types/auth'
 import type { AppView } from '../../navigation'
@@ -15,7 +11,7 @@ import { GiantWordmark, MeshCta } from './LandingClosing'
 import { Magnetic, ScrollProgress, WordRise } from './LandingMotion'
 import { useAdaptiveLayout } from '../../shared/hooks/useAdaptiveLayout'
 import { useLandingLanguage } from './useLandingLanguage'
-import { landingLanguages, type LandingCopy, type LandingLanguage } from './landing-copy'
+import { landingLanguages, type LandingLanguage } from './landing-copy'
 import { privacyUrl, supportEmail, termsUrl } from '../../lib/support-links'
 import { SupportDialog } from '../support/SupportDialog'
 import './landing-theme.css'

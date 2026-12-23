@@ -1,22 +1,13 @@
 import {
   ArrowRight,
-  Calendar,
-  Check,
   ChevronDown,
-  ChevronUp,
-  CloudRain,
   Download,
-  Lightbulb,
   LoaderCircle,
-  MapPin,
   RefreshCw,
-  Search,
   Shirt,
-  Sun,
-  Thermometer,
   X,
 } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { thumbnailProps } from '../../../services/image-url'
 import { sendOutfitFeedback } from '../../../services/outfit-feedback-api'
@@ -28,7 +19,6 @@ import { readWebWardrobeLanguage } from '../../../shared/wardrobe/ui-language'
 import type { Garment } from '../../../types/fitting-room'
 import type { OutfitSuggestion, SwapSlot } from '../../../types/recommendation-api'
 import { downloadLookbookImage } from './lookbook-exporter'
-import { EVENT_PRESETS, inferVibeFromEventText, type EventInferenceResult } from './schedule-assistant'
 import type { RecommendationWeatherInput, WeatherCondition } from './types'
 import { fetchCurrentWeather, hasGeolocationPermission, readCachedWeather, writeCachedWeather } from './weather-service'
 import { t as tx } from '../../../i18n'
@@ -42,13 +32,6 @@ type OutfitRecommendationModalProps = {
   onAddGarment?: () => void
 }
 
-
-const WEATHER_PRESETS = [
-  { temp: 16, cond: 'cold' as WeatherCondition, label: tx('Lạnh 16°C'), icon: '❄️' },
-  { temp: 22, cond: 'cloudy' as WeatherCondition, label: tx('Mát mẻ 22°C'), icon: '⛅' },
-  { temp: 26, cond: 'sunny' as WeatherCondition, label: tx('Dễ chịu 26°C'), icon: '🌤️' },
-  { temp: 33, cond: 'sunny' as WeatherCondition, label: tx('Nắng nóng 33°C'), icon: '☀️' },
-]
 
 /** Bộ gợi ý từ máy chủ kèm tên ghép để hiển thị. */
 type OutfitView = OutfitSuggestion & { title: string }
@@ -78,20 +61,13 @@ export function OutfitRecommendationModal({
   onApplyOutfit,
   onAddGarment,
 }: OutfitRecommendationModalProps) {
-
-  // Trạng thái sự kiện / ngữ cảnh
-  const [activeEvent, setActiveEvent] = useState<EventInferenceResult | null>(null)
-  const [eventInputText, setEventInputText] = useState('')
-
   // Trạng thái hoàn cảnh & thời tiết
   const [vibe, setVibe] = useState<Vibe>(() => defaultVibe(new Date()))
   const [cachedWeather] = useState(() => readCachedWeather())
   const [temperatureC, setTemperatureC] = useState<number>(cachedWeather?.temperatureC ?? 24)
   const [condition, setCondition] = useState<WeatherCondition>(cachedWeather?.condition ?? 'cloudy')
   const [isLoadingWeather, setIsLoadingWeather] = useState(false)
-  const [weatherNotice, setWeatherNotice] = useState<string | null>(null)
   const [weatherError, setWeatherError] = useState<string | null>(null)
-  const [showManualFilters, setShowManualFilters] = useState(false)
   const [showMore, setShowMore] = useState(false)
 
   // Tủ đồ mẫu & Lookbook
@@ -99,14 +75,8 @@ export function OutfitRecommendationModal({
   const [exportingOutfitId, setExportingOutfitId] = useState<string | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
 
-  // Thông báo mỗi sáng
-
-  // Danh sách mua sắm
-
   const modalRef = useRef<HTMLDivElement>(null)
   const closeBtnRef = useRef<HTMLButtonElement>(null)
-  const sliderId = useId()
-  const eventInputId = useId()
 
   // Điều khiển bàn phím: phím Escape đóng modal
   useEffect(() => {
@@ -139,23 +109,7 @@ export function OutfitRecommendationModal({
     }
   }, [open])
 
-  // Áp dụng sự kiện (tự động điều chỉnh thời tiết & hoàn cảnh & luật lọc)
-  const handleApplyEvent = (text: string) => {
-    if (!text.trim()) return
-    const inferred = inferVibeFromEventText(text)
-    setActiveEvent(inferred)
-    setVibe(inferred.vibe)
-    if (inferred.suggestedTemperatureC !== undefined) {
-      setTemperatureC(inferred.suggestedTemperatureC)
-    }
-    if (inferred.suggestedCondition !== undefined) {
-      setCondition(inferred.suggestedCondition)
-    }
-  }
-
-  const handleResetEvent = () => {
-    setActiveEvent(null)
-    setEventInputText('')
+  const resetFilters = () => {
     setVibe(defaultVibe(new Date()))
     setTemperatureC(24)
     setCondition('cloudy')
@@ -209,8 +163,6 @@ export function OutfitRecommendationModal({
         weather: weatherInput,
         limit: 6,
         sample: useSampleWardrobe,
-        avoidHeavyLayers: activeEvent?.avoidHeavyLayers,
-        preferLight: activeEvent?.preferShortsOrLight,
       }
       fetchRecommendations(request)
         .then((result) => {
@@ -238,26 +190,20 @@ export function OutfitRecommendationModal({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [open, hasEnoughGarments, vibe, weatherInput, useSampleWardrobe, activeEvent, reloadKey, userId])
+  }, [open, hasEnoughGarments, vibe, weatherInput, useSampleWardrobe, reloadKey, userId])
 
   // Lấy thời tiết thực tế từ Open-Meteo
   const handleDetectWeather = async () => {
     setIsLoadingWeather(true)
-    setWeatherNotice(null)
     setWeatherError(null)
 
-    const applyWeather = (data: Awaited<ReturnType<typeof fetchCurrentWeather>>, located: boolean) => {
+    const applyWeather = (data: Awaited<ReturnType<typeof fetchCurrentWeather>>) => {
       if (data.isFallback) {
         setWeatherError(tx('Không lấy được thời tiết thực tế.'))
       } else {
         setTemperatureC(data.temperatureC)
         setCondition(data.condition)
         writeCachedWeather(data)
-        setWeatherNotice(
-          located
-            ? tx('Thời tiết: {0}°C, {1}.', data.temperatureC, data.condition === 'rainy' ? tx('mưa') : tx('tạnh'))
-            : tx('Thời tiết: {0}°C, {1}.', data.temperatureC, data.condition === 'rainy' ? tx('mưa') : tx('tạnh'))
-        )
       }
       setIsLoadingWeather(false)
     }
@@ -266,15 +212,15 @@ export function OutfitRecommendationModal({
       if (typeof navigator !== 'undefined' && navigator.geolocation) {
         navigator.geolocation.getCurrentPosition(
           (pos) => {
-            void fetchCurrentWeather(pos.coords.latitude, pos.coords.longitude).then((data) => applyWeather(data, true))
+            void fetchCurrentWeather(pos.coords.latitude, pos.coords.longitude).then(applyWeather)
           },
           () => {
-            void fetchCurrentWeather().then((data) => applyWeather(data, false))
+            void fetchCurrentWeather().then(applyWeather)
           },
           { timeout: 6000 }
         )
       } else {
-        applyWeather(await fetchCurrentWeather(), false)
+        applyWeather(await fetchCurrentWeather())
       }
     } catch {
       setIsLoadingWeather(false)
@@ -419,7 +365,7 @@ export function OutfitRecommendationModal({
                 </div>
               )}
 
-              {/* Chip Row: Bộ lọc / Lịch / Thời tiết gom gọn 1 hàng */}
+              {/* Thời tiết và tính chất trên một hàng */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none" role="toolbar" aria-label={tx('Bộ lọc nhanh')}>
                 {/* Weather chip */}
                 <button
@@ -434,21 +380,15 @@ export function OutfitRecommendationModal({
                   <span>{temperatureC}°C</span>
                 </button>
 
-                {/* Occasion chips (Khử trùng theo khóa dịp: mỗi dịp duy nhất 1 chip, gộp lịch vào chip cùng dịp) */}
+                {/* Tính chất bộ đồ */}
                 {VIBE_OPTIONS.map((occ) => {
-                  const hasActiveEvent = activeEvent?.vibe === occ.id
                   const isSelected = vibe === occ.id
 
                   return (
                     <button
                       key={occ.id}
                       type="button"
-                      onClick={() => {
-                        setVibe(occ.id)
-                        if (activeEvent && activeEvent.vibe !== occ.id) {
-                          setActiveEvent(null)
-                        }
-                      }}
+                      onClick={() => setVibe(occ.id)}
                       className={`inline-flex min-h-[44px] items-center gap-1.5 shrink-0 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ${
                         isSelected
                           ? 'bg-[#111114] dark:bg-white text-white dark:text-black font-bold'
@@ -457,27 +397,14 @@ export function OutfitRecommendationModal({
                       aria-pressed={isSelected}
                     >
                       <span>{occ.label[readWebWardrobeLanguage()]}</span>
-                      {/* Dấu chỉ báo sự kiện lịch trình gộp vào chip cố định */}
-                      {hasActiveEvent ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-500 dark:text-amber-400">
-                          <span>• {activeEvent.eventName}</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              handleResetEvent()
-                            }}
-                            className="hover:opacity-75 focus-visible:outline-none ml-0.5"
-                            aria-label={tx('Xoá sự kiện {0}', activeEvent.eventName)}
-                          >
-                            ✕
-                          </button>
-                        </span>
-                      ) : null}
                     </button>
                   )
                 })}
               </div>
+
+              {weatherError && (
+                <p role="status" className="text-xs text-amber-800 dark:text-amber-300">{weatherError}</p>
+              )}
 
               {/* Banner tủ đồ mẫu nếu đang bật */}
               {useSampleWardrobe && (
@@ -559,7 +486,7 @@ export function OutfitRecommendationModal({
                   <p>{tx('Không tìm thấy outfit phù hợp.')}</p>
                   <button
                     type="button"
-                    onClick={handleResetEvent}
+                    onClick={resetFilters}
                     className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-black/15 bg-white px-4 py-1.5 text-xs font-semibold text-ink hover:bg-black/[0.03] transition focus-visible:outline-none dark:border-white/15 dark:bg-stone-850 dark:text-stone-200"
                   >
                     <span>{tx('Đặt lại bộ lọc')}</span>

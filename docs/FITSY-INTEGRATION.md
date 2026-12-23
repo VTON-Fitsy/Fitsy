@@ -39,6 +39,4 @@ Phép thử HTTP dùng hai phiên đăng nhập và cùng một tài khoản, r�
 
 ## Hướng thử nghiệm tiếp theo
 
-Hiện tại phần tủ mẫu (15 món trong `server/starter/catalog.ts`, API `/api/starter-closet`) có trong code nhưng lối vào ở Tủ đồ và Cài đặt đang tạm ẩn, chỉ bật khi build với `VITE_FEATURE_STARTER_CLOSET=true` (web) hoặc `EXPO_PUBLIC_FEATURE_STARTER_CLOSET=true` (mobile).
-
 Dùng tủ mẫu làm bước khởi động cho tủ thật. Khi người dùng xác nhận ảnh của một món mình có, đưa món đã xác nhận vào vị trí tương ứng trong bộ phối để họ tiếp tục từ bộ đang thử. Có thể đo tỷ lệ hoàn tất bộ đầu tiên và thời gian từ nhập ảnh đến lưu bộ.

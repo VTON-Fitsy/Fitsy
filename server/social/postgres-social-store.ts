@@ -395,7 +395,7 @@ export class PostgresSocialStore implements SocialService {
   private pollEnded(poll: Poll) { return poll.closed || poll.expiresAt <= Date.now() }
   private visiblePoll(state: State, context: Context, poll: Poll, user: string) { if (poll.ownerId !== user && this.pollEnded(poll)) return false; return (poll.ownerId === user || this.activeRecipients(state, context, poll).includes(user)) && (poll.imageOptions?.length ? true : poll.outfitIds.every(id => this.ownerOutfits(context, poll.ownerId).some(outfit => outfit.id === id))) }
   private pollNeedsResult(poll: Poll) { return !poll.notified && (poll.closed || poll.expiresAt <= Date.now()) }
-  private endExpired(state: State, context: Context, only?: Set<string>) {
+  private endExpired(state: State, only?: Set<string>) {
     for (const poll of state.polls) if ((!only || only.has(poll.id)) && this.pollNeedsResult(poll)) {
       poll.notified = true
       this.notice(state, poll.ownerId, poll.ownerId, 'result', poll.id)
@@ -438,9 +438,9 @@ export class PostgresSocialStore implements SocialService {
           'SELECT owner_id FROM social_polls WHERE id = $1 AND NOT notified AND (closed OR expires_at <= now()) FOR UPDATE SKIP LOCKED', [pollId])
         const ownerId = locked.rows[0]?.owner_id
         if (!ownerId) return
-        const { state, context } = await this.load(client, [ownerId], { pollIds: [pollId], transactional: true })
+        const { state } = await this.load(client, [ownerId], { pollIds: [pollId], transactional: true })
         const before = clone(state)
-        this.endExpired(state, context, new Set([pollId]))
+        this.endExpired(state, new Set([pollId]))
         await this.sync(client, before, state)
       })
     }
@@ -1083,7 +1083,7 @@ export class PostgresSocialStore implements SocialService {
           if (!poll.imageOptions?.length) { const old = state.policies.find(item => item.outfitId === id); if (old) old.official = true; else state.policies.push({ ownerId: user, outfitId: id, visibility: 'private', groupIds: [], official: true }) }
         }
       }
-      this.endExpired(state, context, new Set([poll.id]))
+      this.endExpired(state, new Set([poll.id]))
     } else if (action === 'notification-read') {
       for (const notice of state.notices) if (notice.userId === user && (!body.id || notice.id === body.id)) notice.read = true
     } else fail('Thao tác không hợp lệ.')

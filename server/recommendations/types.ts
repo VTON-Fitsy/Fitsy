@@ -20,9 +20,6 @@ export const VIBE_RULES: Record<Vibe, { label: string; formality: readonly [numb
   traditional: { label: 'Truyền thống', formality: [1, 5], preferredStyles: ['traditional'] },
 }
 
-/** Hoàn cảnh cũ (trước bộ luật mới) quy về tính chất gần nhất. */
-export const LEGACY_OCCASION_TO_VIBE = { casual: 'everyday', work: 'smart', party: 'elegant', sport: 'active' } as const satisfies Record<string, Vibe>
-
 export const WEATHER_CONDITIONS = ['sunny', 'cloudy', 'rainy', 'windy', 'cold', 'humid', 'snowy'] as const
 export type WeatherCondition = (typeof WEATHER_CONDITIONS)[number]
 

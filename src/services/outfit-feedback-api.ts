@@ -1,4 +1,3 @@
-import type { OutfitAffinity } from '../features/outfits/recommendation/types'
 import { apiFetch } from './api-client'
 
 /**
@@ -8,17 +7,6 @@ import { apiFetch } from './api-client'
 export type OutfitFeedbackKind = 'applied' | 'skipped' | 'swapped'
 
 const MAX_IDS = 8
-
-export async function fetchOutfitAffinity(): Promise<OutfitAffinity | null> {
-  try {
-    const response = await apiFetch('/api/outfit-feedback/affinity')
-    if (!response.ok) return null
-    const body = await response.json() as Partial<OutfitAffinity>
-    return { items: body.items ?? {}, pairs: body.pairs ?? {} }
-  } catch {
-    return null
-  }
-}
 
 export function sendOutfitFeedback(kind: OutfitFeedbackKind, garmentIds: string[], removedId?: string): void {
   const ids = [...new Set(garmentIds)].slice(0, MAX_IDS)

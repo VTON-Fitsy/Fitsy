@@ -1,5 +1,5 @@
 import { featureEnabled } from '../../lib/features'
-import { ArrowRight, BarChart3, Check, ImagePlus, LayoutGrid, ListChecks, Maximize2, Pencil, Plus, Shirt, Trash2 } from 'lucide-react'
+import { ArrowRight, BarChart3, Check, ImagePlus, ListChecks, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'

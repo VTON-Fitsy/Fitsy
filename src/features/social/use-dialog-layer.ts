@@ -23,7 +23,7 @@ export function useDialogLayer(container: RefObject<HTMLElement | null>, { enabl
     return () => {
       if (previous?.isConnected) previous.focus()
     }
-    // Chỉ chạy khi mở/đóng hộp thoại.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi mở/đóng hộp thoại
   }, [])
 
   useEffect(() => {

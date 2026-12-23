@@ -182,7 +182,8 @@ export function createUserDataRouter(
       const normalized = await sharp(request.file.buffer, { limitInputPixels: 24_000_000 })
         .rotate()
         .resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
-        .webp({ quality: 90, effort: 4 })
+        // effort 2: nhanh gấp đôi mức 4 mà dung lượng gần như bằng nhau; người dùng đang chờ bước này.
+        .webp({ quality: 90, effort: 2 })
         .toBuffer({ resolveWithObject: true })
 
       newImageKey = await images.save(normalized.data, 'image/webp')

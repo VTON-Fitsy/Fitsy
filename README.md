@@ -326,7 +326,7 @@ server/                   Express API
   live-preview/           Thử trực tiếp: phiên, lượt theo gói, token Decart
   billing/ credits/ plans/  Thanh toán payOS/MoMo, sổ credit, gói Free/Plus/Pro/Max
   social/ admin/ shop/    Mạng xã hội, quản trị + moderation, Shopee Affiliate
-  koc/ recommendations/   KOC Studio và duyệt bài; gợi ý outfit (starter/ closet-search/ hỗ trợ)
+  koc/ recommendations/   KOC Studio và duyệt bài; gợi ý outfit (closet-search/ tìm món, starter/ thời tiết theo thành phố)
   features/ feedback/     Cờ tính năng (/api/config), gửi phản hồi qua SMTP
   db/                     Runner migration (db:migrate/status/verify), kiểm tra schema
   providers/              Adapter OpenRouter/Gemini/mock, hàng đợi AI có giới hạn

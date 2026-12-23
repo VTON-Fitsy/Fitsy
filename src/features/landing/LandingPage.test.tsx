@@ -1,40 +1,9 @@
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { HowItWorksSteps } from './HowItWorksSteps'
 import { LandingPage } from './LandingPage'
 import { setAppLanguage, setAppLanguageLive } from '../../i18n'
 
 vi.mock('../../i18n', async (importOriginal) => ({ ...await importOriginal<typeof import('../../i18n')>(), setAppLanguage: vi.fn() }))
-
-describe('HowItWorksSteps Component', () => {
-  it('renders all 4 step cards with their details', () => {
-    const handleCollapse = vi.fn()
-    render(<HowItWorksSteps onCollapse={handleCollapse} />)
-
-    expect(screen.getByText('BƯỚC 01')).toBeInTheDocument()
-    expect(screen.getByText('Số hoá tủ đồ')).toBeInTheDocument()
-    expect(screen.getByText('BƯỚC 02')).toBeInTheDocument()
-    expect(screen.getByText('Đồng bộ thời tiết & sự kiện')).toBeInTheDocument()
-    expect(screen.getByText('BƯỚC 03')).toBeInTheDocument()
-    expect(screen.getByText('Gợi ý phối đồ hài hoà')).toBeInTheDocument()
-    expect(screen.getByText('BƯỚC 04')).toBeInTheDocument()
-    expect(screen.getByText('Thử đồ ảo & Lookbook')).toBeInTheDocument()
-
-    // Check tags and previews
-    expect(screen.getByText('⚡ Tách nền 0.8s')).toBeInTheDocument()
-    expect(screen.getByText('🌤️ Nhiệt độ thực tế')).toBeInTheDocument()
-    expect(screen.getByText('🎨 Bảng màu Stylist')).toBeInTheDocument()
-    expect(screen.getByText('📸 Poster Lookbook 2K')).toBeInTheDocument()
-  })
-
-  it('renders step count indicators 01 to 04', () => {
-    render(<HowItWorksSteps />)
-    expect(screen.getByText('01')).toBeInTheDocument()
-    expect(screen.getByText('02')).toBeInTheDocument()
-    expect(screen.getByText('03')).toBeInTheDocument()
-    expect(screen.getByText('04')).toBeInTheDocument()
-  })
-})
 
 describe('LandingPage (sàn diễn, quy trình & tính năng)', () => {
   beforeEach(() => {

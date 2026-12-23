@@ -51,7 +51,6 @@ export function ProfilePage({
   onRemix,
 }: ProfilePageProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [username, setUsername] = useState('')
   const [friendsCount, setFriendsCount] = useState(0)
   const [followersCount, setFollowersCount] = useState(0)
   const [followingCount, setFollowingCount] = useState(0)
@@ -97,7 +96,6 @@ export function ProfilePage({
       .then(([socialRes, outfitsRes, profileRes]) => {
         if (!current) return
         if (socialRes.status === 'fulfilled') {
-          setUsername(socialRes.value.me.username)
           setFriendsCount(socialRes.value.friends.length)
           setFollowersCount(socialRes.value.followerCount ?? 0)
           setFollowingCount(socialRes.value.following?.length ?? 0)
@@ -158,7 +156,6 @@ export function ProfilePage({
     try {
       const snapshot = await socialApi.uploadAvatar(croppedFile)
       onAvatarChange(snapshot.me.avatar.startsWith('/uploads/') ? snapshot.me.avatar : null)
-      setUsername(snapshot.me.username)
       setFriendsCount(snapshot.friends.length)
       URL.revokeObjectURL(localPreview)
       setPreviewUrl(null)

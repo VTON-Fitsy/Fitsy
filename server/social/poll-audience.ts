@@ -3,8 +3,6 @@ import type { PollAudience, SocialProfile } from './types.js'
 
 const fail = (message: string, code = 400): never => { throw new AuthError(code, message) }
 
-/** Thời hạn bình chọn chọn được (giờ). */
-export const POLL_HOURS = [1, 2, 3, 6, 12, 24] as const
 export const DEFAULT_POLL_HOURS = 24
 
 export const parsePollHours = (value: unknown): number => {

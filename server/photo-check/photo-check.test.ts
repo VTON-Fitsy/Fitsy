@@ -9,26 +9,39 @@ import { createUserDataRouter } from '../user-data/router.js'
 import { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
 import { FacePhotoCheck } from './face-photo-check.js'
 import { usedMemoryMb } from './memory-usage.js'
-import { judgeFaces, needsAnotherLook, type PhotoIssue } from './photo-issue.js'
+import { hasFace, judgeFaces, type PhotoIssue } from './photo-issue.js'
 
 const face = (score: number, height: number) => ({ score, width: height * 0.8, height })
 
+describe('hasFace', () => {
+  it('lần đầu rõ mặt thì kết luận ngay', () => {
+    expect(hasFace([0.92], 4)).toBe(true)
+  })
+  it('điểm lưng chừng thì xem tiếp: mặt mèo tụt điểm, mặt người bị che vẫn giữ điểm', () => {
+    expect(hasFace([0.57], 4)).toBeNull()
+    expect(hasFace([0.57, 0], 4)).toBeNull()
+    expect(hasFace([0.57, 0, 0], 4)).toBe(false)
+    expect(hasFace([0.67, 0.81], 4)).toBeNull()
+    expect(hasFace([0.67, 0.81, 0.72], 4)).toBe(true)
+  })
+  it('không thấy gì hai lần liền thì dừng; xem đủ số lần thì luôn có kết luận', () => {
+    expect(hasFace([0], 4)).toBeNull()
+    expect(hasFace([0, 0], 4)).toBe(false)
+    expect(hasFace([0.78, 0.71, 0.3, 0], 4)).toBe(false)
+  })
+})
+
 describe('judgeFaces', () => {
-  it('ảnh có một người rõ mặt thì không cảnh báo', () => {
-    expect(judgeFaces([face(0.93, 0.11)])).toBeNull()
-    expect(judgeFaces([face(0.93, 0.11), face(0.6, 0.1), face(0.95, 0.03)])).toBeNull()
+  it('một người rõ mặt thì không cảnh báo, kể cả khi phía sau có hình giống mặt', () => {
+    expect(judgeFaces([face(0.93, 0.11)], true)).toBeNull()
+    expect(judgeFaces([face(0.95, 0.03), face(0.93, 0.11), face(0.6, 0.1)], true)).toBeNull()
   })
-  it('điểm lưng chừng thì xem lại: mặt mèo tụt điểm, mặt người bị che vẫn giữ điểm', () => {
-    expect(needsAnotherLook([face(0.93, 0.11)])).toBe(false)
-    expect(needsAnotherLook([face(0.78, 0.35)])).toBe(true)
-    expect(judgeFaces([face(0.78, 0.35)], [0.71, 0, 0])).toBe('face:none')
-    expect(judgeFaces([face(0.61, 0.1)], [0.7, 0.59, 0.74])).toBeNull()
-    expect(judgeFaces([], [0, 0, 0])).toBe('face:none')
-    expect(judgeFaces([], [0.8, 0.8, 0.8])).toBeNull()
-  })
-  it('nhiều người và người đứng xa', () => {
-    expect(judgeFaces([face(0.94, 0.11), face(0.92, 0.1)])).toBe('face:many')
-    expect(judgeFaces([face(0.93, 0.04)])).toBe('face:small')
+  it('không có mặt, nhiều người, đứng xa', () => {
+    expect(judgeFaces([], false)).toBe('face:none')
+    expect(judgeFaces([face(0.94, 0.11), face(0.92, 0.1)], true)).toBe('face:many')
+    expect(judgeFaces([face(0.93, 0.04)], true)).toBe('face:small')
+    // Chỉ lần xem lại mới thấy mặt.
+    expect(judgeFaces([], true)).toBeNull()
   })
 })
 
@@ -55,7 +68,7 @@ describe('FacePhotoCheck', () => {
     check = new FacePhotoCheck(10_000)
     const [person, item] = await Promise.all([
       readFile('public/showcase/runway/look-01.webp'),
-      readFile('public/showcase/sneakers.webp'),
+      readFile('public/showcase/runway/items/01-sneakers.webp'),
     ])
     expect(await Promise.all([check.check(person), check.check(item)])).toEqual([null, 'face:none'])
   })

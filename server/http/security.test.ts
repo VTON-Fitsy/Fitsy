@@ -63,7 +63,7 @@ describe('security headers', () => {
 
     setSecurityHeaders({} as Request, response, (() => undefined) as NextFunction)
 
-    expect(headers.get('Content-Security-Policy')).toContain("img-src 'self' data: blob: https://images.unsplash.com https://down-vn.img.susercontent.com https://cf.shopee.vn;")
+    expect(headers.get('Content-Security-Policy')).toContain("img-src 'self' data: blob: https://down-vn.img.susercontent.com https://cf.shopee.vn;")
     expect(headers.get('Content-Security-Policy')).not.toContain('bad id')
   })
 

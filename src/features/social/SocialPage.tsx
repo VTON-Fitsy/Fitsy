@@ -217,8 +217,9 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
     return () => window.removeEventListener('keydown', close)
   }, [])
 
+  const hasProfileTarget = Boolean(profileTarget)
   useEffect(() => {
-    if (!profileTarget) return
+    if (!hasProfileTarget) return
     const previous = document.activeElement as HTMLElement | null
     const dialogs = document.querySelectorAll<HTMLElement>('.social-overlay')
     const dialog = dialogs[dialogs.length - 1]
@@ -231,10 +232,11 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
     }
     document.addEventListener('keydown', trap)
     return () => { document.removeEventListener('keydown', trap); previous?.focus() }
-  }, [!!profileTarget])
+  }, [hasProfileTarget])
 
   useEffect(() => {
     if (data && location.hash.startsWith('#poll-')) document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'start' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cuộn tới bình chọn khi số bình chọn đổi, không phải mỗi lần làm mới
   }, [data?.polls.length])
 
   // Chỉ chặn bấm trùng khi đang gửi; không khoá cả trang.

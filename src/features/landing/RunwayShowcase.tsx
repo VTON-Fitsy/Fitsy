@@ -293,7 +293,7 @@ export function RunwayShowcase({ onTryNow, copy, language, night = false, suspen
   const baseW = baseH * 0.46
 
   // Sidebar: mỗi bộ chiếm một đoạn liên tiếp; trượt để món đầu của bộ đang chọn nằm trên cùng.
-  const itemStarts = looks.reduce<number[]>((acc, look, index) => {
+  const itemStarts = looks.reduce<number[]>((acc, _look, index) => {
     acc.push(index === 0 ? 0 : acc[index - 1] + looks[index - 1].items.length)
     return acc
   }, [])

@@ -48,7 +48,7 @@ const PRIORITY_OPTIONS = [
   { id: 'neat', label: t('Chỉn chu'), desc: t('Gọn gàng, lịch thiệp'), icon: '👔' },
   { id: 'quick', label: t('Nhanh gọn'), desc: t('Tiết kiệm thời gian'), icon: '⚡' },
   { id: 'trendy', label: t('Nổi bật'), desc: t('Có điểm nhấn'), icon: '🌟' },
-]
+] as const
 
 export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: OnboardingFlowProps) {
   const [step, setStep] = useState(0)
@@ -91,6 +91,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
 
   useEffect(() => {
     void load()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ tải một lần khi mở
   }, [])
 
   /** Bỏ qua thiết lập: nhớ trên máy và trên máy chủ (lỗi mạng bỏ qua), rồi đóng hộp. */
@@ -408,7 +409,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                         <button
                           key={p.id}
                           type="button"
-                          onClick={() => setPriority((prev) => (prev === p.id ? null : (p.id as any)))}
+                          onClick={() => setPriority((prev) => (prev === p.id ? null : p.id))}
                           className={`btn-mobile-invert flex min-h-[44px] flex-col items-start rounded-2xl border p-3 text-left transition-all ${
                             isSelected
                               ? 'border-[#111114] bg-white ring-1 ring-[#111114]'

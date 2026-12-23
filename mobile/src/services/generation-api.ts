@@ -56,7 +56,7 @@ export async function generateTryOn(
   angle: 'front' | 'back',
   body: GenerationBody,
   context: { userId: string; personImage: string; frontReference: string },
-  onKey?: (key: string) => void,
+  onStart?: (key: string, startedAt: number) => void,
 ): Promise<GenerationResult> {
   const fingerprint = JSON.stringify([context, angle, body]);
   let receipt = receipts.get(fingerprint);
@@ -66,7 +66,7 @@ export async function generateTryOn(
     receipts.set(fingerprint, receipt);
   }
   const entry = receipt;
-  onKey?.(entry.key);
+  onStart?.(entry.key, Date.now());
   const run = async () => {
     try {
       const result = await apiRequest<GenerationResult>('/api/generations/angles/' + angle, {
