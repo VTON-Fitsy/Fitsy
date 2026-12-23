@@ -6,6 +6,11 @@ const angleDescriptions: Record<TryOnAngle, string> = {
   back: 'direct back view, seen from behind, facing away from the camera',
 }
 
+// Gạch nối tính là một phần của từ để "tie-dye", "cap-sleeve" không bị hiểu là cà vạt, mũ.
+function hasWholeWord(text: string, word: string): boolean {
+  return new RegExp(`(?<![\\p{L}\\p{N}-])${word}(?:e?s)?(?![\\p{L}\\p{N}-])`, 'u').test(text)
+}
+
 /**
  * Category is intentionally used ONLY as a coarse anatomical placement hint.
  * The reference image + item name remain the source of truth for what the item is
@@ -16,121 +21,126 @@ function getPlacementHint(name: string, category: string): string {
     // Ảnh "Bộ phối sẵn": nhiều món chụp chung trong một ảnh.
     return 'the whole body: this one reference shows a full outfit; dress the person in every piece it shows (tops, outerwear, bottoms, footwear, accessories), each in its natural place, replacing their own outfit; small pieces such as a bow or clip go in the hair, earrings on the ears, never in a hand'
   }
-  const lower = name.toLowerCase()
+  const lower = name.normalize('NFC').toLowerCase()
+  const has = (word: string) => hasWholeWord(lower, word)
 
   // Name-specific placement is useful for accessories because many of them may
   // share one broad "accessories" category.
   if (
-    lower.includes('nịt đùi') ||
-    lower.includes('đai đùi') ||
-    lower.includes('thigh garter') ||
-    lower.includes('thigh strap') ||
-    lower.includes('leg garter')
+    has('nịt đùi') ||
+    has('đai đùi') ||
+    has('thigh garter') ||
+    has('thigh strap') ||
+    has('leg garter')
   ) {
     return 'upper thigh; keep the exact left/right side shown or implied by the reference'
   }
 
   if (
-    lower.includes('thắt lưng') ||
-    lower.includes('dây lưng') ||
-    lower.includes('waist belt') ||
+    has('thắt lưng') ||
+    has('dây lưng') ||
+    has('waist belt') ||
     lower === 'belt'
   ) {
     return 'waist / waistband'
   }
 
   if (
-    lower.includes('đồng hồ') ||
-    lower.includes('watch') ||
-    lower.includes('vòng tay') ||
-    lower.includes('bracelet')
+    has('đồng hồ') ||
+    has('watch') ||
+    has('wristwatch') ||
+    has('smartwatch') ||
+    has('vòng tay') ||
+    has('bracelet')
   ) {
     return 'wrist / arm'
   }
 
   if (
-    lower.includes('kính') ||
-    lower.includes('glasses') ||
-    lower.includes('sunglasses')
+    has('kính') ||
+    has('glasses') ||
+    has('eyeglasses') ||
+    has('sunglasses')
   ) {
     return 'face / eyes'
   }
 
   if (
-    lower.includes('kẹp tóc') ||
-    lower.includes('cài tóc') ||
-    lower.includes('nơ tóc') ||
-    lower.includes('buộc tóc') ||
-    lower.includes('hair clip') ||
-    lower.includes('hair bow') ||
-    lower.includes('hairpin') ||
-    lower.includes('barrette') ||
-    lower.includes('scrunchie') ||
-    lower.includes('headband')
+    has('kẹp tóc') ||
+    has('cài tóc') ||
+    has('nơ tóc') ||
+    has('buộc tóc') ||
+    has('hair clip') ||
+    has('hair bow') ||
+    has('hairpin') ||
+    has('barrette') ||
+    has('scrunchie') ||
+    has('headband')
   ) {
     return 'hair, worn in the hair (never held in a hand)'
   }
 
   if (
-    lower.includes('trâm cài') ||
-    lower.includes('ghim cài') ||
-    lower.includes('brooch')
+    has('trâm cài') ||
+    has('ghim cài') ||
+    has('brooch')
   ) {
     return 'chest / lapel, pinned on the clothing'
   }
 
   if (
-    lower.includes('mũ') ||
-    lower.includes('nón') ||
-    lower.includes('hat') ||
-    lower.includes('cap') ||
-    lower.includes('beanie') ||
-    lower.includes('beret')
+    has('mũ') ||
+    has('nón') ||
+    has('hat') ||
+    has('cap') ||
+    has('beanie') ||
+    has('beret')
   ) {
     return 'head'
   }
 
   if (
-    lower.includes('vòng cổ') ||
-    lower.includes('dây chuyền') ||
-    lower.includes('necklace')
+    has('vòng cổ') ||
+    has('dây chuyền') ||
+    has('necklace')
   ) {
     return 'neck / collarbone'
   }
 
   if (
-    lower.includes('hoa tai') ||
-    lower.includes('khuyên tai') ||
-    lower.includes('earring')
+    has('hoa tai') ||
+    has('khuyên tai') ||
+    has('earring')
   ) {
     return 'ears'
   }
 
-  if (lower.includes('nhẫn') || lower.includes('ring')) {
+  if (has('nhẫn') || has('ring')) {
     return 'fingers'
   }
 
   if (
-    lower.includes('túi') ||
-    lower.includes('bag') ||
-    lower.includes('purse') ||
-    lower.includes('tote') ||
-    lower.includes('clutch') ||
-    lower.includes('balo') ||
-    lower.includes('backpack')
+    has('túi') ||
+    has('bag') ||
+    has('handbag') ||
+    has('purse') ||
+    has('tote') ||
+    has('clutch') ||
+    has('balo') ||
+    has('backpack')
   ) {
-    if (lower.includes('balo') || lower.includes('backpack')) {
+    if (has('balo') || has('backpack')) {
       return 'back / shoulders'
     }
 
-    if (lower.includes('chéo') || lower.includes('crossbody')) {
+    if (has('chéo') || has('crossbody')) {
       return 'across the torso'
     }
 
     if (
-      lower.includes('cầm tay') ||
-      lower.includes('clutch') ||
-      lower.includes('xách')
+      has('cầm tay') ||
+      has('clutch') ||
+      has('xách')
     ) {
       return 'hand / forearm'
     }
@@ -139,19 +149,24 @@ function getPlacementHint(name: string, category: string): string {
   }
 
   if (
-    lower.includes('khăn') ||
-    lower.includes('scarf') ||
-    lower.includes('bandana') ||
-    lower.includes('cà vạt') ||
-    lower.includes('tie')
+    has('khăn') ||
+    has('scarf') ||
+    has('scarves') ||
+    has('headscarf') ||
+    has('bandana') ||
+    has('cà vạt') ||
+    has('necktie') ||
+    has('bowtie') ||
+    has('bow-tie') ||
+    has('tie')
   ) {
     return 'neck / collar area'
   }
 
   if (
-    lower.includes('tất') ||
-    lower.includes('vớ') ||
-    lower.includes('socks')
+    has('tất') ||
+    has('vớ') ||
+    has('sock')
   ) {
     return 'both feet / ankles, worn as a matching left-and-right pair'
   }
