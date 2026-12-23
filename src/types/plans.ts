@@ -38,7 +38,7 @@ export const FREE_ENTITLEMENTS: PlanEntitlements = {
   imageCredits: 5,
   wardrobeItems: 20,
   savedOutfits: 10,
-  selectedGarments: 2,
+  selectedGarments: 1,
   livePreviewSessions: 0,
   livePreviewSeconds: 10,
   livePreviewFastMode: false,

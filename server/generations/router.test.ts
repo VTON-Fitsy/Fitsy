@@ -133,13 +133,14 @@ describe('generation router', () => {
 
   it('tính món KOC chung giới hạn món của gói', async () => {
     const app = await start({ plan: 'free' })
-    const tooMany = await app.generate('front', { garmentIds: ['g1'], kocItems: [{ postId: POST, position: 0 }, { postId: POST, position: 1 }] })
+    const tooMany = await app.generate('front', { garmentIds: ['g1'], kocItems: [{ postId: POST, position: 0 }] })
     expect(tooMany.status).toBe(400)
-    expect(tooMany.body.message).toBe('Chỉ được chọn tối đa 2 món đồ.')
+    expect(tooMany.body.message).toBe('Chỉ được chọn tối đa 1 món đồ.')
     expect(app.resolveRemixItems).not.toHaveBeenCalled()
     // Vị trí trùng chỉ tính một lần.
-    const ok = await app.generate('front', { garmentIds: ['g1'], kocItems: [{ postId: POST, position: 3 }, { postId: POST, position: 3 }] })
+    const ok = await app.generate('front', { garmentIds: [], kocItems: [{ postId: POST, position: 3 }, { postId: POST, position: 3 }] })
     expect(ok.status).toBe(200)
+    expect(app.calls[0]?.preferVilao).toBe(true)
     expect(app.resolveRemixItems).toHaveBeenCalledWith([{ postId: POST, position: 3 }], user.id)
   })
 

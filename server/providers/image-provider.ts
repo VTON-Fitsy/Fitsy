@@ -24,6 +24,8 @@ export type GenerateImageInput = {
   angle: TryOnAngle
   referenceImageUrl?: string
   preservePose?: boolean
+  /** Tạo bằng VILAO_TRYON_MODEL nếu có cấu hình: gói Free, và admin để thử model. */
+  preferVilao?: boolean
 }
 
 export type GeneratedImage = {
