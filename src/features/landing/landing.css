@@ -211,14 +211,16 @@ body:has(.fitsy-landing [aria-modal='true']) { overflow: visible; }
 .fx-friends .fx-columns { gap: 64px 72px; }
 .fx-friends-text { display: flex; flex: 1 1 380px; flex-direction: column; gap: 24px; min-width: 0; }
 .fx-friends-text .fx-heading { font-size: clamp(34px, 4.6vw, 66px); line-height: 1.05; }
-.fx-friends-text p { max-width: 400px; font-size: 18px; line-height: 1.6; }
-.fx-friends-text p:last-child { padding-top: 22px; border-top: 1.5px dashed currentColor; }
+.fx-friends-text ul { max-width: 400px; font-size: 18px; line-height: 1.6; }
+.fx-friends-text li { padding-block: 16px; }
+.fx-friends-text li + li { border-top: 1.5px dashed currentColor; }
 .fx-tags { display: flex; flex: 1 1 520px; flex-wrap: wrap; justify-content: center; gap: 28px 52px; min-width: 0; padding-top: 40px; }
 .fx-tag {
   position: relative; flex: 1 1 240px; max-width: 330px; padding: 64px 20px 22px; border: 3px solid transparent; border-radius: 14px;
   background: var(--card); color: var(--navy); text-align: center; transform: rotate(-3.5deg); transform-origin: 50% -60px;
   transition: transform 0.6s cubic-bezier(0.3, 1.6, 0.4, 1);
 }
+.fx-tags-hint { flex: 1 0 100%; font-size: 16px; text-align: center; }
 .fx-tag:nth-child(2) { transform: rotate(3deg); }
 .fx-tag:hover { transform: none; }
 .fx-tag[aria-pressed='true'] { border-color: var(--navy); }

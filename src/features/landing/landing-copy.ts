@@ -16,7 +16,7 @@ export type LandingCopy = {
     bands: Record<'tops' | 'bottoms' | 'shoes', { previous: string; next: string; items: string[] }>
   }
   tryOn: { title: string[]; scene: string; steps: { title: string; detail: string }[]; choose: string; looks: string[] }
-  friends: { title: string[]; ask: string; save: string; picked: string; outfits: { name: string; photo: string }[] }
+  friends: { title: string[]; points: string[]; hint: string; picked: string; outfits: { name: string; photo: string }[] }
   closing: { print: string; scene: string; title: string }
   footer: { language: string; theme: string; lightMode: string; darkMode: string; privacy: string; terms: string; contact: string; login: string }
 }
@@ -92,8 +92,8 @@ const vi: LandingCopy = {
   },
   friends: {
     title: ['Phân vân?', 'Hỏi bạn bè'],
-    ask: 'Gửi vài bộ vào nhóm, bạn bè chọn giúp. Bấm thử một thẻ xem bạn nghiêng về bộ nào.',
-    save: 'Bộ nào ưng thì lưu lại. Lần sau mở ra mặc luôn, khỏi phối lại từ đầu.',
+    points: ['Tạo bình chọn từ vài bộ bạn thích.', 'Bạn bè chọn bộ hợp với bạn nhất.', 'Lưu lại bộ ưng ý để lần sau mặc theo.'],
+    hint: 'Thử bấm vào bộ bạn thích hơn.',
     picked: 'Đã chọn',
     outfits: [
       { name: 'Sơ mi kẻ, short linen', photo: 'Người mẫu mặc sơ mi kẻ xanh và quần short linen trắng' },
@@ -178,8 +178,8 @@ const en: LandingCopy = {
   },
   friends: {
     title: ['Can’t decide?', 'Ask friends'],
-    ask: 'Send a few outfits to the group and let friends pick. Tap a tag to see which one you lean toward.',
-    save: 'Save the ones you love. Next time, just open and wear, no mixing from scratch.',
+    points: ['Put a few outfits you like in a poll.', 'Friends pick the one that suits you.', 'Save your favorites to wear again.'],
+    hint: 'Try it: tap the one you like more.',
     picked: 'Picked',
     outfits: [
       { name: 'Striped shirt, linen shorts', photo: 'Model wearing a blue striped shirt and white linen shorts' },
