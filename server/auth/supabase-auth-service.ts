@@ -76,6 +76,13 @@ const validate = (email: string, displayName: string, password: string): void =>
   }
 }
 
+/** Lý do Supabase từ chối mật khẩu mới, hoặc null nếu lỗi không phải do mật khẩu. */
+const rejectedPasswordMessage = (code: string | undefined, message: string): string | null => {
+  if (code === 'same_password' || /different from the old/i.test(message)) return 'Mật khẩu mới phải khác mật khẩu hiện tại.'
+  if (/at least one character of each/i.test(message)) return 'Mật khẩu cần có đủ chữ thường, chữ hoa, số và ký tự đặc biệt.'
+  if (code === 'weak_password' || /weak|pwned|leaked/i.test(message)) return 'Mật khẩu quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.'
+  return null
+}
 
 const EMAIL_CONFIRMATION_REQUIRED = 'email_confirmation_required'
 const AUTH_REQUEST_TIMEOUT_MS = 10_000
@@ -165,6 +172,8 @@ export class SupabaseAuthService implements AuthBackend {
       },
     })
     if (error) {
+      const passwordMessage = rejectedPasswordMessage(error.code, error.message)
+      if (passwordMessage) throw new AuthError(400, passwordMessage)
       const mailFailure = /confirmation email|sending email|smtp/i.test(error.message)
       console.error('[auth.signup] Supabase rejected signup', {
         code: error.code,
@@ -279,7 +288,7 @@ export class SupabaseAuthService implements AuthBackend {
 
     const { data, error } = await recoveryClient.auth.updateUser({ password: input.password })
     if (error || !data.user) {
-      throw new AuthError(400, 'Không thể cập nhật mật khẩu. Hãy yêu cầu một liên kết mới.')
+      throw new AuthError(400, (error && rejectedPasswordMessage(error.code, error.message)) ?? 'Không thể cập nhật mật khẩu. Hãy yêu cầu một liên kết mới.')
     }
     return this.fromSession(
       data.user,
@@ -387,13 +396,7 @@ export class SupabaseAuthService implements AuthBackend {
     await this.verifyCurrentPassword(userId, input.currentPassword, token, 'Mật khẩu hiện tại không đúng.')
     const result = await this.updateAuthUser(token!, { password: input.newPassword, ...(input.language ? { data: { lang: input.language } } : {}) })
     if (!result.user || result.user.id !== userId) {
-      const samePassword = result.code === 'same_password' || /different from the old/i.test(result.message)
-      const weakPassword = result.code === 'weak_password' || /weak|pwned|leaked/i.test(result.message)
-      throw new AuthError(400, samePassword
-        ? 'Mật khẩu mới phải khác mật khẩu hiện tại.'
-        : weakPassword
-          ? 'Mật khẩu mới quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.'
-          : 'Không thể đổi mật khẩu. Vui lòng thử lại sau.')
+      throw new AuthError(400, rejectedPasswordMessage(result.code, result.message) ?? 'Không thể đổi mật khẩu. Vui lòng thử lại sau.')
     }
   }
 

@@ -13,6 +13,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { authApi, isEmailConfirmationRequired, type SocialProvider, type SocialProviders } from '../../services/auth-api'
 import type { AuthUser } from '../../types/auth'
 import { BrandLogo } from '../../shared/components/BrandMark'
+import { passwordHint, passwordProblem } from '../../shared/password-rules'
 import { t } from '../../i18n'
 import { appViewPaths } from '../../navigation'
 import { readEmailLink, type AuthLinkNotice, type EmailLink } from './auth-link'
@@ -88,7 +89,6 @@ const contentByMode: Record<AuthMode, { eyebrow: string; title?: string; descrip
   reset: {
     eyebrow: t('Bảo mật tài khoản'),
     title: t('Đặt mật khẩu mới'),
-    description: t('Mật khẩu mới có ít nhất 8 ký tự.'),
   },
 }
 
@@ -200,8 +200,9 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
       setError(t('Hãy nhập mật khẩu.'))
       return
     }
-    if ((mode === 'register' || mode === 'reset') && password.length < 8) {
-      setError(t('Mật khẩu cần ít nhất 8 ký tự.'))
+    const problem = mode === 'register' || mode === 'reset' ? passwordProblem(password, t) : null
+    if (problem) {
+      setError(problem)
       return
     }
     if ((mode === 'register' || mode === 'reset') && password !== confirmPassword) {
@@ -378,7 +379,8 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
                   <label htmlFor="auth-password">{mode === 'reset' ? t('Mật khẩu mới') : t('Mật khẩu')}</label>
                   {mode === 'login' && <button type="button" onClick={() => changeMode('forgot')} className="font-semibold text-[#6E4BF2] transition hover:text-[#5334C7] hover:underline">{t('Quên mật khẩu?')}</button>}
                 </span>
-                <span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 8} maxLength={128} placeholder={mode === 'login' ? undefined : t('Tối thiểu 8 ký tự')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/60 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+                <span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 8} maxLength={128} aria-describedby={mode === 'login' ? undefined : 'auth-password-hint'} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/60 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+                {mode !== 'login' && <span id="auth-password-hint" className="mt-1.5 block text-xs font-medium leading-5 text-ink/65">{passwordHint(password, t)}</span>}
               </div>
             )}
 

@@ -12,10 +12,12 @@ type TextFieldProps = ComponentProps<typeof TextInput> & {
   passwordVisible?: boolean;
   onTogglePasswordVisible?: () => void;
   error?: boolean;
+  /** Dòng gợi ý nhỏ dưới ô. */
+  hint?: string;
 };
 
 /** Ô nhập có nhãn, viền đổi màu khi đang gõ; dùng chung cho đăng nhập và cài đặt. */
-export function TextField({ label, passwordVisible, onTogglePasswordVisible, error = false, onFocus, onBlur, editable, ref, ...props }: TextFieldProps) {
+export function TextField({ label, passwordVisible, onTogglePasswordVisible, error = false, hint, onFocus, onBlur, editable, ref, ...props }: TextFieldProps) {
   const colors = useColors();
   const brand = useBrandColors();
   const [focused, setFocused] = useState(false);
@@ -55,6 +57,7 @@ export function TextField({ label, passwordVisible, onTogglePasswordVisible, err
           {...props}
           editable={editable}
           accessibilityLabel={props.accessibilityLabel ?? label}
+          accessibilityHint={props.accessibilityHint ?? hint}
           secureTextEntry={isPassword ? !passwordVisible : props.secureTextEntry}
           placeholderTextColor={colors.secondaryLabel}
           onFocus={(event) => { setFocused(true); onFocus?.(event); }}
@@ -72,6 +75,7 @@ export function TextField({ label, passwordVisible, onTogglePasswordVisible, err
           </AppText>
         </Pressable>}
       </Animated.View>
+      {hint ? <AppText variant="caption">{hint}</AppText> : null}
     </View>
   );
 }
