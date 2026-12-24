@@ -60,6 +60,10 @@ const isConnectionError = (error: { status?: number; message: string }) =>
   !onlineManager.isOnline()
   || error.status === 0
   || /fetch|network|timeout|connection/i.test(error.message);
+/** Lý do Supabase từ chối mật khẩu mới, hoặc null nếu lỗi không phải do mật khẩu. */
+const rejectedPassword = (code: string | undefined) => code === 'same_password'
+  ? t('Mật khẩu mới phải khác mật khẩu hiện tại.')
+  : code === 'weak_password' ? t('Mật khẩu quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.') : null;
 const connectionFailure = () => t('Không thể kết nối máy chủ. Hãy kiểm tra mạng hoặc cập nhật ứng dụng rồi thử lại.');
 
 /**
@@ -399,7 +403,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (error) {
         throw new Error(isConnectionError(error)
           ? connectionFailure()
-          : t('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.'));
+          : rejectedPassword(error.code) ?? t('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.'));
       }
       return data.session ? 'signed-in' : 'confirmation-required';
     },
@@ -456,7 +460,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     resetPassword: async (password) => {
       if (!session) throw new Error(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw new Error(t('Chưa thể cập nhật mật khẩu. Vui lòng yêu cầu liên kết mới.'));
+      if (error) throw new Error(rejectedPassword(error.code) ?? t('Chưa thể cập nhật mật khẩu. Vui lòng yêu cầu liên kết mới.'));
       setRecoveryMode(false);
       setLinkError(null);
     },

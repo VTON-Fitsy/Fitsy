@@ -16,6 +16,7 @@ import { useColors } from '@/theme';
 import type { SocialSnapshot } from '@/types/api';
 import { t } from '@/i18n';
 import { storeSocialSnapshot } from '@/services/social-cache';
+import { passwordHint, passwordProblem } from '../../../../src/shared/password-rules';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -176,7 +177,7 @@ function LoginCards() {
 
   const emailValid = emailPattern.test(newEmail.trim()) && newEmail.trim().length <= 254 && emailPassword.length > 0;
   const mismatch = confirmPassword.length > 0 && confirmPassword !== newPassword;
-  const passwordValid = currentPassword.length > 0 && newPassword.length >= 8 && newPassword.length <= 128 && newPassword === confirmPassword;
+  const passwordValid = currentPassword.length > 0 && !passwordProblem(newPassword, t) && newPassword === confirmPassword;
 
   return <>
     <SettingsCard title={t('Địa chỉ email')}>
@@ -192,7 +193,7 @@ function LoginCards() {
 
     <SettingsCard title={t('Mật khẩu')}>
       <TextField label={t('Mật khẩu hiện tại')} value={currentPassword} onChangeText={setCurrentPassword} maxLength={128} passwordVisible={showPasswords} onTogglePasswordVisible={() => setShowPasswords((value) => !value)} autoCapitalize="none" autoComplete="current-password"/>
-      <TextField label={t('Mật khẩu mới')} value={newPassword} onChangeText={setNewPassword} maxLength={128} passwordVisible={showPasswords} autoCapitalize="none" autoComplete="new-password" placeholder={t('Tối thiểu 8 ký tự')}/>
+      <TextField label={t('Mật khẩu mới')} value={newPassword} onChangeText={setNewPassword} maxLength={128} passwordVisible={showPasswords} autoCapitalize="none" autoComplete="new-password" hint={passwordHint(newPassword, t)}/>
       <TextField label={t('Nhập lại mật khẩu')} value={confirmPassword} onChangeText={setConfirmPassword} maxLength={128} passwordVisible={showPasswords} autoCapitalize="none" autoComplete="new-password" error={mismatch}/>
       {mismatch && <AppText variant="caption" style={{ color: colors.destructive }}>{t('Mật khẩu nhập lại chưa khớp.')}</AppText>}
       <AppButton title={t('Lưu mật khẩu')} loading={changePassword.isPending} disabled={!passwordValid} onPress={() => {

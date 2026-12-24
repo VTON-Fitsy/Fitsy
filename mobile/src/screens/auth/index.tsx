@@ -15,6 +15,7 @@ import { apiRequest } from '@/services/api-client';
 import { radius, shadows, spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
 import { showDialog } from '@/components/app-dialog';
+import { passwordHint, passwordProblem } from '../../../../src/shared/password-rules';
 
 type AuthMode = 'login' | 'register' | 'forgot' | 'reset';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,7 +37,6 @@ const contentByMode: Record<AuthMode, { eyebrow: string; title?: string; descrip
   reset: {
     eyebrow: t('Bảo mật tài khoản'),
     title: t('Đặt mật khẩu mới'),
-    description: t('Chọn mật khẩu mới có ít nhất 8 ký tự.'),
   },
 };
 
@@ -115,9 +115,8 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
     }
     if (mode === 'forgot') return null;
     if (!password) return t('Vui lòng nhập mật khẩu.');
-    if ((mode === 'register' || mode === 'reset') && (password.length < 8 || password.length > 128)) {
-      return t('Mật khẩu phải từ 8 đến 128 ký tự.');
-    }
+    const problem = mode === 'register' || mode === 'reset' ? passwordProblem(password, t) : null;
+    if (problem) return problem;
     if ((mode === 'register' || mode === 'reset') && password !== confirmPassword) {
       return t('Mật khẩu nhập lại chưa khớp.');
     }
@@ -349,7 +348,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={128}
-                placeholder={t('Tối thiểu 8 ký tự')}
+                hint={mode === 'login' ? undefined : passwordHint(password, t)}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 textContentType={mode === 'login' ? 'password' : 'newPassword'}
                 returnKeyType={mode === 'login' ? 'go' : 'next'}
@@ -378,7 +377,6 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
                 autoCapitalize="none"
                 autoCorrect={false}
                 maxLength={128}
-                placeholder={t('Tối thiểu 8 ký tự')}
                 autoComplete="new-password"
                 textContentType="newPassword"
                 returnKeyType="go"

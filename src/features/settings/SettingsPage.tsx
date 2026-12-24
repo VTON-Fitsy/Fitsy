@@ -31,6 +31,7 @@ import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { BlindsToggle } from '../../shared/components/BlindsToggle'
 import { DestructionCountdownBar } from './DestructionCountdownBar'
 import { usernameHandle } from '../../shared/social/username'
+import { passwordHint, passwordProblem } from '../../shared/password-rules'
 import { StylePreferencesSection } from './StylePreferencesSection'
 import { AboutSection, buttonClass, DataSection, Feedback, NotificationsSection, SettingsCard, type Message } from './SettingsExtras'
 import { appLanguage, setAppLanguage, t } from '../../i18n'
@@ -191,8 +192,9 @@ export function SettingsPage({
 
   const savePassword = async (event: FormEvent) => {
     event.preventDefault()
-    if (newPassword.length < 8) {
-      setPasswordMessage({ type: 'error', text: t('Mật khẩu mới cần ít nhất 8 ký tự.') })
+    const problem = passwordProblem(newPassword, t)
+    if (problem) {
+      setPasswordMessage({ type: 'error', text: problem })
       return
     }
     if (newPassword !== confirmPassword) {
@@ -332,9 +334,10 @@ export function SettingsPage({
                   </div>
                   <div className="grid gap-3 md:grid-cols-3">
                     <label className="text-xs font-bold text-ink/70">{t('Mật khẩu hiện tại')}<input type={showPasswords ? 'text' : 'password'} value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} required autoComplete="current-password" className={fieldClass} /></label>
-                    <label className="text-xs font-bold text-ink/70">{t('Mật khẩu mới')}<input type={showPasswords ? 'text' : 'password'} value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={8} required autoComplete="new-password" className={fieldClass} /></label>
-                    <label className="text-xs font-bold text-ink/70">{t('Nhập lại mật khẩu')}<input type={showPasswords ? 'text' : 'password'} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} minLength={8} required autoComplete="new-password" className={fieldClass} /></label>
+                    <label className="text-xs font-bold text-ink/70">{t('Mật khẩu mới')}<input type={showPasswords ? 'text' : 'password'} value={newPassword} onChange={event => setNewPassword(event.target.value)} required autoComplete="new-password" aria-describedby="new-password-hint" className={fieldClass} /></label>
+                    <label className="text-xs font-bold text-ink/70">{t('Nhập lại mật khẩu')}<input type={showPasswords ? 'text' : 'password'} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required autoComplete="new-password" className={fieldClass} /></label>
                   </div>
+                  <p id="new-password-hint" className="mt-2 text-xs leading-5 text-ink/65">{passwordHint(newPassword, t)}</p>
                   <Feedback message={passwordMessage} />
                   <button type="submit" disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword} className={`${buttonClass} mt-4`}>{savingPassword && <Loader2 size={13} className="animate-spin" />}{' '}{t('Lưu mật khẩu')}</button>
                 </form>

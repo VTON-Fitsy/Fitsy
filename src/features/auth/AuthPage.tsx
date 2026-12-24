@@ -13,6 +13,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { authApi, isEmailConfirmationRequired, type SocialProvider, type SocialProviders } from '../../services/auth-api'
 import type { AuthUser } from '../../types/auth'
 import { BrandLogo } from '../../shared/components/BrandMark'
+import { passwordHint, passwordProblem } from '../../shared/password-rules'
 import { t } from '../../i18n'
 import { appViewPaths } from '../../navigation'
 import { readEmailLink, type AuthLinkNotice, type EmailLink } from './auth-link'
@@ -88,7 +89,6 @@ const contentByMode: Record<AuthMode, { eyebrow: string; title?: string; descrip
   reset: {
     eyebrow: t('Bảo mật tài khoản'),
     title: t('Đặt mật khẩu mới'),
-    description: t('Mật khẩu mới có ít nhất 8 ký tự.'),
   },
 }
 
@@ -200,8 +200,9 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
       setError(t('Hãy nhập mật khẩu.'))
       return
     }
-    if ((mode === 'register' || mode === 'reset') && password.length < 8) {
-      setError(t('Mật khẩu cần ít nhất 8 ký tự.'))
+    const problem = mode === 'register' || mode === 'reset' ? passwordProblem(password, t) : null
+    if (problem) {
+      setError(problem)
       return
     }
     if ((mode === 'register' || mode === 'reset') && password !== confirmPassword) {
@@ -314,19 +315,8 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
       <div className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-[#6E4BF2]/[0.04] blur-3xl" />
       <div className="pointer-events-none absolute -bottom-36 -right-20 size-[32rem] rounded-full bg-[#6E4BF2]/[0.03] blur-3xl" />
 
-      <section className="relative grid w-full max-w-5xl overflow-hidden rounded-[26px] border border-white/75 bg-panel shadow-[0_30px_90px_rgba(23,33,29,0.14)] sm:rounded-[34px] lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="relative hidden min-h-[650px] overflow-hidden bg-ink p-10 text-white lg:flex lg:flex-col lg:justify-between">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(110,75,242,0.15),transparent_40%)]" />
-          <div className="relative">
-            <BrandLogo inverse markClassName="size-12 !bg-[#111114] [&_polygon]:!fill-white" wordmarkClassName="text-2xl [&_.align-super]:!text-white" />
-            <p className="mt-7 text-[11px] font-bold uppercase tracking-[0.22em] text-[#6E4BF2]">{t('Phòng thử đồ')}</p>
-            <h1 className="mt-3 max-w-md font-display text-4xl font-bold leading-[1.15]">{t('Thử phong cách mới trên chính ảnh của bạn')}</h1>
-          </div>
-          <div className="relative flex items-center gap-2 text-xs text-white/70">
-            <ShieldCheck size={16} className="text-[#6E4BF2]" />{t('Bảo mật tài khoản và ảnh cá nhân.')}</div>
-        </div>
-
-        <div className="p-5 sm:p-9 lg:p-10">
+      <section className="relative w-full max-w-lg overflow-hidden rounded-[26px] border border-white/75 bg-panel shadow-[0_30px_90px_rgba(23,33,29,0.14)] sm:rounded-[34px]">
+        <div className="p-5 sm:p-9">
           <div className="mb-5 flex items-center justify-between">
             <button
               type="button"
@@ -335,9 +325,9 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
             >{t('← Quay lại trang giới thiệu')}</button>
           </div>
 
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
+          <div className="mb-8 flex items-center gap-3">
             <BrandLogo markClassName="size-11 !bg-[#111114] [&_polygon]:!fill-white" wordmarkClassName="text-lg [&_.align-super]:!text-ink" />
-            <p className="sr-only">{t('Không gian thử đồ của bạn')}</p>
+            <h1 className="sr-only">{t('Không gian thử đồ của bạn')}</h1>
           </div>
 
           {mode === 'login' && featureEnabled('koc') && <div className="mb-3 grid grid-cols-2 rounded-2xl border border-black/[0.07] bg-white p-1" aria-label={t('Loại tài khoản')}>
@@ -378,7 +368,8 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
                   <label htmlFor="auth-password">{mode === 'reset' ? t('Mật khẩu mới') : t('Mật khẩu')}</label>
                   {mode === 'login' && <button type="button" onClick={() => changeMode('forgot')} className="font-semibold text-[#6E4BF2] transition hover:text-[#5334C7] hover:underline">{t('Quên mật khẩu?')}</button>}
                 </span>
-                <span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 8} maxLength={128} placeholder={mode === 'login' ? undefined : t('Tối thiểu 8 ký tự')} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/60 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+                <span className="relative block"><LockKeyhole size={17} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/50" /><input id="auth-password" type={showPassword ? 'text' : 'password'} value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required minLength={mode === 'login' ? undefined : 8} maxLength={128} aria-describedby={mode === 'login' ? undefined : 'auth-password-hint'} className="w-full rounded-2xl border border-black/10 bg-white py-3.5 pl-11 pr-12 text-sm outline-none transition placeholder:text-ink/65 focus:border-[#6E4BF2] focus:ring-2 focus:ring-[#6E4BF2]/15" /><button type="button" onClick={() => setShowPassword((current) => !current)} className="absolute right-3 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-xl text-ink/60 hover:bg-[#F5F2FF] hover:text-[#6E4BF2]" aria-label={showPassword ? t('Ẩn mật khẩu') : t('Hiện mật khẩu')}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span>
+                {mode !== 'login' && <span id="auth-password-hint" className="mt-1.5 block text-xs font-medium leading-5 text-ink/65">{passwordHint(password, t)}</span>}
               </div>
             )}
 

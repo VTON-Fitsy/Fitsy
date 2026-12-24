@@ -221,7 +221,7 @@ Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ
 
 ## Đăng nhập, tài khoản và credit
 
-- Đăng ký bằng tên hiển thị, email và mật khẩu tối thiểu 8 ký tự. Lỗi đăng ký dùng thông báo chung để không lộ email đã tồn tại.
+- Đăng ký bằng tên hiển thị, email và mật khẩu ít nhất 8 ký tự, gồm chữ thường, chữ hoa, số và ký tự đặc biệt. Luật nằm ở `src/shared/password-rules.ts` và phải khớp **Password requirements** trong Supabase Auth. Lỗi mật khẩu được báo rõ, các lỗi đăng ký khác dùng thông báo chung để không lộ email đã tồn tại.
 - Production (`AUTH_BACKEND=supabase`): Supabase Auth quản lý mật khẩu và phiên; backend xác thực access token bằng `getClaims`. Role ứng dụng (`user`, `koc`, `moderator`, `admin`) và trạng thái khoá nằm trong bảng `profiles`.
 - **Đăng nhập bằng Google** (`AUTH_BACKEND=supabase` + `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`). Backend tự chạy OAuth với Google thay vì để Supabase chạy, nên màn chọn tài khoản của Google hiện tên miền Fitsy chứ không phải `<project>.supabase.co`:
   1. `GET /api/auth/oauth/google?next=/…` (web) hoặc `POST /api/auth/oauth/google/mobile` với `{redirect}` (mobile, trả `url` để mở và `claimSecret` để app giữ; app bản cũ vẫn dùng `GET …?client=mobile&redirect=…`) → tạo PKCE verifier + `state` lưu trong bộ nhớ máy chủ (10 phút, dùng một lần); web nhận thêm cookie `HttpOnly` `fitting_room_oauth` để ràng buộc đúng trình duyệt → chuyển sang `accounts.google.com`.

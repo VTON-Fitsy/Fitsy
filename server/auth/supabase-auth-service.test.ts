@@ -30,6 +30,13 @@ const accessToken = (name: string) => [
 
 type Call = { method: string; path: string; authorization: string | null; body: unknown }
 
+const weakPassword = {
+  code: 422,
+  error_code: 'weak_password',
+  msg: 'Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, ABCDEFGHIJKLMNOPQRSTUVWXYZ, 0123456789, !@#$%^&*().',
+  weak_password: { reasons: ['characters'] },
+}
+
 const createService = (options: { serviceRole?: boolean } = {}) => {
   const calls: Call[] = []
   const fakeFetch = (async (input: string | URL | Request, init?: RequestInit) => {
@@ -45,6 +52,7 @@ const createService = (options: { serviceRole?: boolean } = {}) => {
       return json(200, session(String(body?.refresh_token).replace('refresh-', '')))
     }
     if (url.pathname === '/auth/v1/user' && call.method === 'PUT') {
+      if (body?.password === 'only-lowercase') return json(422, weakPassword)
       const data = body?.data as { display_name?: string } | undefined
       return json(200, authUser('alice', data?.display_name ?? 'alice'))
     }
@@ -62,6 +70,7 @@ const createService = (options: { serviceRole?: boolean } = {}) => {
       if (body?.token === '123456' || body?.token_hash === 'valid-hash') return json(200, session('alice'))
       return json(403, { error_code: 'otp_expired', msg: 'Token has expired or is invalid' })
     }
+    if (url.pathname === '/auth/v1/signup' && body?.password === 'only-lowercase') return json(422, weakPassword)
     if (url.pathname === '/auth/v1/signup') return json(200, authUser('new'))
     return json(404, { message: 'not found' })
   }) as typeof fetch
@@ -108,6 +117,13 @@ describe('SupabaseAuthService', () => {
     await expect(service.register({ email: 'new@example.com', displayName: 'New', password: 'password-1', language: 'en' }))
       .rejects.toMatchObject({ statusCode: 403, code: 'email_confirmation_required' })
     expect(calls.at(-1)?.body).toMatchObject({ data: { display_name: 'New', lang: 'en' } })
+  })
+
+  it('says which characters a rejected password needs', async () => {
+    const { service } = createService()
+    const rejected = { statusCode: 400, publicMessage: 'Mật khẩu cần có đủ chữ thường, chữ hoa, số và ký tự đặc biệt.' }
+    await expect(service.register({ email: 'new@example.com', displayName: 'New', password: 'only-lowercase' })).rejects.toMatchObject(rejected)
+    await expect(service.resetPassword({ accessToken: accessToken('alice'), refreshToken: 'refresh-alice', password: 'only-lowercase' })).rejects.toMatchObject(rejected)
   })
 
   it('saves the mail language of the signed-in account only', async () => {
