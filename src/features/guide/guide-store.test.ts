@@ -30,10 +30,17 @@ describe('useGuideStore', () => {
 
   it('xong việc đang làm thì về bảng, không tích trùng', () => {
     guide().open()
+    guide().start('post')
+    guide().complete('post')
+    guide().complete('post')
+    expect(guide()).toMatchObject({ status: 'open', active: null, done: ['post'] })
+  })
+
+  it('thử đồ xong thì thu nhỏ bảng để không che ảnh', () => {
+    guide().open()
     guide().start('try')
     guide().complete('try')
-    guide().complete('try')
-    expect(guide()).toMatchObject({ status: 'open', active: null, done: ['try'] })
+    expect(guide()).toMatchObject({ status: 'minimized', active: null, done: ['try'] })
   })
 
   it('tài khoản cũ làm việc bình thường thì không sinh dữ liệu', () => {

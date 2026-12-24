@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SocialSnapshot } from '../../../server/social/types'
-import { socialApi } from '../../services/social-api'
+import { SocialRequestError, socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
 import { OnboardingFlow } from './OnboardingFlow'
 
@@ -19,6 +19,31 @@ const goToLastStep = async () => {
   fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/ }))
   await screen.findByText('Quyền riêng tư')
 }
+
+describe('OnboardingFlow - tên người dùng bị trùng', () => {
+  const taken = () => Promise.reject(new SocialRequestError('Username đã được sử dụng.', 409))
+  beforeEach(() => {
+    window.localStorage.clear()
+    vi.spyOn(socialApi, 'snapshot').mockResolvedValue({ ...snapshot, me: { ...snapshot.me, username: 'user_u1' } })
+  })
+
+  it('tên gợi ý: tự thêm số rồi đi tiếp', async () => {
+    const act = vi.spyOn(socialApi, 'act').mockImplementationOnce(taken).mockResolvedValue(snapshot)
+    render(<OnboardingFlow user={user} hasGarments={false} firstRun onComplete={vi.fn()} onDismiss={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Tiếp tục/ }))
+    await screen.findByText('Gu thời trang')
+    expect(act.mock.calls.map(([, body]) => body.username)).toEqual(['nguoi_moi', expect.stringMatching(/^nguoi_moi_\d{4}$/)])
+  })
+
+  it('tên tự gõ: báo lỗi để chọn tên khác', async () => {
+    const act = vi.spyOn(socialApi, 'act').mockReset().mockImplementation(taken)
+    render(<OnboardingFlow user={user} hasGarments={false} firstRun onComplete={vi.fn()} onDismiss={vi.fn()} />)
+    fireEvent.change(await screen.findByLabelText(/Tên người dùng/), { target: { value: 'nam' } })
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp tục/ }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Username đã được sử dụng.')
+    expect(act).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('OnboardingFlow - bước cuối', () => {
   beforeEach(() => {

@@ -2860,6 +2860,8 @@ export const en: Record<string, string> = {
   "Chọn ảnh chụp rõ một món đồ, đủ sáng.": "Pick a clear, well-lit photo of one item.",
   "Kiểm tra loại đồ. Chọn đúng loại thì AI nhận ra món dễ hơn.": "Check the item type. The right type helps AI recognize it.",
   "AI tạo ảnh sản phẩm từ ảnh của bạn. Trừ 1 lượt.": "AI turns your photo into a product image. Uses 1 credit.",
+  "Đặt tên cho món này.": "Name this item.",
+  "Thử thêm bộ": "Try another outfit",
   "Kiểm tra tên món. Chưa có thì đặt tên.": "Check the item name. Add one if it's empty.",
   "Xem lại ảnh rồi lưu vào tủ.": "Check the photo, then save it to your wardrobe.",
   "Thử đồ lên ảnh của bạn": "Try clothes on your photo",

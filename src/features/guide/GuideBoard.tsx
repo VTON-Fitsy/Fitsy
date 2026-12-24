@@ -6,7 +6,7 @@ type GuideBoardProps = {
   tasks: GuideTask[]
   counts: GuideCounts
   isDone: (id: GuideTaskId) => boolean
-  onStart: (id: GuideTaskId) => void
+  onStart: (id: GuideTaskId, anotherOutfit?: boolean) => void
   onMinimize: () => void
   onTurnOff: () => void
 }
@@ -17,6 +17,7 @@ const panel = 'rounded-[22px] border border-black/10 bg-panel text-ink shadow-[0
 
 export function GuideBoard({ tasks, counts, isDone, onStart, onMinimize, onTurnOff }: GuideBoardProps) {
   const doneCount = tasks.filter((task) => isDone(task.id)).length
+  const needsSecondOutfit = counts.outfits === 1 && tasks.some((task) => task.id === 'try')
   return (
     <section aria-label={t('Bắt đầu với Fitsy')} className={panel + ' max-h-[70dvh] overflow-y-auto p-4'}>
       <header className="flex items-center gap-2">
@@ -36,6 +37,9 @@ export function GuideBoard({ tasks, counts, isDone, onStart, onMinimize, onTurnO
                 <span className={'block text-sm font-semibold ' + (done || reason ? 'text-ink/65' : 'text-ink')}>{title}</span>
                 {!done && reason && <span className="block text-xs text-ink/65">{reason}</span>}
               </span>
+              {id === 'poll' && !done && needsSecondOutfit && (
+                <button type="button" onClick={() => onStart('try', true)} className={primaryButton}>{t('Thử thêm bộ')}</button>
+              )}
               {!reason && (
                 <button
                   type="button"

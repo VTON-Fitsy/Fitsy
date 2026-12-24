@@ -13,6 +13,7 @@ export const GUIDE_TASKS: GuideTask[] = [
       { id: 'add-photo', action: 'click', actionLabel: t('Chọn ảnh'), body: t('Chọn ảnh chụp rõ một món đồ, đủ sáng.') },
       { id: 'add-category', action: 'ack', body: t('Kiểm tra loại đồ. Chọn đúng loại thì AI nhận ra món dễ hơn.') },
       { id: 'add-extract', action: 'click', actionLabel: t('Tách nền'), body: t('AI tạo ảnh sản phẩm từ ảnh của bạn. Trừ 1 lượt.') },
+      { id: 'add-name-empty', action: 'none', body: t('Đặt tên cho món này.') },
       { id: 'add-name', action: 'ack', body: t('Kiểm tra tên món. Chưa có thì đặt tên.') },
       { id: 'add-save', action: 'click', actionLabel: t('Lưu món đồ'), body: t('Xem lại ảnh rồi lưu vào tủ.') },
     ],
@@ -59,8 +60,14 @@ export const visibleTasks = (flags: { tryOn: boolean; social: boolean }) => filt
  * lúc AI đang chạy, mọi nút trong đó bị khoá và không được chỉ xuống trang phía sau.
  */
 export function findAnchor(id: string): HTMLElement | null {
+  return visibleElements(`[data-guide="${id}"]`).find((element) => !element.matches(':disabled')) ?? null
+}
+
+/** Lỗi đang hiện trên màn hình. Lớp phủ của ô hướng dẫn làm mờ nó đi nên ô phải nhắc lại. */
+export const findAlert = () => visibleElements('[role="alert"]').map((element) => element.textContent?.trim()).find(Boolean) ?? null
+
+function visibleElements(selector: string): HTMLElement[] {
   const dialogs = document.querySelectorAll('[aria-modal="true"]')
   const root: ParentNode = dialogs[dialogs.length - 1] ?? document
-  return Array.from(root.querySelectorAll<HTMLElement>(`[data-guide="${id}"]`))
-    .find((element) => !element.matches(':disabled') && element.getClientRects().length > 0) ?? null
+  return Array.from(root.querySelectorAll<HTMLElement>(selector)).filter((element) => element.getClientRects().length > 0)
 }

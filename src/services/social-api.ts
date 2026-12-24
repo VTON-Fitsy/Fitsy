@@ -14,10 +14,14 @@ const rememberSnapshot = (snapshot: SocialSnapshot) => {
   return snapshot
 }
 
+export class SocialRequestError extends Error {
+  constructor(message: string, readonly status: number) { super(message) }
+}
+
 async function request<T>(path: string, body?: Record<string, unknown>): Promise<T> {
   const response = await apiFetch('/api/social' + path, body ? { method: 'POST', headers: {'Content-Type':'application/json'}, body:JSON.stringify(body) } : { cache:'no-store' })
   const data = await response.json()
-  if (!response.ok) throw new Error(tServer(data.message) ?? t('Không thể kết nối.'))
+  if (!response.ok) throw new SocialRequestError(tServer(data.message) ?? t('Không thể kết nối.'), response.status)
   return data as T
 }
 export const socialApi = {

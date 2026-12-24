@@ -519,6 +519,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
     event.preventDefault()
     if (!name.trim()) {
       setError(t('Vui lòng đặt tên cho món đồ.'))
+      nameInput.current?.focus()
       return
     }
     if (!frontFile || !frontProcessed) {
@@ -650,6 +651,9 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
             </button>
           </header>
 
+          {/* Ngoài vùng cuộn để lỗi luôn nhìn thấy. */}
+          {error && <p role="alert" className="shrink-0 border-b border-red-100 bg-red-50 px-4 py-2.5 text-xs font-medium leading-5 text-red-700 sm:px-8">{error}</p>}
+
           <div className="grid min-h-0 flex-1 items-stretch gap-4 overflow-y-auto overscroll-contain p-3 pb-6 sm:p-5 lg:grid-cols-[330px_minmax(0,1fr)] lg:gap-6 lg:overflow-hidden">
             {/* Cột trái cố định, không cuộn */}
             <div className="flex h-auto shrink-0 flex-col justify-between space-y-3.5 overflow-visible rounded-3xl border border-black/[0.06] bg-[#faf9f6] p-4 shadow-[0_12px_34px_rgba(40,54,47,0.04)] sm:p-4.5 lg:h-full lg:overflow-hidden">
@@ -663,9 +667,12 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   <input
                     ref={nameInput}
                     id="garment-name"
-                    data-guide={frontProcessed ? 'add-name' : undefined}
+                    data-guide={!frontProcessed ? undefined : name.trim() ? 'add-name' : 'add-name-empty'}
                     value={name}
-                    onChange={(event) => setName(event.target.value)}
+                    onChange={(event) => {
+                      setName(event.target.value)
+                      setError(null)
+                    }}
                     maxLength={80}
                     placeholder={categoryExamples[category]}
                     className="w-full rounded-xl border border-black/10 bg-white px-3.5 py-2 text-xs outline-none transition placeholder:text-ink/65 focus:border-sage-500 focus:ring-4 focus:ring-sage-100"
@@ -860,14 +867,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                 onZoom={setZoomImage}
               />
 
-              {error && (
-                <div
-                  className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-xs leading-5 text-red-700"
-                  role="alert"
-                >
-                  {error}
-                </div>
-              )}
             </div>
           </div>
 
@@ -875,7 +874,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
             <div className="ml-auto flex w-full items-center gap-2 sm:w-auto sm:gap-3">
               <button
                 type="submit"
-                data-guide="add-save"
+                data-guide={frontProcessed && !name.trim() ? undefined : 'add-save'}
                 disabled={!frontProcessed || isRemoving || isSaving}
                 className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-xs font-bold text-white shadow-[0_10px_24px_rgba(23,33,29,0.18)] transition hover:-translate-y-0.5 hover:bg-sage-800 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 sm:min-w-36 sm:flex-none sm:px-6"
               >

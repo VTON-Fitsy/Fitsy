@@ -93,12 +93,28 @@ describe('GuideLayer', () => {
     useGuideStore.getState().open()
     render(layer({}, <button data-guide="add-open" onClick={opened}>Nút thật</button>))
     fireEvent.click(screen.getByRole('button', { name: 'Bắt đầu: Thêm món đầu tiên' }))
-    expect(onStart).toHaveBeenCalledWith('add')
+    expect(onStart).toHaveBeenCalledWith('add', undefined)
     expect(await screen.findByText('Bấm vào đây để thêm món đầu tiên.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Mở khung thêm món' }))
     expect(opened).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ qua' }))
     expect(screen.getByRole('region', { name: 'Bắt đầu với Fitsy' })).toBeInTheDocument()
+  })
+
+  it('nhắc lại lỗi của thao tác vừa làm ngay trong ô', async () => {
+    useGuideStore.getState().open()
+    useGuideStore.getState().start('add')
+    render(layer({}, <><p role="alert">Không thể lưu món đồ.</p><button data-guide="add-save">Lưu thật</button></>))
+    expect(await screen.findByText('Xem lại ảnh rồi lưu vào tủ.')).toBeInTheDocument()
+    expect(screen.getAllByText('Không thể lưu món đồ.')).toHaveLength(2)
+  })
+
+  it('có một bộ thì mời thử thêm bộ để tạo bình chọn', async () => {
+    useGuideStore.getState().open()
+    render(layer({ counts: { garments: 1, outfits: 1 }, hasTryOn: true }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Thử thêm bộ' }))
+    expect(onStart).toHaveBeenCalledWith('try', true)
+    expect(useGuideStore.getState().active).toBe('try')
   })
 
   it('sang màn hình khác thì hiện thanh tiếp tục', async () => {
