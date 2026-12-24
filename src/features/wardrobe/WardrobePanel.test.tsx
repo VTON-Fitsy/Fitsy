@@ -117,3 +117,27 @@ describe('WardrobePanel - Trước / Sau swap', () => {
     expect(screen.getByText('Tủ đồ đã đầy')).toBeInTheDocument()
   })
 })
+
+describe('WardrobePanel - mốc hướng dẫn', () => {
+  it('chỉ vào món khi chưa chọn gì, chỉ vào Phòng thử khi đã chọn', () => {
+    useFittingRoomStore.setState({
+      activeCategory: 'tops',
+      garments: [{
+        id: 'g1', name: 'Áo thun', category: 'tops', frontOriginalUrl: '/uploads/a.png', frontProcessedUrl: '/uploads/b.png',
+        backOriginalUrl: null, backProcessedUrl: null, createdAt: '2026-11-01T00:00:00Z',
+      }],
+      outfit: { tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null, accessories: [] },
+      kocSelected: [],
+      sampleLook: null,
+      isLoadingGarments: false,
+      wardrobeError: null,
+    })
+    const { container } = render(<WardrobePanel mode="page" onAddGarment={vi.fn()} onGoToFitting={vi.fn()} />)
+    const mark = (id: string) => container.querySelector(`[data-guide="${id}"]`)
+    expect(mark('add-open')).toBe(screen.getByRole('button', { name: 'Thêm 1 món' }))
+    expect(mark('try-go')).toBeNull()
+    fireEvent.click(mark('try-pick')!)
+    expect(mark('try-pick')).toBeNull()
+    expect(mark('try-go')).toHaveTextContent('Phòng thử')
+  })
+})

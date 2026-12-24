@@ -663,6 +663,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   <input
                     ref={nameInput}
                     id="garment-name"
+                    data-guide={frontProcessed ? 'add-name' : undefined}
                     value={name}
                     onChange={(event) => setName(event.target.value)}
                     maxLength={80}
@@ -691,6 +692,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   <button
                     type="button"
                     onClick={() => frontInput.current?.click()}
+                    data-guide={frontFile ? undefined : 'add-photo'}
                     className={
                       'flex w-full items-center justify-between rounded-xl border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-sage-100 ' +
                       (frontFile
@@ -742,7 +744,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                   </button>
                 </div>
 
-                <div role="radiogroup" aria-labelledby="garment-category-label">
+                <div role="radiogroup" aria-labelledby="garment-category-label" data-guide={frontFile && !frontProcessed && !isRemoving ? 'add-category' : undefined}>
                   <p id="garment-category-label" className="mb-1.5 text-xs font-bold text-ink/75">{t('Loại đồ')}</p>
                   <div className="grid grid-cols-3 gap-1.5">
                     {(Object.keys(garmentCategoryLabels) as GarmentCategory[]).map((value) => (
@@ -771,6 +773,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                 <button
                   type="button"
                   onClick={() => void removeBackgrounds()}
+                  data-guide={frontProcessed ? undefined : 'add-extract'}
                   disabled={!frontFile || isRemoving || isSaving}
                   className={
                     'group relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl px-4 py-3 text-xs font-bold text-white transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-200 disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none ' +
@@ -872,6 +875,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
             <div className="ml-auto flex w-full items-center gap-2 sm:w-auto sm:gap-3">
               <button
                 type="submit"
+                data-guide="add-save"
                 disabled={!frontProcessed || isRemoving || isSaving}
                 className="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-xs font-bold text-white shadow-[0_10px_24px_rgba(23,33,29,0.18)] transition hover:-translate-y-0.5 hover:bg-sage-800 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0 sm:min-w-36 sm:flex-none sm:px-6"
               >

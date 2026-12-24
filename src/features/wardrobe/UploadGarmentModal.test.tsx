@@ -33,6 +33,14 @@ describe('UploadGarmentModal', () => {
     expect(screen.queryByLabelText(/Tách cả set/i)).not.toBeInTheDocument()
   })
 
+  it('chưa có ảnh thì hướng dẫn chỉ vào nút chọn ảnh', () => {
+    const { container } = render(<UploadGarmentModal open defaultCategory="tops" onClose={vi.fn()} onSaved={vi.fn()} />)
+    expect(container.querySelector('[data-guide="add-photo"]')).toBeEnabled()
+    expect(container.querySelector('[data-guide="add-category"]')).toBeNull()
+    expect(container.querySelector('[data-guide="add-extract"]')).toBeDisabled()
+    expect(container.querySelector('[data-guide="add-save"]')).toBeDisabled()
+  })
+
   it('dùng một vùng cuộn trên mobile và tách vùng cuộn trên desktop', () => {
     const { container } = render(
       <UploadGarmentModal

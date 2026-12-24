@@ -149,6 +149,7 @@ export function useTryOnGeneration(enabled = true, maxSavedOutfits = MAX_SAVED_O
         if (!active) return
         setStates((current) => mergeResults(current, results))
         setHistory(applyOutfitCustomizations(outfits))
+        setHistoryError(null)
         setCreditStatus(credits)
         lastFullLoad.current = Date.now()
         // Tải lại trang: góc trước hiện lại thì chọn lại luôn các món của bộ đó để tạo góc sau ngay.

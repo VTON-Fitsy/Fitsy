@@ -274,6 +274,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
         {mode === 'feed' && !!data && (data.posts.length > 0 || data.polls.length > 0) && (
           <button
             onClick={() => openComposer(true)}
+            data-guide={compose ? undefined : 'post-open'}
             className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black hover:scale-[1.02]"
           >
             <Upload size={16} />{t('Đăng bộ đồ')}</button>
@@ -352,7 +353,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
               </>
             ) : (
               <>
-                {compose && <PostComposer data={data} allowPoll={!koc} onQueued={() => setCompose(false)} onCancel={() => setCompose(false)} />}
+                {compose && <PostComposer data={data} allowPoll={!koc} allowSavedOutfits onQueued={() => setCompose(false)} onCancel={() => setCompose(false)} />}
 
                 {!compose && data.posts.length === 0 && data.polls.length === 0 && (
                   <div className="flex flex-col items-center gap-4 rounded-[22px] border border-black/[0.07] bg-white/70 p-8 text-center backdrop-blur-sm sm:p-12">
@@ -372,6 +373,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
                         <Shirt size={15} />{' '}{t('Vào phòng thử')}</button>
                       <button
                         onClick={() => openComposer()}
+                        data-guide={compose ? undefined : 'post-open'}
                         className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-black/10 bg-white px-5 py-2.5 text-sm font-bold text-ink transition hover:border-black/25"
                       >
                         <Upload size={15} />{' '}{t('Đăng ảnh có sẵn')}</button>
