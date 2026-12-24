@@ -220,7 +220,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
               <span className="absolute left-3.5 top-3.5 rounded-full border border-white/20 bg-black/60 px-2.5 py-0.5 font-mono text-[11px] font-bold text-white shadow-xs backdrop-blur-md">{personImage.width} × {personImage.height}</span>
             </div>
           ) : (
-            <button type="button" onClick={() => inputRef.current?.click()} disabled={isProcessing} className="group relative grid aspect-[4/5] w-full place-items-center overflow-hidden rounded-[24px] border-2 border-dashed border-black/15 bg-black/[0.02] p-6 transition hover:border-black/30 hover:bg-black/[0.035] disabled:cursor-wait">
+            <button type="button" data-guide="try-photo" onClick={() => inputRef.current?.click()} disabled={isProcessing} className="group relative grid aspect-[4/5] w-full place-items-center overflow-hidden rounded-[24px] border-2 border-dashed border-black/15 bg-black/[0.02] p-6 transition hover:border-black/30 hover:bg-black/[0.035] disabled:cursor-wait">
               <div className="text-center">
                 <span className="mx-auto mb-3 grid size-13 place-items-center rounded-2xl border border-black/[0.08] bg-white text-ink shadow-xs transition-transform duration-300 group-hover:scale-110">
                   {isProcessing ? <LoaderCircle size={22} className="animate-spin text-ink" /> : <ImagePlus size={22} className="text-ink/65" />}
@@ -350,7 +350,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
 
         <div className="mx-5 mt-3 rounded-2xl border border-black/[0.06] bg-black/[0.025] p-3.5">
           <div className="mb-1.5 flex items-center gap-2 text-xs font-bold text-ink"><ShieldCheck size={14} className="text-ink/60" />{' '}{t('Xác nhận sử dụng ảnh')}</div>
-          <label className={'flex items-start gap-2.5 text-xs leading-5 ' + (personImage ? 'cursor-pointer text-ink/75' : 'cursor-not-allowed text-ink/65')}>
+          <label data-guide={personImage && !privacyConsent ? 'try-consent' : undefined} className={'flex items-start gap-2.5 text-xs leading-5 ' + (personImage ? 'cursor-pointer text-ink/75' : 'cursor-not-allowed text-ink/65')}>
             <input
               type="checkbox"
               checked={privacyConsent}
@@ -372,6 +372,7 @@ export const PersonPanel = forwardRef<PersonPanelHandle, PersonPanelProps>(funct
         )}
         <button
           type="button"
+          data-guide="try-generate"
           disabled={!canGenerate || isGenerating}
           onClick={() => void onGenerate()}
           className={

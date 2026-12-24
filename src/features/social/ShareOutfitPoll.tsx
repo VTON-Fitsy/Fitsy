@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, Link2 } from 'lucide-react'
 import { apiFetch } from '../../services/api-client'
+import { useGuideStore } from '../guide/guide-store'
 import { OutfitPicker, type PickableOutfit } from './OutfitPicker'
 import { appLocale, t, tServer } from '../../i18n'
 
 type Entry = { slug: string; expires: number; totals?: { A: number; B: number } }
 
-/** outfits phải dùng ảnh gốc trên máy chủ: đó là ảnh người có liên kết sẽ thấy. */
-export function ShareOutfitPoll({ outfits, onSearch }: { outfits: PickableOutfit[]; onSearch: (query: string) => string[] }) {
+/**
+ * outfits phải dùng ảnh gốc trên máy chủ: đó là ảnh người có liên kết sẽ thấy.
+ * guided: chưa có bạn bè, hướng dẫn người mới chỉ vào khung này thay cho "Xin ý kiến bạn bè".
+ */
+export function ShareOutfitPoll({ outfits, onSearch, guided = false }: { outfits: PickableOutfit[]; onSearch: (query: string) => string[]; guided?: boolean }) {
   const [open,setOpen]=useState(false)
   const [picked,setSelected]=useState<string[]>([])
   const selected=picked.filter(id=>outfits.some(outfit=>outfit.id===id))
@@ -37,11 +41,11 @@ export function ShareOutfitPoll({ outfits, onSearch }: { outfits: PickableOutfit
           body:JSON.stringify({a:selected[0],b:selected[1],blind,shareImages:consent})})
       if(!res.ok)throw new Error(tServer((await res.json().catch(()=>({}))).message) ?? t('Chưa cập nhật được liên kết.'))
       if(slug)setLinks(rows=>rows.filter(row=>row.slug!==slug))
-      else { const entry=await res.json();setLinks(rows=>[entry,...rows]);setSelected([]);setConsent(false) }
+      else { const entry=await res.json();setLinks(rows=>[entry,...rows]);setSelected([]);setConsent(false);useGuideStore.getState().complete('poll') }
     }catch(e){setError(e instanceof Error?e.message:t('Thao tác chưa thành công.'))}finally{setBusy(false)}
   }
   return <details className="group/share my-3 rounded-2xl border border-black/10 bg-white" onToggle={e=>setOpen(e.currentTarget.open)}>
-    <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-3.5 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
+    <summary data-guide={guided && !open ? 'poll-link' : undefined} className="flex cursor-pointer list-none items-center gap-2.5 rounded-2xl px-4 py-3.5 text-sm font-bold text-ink [&::-webkit-details-marker]:hidden">
       <Link2 size={16} aria-hidden="true" className="shrink-0 text-ink/70" />
       <span className="min-w-0 flex-1">{t('Chia sẻ bình chọn A/B')}</span>
       <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink/50 transition-transform group-open/share:rotate-180" />
@@ -49,14 +53,14 @@ export function ShareOutfitPoll({ outfits, onSearch }: { outfits: PickableOutfit
     {open && <div className="space-y-4 px-4 pb-4">
       {outfits.length<2 ? <p className="text-sm">{t('Lưu hai outfit để tạo bình chọn bằng liên kết.')}</p> :
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0">
+        <div data-guide={selected.length < 2 ? 'poll-pick' : undefined} className="min-w-0">
           <p className="mb-2 text-xs text-ink/65">{t('Chọn hai ảnh mặt trước theo thứ tự A rồi B.')}</p>
           <OutfitPicker outfits={outfits} selected={selected} onChange={setSelected} slots={['A','B']} onSearch={onSearch} disabled={busy} />
         </div>
         <div className="flex flex-col gap-3 lg:pt-6">
           <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-ink" checked={blind} onChange={e=>setBlind(e.target.checked)}/>{t('Ẩn kết quả tới khi khách bỏ phiếu')}</label>
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-ink" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('Cho bất kỳ ai có liên kết xem hai ảnh trong 24 giờ')}</label>
-          <button type="button" disabled={busy || !consent || selected.length!==2} onClick={()=>change()} className="min-h-11 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition disabled:cursor-not-allowed disabled:opacity-40">{busy?t('Đang tạo liên kết…'):t('Tạo liên kết')}</button>
+          <label data-guide={selected.length===2 && !consent ? 'poll-consent' : undefined} className="flex cursor-pointer items-start gap-2.5 text-sm text-ink"><input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-ink" checked={consent} onChange={e=>setConsent(e.target.checked)}/>{t('Cho bất kỳ ai có liên kết xem hai ảnh trong 24 giờ')}</label>
+          <button type="button" data-guide="poll-submit" disabled={busy || !consent || selected.length!==2} onClick={()=>change()} className="min-h-11 rounded-full bg-ink px-5 text-sm font-semibold text-canvas transition disabled:cursor-not-allowed disabled:opacity-40">{busy?t('Đang tạo liên kết…'):t('Tạo liên kết')}</button>
         </div>
       </div>}
       {links.length>0 && <ul className="divide-y divide-black/[0.07] border-t border-black/[0.07]">{links.map(link=><li key={link.slug} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">

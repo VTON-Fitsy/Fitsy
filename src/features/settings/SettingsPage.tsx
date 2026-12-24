@@ -44,6 +44,8 @@ type SettingsPageProps = {
   darkMode: boolean
   onDarkModeChange: (enabled: boolean) => void
   onReplayOnboarding: () => void
+  /** Mở lại bảng việc "Bắt đầu với Fitsy"; không truyền thì ẩn dòng này. */
+  onOpenGuide?: () => void
   onUserUpdate: (user: AuthUser) => void
 }
 
@@ -65,6 +67,7 @@ export function SettingsPage({
   darkMode,
   onDarkModeChange,
   onReplayOnboarding,
+  onOpenGuide,
   onUserUpdate,
 }: SettingsPageProps) {
   const [section, setSection] = useState<SettingsSection>(readSection)
@@ -442,6 +445,12 @@ export function SettingsPage({
                     <p className="text-sm font-bold text-ink">{t('Hướng dẫn ban đầu')}</p>
                     <button type="button" onClick={onReplayOnboarding} className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-2 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-black/5 dark:hover:bg-white/5"><RotateCcw size={13} />{' '}{t('Mở lại')}</button>
                   </div>
+                  {onOpenGuide && (
+                    <div className="flex items-center justify-between gap-4 py-4">
+                      <p className="text-sm font-bold text-ink">{t('Bảng việc bắt đầu')}</p>
+                      <button type="button" onClick={onOpenGuide} className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-2 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-black/5 dark:hover:bg-white/5"><RotateCcw size={13} />{' '}{t('Mở lại')}</button>
+                    </div>
+                  )}
                 </div>
               </SettingsCard>
             </section>

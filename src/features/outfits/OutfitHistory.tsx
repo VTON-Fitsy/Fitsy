@@ -282,6 +282,7 @@ export function OutfitHistory({
               <button
                 type="button"
                 onClick={() => setIsPollOpen(true)}
+                data-guide={social?.friends.length ? 'poll-friends' : undefined}
                 disabled={!social}
                 aria-busy={!social}
                 className="inline-flex items-center gap-2 rounded-2xl bg-ink px-4 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-black disabled:opacity-50 dark:text-[#16171b]"
@@ -372,6 +373,7 @@ export function OutfitHistory({
             <ShareOutfitPoll
               outfits={outfits.map((outfit) => ({ id: outfit.id, frontImageUrl: outfit.frontImageUrl, title: titleOf(outfit) }))}
               onSearch={searchOutfits}
+              guided={social?.friends.length === 0}
             />
           )}
           {isLoading ? (

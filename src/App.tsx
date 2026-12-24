@@ -29,6 +29,9 @@ import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans
 import { t } from './i18n'
 import { PublishStatus } from './features/social/PublishStatus'
 import { clearPublishing } from './features/social/publish-queue'
+import { useGuideStore } from './features/guide/guide-store'
+import { useAutoOpenGuide } from './features/guide/use-auto-open-guide'
+import { visibleTasks, type GuideTaskId } from './features/guide/guide-tasks'
 import { readAuthLinkNotice, VERIFY_EMAIL_PATH, type AuthLinkNotice } from './features/auth/auth-link'
 import { LegalPage, NotFoundPage } from './features/legal/LegalPage'
 import { resolveLegalPage, type LegalPageKind } from './lib/legal-paths'
@@ -41,6 +44,7 @@ const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((mo
 const ShopPage = lazy(() => import('./features/shop/ShopPage').then((module) => ({ default: module.ShopPage })))
 const PendingLookCard = lazy(() => import('./features/landing/PendingLookCard').then((module) => ({ default: module.PendingLookCard })))
 const OnboardingFlow = lazy(() => import('./features/onboarding/OnboardingFlow').then((module) => ({ default: module.OnboardingFlow })))
+const GuideLayer = lazy(() => import('./features/guide/GuideLayer').then((module) => ({ default: module.GuideLayer })))
 const OutfitHistory = lazy(() => import('./features/outfits/OutfitHistory').then((module) => ({ default: module.OutfitHistory })))
 const PersonPanel = lazy(() => import('./features/fitting-room/PersonPanel').then((module) => ({ default: module.PersonPanel })))
 const ProfilePage = lazy(() => import('./features/profile/ProfilePage').then((module) => ({ default: module.ProfilePage })))
@@ -58,6 +62,8 @@ const OutfitRecommendationModal = lazy(() =>
     default: module.OutfitRecommendationModal,
   }))
 )
+
+const enabledGuideTasks = () => visibleTasks({ tryOn: featureEnabled('try_on'), social: featureEnabled('social') })
 
 type FittingRoomAppProps = {
   user: AuthUser
@@ -84,6 +90,11 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [composeSignal, setComposeSignal] = useState(0)
   // Không hiện hộp thiết lập ngay: nếu máy này chưa có cờ cục bộ thì hỏi máy chủ (xem useEffect bên dưới).
   const [showOnboarding, setShowOnboarding] = useState(false)
+  // Tài khoản mới đang thiết lập lần đầu (không phải mở lại từ Cài đặt): xong thì bật bảng việc.
+  const [isFirstRun, setIsFirstRun] = useState(false)
+  const [guidePending, setGuidePending] = useState(false)
+  // Tăng khi bắt đầu một việc: dựng lại Tủ đồ / Bảng tin để bỏ tab, ô tìm kiếm đang che mất nút cần chỉ.
+  const [guideRun, setGuideRun] = useState(0)
   // Đã biết có cần hiện hộp thiết lập hay không (cờ cục bộ, hoặc máy chủ đã trả lời / lỗi); thẻ "bộ đồ đã chọn" chờ tới lúc này.
   const [onboardingResolved, setOnboardingResolved] = useState(() => readStoredValue(storageKeys.onboarding(user.id)) === 'complete')
   // Bộ khách chọn ở landing: đọc một lần khi vào app.
@@ -95,6 +106,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [profileUserId, setProfileUserId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('id'))
   const workspaceLoadedRef = useRef(false)
+  const [workspaceReady, setWorkspaceReady] = useState(false)
   const mountedRef = useRef(true)
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
@@ -117,7 +129,16 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   // Hidden until the server confirms the feature is configured (DECART_API_KEY).
   const [livePreviewEnabled, setLivePreviewEnabled] = useState(false)
   const entitlements = plan.snapshot?.current.entitlements ?? FREE_ENTITLEMENTS
-  const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits', entitlements.savedOutfits, user.id)
+  // KOC chưa có bảng việc riêng.
+  const guidedFirstRun = isFirstRun && user.role !== 'koc' && garments.length === 0
+  const guideStatus = useGuideStore((state) => (state.userId === user.id ? state.status : 'none'))
+  const [guideTasks] = useState(enabledGuideTasks)
+  const guideVisible = user.role !== 'koc' && (guideStatus === 'open' || guideStatus === 'minimized')
+  // Bảng việc chỉ cần tải danh sách bộ đã lưu một lần. Bật mãi thì vào Phòng thử sẽ không hỏi lại số lượt vừa bị trừ ở Tủ đồ.
+  const [historyReady, setHistoryReady] = useState(false)
+  const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits' || ((guideVisible || isFirstRun || guidePending) && !historyReady), entitlements.savedOutfits, user.id)
+  useEffect(() => { if (!generation.isHistoryLoading) setHistoryReady(true) }, [generation.isHistoryLoading])
+  useAutoOpenGuide(guidePending, workspaceReady && historyReady, garments.length + generation.history.length, () => setGuidePending(false))
   useSelectionPersistence(user.id)
   // Đồ trong tủ cộng món tạm từ bài KOC (khay "Từ bài KOC").
   const sampleLook = useFittingRoomStore((state) => state.sampleLook)
@@ -127,6 +148,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   useEffect(() => {
     useFittingRoomStore.getState().setSelectionLimit(entitlements.selectedGarments)
   }, [entitlements.selectedGarments])
+
+  useEffect(() => { useGuideStore.getState().load(user.id) }, [user.id])
 
   // Thiết lập ban đầu: cờ cục bộ đã 'complete' thì thôi; chưa có thì hỏi máy chủ (đã hoàn tất/bỏ qua trên
   // thiết bị khác thì không hiện lại). Lỗi mạng thì không hiện, để không chặn ứng dụng.
@@ -141,6 +164,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         if (cancelled) return
         if (status) writeStoredValue(storageKeys.onboarding(user.id), 'complete')
         else {
+          setIsFirstRun(true)
           setShowOnboarding(true)
           // Người mới: mở Tủ đồ thay vì Bảng tin trống (chưa có món, chưa có bạn bè thì bảng tin chưa có gì để xem).
           if (window.location.pathname === '/' || window.location.pathname === appViewPaths.feed) {
@@ -271,6 +295,19 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     }
   }
 
+  const finishFirstRun = () => {
+    setIsFirstRun(false)
+    if (guidedFirstRun) setGuidePending(true)
+  }
+
+  const startGuideTask = (id: GuideTaskId) => {
+    setGuideRun((run) => run + 1)
+    // Nhóm đang mở có thể trống trong khi món nằm ở nhóm khác.
+    if (id === 'try') useFittingRoomStore.getState().revealAddedGarments(garments)
+    if (id === 'post' && window.location.pathname === appViewPaths.feed) window.history.replaceState(null, '', appViewPaths.feed)
+    navigate(id === 'add' ? 'wardrobe' : id === 'try' ? (selectedCount > 0 ? 'fitting' : 'wardrobe') : id === 'post' ? 'feed' : 'outfits')
+  }
+
   const openPollComposer = () => {
     // KOC không đăng trực tiếp lên bảng tin: bài đi qua KOC Studio để được duyệt.
     if (user.role === 'koc') { navigate('koc'); return }
@@ -279,7 +316,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }
 
   useEffect(() => {
-    const shouldLoadWorkspace = showOnboarding || activeView === 'wardrobe' || activeView === 'fitting' || activeView === 'outfits'
+    const shouldLoadWorkspace = showOnboarding || guideVisible || activeView === 'wardrobe' || activeView === 'fitting' || activeView === 'outfits'
     if (!shouldLoadWorkspace || workspaceLoadedRef.current) return
     workspaceLoadedRef.current = true
     const loadWardrobe = async () => {
@@ -293,6 +330,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         if (mountedRef.current) {
           setGarments(savedGarments)
           setPersonImage(personImage)
+          setWorkspaceReady(true)
         }
       } catch (error) {
         workspaceLoadedRef.current = false
@@ -302,7 +340,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       }
     }
     void loadWardrobe()
-  }, [activeView, setError, setGarments, setLoading, setPersonImage, showOnboarding])
+  }, [activeView, guideVisible, setError, setGarments, setLoading, setPersonImage, showOnboarding])
 
   return (
     <div className="min-h-[100dvh] bg-canvas pb-[calc(6.5rem+env(safe-area-inset-bottom))] text-ink bg-[radial-gradient(ellipse_80%_60%_at_50%_-10%,rgba(215,223,212,0.32),transparent_70%),radial-gradient(circle_at_bottom_right,rgba(235,230,220,0.35),transparent_50%)] lg:pb-0">
@@ -321,10 +359,11 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
       <Suspense fallback={<PageFallback />}>
       <div key={activeView} className="app-page-transition">
-        {(activeView === 'feed' || activeView === 'friends') && <SocialPage mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={openUserProfile} onOpenKocStudio={() => navigate('koc')} onRemix={startRemix} koc={user.role === 'koc'} />}
+        {(activeView === 'feed' || activeView === 'friends') && <SocialPage key={guideRun} mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={openUserProfile} onOpenKocStudio={() => navigate('koc')} onRemix={startRemix} koc={user.role === 'koc'} />}
         {activeView === 'wardrobe' && (
           <main className="mx-auto w-full max-w-[1680px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
             <WardrobePanel
+              key={guideRun}
               mode="page"
               onAddGarment={openGarmentUpload}
               onGoToFitting={() => navigate('fitting')}
@@ -522,6 +561,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             darkMode={darkMode}
             onDarkModeChange={changeDarkMode}
             onReplayOnboarding={() => setShowOnboarding(true)}
+            onOpenGuide={user.role === 'koc' ? undefined : () => { useGuideStore.getState().open(); navigate('wardrobe') }}
             onUserUpdate={onUserUpdate}
           />
         )}
@@ -563,6 +603,20 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         </Suspense>
       )}
       <PublishStatus userId={user.id} onView={activeView === 'feed' ? undefined : () => navigate('feed')} />
+      {guideVisible && onboardingResolved && !showOnboarding && pendingLook === null && (
+        <Suspense fallback={null}>
+          <GuideLayer
+            tasks={guideTasks}
+            counts={{
+              garments: workspaceReady ? garments.length : null,
+              outfits: historyReady && !generation.historyError ? generation.history.length : null,
+            }}
+            isGenerating={generation.isGenerating}
+            hasTryOn={generation.states.front.status === 'success' || generation.history.some((outfit) => outfit.garmentIds.length > 0)}
+            onStart={startGuideTask}
+          />
+        </Suspense>
+      )}
       <MobileNavigation activeView={activeView} onNavigate={navigate} onQuickAction={() => setIsQuickActionOpen(true)} />
       <QuickActionSheet
         open={isQuickActionOpen}
@@ -591,10 +645,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
           <OnboardingFlow
             user={user}
             hasGarments={garments.length > 0}
-            onDismiss={() => setShowOnboarding(false)}
+            firstRun={guidedFirstRun}
+            onDismiss={() => { setShowOnboarding(false); finishFirstRun() }}
             onComplete={(destination) => {
               setShowOnboarding(false)
-              if (destination === 'upload') openGarmentUpload()
+              finishFirstRun()
+              if (destination === 'guide') navigate('wardrobe')
+              else if (destination === 'upload') openGarmentUpload()
               else navigate('fitting')
             }}
           />

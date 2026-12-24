@@ -11,7 +11,9 @@ import { t } from '../../i18n'
 type OnboardingFlowProps = {
   user: AuthUser
   hasGarments: boolean
-  onComplete: (destination: 'upload' | 'fitting') => void
+  /** Tài khoản mới (không phải mở lại từ Cài đặt): xong thì vào bảng việc "Bắt đầu với Fitsy". */
+  firstRun?: boolean
+  onComplete: (destination: 'upload' | 'fitting' | 'guide') => void
   /** Đóng hộp thiết lập (Bỏ qua / nút X / Escape), ở lại màn hình hiện tại. */
   onDismiss: () => void
 }
@@ -50,7 +52,7 @@ const PRIORITY_OPTIONS = [
   { id: 'trendy', label: t('Nổi bật'), desc: t('Có điểm nhấn'), icon: '🌟' },
 ] as const
 
-export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: OnboardingFlowProps) {
+export function OnboardingFlow({ user, hasGarments, firstRun = false, onComplete, onDismiss }: OnboardingFlowProps) {
   const [step, setStep] = useState(0)
   const [snapshot, setSnapshot] = useState<SocialSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -189,7 +191,7 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
 
   const progress = useMemo(() => Math.round(((step + 1) / TOTAL_STEPS) * 100), [step])
 
-  const saveAndFinish = async (destination: 'upload' | 'fitting') => {
+  const saveAndFinish = async (destination: 'upload' | 'fitting' | 'guide') => {
     if (!snapshot) return
     setSaving(true)
     setError('')
@@ -499,10 +501,10 @@ export function OnboardingFlow({ user, hasGarments, onComplete, onDismiss }: Onb
                   <ArrowLeft size={16} />{' '}{t('Quay lại')}</button>
                 <button
                   disabled={saving}
-                  onClick={() => void saveAndFinish(hasGarments ? 'fitting' : 'upload')}
+                  onClick={() => void saveAndFinish(firstRun ? 'guide' : hasGarments ? 'fitting' : 'upload')}
                   className="btn-mobile-squish btn-mobile-press inline-flex min-h-[44px] items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-white disabled:opacity-40"
                 >
-                  <Shirt size={16} /> {saving ? t('Đang lưu…') : hasGarments ? t('Vào phòng thử') : t('Thêm món đầu tiên')}
+                  {firstRun ? <Check size={16} /> : <Shirt size={16} />} {saving ? t('Đang lưu…') : firstRun ? t('Hoàn tất') : hasGarments ? t('Vào phòng thử') : t('Thêm món đầu tiên')}
                 </button>
               </div>
             )}

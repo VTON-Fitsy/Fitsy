@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'
 import { garmentApi } from '../../services/garment-api'
-import { useFittingRoomStore } from '../../store/useFittingRoomStore'
+import { selectedItemCount, useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { garmentCategoryLabels, MAX_WARDROBE_GARMENTS, type Garment, type GarmentCategory } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditGarmentModal } from './EditGarmentModal'
@@ -27,6 +27,8 @@ const skipGarmentDeleteConfirmationKey = 'fitting-room:skip-garment-delete-confi
 
 type WardrobeGarmentCardProps = {
   garment: Garment
+  /** Mốc cho hướng dẫn người mới (features/guide). */
+  guideId?: string
   isSelected: boolean
   onSelect: () => void
   onEdit?: (garment: Garment) => void
@@ -37,7 +39,7 @@ type WardrobeGarmentCardProps = {
   bulkChecked?: boolean
 }
 
-function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, onZoom, bulkMode = false, bulkChecked = false }: WardrobeGarmentCardProps) {
+function WardrobeGarmentCard({ garment, guideId, isSelected, onSelect, onEdit, onDelete, onZoom, bulkMode = false, bulkChecked = false }: WardrobeGarmentCardProps) {
   const [viewSide, setViewSide] = useState<'front' | 'back'>('front')
   const hasBack = Boolean(garment.backProcessedUrl || garment.backOriginalUrl)
   const currentUrl = viewSide === 'front' || !hasBack
@@ -52,6 +54,7 @@ function WardrobeGarmentCard({ garment, isSelected, onSelect, onEdit, onDelete, 
         <button
           type="button"
           onClick={onSelect}
+          data-guide={guideId}
           aria-pressed={bulkMode ? bulkChecked : isSelected}
           aria-label={bulkMode ? t('Đánh dấu {0}', garment.name) : t('Chọn {0}', garment.name)}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111114]"
@@ -256,6 +259,8 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const isWardrobeFull = garments.length >= maxGarments
   const selectedCount = [outfit.tops, outfit.outerwear, outfit.bottoms, outfit.onepiece, outfit.shoes]
     .filter(Boolean).length + outfit.accessories.length
+  // Tính cả bộ phối sẵn và món từ bài KOC, khác selectedCount chỉ đếm đồ trong tủ.
+  const selectedTotal = useFittingRoomStore(selectedItemCount)
   const isGarmentSelected = (garment: Garment) =>
     garment.category === 'accessories'
       ? outfit.accessories.includes(garment.id)
@@ -400,6 +405,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             <button
               type="button"
               onClick={onGoToFitting}
+              data-guide={selectedTotal > 0 ? 'try-go' : undefined}
               className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
             >
               <span>{t('Phòng thử')}</span>
@@ -419,6 +425,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           <button
             type="button"
             onClick={onAddGarment}
+            data-guide="add-open"
             disabled={isWardrobeFull}
             className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full bg-[#111114] px-4 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
             aria-label={t('Thêm 1 món')}
@@ -545,10 +552,11 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
             </div>
           ) : (
             <div ref={gridTopRef} className={'grid scroll-mt-40 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 ' + (mode === 'page' ? 'lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7' : 'lg:grid-cols-2')}>
-              {renderedGarments.map((garment) => (
+              {renderedGarments.map((garment, index) => (
                 <WardrobeGarmentCard
                   key={garment.id}
                   garment={garment}
+                  guideId={index === 0 && selectedTotal === 0 && !bulkMode ? 'try-pick' : undefined}
                   isSelected={isGarmentSelected(garment)}
                   onSelect={() => (bulkMode ? toggleBulk(garment.id) : handleSelect(garment))}
                   bulkMode={bulkMode}

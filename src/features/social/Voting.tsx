@@ -82,7 +82,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSea
           </div>
         ) : (
           <>
-            <div>
+            <div data-guide={selected.length < 2 ? 'poll-pick' : undefined}>
               <h3 className="mb-2 text-xs font-semibold text-ink/70">{t('1. Chọn 2–3 outfit')}</h3>
               {outfits.length === 0 ? (
                 <button onClick={onCreateOutfit} className={`${btnGhost} w-full justify-center border-dashed py-6`}>
@@ -119,7 +119,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSea
         {review ? (
           <>
             <button className={`${btnGhost} min-h-10`} onClick={() => setReview(false)}>{t('Sửa lại')}</button>
-            <button onClick={() => void act('poll-create', { outfitIds: selected, title, ...(hours ? { hours } : {}), ...audienceBody(audience) }).then(ok => { if (ok) onDone() })} className={`${btnPrimary} min-h-10 px-5`}>
+            <button data-guide="poll-submit" onClick={() => void act('poll-create', { outfitIds: selected, title, ...(hours ? { hours } : {}), ...audienceBody(audience) }).then(ok => { if (ok) onDone() })} className={`${btnPrimary} min-h-10 px-5`}>
               <Send size={13} />{' '}{t('Gửi bình chọn')}</button>
           </>
         ) : (
@@ -127,7 +127,7 @@ export function PollComposer({ data, outfits, act, onDone, onCreateOutfit, onSea
             {outfits.length > 0 && (
               <button className={`${btnGhost} mr-auto min-h-10`} onClick={onCreateOutfit}><Plus size={13} />{' '}{t('Thêm outfit mới')}</button>
             )}
-            <button disabled={!ready} onClick={() => setReview(true)} className={`${btnPrimary} min-h-10 px-5 disabled:cursor-not-allowed disabled:opacity-40`}>
+            <button data-guide="poll-review" disabled={!ready} onClick={() => setReview(true)} className={`${btnPrimary} min-h-10 px-5 disabled:cursor-not-allowed disabled:opacity-40`}>
               {t('Xem lại')}{' '}<ChevronRight size={14} /></button>
           </>
         )}
