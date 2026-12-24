@@ -804,7 +804,6 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                     </>
                   )}
                 </button>
-                {isRemoving && <p className="mt-2 text-center text-xs leading-4 text-ink/65">{t('Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.')}</p>}
               </div>
             </div>
 
