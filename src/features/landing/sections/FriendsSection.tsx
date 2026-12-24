@@ -63,8 +63,7 @@ export function FriendsSection({ copy, mode, night, onFail, onEnter }: SectionPr
           <div className="fx-columns">
             <div className="fx-friends-text">
               <StretchHeading lines={copy.friends.title} mode={mode} />
-              <p>{copy.friends.ask}</p>
-              <p>{copy.friends.save}</p>
+              <ul>{copy.friends.points.map(point => <li key={point}>{point}</li>)}</ul>
             </div>
             <div className="fx-tags">
               {copy.friends.outfits.map(({ name, photo }, i) => (
@@ -75,6 +74,7 @@ export function FriendsSection({ copy, mode, night, onFail, onEnter }: SectionPr
                   <span aria-hidden="true" className="fx-stamp fx-display">{copy.friends.picked}</span>
                 </button>
               ))}
+              <p className="fx-tags-hint">{copy.friends.hint}</p>
             </div>
           </div>
         </div>
