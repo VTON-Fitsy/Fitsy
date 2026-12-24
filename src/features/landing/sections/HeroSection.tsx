@@ -4,6 +4,8 @@ import { useFrame } from '../frame-loop'
 import { landingImage } from '../landing-images'
 import { HERO_LOOKS } from '../landing-data'
 import { useStage } from '../use-stage'
+import { CurtainPlaceholder } from '../CurtainPlaceholder'
+import { loadPrintFont } from '../print-font'
 import type { SectionProps } from './section-props'
 import { ArrowButton, Wordmark } from './parts'
 
@@ -37,7 +39,7 @@ export function HeroSection({ copy, mode, night, onFail, onEnter }: SectionProps
   const stage = useStage(canvas, {
     enabled: !flat, night, onFail,
     load: async element => {
-      const { HeroStage } = await import('../scenes/hero-stage')
+      const [{ HeroStage }] = await Promise.all([import('../scenes/hero-stage'), loadPrintFont('fitsy')])
       return () => new HeroStage(element, HERO_LOOKS)
     },
   })
@@ -109,7 +111,7 @@ export function HeroSection({ copy, mode, night, onFail, onEnter }: SectionProps
           ? <img className="fx-hero-photo" src={landingImage(HERO_LOOKS[look].id)} alt={copy.hero.looks[look].name} />
           : <>
             <canvas ref={canvas} role="img" aria-label={copy.hero.scene} className="fx-canvas" />
-            <div aria-hidden="true" className="fx-poster" data-gone={ready || undefined}>fitsy</div>
+            <CurtainPlaceholder night={night} className={'fx-poster' + (ready ? ' is-gone' : '')} />
           </>}
         <nav aria-label={copy.nav.label} className="fx-nav">
           <a href="#landing-top" aria-label={copy.nav.home} onClick={jump('landing-top')}><Wordmark /></a>

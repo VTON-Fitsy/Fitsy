@@ -1,11 +1,11 @@
 import { CanvasTexture, Color, DirectionalLight, DoubleSide, HemisphereLight, MeshPhysicalMaterial, SRGBColorSpace } from 'three'
 import { prefersReducedMotion } from '../motion'
+import { PRINT_FONT, printFontReady } from '../print-font'
 import { ClothPanel, type ClothTouch } from './cloth-panel'
 import { COLORS, Stage } from './stage'
 
 const TOP = 1.12
 const NARROW = 1.4
-const PRINT_FONT = '"Archivo Variable"'
 
 type CurtainOptions = {
   /** Chữ in trên vải. */
@@ -50,8 +50,7 @@ export class CurtainStage extends Stage {
     this.resize()
     this.layoutPanels()
     this.paint()
-    // Truyền chính dòng chữ để trình duyệt tải cả phần dấu tiếng Việt của font.
-    document.fonts?.load(`800 100px ${PRINT_FONT}`, options.print).then(() => this.paint(), () => {})
+    if (!printFontReady(options.print)) document.fonts.ready.then(() => this.paint(), () => {})
   }
 
   setNight(night: boolean) {

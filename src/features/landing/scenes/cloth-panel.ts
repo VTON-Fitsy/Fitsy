@@ -2,6 +2,17 @@ import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three'
 import { prefersReducedMotion } from '../motion'
 
 const TAU = Math.PI * 2
+/**
+ * Lò xo luôn chạy theo bước cố định, không theo thời gian khung hình: khung hình dài ngắn thất thường
+ * làm các đỉnh cạnh nhau rung ngược pha rồi khuếch đại tới khi mặt vải vỡ vụn.
+ */
+const STEP = 1 / 120
+const STIFFNESS = 620
+/** Kéo vận tốc các đỉnh cạnh nhau về gần nhau, để nếp gấp luôn mềm. */
+const VISCOSITY = 5
+const DAMPING = Math.exp(-STEP * 2.6)
+const MAX_PUSH = 5
+const cap = (value: number) => Math.min(MAX_PUSH, Math.max(-MAX_PUSH, value))
 
 /** Thứ đang chạm vào vải: con trỏ của khách hoặc người mẫu vừa đi qua. */
 export type ClothTouch = { on: boolean; over: number; x: number; y: number; vx: number; vy: number }
@@ -29,6 +40,8 @@ export class ClothPanel {
   private readonly rippleSin: Float32Array
   private readonly rippleCos: Float32Array
   private width = 2
+  /** Thời gian chưa mô phỏng tới. */
+  private pending = 0
   private awake = false
   private draped = false
 
@@ -84,17 +97,12 @@ export class ClothPanel {
   }
 
   update(dt: number, time: number, open: number, touch: ClothTouch, top: number, hem: number) {
-    const { cols, rows, side, width, position, offset, velocity, shade, rowOpen, foldCos, foldSin, foldDepth, breeze, rippleSin, rippleCos } = this
-    const stride = (cols + 1) * 3
+    const { cols, rows, side, width, position, shade, rowOpen, foldCos, foldSin, foldDepth, breeze, rippleSin, rippleCos } = this
     const calm = prefersReducedMotion()
     const closed = (width / 2) * 1.02 + 0.022
     const gathered = Math.min(0.24, width * 0.075)
     const step = Math.min(dt, 1 / 30)
-    // Độ cứng bị chặn theo bước thời gian: vượt ngưỡng này lò xo tự dao động mãi không dừng.
-    const stiffness = Math.min(620, 0.375 / (step * step))
-    const damping = Math.exp(-step * 2.6)
     if (touch.on && !calm) this.awake = true
-    const live = this.awake && !calm && step > 0
 
     // Khung hình đầu tiên đứng sẵn ở độ mở hiện tại, không trượt từ trạng thái khép.
     if (!this.draped) rowOpen.fill(open)
@@ -114,7 +122,6 @@ export class ClothPanel {
       const tie = Math.exp(-Math.pow((y - 0.56) / 0.17, 2))
       const span = closed + (gathered * (1 - 0.42 * tie * q) * (1 + 0.12 * y * q) - closed) * q
       const depth = (0.03 + 0.032 * q) * (0.6 + 0.4 * y)
-      const hold = 20 + 260 * Math.pow(1 - y, 5)
       const rowY = top + (hem - top) * y
       const cosY = Math.cos(y * 3), sinY = Math.sin(y * 3)
       const darkest = 0.8 - 0.3 * q
@@ -127,26 +134,6 @@ export class ClothPanel {
         const baseY = rowY + 0.008 * foldCos[i] * y
         const baseZ = depth * fold + y * (breeze[col] + rippleSin[col] * cosY - rippleCos[col] * sinY) + 0.05 * q * y
 
-        if (live) {
-          const left = col ? k - 3 : k, right = col < cols ? k + 3 : k
-          const up = row ? k - stride : k, down = row < rows ? k + stride : k
-          const ox = offset[k], oy = offset[k + 1], oz = offset[k + 2]
-          let fx = -hold * ox + (offset[left] + offset[right] + offset[up] + offset[down] - 4 * ox) * stiffness
-          let fy = -hold * oy + (offset[left + 1] + offset[right + 1] + offset[up + 1] + offset[down + 1] - 4 * oy) * stiffness
-          let fz = -hold * oz + (offset[left + 2] + offset[right + 2] + offset[up + 2] + offset[down + 2] - 4 * oz) * stiffness
-          if (touch.on) {
-            const dx = baseX - touch.x, dy = baseY - touch.y, distance = dx * dx + dy * dy
-            if (distance < 0.12) {
-              const near = Math.exp(-distance / 0.022)
-              fz += near * (Math.min(6, Math.abs(touch.vx) + Math.abs(touch.vy)) * 2.2 - 9 * touch.over)
-              fx += near * touch.vx * 5.5
-              fy += near * touch.vy * 3.5
-            }
-          }
-          velocity[k] = (velocity[k] + fx * step) * damping
-          velocity[k + 1] = (velocity[k + 1] + fy * step) * damping
-          velocity[k + 2] = (velocity[k + 2] + fz * step) * damping
-        }
         position[k] = baseX
         position[k + 1] = baseY
         position[k + 2] = baseZ
@@ -160,27 +147,59 @@ export class ClothPanel {
       }
     }
 
-    if (live) this.settle(step, touch.on)
+    if (this.awake && !calm) {
+      this.pending = Math.min(this.pending + dt, 6 * STEP)
+      for (; this.pending >= STEP; this.pending -= STEP) this.simulate(touch)
+      this.applyOffsets(touch.on)
+    }
     this.updateNormals()
     const { position: p, color, normal } = this.geometry.attributes
     p.needsUpdate = color.needsUpdate = normal.needsUpdate = true
   }
 
-  /** Cộng độ lệch vào vị trí sau khi đã tính xong mọi lực, rồi cho vải nghỉ khi không còn rung. */
-  private settle(step: number, touched: boolean) {
+  /** Một bước lò xo; `position` lúc này còn là dáng xếp ly, chưa cộng độ lệch. */
+  private simulate(touch: ClothTouch) {
+    const { cols, rows, position, offset, velocity } = this
+    const stride = (cols + 1) * 3
+    const pushX = cap(touch.vx), pushY = cap(touch.vy)
+    const pushZ = Math.min(6, Math.abs(touch.vx) + Math.abs(touch.vy)) * 2.2 - 9 * touch.over
+    for (let row = 0, k = 0; row <= rows; row++) {
+      const hold = 20 + 260 * Math.pow(1 - row / rows, 5)
+      for (let col = 0; col <= cols; col++, k += 3) {
+        const left = col ? -3 : 0, right = col < cols ? 3 : 0
+        const up = row ? -stride : 0, down = row < rows ? stride : 0
+        let near = 0
+        if (touch.on) {
+          const dx = position[k] - touch.x, dy = position[k + 1] - touch.y, distance = dx * dx + dy * dy
+          if (distance < 0.12) near = Math.exp(-distance / 0.022)
+        }
+        for (let axis = 0; axis < 3; axis++) {
+          const i = k + axis, o = offset[i], v = velocity[i]
+          const pull = offset[i + left] + offset[i + right] + offset[i + up] + offset[i + down] - 4 * o
+          const drag = velocity[i + left] + velocity[i + right] + velocity[i + up] + velocity[i + down] - 4 * v
+          const push = axis === 0 ? pushX * 5.5 : axis === 1 ? pushY * 3.5 : pushZ
+          velocity[i] = (v + (pull * STIFFNESS + drag * VISCOSITY - hold * o + near * push) * STEP) * DAMPING
+        }
+      }
+    }
+    for (let i = 0; i < offset.length; i++) {
+      const limit = i % 3 === 1 ? 0.2 : 0.3
+      const next = offset[i] + velocity[i] * STEP
+      offset[i] = next > limit ? limit : next < -limit ? -limit : next
+    }
+  }
+
+  /** Cộng độ lệch vào dáng xếp ly, rồi cho vải nghỉ khi không còn rung. */
+  private applyOffsets(touched: boolean) {
     const { position, offset, velocity } = this
     let peak = 0
-    for (let k = 0; k < offset.length; k++) {
-      const limit = k % 3 === 1 ? 0.2 : 0.3
-      let next = offset[k] + velocity[k] * step
-      next = next > limit ? limit : next < -limit ? -limit : next
-      offset[k] = next
-      position[k] += next
-      const size = next < 0 ? -next : next
-      if (size > peak) peak = size
+    for (let i = 0; i < offset.length; i++) {
+      position[i] += offset[i]
+      peak = Math.max(peak, Math.abs(offset[i]))
     }
     if (!touched && peak < 2e-4) {
       this.awake = false
+      this.pending = 0
       offset.fill(0)
       velocity.fill(0)
     }

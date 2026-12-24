@@ -79,14 +79,8 @@ body:has(.fitsy-landing [aria-modal='true']) { overflow: visible; }
 [data-mode='live'] .fx-hero { height: 440vh; }
 .fx-hero-screen { position: sticky; top: 0; height: var(--screen); min-height: 600px; overflow: hidden; touch-action: pan-y; }
 .fx-hero-photo { position: absolute; left: 50%; bottom: 84px; width: auto; max-width: none; height: calc(100% - 230px); transform: translateX(-50%); }
-/* Rèm vẽ bằng CSS giữ chỗ trong lúc tải cảnh 3D. */
-.fx-poster {
-  position: absolute; inset: 0; display: grid; place-items: center; padding-bottom: 6vh;
-  background: repeating-linear-gradient(90deg, #d8475a 0, #ff5a6e 2.6vw, #ff7485 3.6vw, #d8475a 7vw);
-  color: var(--navy); font: 800 27vw/1 'Archivo Variable', 'Arial Black', sans-serif; font-stretch: 125%; letter-spacing: -0.02em;
-  transition: opacity 0.5s, visibility 0s 0.5s;
-}
-.fx-poster[data-gone] { opacity: 0; visibility: hidden; }
+.fx-poster { transition: opacity 0.6s, visibility 0s 0.6s; }
+.fx-poster.is-gone { opacity: 0; visibility: hidden; }
 .fx-nav {
   position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 20px;
   padding: 18px var(--gutter);

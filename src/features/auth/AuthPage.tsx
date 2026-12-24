@@ -15,7 +15,6 @@ import type { AuthUser } from '../../types/auth'
 import { BrandLogo } from '../../shared/components/BrandMark'
 import { t } from '../../i18n'
 import { appViewPaths } from '../../navigation'
-import { readPendingLook } from '../landing/pending-look'
 import { readEmailLink, type AuthLinkNotice, type EmailLink } from './auth-link'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -160,7 +159,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
   const continueWith = (provider: SocialProvider) => {
     setError(null)
     setRedirectingTo(provider)
-    authApi.startSocialSignIn(provider, portal === 'creator' ? '/koc' : (readPendingLook() !== null ? appViewPaths.fitting : '/'))
+    authApi.startSocialSignIn(provider, portal === 'creator' ? appViewPaths.koc : appViewPaths.fitting)
   }
   const [success, setSuccess] = useState<string | null>(() => linkNotice && linkNotice.tone !== 'error' ? linkNotice.text : null)
 
