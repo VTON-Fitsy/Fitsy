@@ -179,7 +179,7 @@ export default function PlansRoute() {
           <AppText variant="headline">{plan.monthlyPriceVnd === 0 ? t('Miễn phí') : plan.monthlyPriceVnd.toLocaleString(appLocale()) + t('đ / tháng')}</AppText>
         </View>
         <View style={{ gap: spacing.xs }}>
-          {plan.highlights.map((highlight) => <View key={highlight} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
+          {[...plan.highlights, t('Tối đa {0} ảnh mỗi lần thử đồ: ảnh toàn thân + {1} món', plan.entitlements.selectedGarments + 1, plan.entitlements.selectedGarments)].map((highlight) => <View key={highlight} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm }}>
             <View style={{ marginTop: 1 }}><AppIcon name="check" size={16} color={colors.success}/></View>
             <AppText variant="subhead" style={{ flex: 1 }}>{t(highlight)}</AppText>
           </View>)}

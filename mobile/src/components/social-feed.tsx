@@ -6,6 +6,7 @@ import { FlatList, Pressable, RefreshControl, ScrollView, View, useWindowDimensi
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { AppIcon } from '@/components/icon';
 import { timeAgo } from '@/components/notifications-sheet';
 import { PollSummaryCard } from '@/components/profile-feed';
@@ -54,8 +55,12 @@ export function SocialFeed({ header }: { header: ReactElement }) {
   const listHeader = <View style={{ gap: spacing.md }}>
     {header}
     {!isKoc && <View style={{ flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md }}>
-      <AppButton title={t('Đăng ảnh')} icon="photo" onPress={() => router.push('/post-create')} style={{ flex: 1 }}/>
-      <AppButton title={t('Tạo bình chọn')} icon="people" variant="secondary" onPress={() => router.push('/poll-create')} style={{ flex: 1 }}/>
+      <GuideTarget id="post-open" press={() => router.push('/post-create')} style={{ flex: 1 }}>
+        <AppButton title={t('Đăng ảnh')} icon="photo" onPress={() => router.push('/post-create')}/>
+      </GuideTarget>
+      <GuideTarget id={data?.friends.length ? 'poll-friends' : undefined} press={() => router.push('/poll-create')} style={{ flex: 1 }}>
+        <AppButton title={t('Tạo bình chọn')} icon="people" variant="secondary" onPress={() => router.push('/poll-create')}/>
+      </GuideTarget>
     </View>}
     {/* Tải lại thất bại khi đã có dữ liệu: giữ bảng tin cũ và báo lỗi. */}
     {query.error && data

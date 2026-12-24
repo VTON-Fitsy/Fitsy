@@ -9,6 +9,7 @@ import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
 import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
+import { GuideScope, GuideTarget } from '@/components/guide/guide-target';
 import { Notice } from '@/components/notice';
 import { KocInspirationLink } from '@/components/outfit-garment-list';
 import { AudiencePicker, audienceBody, audienceCount, type AudienceValue } from '@/components/poll-audience';
@@ -144,8 +145,15 @@ export default function PollCreateRoute() {
 
   const canSubmit = picked.length >= 2 && recipientCount > 0;
 
+  const submit = () => create({
+    outfitIds: picked,
+    title: title.trim(),
+    ...(hours ? { hours } : {}),
+    ...audienceBody(audience),
+  });
+
   return (
-    <>
+    <GuideScope>
       <Stack.Screen
         options={{
           title: t('Tạo bình chọn'),
@@ -264,7 +272,7 @@ export default function PollCreateRoute() {
             </View>}
             {Boolean(queryText) && search.isError && <Notice tone="error" text={search.error instanceof Error ? search.error.message : t('Không thể tải dữ liệu.')}/>}
             {Boolean(queryText) && debounced === queryText && search.isSuccess && !search.isPlaceholderData && matches.length === 0 && <AppText variant="subhead" style={{ textAlign: 'center', color: colors.secondaryLabel, paddingVertical: spacing.md }}>{t('Chưa tìm thấy bộ đồ phù hợp. Hãy thử tên bộ hoặc tên một món trong bộ.')}</AppText>}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            <GuideTarget id={picked.length < 2 ? 'poll-pick' : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
               {shownOutfits.map((outfit) => {
                 const order = picked.indexOf(outfit.id);
                 const isSelected = order >= 0;
@@ -323,7 +331,7 @@ export default function PollCreateRoute() {
                   </Pressable>
                 );
               })}
-            </View>
+            </GuideTarget>
             </>
           )}
           {(matches.length > visible || (!queryText && outfits.hasNextPage)) && (
@@ -482,19 +490,9 @@ export default function PollCreateRoute() {
         </View>
 
         <View style={{ gap: spacing.xs, marginTop: spacing.xs }}>
-          <AppButton
-            title={t('Đăng bình chọn')}
-            icon="people"
-            disabled={!canSubmit}
-            onPress={() =>
-              create({
-                outfitIds: picked,
-                title: title.trim(),
-                ...(hours ? { hours } : {}),
-                ...audienceBody(audience),
-              })
-            }
-          />
+          <GuideTarget id={canSubmit ? 'poll-submit' : undefined} press={submit}>
+            <AppButton title={t('Đăng bình chọn')} icon="people" disabled={!canSubmit} onPress={submit}/>
+          </GuideTarget>
           {!canSubmit && (
             <AppText
               variant="caption"
@@ -509,7 +507,7 @@ export default function PollCreateRoute() {
           )}
         </View>
       </KeyboardScrollView>
-    </>
+    </GuideScope>
   );
 }
 

@@ -5,9 +5,11 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { SettingsGroup, SettingsRow, SettingsScreen } from '@/components/settings-ui';
+import { useIsKoc } from '@/hooks/use-account-role';
 import { useHasPassword } from '@/hooks/use-has-password';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';
+import { guide } from '@/services/guide-store';
 import { schemeLabels, spacing, useBrandColors, useSchemePreference } from '@/theme';
 import type { PlanSnapshot } from '@/types/api';
 import { appLanguage, t } from '@/i18n';
@@ -19,6 +21,7 @@ export default function SettingsRoute() {
   const auth = useAuth();
   const brand = useBrandColors();
   const hasPassword = useHasPassword();
+  const isKoc = useIsKoc();
   const { preference } = useSchemePreference();
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   const [signingOut, setSigningOut] = useState(false);
@@ -70,6 +73,7 @@ export default function SettingsRoute() {
 
     <SettingsGroup title={t('Dữ liệu và hỗ trợ')}>
       <SettingsRow icon="download" title={t('Dữ liệu và xoá tài khoản')} onPress={() => router.push('/settings/data')}/>
+      {!isKoc && <SettingsRow icon="checkboxOn" title={t('Bảng việc bắt đầu')} onPress={() => { guide.open(); router.navigate('/(tabs)/home'); }}/>}
       <SettingsRow icon="info" title={t('Giới thiệu và hỗ trợ')} onPress={() => router.push('/settings/about')} last/>
     </SettingsGroup>
 

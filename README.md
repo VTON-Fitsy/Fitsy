@@ -53,7 +53,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `PERSISTENCE_BACKEND` | `sqlite` | `sqlite` ở local; production `postgres` |
 | `AUTH_BACKEND` | `local` | `local` ở development; production `supabase` |
 | `IMAGE_STORAGE` | `local` | `local` ở development; production `r2` (hoặc `supabase` để dùng Supabase Storage) |
-| `APP_BASE_URL` | `RENDER_EXTERNAL_URL` rồi `http://127.0.0.1:8787` | URL gốc dùng cho email khôi phục mật khẩu và đọc ảnh local |
+| `APP_BASE_URL` | `RENDER_EXTERNAL_URL` rồi `http://127.0.0.1:8787` | URL gốc dùng cho email khôi phục mật khẩu, đăng nhập Google và đọc ảnh local. Khác `RENDER_EXTERNAL_URL` (có tên miền riêng) thì mở trang web bằng địa chỉ `*.onrender.com` sẽ tự chuyển sang địa chỉ này; API và ảnh vẫn dùng được ở địa chỉ cũ cho app mobile |
 | `AUTH_SESSION_DAYS` | `30` | Số ngày duy trì phiên đăng nhập |
 | `COOKIE_SECURE` | theo `NODE_ENV` | Production mặc định bật; local HTTP đặt `false` |
 | `TRUST_PROXY_HOPS` | trống | Số proxy tin cậy; Render đặt `3` |
@@ -91,7 +91,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `VILAO_API_KEY`, `VILAO_TAGGING_MODEL` | trống (dùng OpenRouter) | Đặt đủ cả hai thì việc chấm thuộc tính gọi Vilao (`api.vilao.ai`) với model bên đó, vd. `ktv/gpt-5.6-terra` |
 | `VILAO_VISION_MODEL` | trống (dùng `OPENROUTER_VISION_MODEL`) | Cùng `VILAO_API_KEY`: bước nhận diện món trong ảnh outfit gọi Vilao, vd. `gem/gemini-3.6-flash` (nên dùng model Gemini vì prompt đòi `box_2d`) |
 | `VILAO_SINGLE_ITEM_IMAGE_MODEL`, `VILAO_OUTFIT_ITEM_IMAGE_MODEL` | trống (dùng FLUX) | Cùng `VILAO_API_KEY`: vẽ ảnh sản phẩm qua Vilao ở luồng "Thêm 1 món" (vd. `dw/xai/grok-imagine-image`) và khi tách món từ ảnh outfit |
-| `VILAO_TRYON_MODEL` | trống (mọi gói dùng `IMAGE_PROVIDER`) | Cùng `VILAO_API_KEY`: thử đồ của gói Free và admin gọi Vilao, vd. `dw/xai/grok-imagine-image~r2`. Model phải sửa được ảnh và nhận 2 ảnh tham chiếu. Gói trả phí vẫn dùng `IMAGE_PROVIDER` |
+| `VILAO_TRYON_MODEL` | trống (mọi gói dùng `IMAGE_PROVIDER`) | Cùng `VILAO_API_KEY`: thử đồ của gói Free và admin gọi Vilao. Model phải sửa được ảnh và nhận 3 ảnh tham chiếu (ảnh toàn thân + 2 món); `dw/xai/grok-imagine-image~r2` chỉ nhận 2 ảnh nên không dùng được. Gói trả phí vẫn dùng `IMAGE_PROVIDER` |
 | `AI_EXTRACT_CONCURRENCY` | `2` | Số lời gọi nhận diện/tách món chạy song song |
 | `LOCAL_ATTRIBUTE_MODEL`, `LOCAL_ATTRIBUTE_MODEL_ID`, `LOCAL_ATTRIBUTE_MODEL_MAX_RSS_MB` | tắt, `Xenova/mobileclip_s0`, `250` | Model mở chạy trên máy chủ điền thuộc tính còn thiếu (`1`/`true` để bật; cần gói `@huggingface/transformers`; không nạp khi RSS đã vượt ngưỡng) |
 | `PHOTO_CHECK_MAX_MEMORY_MB` | `340` | Tìm mặt người trong ảnh toàn thân bằng YuNet chạy trên máy chủ, chỉ cảnh báo chứ không chặn. Bỏ qua khi máy chủ đang dùng quá ngưỡng RAM này; `0` để tắt |
@@ -171,7 +171,7 @@ OPENROUTER_API_KEY=...
 ADMIN_EMAILS=owner@example.com
 ```
 
-Không đặt `PORT`; Render tự cấp. `APP_BASE_URL` có thể bỏ qua trên Render vì backend dùng `RENDER_EXTERNAL_URL`.
+Không đặt `PORT`; Render tự cấp. `APP_BASE_URL` có thể bỏ qua trên Render vì backend dùng `RENDER_EXTERNAL_URL`; có tên miền riêng thì đặt thành tên miền đó, sau khi đã thêm `<APP_BASE_URL>/api/auth/oauth/callback` vào Google OAuth client.
 
 Ảnh R2 không có URL public. Frontend luôn gọi `/uploads/:key`: backend kiểm tra phiên và quyền xem (ảnh của mình, hoặc ảnh được chia sẻ qua bạn bè/nhóm/bình chọn/bài đăng), rồi chuyển hướng 302 sang URL R2 ký ngắn hạn, nên byte ảnh không đi qua Render. `?proxy=1` stream ảnh qua backend cho các chỗ cần xử lý pixel cùng origin. Quyết định cho phép được cache 30 giây mỗi user.
 
