@@ -496,7 +496,6 @@ export const en: Record<string, string> = {
   "Có mưa": "Rainy",
   "Có thể mưa ({0}%)": "Chance of rain ({0}%)",
   "Có thể mất 1–2 phút. Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.": "This may take 1–2 minutes. You can close this window or reload the page; the result will be kept here.",
-  "Có thể đóng cửa sổ hoặc tải lại trang, kết quả vẫn được giữ lại ở đây.": "You can close this window or reload the page; the result will be kept here.",
   "Đã tách {0} món. Chọn món muốn thêm vào tủ đồ.": "Extracted {0} items. Choose the ones to add to your wardrobe.",
   "Chưa tách được món nào.": "No items could be extracted.",
   "Bỏ kết quả": "Discard results",
