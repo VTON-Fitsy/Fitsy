@@ -3,75 +3,194 @@ import { wardrobeLanguages, type WardrobeLanguage } from '../../shared/wardrobe/
 export const landingLanguages = wardrobeLanguages
 export type LandingLanguage = WardrobeLanguage
 
-const vi = {
-  overview: 'Giới thiệu', runway: 'Sàn diễn', features: 'Tính năng', start: 'Bắt đầu', footer: 'Cuối trang',
-  sectionNavigation: 'Đi đến một mục', mainNavigation: 'Điều hướng trang giới thiệu', language: 'Ngôn ngữ',
-  theme: 'Giao diện tối', lightMode: 'Chuyển sang giao diện sáng', darkMode: 'Chuyển sang giao diện tối',
-  fitting: 'Vào phòng thử đồ', feed: 'Xem bảng tin', heroTry: 'Thử ngay', learnMore: 'Tìm hiểu thêm', login: 'Đăng nhập', tryNow: 'Trải nghiệm ngay',
-  hero: 'Phòng thử đồ ảo', heroTail: 'và trợ lý phối đồ',
-  heroDetail: 'Phối những món bạn có, lưu bộ yêu thích và thử trang phục trên ảnh khi bạn sẵn sàng.',
-  closing: 'Mặc đẹp mỗi ngày\nbắt đầu từ tủ đồ của bạn', closingDetail: 'Tiết kiệm thời gian, tự tin mỗi ngày cùng Fitsy.',
-  featureTitle: 'Từ tủ đồ đến bộ phối của bạn', carousel: 'Thẻ tính năng', swipe: 'Vuốt hoặc dùng phím mũi tên',
-  previousFeature: 'Tính năng trước', nextFeature: 'Tính năng tiếp theo',
-  cards: [
-    { tag: 'Bước 1', title: 'Số hóa tủ đồ', desc: 'Thêm ảnh quần áo và sắp xếp theo nhóm để tìm lại nhanh.' },
-    { tag: 'Bước 2', title: 'Phối theo thời tiết', desc: 'Chọn món phù hợp với nhiệt độ và hoàn cảnh.' },
-    { tag: 'Bước 3', title: 'Phối màu', desc: 'Thử đổi màu và phom dáng từ những món sẵn có.' },
-    { tag: 'Bước 4', title: 'Thử đồ bằng AI', desc: 'Xem trang phục trên ảnh của bạn khi đã chọn xong bộ phối.' },
-    { tag: 'Tủ đồ', title: 'Tủ đồ tối giản', desc: 'Phối nhiều bộ từ một nhóm món cơ bản.' },
-    { tag: 'Bạn bè', title: 'Bình chọn', desc: 'Gửi hai lựa chọn cho bạn bè góp ý.' },
-    { tag: 'Bộ đã lưu', title: 'Bộ sưu tập riêng', desc: 'Lưu các bộ bạn thích để mở lại khi cần.' },
-  ],
-  collection: 'Bộ sưu tập', season: 'Thu đông 2026',
-  collectionDetail: 'Khám phá cách phối len, dạ, lụa và các chất liệu theo mùa.',
-  tryLook: 'Thử bộ này', chooseLook: 'Chọn bộ phối', look: 'Bộ', previous: 'Bộ trước', next: 'Bộ sau',
-  pause: 'Dừng tự chuyển bộ', play: 'Bật tự chuyển bộ', piecesIn: 'Các món trong bộ',
-  mix: 'Phối đồ', mixTitle: 'Thử phối với tủ đồ mẫu',
-  mixHintTouch: 'Chạm vào món để chọn. Giữ lại món bạn thích trước khi đổi bộ.',
-  mixHint: 'Kéo món đến đúng ô hoặc chạm để chọn. Giữ lại món bạn thích trước khi đổi bộ.',
-  closet: 'Tủ đồ mẫu', board: 'Bộ đang phối', shuffle: 'Gợi ý bộ khác', undo: 'Dùng lại bộ trước',
-  keep: 'Giữ', release: 'Bỏ giữ', locked: 'Đang giữ', noAlternative: 'Hãy bỏ giữ một món để tìm bộ phối khác.',
-  wrongSlot: 'Hãy thả món vào đúng nhóm.',
-  footerExplore: 'Khám phá', footerAccount: 'Tài khoản', footerSupport: 'Hỗ trợ',
-  signUp: 'Tạo tài khoản', privacy: 'Quyền riêng tư', terms: 'Điều khoản', contact: 'Liên hệ',
-  backToTop: 'Lên đầu trang', rights: 'Bảo lưu mọi quyền.',
+type Named = { name: string; items: string[] }
+
+export type LandingCopy = {
+  title: string
+  enter: string
+  nav: { label: string; home: string; wardrobe: string; mix: string; tryOn: string }
+  hero: { scene: string; choose: string; previous: string; next: string; look: (position: number, name: string) => string; looks: Named[] }
+  rail: { title: string[]; scene: string; previous: string; next: string; pieces: { name: string; kind: string }[] }
+  weather: {
+    title: string[]; temperature: string; feels: string[]; shuffle: string
+    bands: Record<'tops' | 'bottoms' | 'shoes', { previous: string; next: string; items: string[] }>
+  }
+  tryOn: { title: string[]; scene: string; steps: { title: string; detail: string }[]; choose: string; looks: string[] }
+  friends: { title: string[]; ask: string; save: string; picked: string; outfits: { name: string; photo: string }[] }
+  closing: { print: string; scene: string; title: string }
+  footer: { language: string; theme: string; lightMode: string; darkMode: string; privacy: string; terms: string; contact: string; login: string }
 }
 
-export const landingCopy = {
-  vi,
-  en: {
-    overview: 'Overview', runway: 'Runway', features: 'Features', start: 'Get started', footer: 'Footer',
-    sectionNavigation: 'Jump to a section', mainNavigation: 'Landing page navigation', language: 'Language',
-    theme: 'Dark theme', lightMode: 'Switch to light mode', darkMode: 'Switch to dark mode',
-    fitting: 'Open the fitting room', feed: 'View the feed', heroTry: 'Try it now', learnMore: 'Learn more', login: 'Sign in', tryNow: 'Get started',
-    hero: 'A virtual fitting room', heroTail: 'and outfit planner',
-    heroDetail: 'Style what you own, save your favorite outfits, and try them on your photo when you are ready.',
-    closing: 'Get dressed with\nwhat you already own', closingDetail: 'Spend less time deciding what to wear with Fitsy.',
-    featureTitle: 'From your wardrobe to your next outfit', carousel: 'Feature cards', swipe: 'Swipe or use the arrow keys',
-    previousFeature: 'Previous feature', nextFeature: 'Next feature',
-    cards: [
-      { tag: 'Step 1', title: 'Digitize your wardrobe', desc: 'Add clothing photos and group items so they are easy to find.' },
-      { tag: 'Step 2', title: 'Dress for the weather', desc: 'Pick pieces for the temperature and occasion.' },
-      { tag: 'Step 3', title: 'Style by color', desc: 'Try a different color or silhouette with pieces you own.' },
-      { tag: 'Step 4', title: 'AI try-on', desc: 'See your chosen outfit on your own photo.' },
-      { tag: 'Wardrobe', title: 'Capsule wardrobe', desc: 'Build several outfits from a small set of essentials.' },
-      { tag: 'Friends', title: 'Outfit polls', desc: 'Share two options and ask your friends to vote.' },
-      { tag: 'Saved outfits', title: 'Private collection', desc: 'Save outfits you like and come back to them later.' },
+const vi: LandingCopy = {
+  title: 'Fitsy, phòng thử đồ ảo',
+  enter: 'Vào phòng thử',
+  nav: { label: 'Điều hướng chính', home: 'Fitsy, lên đầu trang', wardrobe: 'Tủ đồ', mix: 'Phối đồ', tryOn: 'Thử đồ' },
+  hero: {
+    scene: 'Tấm rèm phòng thử đồ bằng vải 3D, mở dần khi cuộn trang để lộ từng người mặc một bộ, sáu bộ nối tiếp nhau',
+    choose: 'Chọn bộ trang phục', previous: 'Bộ trước', next: 'Bộ tiếp theo',
+    look: (position, name) => `Bộ ${position}: ${name}`,
+    looks: [
+      { name: 'Yếm jeans và áo kẻ', items: ['Áo thun kẻ dài tay', 'Yếm jeans xanh', 'Sneaker vải kem'] },
+      { name: 'Cardigan kem và quần nâu', items: ['Mũ newsboy xám', 'Cardigan len kem', 'Sơ mi kẻ sọc nâu', 'Quần âu nâu đậm', 'Giày derby da nâu'] },
+      { name: 'Khăn choàng trăng sao và đầm trắng', items: ['Khăn choàng móc trăng sao', 'Đầm trắng xếp tầng', 'Giày búp bê bạc'] },
+      { name: 'Gi-lê len và quần kaki', items: ['Gi-lê len đỏ rượu', 'Sơ mi sọc xanh', 'Quần kaki ống rộng', 'Giày da nâu'] },
+      { name: 'Măng tô camel và khăn len', items: ['Khăn len kẻ', 'Măng tô camel', 'Váy len vặn thừng', 'Túi da nâu', 'Bốt da cao cổ'] },
+      { name: 'Linen mùa hè', items: ['Mũ bucket cói', 'Kính râm đồi mồi', 'Sơ mi linen trắng', 'Quần short linen be', 'Dép quai chéo da nâu'] },
     ],
-    collection: 'Collection', season: 'Fall and winter 2026',
-    collectionDetail: 'Explore seasonal outfits in knitwear, wool, and silk.',
-    tryLook: 'Try this outfit', chooseLook: 'Select an outfit', look: 'Look', previous: 'Previous outfit', next: 'Next outfit',
-    pause: 'Pause auto-advance', play: 'Resume auto-advance', piecesIn: 'Pieces in',
-    mix: 'Mix outfits', mixTitle: 'Style the sample wardrobe',
-    mixHintTouch: 'Tap a piece to select it. Lock pieces you want to keep before shuffling.',
-    mixHint: 'Drag a piece to its slot or tap to select it. Lock pieces you want to keep before shuffling.',
-    closet: 'Sample wardrobe', board: 'Current outfit', shuffle: 'Suggest another outfit', undo: 'Restore the previous outfit',
-    keep: 'Keep', release: 'Unlock', locked: 'Locked', noAlternative: 'Unlock a piece to try a different outfit.',
-    wrongSlot: 'Drop the piece in its matching slot.',
-    footerExplore: 'Explore', footerAccount: 'Account', footerSupport: 'Support',
-    signUp: 'Create account', privacy: 'Privacy', terms: 'Terms', contact: 'Contact',
-    backToTop: 'Back to top', rights: 'All rights reserved.',
   },
-} satisfies Record<LandingLanguage, typeof vi>
+  rail: {
+    title: ['Cả tủ đồ gói gọn', 'trong một không gian'],
+    scene: 'Thanh treo đồ 3D với nhiều món quần áo, món đang chọn quay ra phía trước',
+    previous: 'Món trước', next: 'Món tiếp theo',
+    pieces: [
+      { name: 'Sơ mi flannel đỏ', kind: 'Áo' },
+      { name: 'Kimono chắp vải', kind: 'Áo khoác' },
+      { name: 'Măng tô camel', kind: 'Áo khoác' },
+      { name: 'Cardigan xanh nơ hồng', kind: 'Áo khoác' },
+      { name: 'Quần đũi đỏ gạch', kind: 'Quần' },
+      { name: 'Blazer xanh lá', kind: 'Áo khoác' },
+      { name: 'Áo len màu bí đỏ', kind: 'Áo' },
+      { name: 'Váy quấn xanh xô thơm', kind: 'Váy' },
+      { name: 'Áo tweed hồng viền đen', kind: 'Áo khoác' },
+      { name: 'Áo thun kẻ ngang', kind: 'Áo' },
+      { name: 'Măng tô đỏ rượu', kind: 'Áo khoác' },
+      { name: 'Áo lông cừu thổ cẩm', kind: 'Áo khoác' },
+      { name: 'Sơ mi xanh nhạt', kind: 'Áo' },
+      { name: 'Chân váy kẻ xếp ly', kind: 'Chân váy' },
+    ],
+  },
+  weather: {
+    title: ['Hôm nay', 'bao nhiêu độ?'],
+    temperature: 'Nhiệt độ ngoài trời',
+    feels: ['Lạnh, cần áo khoác dày', 'Se lạnh, thêm áo len hoặc blazer', 'Mát trời, sơ mi hay áo thun là đủ', 'Nóng, chọn đồ thoáng'],
+    shuffle: 'Đổi bộ khác',
+    bands: {
+      tops: {
+        previous: 'Áo trước', next: 'Áo tiếp theo',
+        items: ['Áo duffle xanh rêu', 'Áo len màu bí đỏ', 'Sơ mi xanh nhạt', 'Áo bèo tím nhạt', 'Áo thun kẻ ngang', 'Măng tô camel', 'Măng tô đỏ rượu', 'Áo len vặn thừng kem', 'Blazer xanh lá', 'Sơ mi denim', 'Áo thun hồng đất'],
+      },
+      bottoms: {
+        previous: 'Quần hoặc váy trước', next: 'Quần hoặc váy tiếp theo',
+        items: ['Quần jeans xanh', 'Chân váy kẻ xếp ly', 'Quần âu ống rộng kem', 'Chân váy tennis trắng', 'Quần túi hộp trắng ngà', 'Quần âu xám', 'Quần nhung tăm nâu', 'Quần short kaki', 'Quần short jeans'],
+      },
+      shoes: {
+        previous: 'Giày trước', next: 'Giày tiếp theo',
+        items: ['Bốt da đen', 'Giày búp bê đỏ rượu', 'Giày lười nâu', 'Dép đan chéo', 'Sneaker cổ cao', 'Bốt chelsea nâu', 'Bốt da lộn nâu', 'Sneaker trắng', 'Sandal da nâu'],
+      },
+    },
+  },
+  tryOn: {
+    title: ['Từ món rời rạc', 'thành bộ', 'hoàn chỉnh'],
+    scene: 'Các món đồ rời bay vào và dệt thành một bộ hoàn chỉnh trên người mẫu',
+    steps: [
+      { title: 'Chọn món', detail: 'Từ tủ đồ của bạn hoặc tủ đồ mẫu.' },
+      { title: 'Ghép lên ảnh của bạn', detail: 'Chỉ cần một ảnh toàn thân.' },
+      { title: 'Xem trước khi mặc', detail: 'Xem từ phía trước hoặc phía sau.' },
+    ],
+    choose: 'Chọn bộ để xem ghép',
+    looks: ['Trench và sơ mi tím', 'Khoác hồng, váy tầng', 'Len bạc hà, váy voan'],
+  },
+  friends: {
+    title: ['Phân vân?', 'Hỏi bạn bè'],
+    ask: 'Gửi vài bộ vào nhóm, bạn bè chọn giúp. Bấm thử một thẻ xem bạn nghiêng về bộ nào.',
+    save: 'Bộ nào ưng thì lưu lại. Lần sau mở ra mặc luôn, khỏi phối lại từ đầu.',
+    picked: 'Đã chọn',
+    outfits: [
+      { name: 'Sơ mi kẻ, short linen', photo: 'Người mẫu mặc sơ mi kẻ xanh và quần short linen trắng' },
+      { name: 'Polo len, quần âu be', photo: 'Người mẫu mặc áo polo len kem và quần âu be' },
+    ],
+  },
+  closing: { print: 'đến lượt bạn', scene: 'Tấm rèm khép lại, trên vải in dòng chữ Đến lượt bạn', title: 'Thử bộ đầu tiên của bạn' },
+  footer: {
+    language: 'Ngôn ngữ', theme: 'Giao diện tối', lightMode: 'Chuyển sang giao diện sáng', darkMode: 'Chuyển sang giao diện tối',
+    privacy: 'Quyền riêng tư', terms: 'Điều khoản', contact: 'Liên hệ', login: 'Đăng nhập',
+  },
+}
 
-export type LandingCopy = typeof vi
+const en: LandingCopy = {
+  title: 'Fitsy, a virtual fitting room',
+  enter: 'Open fitting room',
+  nav: { label: 'Main navigation', home: 'Fitsy, back to top', wardrobe: 'Wardrobe', mix: 'Mix', tryOn: 'Try on' },
+  hero: {
+    scene: 'A 3D fabric fitting-room curtain that opens as you scroll to reveal one person at a time, six outfits in a row',
+    choose: 'Choose an outfit', previous: 'Previous outfit', next: 'Next outfit',
+    look: (position, name) => `Outfit ${position}: ${name}`,
+    looks: [
+      { name: 'Denim overalls and striped tee', items: ['Striped long-sleeve tee', 'Blue denim overalls', 'Cream canvas sneakers'] },
+      { name: 'Cream cardigan and brown trousers', items: ['Grey newsboy cap', 'Cream knit cardigan', 'Brown striped shirt', 'Dark brown trousers', 'Brown leather derbies'] },
+      { name: 'Moon and star shawl with a white dress', items: ['Moon and star crochet shawl', 'White tiered dress', 'Silver ballet flats'] },
+      { name: 'Knit vest and khakis', items: ['Burgundy knit vest', 'Blue striped shirt', 'Wide-leg khakis', 'Brown leather shoes'] },
+      { name: 'Camel coat and wool scarf', items: ['Plaid wool scarf', 'Camel coat', 'Cable-knit dress', 'Brown leather bag', 'Tall leather boots'] },
+      { name: 'Summer linen', items: ['Straw bucket hat', 'Tortoiseshell sunglasses', 'White linen shirt', 'Beige linen shorts', 'Brown leather slides'] },
+    ],
+  },
+  rail: {
+    title: ['Your whole wardrobe', 'in one place'],
+    scene: 'A 3D clothes rail with many pieces, the selected one turned to the front',
+    previous: 'Previous piece', next: 'Next piece',
+    pieces: [
+      { name: 'Red flannel shirt', kind: 'Top' },
+      { name: 'Patchwork kimono', kind: 'Outerwear' },
+      { name: 'Camel coat', kind: 'Outerwear' },
+      { name: 'Blue cardigan with pink bows', kind: 'Outerwear' },
+      { name: 'Brick red linen trousers', kind: 'Bottoms' },
+      { name: 'Green blazer', kind: 'Outerwear' },
+      { name: 'Pumpkin sweater', kind: 'Top' },
+      { name: 'Sage wrap dress', kind: 'Dress' },
+      { name: 'Pink tweed jacket', kind: 'Outerwear' },
+      { name: 'Striped tee', kind: 'Top' },
+      { name: 'Burgundy coat', kind: 'Outerwear' },
+      { name: 'Patterned fleece jacket', kind: 'Outerwear' },
+      { name: 'Light blue shirt', kind: 'Top' },
+      { name: 'Pleated plaid skirt', kind: 'Skirt' },
+    ],
+  },
+  weather: {
+    title: ['How warm', 'is it today?'],
+    temperature: 'Outdoor temperature',
+    feels: ['Cold, wear a heavy coat', 'Cool, add a sweater or blazer', 'Mild, a shirt or tee is enough', 'Hot, keep it light and airy'],
+    shuffle: 'Another outfit',
+    bands: {
+      tops: {
+        previous: 'Previous top', next: 'Next top',
+        items: ['Dark green duffle coat', 'Pumpkin sweater', 'Light blue shirt', 'Lilac ruffle top', 'Striped tee', 'Camel coat', 'Burgundy coat', 'Cream cable-knit sweater', 'Green blazer', 'Denim shirt', 'Dusty rose tee'],
+      },
+      bottoms: {
+        previous: 'Previous bottoms', next: 'Next bottoms',
+        items: ['Blue jeans', 'Pleated plaid skirt', 'Cream wide-leg trousers', 'White tennis skirt', 'Off-white cargo trousers', 'Grey trousers', 'Brown corduroys', 'Khaki shorts', 'Denim shorts'],
+      },
+      shoes: {
+        previous: 'Previous shoes', next: 'Next shoes',
+        items: ['Black leather boots', 'Burgundy ballet flats', 'Brown loafers', 'Cross-strap sandals', 'High-top sneakers', 'Brown chelsea boots', 'Brown suede boots', 'White sneakers', 'Brown leather sandals'],
+      },
+    },
+  },
+  tryOn: {
+    title: ['From single pieces', 'to one finished', 'outfit'],
+    scene: 'Separate pieces fly in and weave into a complete outfit on a model',
+    steps: [
+      { title: 'Pick your pieces', detail: 'From your own wardrobe or the sample one.' },
+      { title: 'Put them on your photo', detail: 'One full-length photo is all you need.' },
+      { title: 'See it before you wear it', detail: 'Look from the front or the back.' },
+    ],
+    choose: 'Choose an outfit to preview',
+    looks: ['Trench and lilac shirt', 'Pink jacket, tiered dress', 'Mint knit, tulle skirt'],
+  },
+  friends: {
+    title: ['Can’t decide?', 'Ask friends'],
+    ask: 'Send a few outfits to the group and let friends pick. Tap a tag to see which one you lean toward.',
+    save: 'Save the ones you love. Next time, just open and wear, no mixing from scratch.',
+    picked: 'Picked',
+    outfits: [
+      { name: 'Striped shirt, linen shorts', photo: 'Model wearing a blue striped shirt and white linen shorts' },
+      { name: 'Knit polo, beige trousers', photo: 'Model wearing a cream knit polo and beige trousers' },
+    ],
+  },
+  closing: { print: 'your turn', scene: 'The curtain closes, printed with the words Your turn', title: 'Try on your first outfit' },
+  footer: {
+    language: 'Language', theme: 'Dark theme', lightMode: 'Switch to light mode', darkMode: 'Switch to dark mode',
+    privacy: 'Privacy', terms: 'Terms', contact: 'Contact', login: 'Sign in',
+  },
+}
+
+export const landingCopy: Record<LandingLanguage, LandingCopy> = { vi, en }

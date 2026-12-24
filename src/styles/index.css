@@ -616,161 +616,6 @@ img { display: block; }
   }
 }
 
-/* ====================================================================
-   Additional Keyframes for Fitsy Redesign (Hero & Try-on Demo)
-   ==================================================================== */
-@keyframes aurora-drift-1 {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(35px, -25px) scale(1.15);
-  }
-}
-
-@keyframes aurora-drift-2 {
-  0%, 100% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(-30px, 20px) scale(1.1);
-  }
-}
-
-.animate-aurora-1 {
-  animation: aurora-drift-1 12s ease-in-out infinite;
-}
-
-.animate-aurora-2 {
-  animation: aurora-drift-2 15s ease-in-out infinite;
-}
-
-@keyframes ken-burns {
-  0% {
-    transform: scale(1);
-  }
-  100% {
-    transform: scale(1.06);
-  }
-}
-
-.animate-ken-burns {
-  animation: ken-burns 4s ease-out forwards;
-}
-
-@keyframes stage-sweep {
-  0% {
-    transform: translateX(-100%);
-    opacity: 0.85;
-  }
-  100% {
-    transform: translateX(200%);
-    opacity: 0;
-  }
-}
-
-.animate-stage-sweep {
-  animation: stage-sweep 650ms ease-out forwards;
-}
-
-@keyframes hero-item-bounce {
-  0% {
-    opacity: 0;
-    transform: translateY(16px) scale(0.96);
-  }
-  60% {
-    opacity: 1;
-    transform: translateY(-2px) scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.animate-hero-item-bounce {
-  animation: hero-item-bounce 360ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
-@keyframes sparkle-pop {
-  0% {
-    opacity: 0;
-    transform: scale(0) rotate(0deg);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.2) rotate(90deg);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(0.8) rotate(180deg);
-  }
-}
-
-.animate-sparkle-pop {
-  animation: sparkle-pop 500ms ease-out forwards;
-}
-
-@keyframes float-gentle {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5px);
-  }
-}
-
-.animate-float-gentle {
-  animation: float-gentle 4s ease-in-out infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-aurora-1,
-  .animate-aurora-2,
-  .animate-ken-burns,
-  .animate-stage-sweep,
-  .animate-hero-item-bounce,
-  .animate-sparkle-pop,
-  .animate-float-gentle {
-    animation: none !important;
-    transform: none !important;
-    opacity: 1 !important;
-  }
-}
-
-
-
-
-/* Landing: từng từ của tiêu đề trồi lên lệch nhịp (animation-delay đặt ở WordRise). */
-@keyframes word-rise {
-  from { transform: translateY(105%); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
-}
-.word-rise {
-  animation: word-rise 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .word-rise { animation: none; }
-}
-
-/* Landing: vệt sáng quét qua nút chính khi rê chuột / focus bàn phím. */
-.btn-shine::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.45) 50%, transparent 65%);
-  transform: translateX(-120%);
-  pointer-events: none;
-}
-.btn-shine:hover::after,
-.btn-shine:focus-visible::after {
-  transform: translateX(120%);
-  transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  .btn-shine::after { display: none; }
-}
-
 @keyframes fade-in-soft {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
@@ -781,26 +626,6 @@ img { display: block; }
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in { animation: none; }
 }
-
-/* Landing: mesh gradient trôi chậm ở phần kêu gọi cuối trang. */
-@keyframes mesh-a { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(14%,10%) scale(1.15); } }
-@keyframes mesh-b { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-12%,14%) scale(0.9); } }
-@keyframes mesh-c { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(10%,-12%) scale(1.12); } }
-@keyframes mesh-d { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(18%,-8%) scale(1.2); } }
-.mesh-a { animation: mesh-a 16s ease-in-out infinite; }
-.mesh-b { animation: mesh-b 19s ease-in-out infinite; }
-.mesh-c { animation: mesh-c 22s ease-in-out infinite; }
-.mesh-d { animation: mesh-d 18s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-  .mesh-a, .mesh-b, .mesh-c, .mesh-d { animation: none; }
-}
-
-/* Landing: sàn diễn kiểu Odaline. */
-@keyframes runway-letter { from { opacity: 0; transform: translateY(0.35em); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
-.runway-letter { animation: runway-letter 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
-@keyframes runway-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-@media (prefers-reduced-motion: reduce) { .runway-letter { animation: none; } }
-
 
 /* Nút Trang chủ viền sáng xoay kiểu glow-ring-button. */
 @keyframes glow-ring-spin {
@@ -896,37 +721,15 @@ a,
   color: #FAF8F4 !important;
 }
 
-/* 6. Cinema Dark Glowing Pill: phát sáng viền ấm khi chạm ở chế độ tối */
-.btn-mobile-glow {
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
-}
-.btn-mobile-glow:active:not(:disabled) {
-  transform: scale(0.95);
-  box-shadow: 0 0 0 3px rgba(212, 168, 106, 0.32), 0 8px 22px rgba(212, 168, 106, 0.25);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .btn-mobile-squish,
   .btn-mobile-pill,
   .btn-mobile-press,
   .btn-mobile-glass,
-  .btn-mobile-invert,
-  .btn-mobile-glow {
+  .btn-mobile-invert {
     transition: none !important;
     transform: none !important;
   }
-}
-
-/* Nhãn dưới xấp thẻ tính năng: tên mới hiện ra từ mờ nhoè (kiểu clutch), mỗi lần đổi thẻ chạy lại một lần */
-@keyframes deck-label-in {
-  from { opacity: 0; filter: blur(6px); transform: translateY(4px); }
-  to { opacity: 1; filter: blur(0); transform: translateY(0); }
-}
-.deck-label {
-  animation: deck-label-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  .deck-label { animation: none; }
 }
 
 /* ===== Bản nháp giao diện 20/12: sân khấu phòng thử, kéo rèm, khung tải ===== */

@@ -4,8 +4,7 @@ import { garmentApi } from '../../services/garment-api'
 import { appLanguage, t, tServer } from '../../i18n'
 import type { Garment, GarmentCategory } from '../../types/fitting-room'
 import { readPendingLookSavedAt } from './pending-look'
-import { RUNWAY_LOOKS } from './RunwayShowcase'
-import { runwayNames } from './runway-copy'
+import { RUNWAY_LOOKS } from './runway-looks'
 
 /** Món runway → loại đồ trong tủ. Tên món không có trong bảng thì vào "accessories". */
 const SLUG_CATEGORY: Record<string, GarmentCategory> = {
@@ -89,9 +88,8 @@ export function PendingLookCard({ lookIndex, userId, onGarmentAdded, onDone, onD
   if (!look) return null
 
   const language = appLanguage()
-  const localized = language === 'vi' ? null : runwayNames[language]?.[lookIndex]
-  const title = localized?.[0] ?? look.title
-  const items = look.items.map((item, position) => ({ ...item, name: localized?.[1][position] ?? item.name }))
+  const title = look.title[language]
+  const items = look.items.map(item => ({ ...item, name: item.name[language] }))
   const total = items.length
 
   const addAll = async () => {

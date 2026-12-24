@@ -98,6 +98,8 @@ if (sentryDsn) {
 // build's code-split files, which no longer exist. Reload once to pick up the
 // new build instead of failing when the user opens another screen.
 window.addEventListener('vite:preloadError', (event) => {
+  // Offline: reloading would replace a usable page with the browser's error page.
+  if (!navigator.onLine) return
   const RELOAD_FLAG = 'fitsy.chunk-reload'
   try {
     // At most one automatic reload a minute, so a genuinely missing file cannot loop.
