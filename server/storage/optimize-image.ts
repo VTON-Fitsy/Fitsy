@@ -50,13 +50,8 @@ export async function optimizeImageForStorage(buffer: Buffer, mimeType: string):
   const webp = await image
     .rotate()
     .resize({ width: MAX_STORED_EDGE, height: MAX_STORED_EDGE, fit: 'inside', withoutEnlargement: true })
-    .webp({
-    quality: metadata.hasAlpha ? 92 : 86,
-    alphaQuality: 100,
-    nearLossless: Boolean(metadata.hasAlpha),
-    smartSubsample: true,
-    effort: 4,
-    })
+    // Máy chủ chỉ có 0,15 CPU: nearLossless, smartSubsample hay effort cao hơn làm mỗi ảnh lâu gấp 2–7 lần mà mắt không thấy khác.
+    .webp({ quality: metadata.hasAlpha ? 92 : 86, alphaQuality: 100, effort: 2 })
     .toBuffer()
 
   return { buffer: webp, mimeType: 'image/webp' }

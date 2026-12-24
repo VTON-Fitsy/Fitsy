@@ -1,4 +1,5 @@
 import type { NormalizedGarment, NormalizeMeta, RGBAImage } from '../types'
+import { withoutColorProfile } from '../../webp'
 import { createCanvas } from './canvas'
 
 /**
@@ -19,12 +20,14 @@ export async function exportNormalizedAssets(
 ): Promise<NormalizedGarment> {
   const { width, height, data } = canvasImage
 
-  // item.png: 1024x1024 transparent RGBA
+  // 1024x1024 transparent RGBA
   const itemCanvas = createCanvas(width, height)
   const imgData = itemCanvas.ctx.createImageData(width, height)
   imgData.data.set(data)
   itemCanvas.ctx.putImageData(imgData, 0, 0)
-  const itemBlob = await itemCanvas.toBlob('image/png')
+  // Máy chủ cất thẳng WebP; gửi PNG thì nó phải nén lại, mất hàng chục giây vì CPU rất yếu.
+  // Trình duyệt không ghi được WebP (Safari) tự trả về PNG.
+  const itemBlob = await withoutColorProfile(await itemCanvas.toBlob('image/webp', 0.92))
 
   return { item: itemBlob, meta }
 }
