@@ -31,6 +31,7 @@ import { isThumbnailKey, isThumbnailWidth, ThumbnailService } from './storage/th
 import type { SocialService } from './social/social-service.js'
 import { createSocialRouter } from './social/router.js'
 import { runtimeConfig } from './config/runtime-config.js'
+import { redirectToAppDomain } from './http/canonical-host.js'
 import { requireMutationHeader, setSecurityHeaders } from './http/security.js'
 import { reportError } from './observability.js'
 import type { AdminService } from './admin/admin-service.js'
@@ -129,6 +130,7 @@ export function createApp(
     })
     next()
   })
+  app.use(redirectToAppDomain(runtimeConfig.appBaseUrl, process.env.RENDER_EXTERNAL_URL?.trim()))
   // The per-session bucket below runs before authentication, so its key is an
   // unverified credential. This IP ceiling always applies and stops a client
   // from minting fresh buckets by rotating fake tokens, while still leaving
