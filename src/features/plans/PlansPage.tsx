@@ -130,7 +130,7 @@ function PlanCard({ plan, current, checkoutKey, onCheckout }: { plan: Subscripti
     <p className={`mt-4 min-h-12 text-sm leading-6 ${plan.recommended ? 'text-white/60' : 'text-ink/65'}`}>{t(plan.description)}</p>
     <ul className={`mt-6 space-y-3 border-t pt-5 text-sm ${plan.recommended ? 'border-white/10' : 'border-black/[0.07]'}`}>
       {plan.highlights.map(item => <li key={item} className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plan.recommended ? 'bg-emerald-300 text-[#17211d]' : 'bg-sage-100 text-sage-800'}`}><Check size={12} strokeWidth={3}/></span><span>{t(item)}</span></li>)}
-      <li className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plan.recommended ? 'bg-emerald-300 text-[#17211d]' : 'bg-sage-100 text-sage-800'}`}><Check size={12} strokeWidth={3}/></span><span>{t('Chọn tối đa {0} món mỗi lần tạo', plan.entitlements.selectedGarments)}</span></li>
+      <li className="flex gap-2.5"><span className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full ${plan.recommended ? 'bg-emerald-300 text-[#17211d]' : 'bg-sage-100 text-sage-800'}`}><Check size={12} strokeWidth={3}/></span><span>{t('Tối đa {0} ảnh mỗi lần thử đồ: ảnh toàn thân + {1} món', plan.entitlements.selectedGarments + 1, plan.entitlements.selectedGarments)}</span></li>
     </ul>
     {plan.id === 'free' ? (
       <button type="button" disabled className={'mt-auto w-full rounded-2xl px-4 py-3 text-xs font-bold ' + (current ? 'bg-sage-100 text-sage-800' : 'bg-black/[0.06] text-ink/65')}>{current ? t('Gói hiện tại') : t('Luôn có sẵn')}</button>

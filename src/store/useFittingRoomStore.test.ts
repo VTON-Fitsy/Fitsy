@@ -65,7 +65,7 @@ describe('useFittingRoomStore', () => {
     expect(useFittingRoomStore.getState().outfit.accessories).toEqual([])
   })
 
-  it('không cho chọn quá 8 món nhưng vẫn cho thay món cùng nhóm', () => {
+  it('không cho chọn quá 9 món nhưng vẫn cho thay món cùng nhóm', () => {
     useFittingRoomStore.setState({
       outfit: {
         tops: 'shirt-1',
@@ -73,12 +73,12 @@ describe('useFittingRoomStore', () => {
         bottoms: 'pants-1',
         onepiece: null,
         shoes: 'shoes-1',
-        accessories: ['a-1', 'a-2', 'a-3', 'a-4'],
+        accessories: ['a-1', 'a-2', 'a-3', 'a-4', 'a-5'],
       },
     })
     const { selectGarment } = useFittingRoomStore.getState()
-    selectGarment('accessories', 'a-5')
-    expect(useFittingRoomStore.getState().outfit.accessories).toHaveLength(4)
+    selectGarment('accessories', 'a-6')
+    expect(useFittingRoomStore.getState().outfit.accessories).toHaveLength(5)
 
     selectGarment('tops', 'shirt-2')
     expect(useFittingRoomStore.getState().outfit.tops).toBe('shirt-2')
@@ -245,9 +245,9 @@ describe('khay "Từ bài KOC"', () => {
     expect(useFittingRoomStore.getState()).toMatchObject({ kocTray: null, kocSelected: [] })
   })
 
-  it('giới hạn theo gói không vượt quá 8 món', () => {
+  it('giới hạn theo gói không vượt quá 9 món', () => {
     useFittingRoomStore.getState().setSelectionLimit(20)
-    expect(useFittingRoomStore.getState().selectionLimit).toBe(8)
+    expect(useFittingRoomStore.getState().selectionLimit).toBe(9)
     useFittingRoomStore.getState().setSelectionLimit(2)
     expect(useFittingRoomStore.getState().selectionLimit).toBe(2)
   })

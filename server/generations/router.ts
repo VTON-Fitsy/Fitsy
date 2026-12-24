@@ -22,10 +22,11 @@ import { describeGarmentAttributes } from '../prompts/try-on-prompt.js'
 import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
 import { isSampleLookId, readSampleLook } from '../sample-closet/looks.js'
 
-const MAX_GARMENTS_PER_GENERATION = 8
+/** Cộng ảnh toàn thân là 10 ảnh, mức tối đa FLUX nhận mỗi lần tạo. */
+const MAX_GARMENTS_PER_GENERATION = 9
 const MAX_SAVED_OUTFITS_PER_USER = 10
 /** Số món KOC tối đa một lần tạo ảnh (vẫn tính chung giới hạn món của gói). */
-const MAX_KOC_ITEMS_PER_GENERATION = 8
+const MAX_KOC_ITEMS_PER_GENERATION = MAX_GARMENTS_PER_GENERATION
 const MAX_KOC_POSITION = 19
 const KOC_LABEL_MAX = 80
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

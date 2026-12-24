@@ -19,5 +19,7 @@ describe('PlansPage', () => {
     expect(screen.getByRole('button', { name: 'VietQR' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'MoMo' })).toBeEnabled()
     expect(screen.getByText('200 ảnh mỗi chu kỳ')).toBeInTheDocument()
+    // Số ảnh tính cả ảnh toàn thân: 8 món thì ghi 9 ảnh.
+    expect(screen.getAllByText('Tối đa 9 ảnh mỗi lần thử đồ: ảnh toàn thân + 8 món')).toHaveLength(2)
   })
 })
