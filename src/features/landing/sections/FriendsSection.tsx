@@ -3,6 +3,7 @@ import { clamp, ease, smooth } from '../motion'
 import { useFrame } from '../frame-loop'
 import { landingImage } from '../landing-images'
 import { useStage } from '../use-stage'
+import { loadPrintFont } from '../print-font'
 import type { SectionProps } from './section-props'
 import { StretchHeading } from './parts'
 
@@ -21,9 +22,9 @@ export function FriendsSection({ copy, mode, night, onFail, onEnter }: SectionPr
   const stage = useStage(canvas, {
     enabled: !flat, night, onFail,
     load: async element => {
-      const { CurtainStage } = await import('../scenes/curtain-stage')
+      const [{ CurtainStage }] = await Promise.all([import('../scenes/curtain-stage'), loadPrintFont(copy.closing.print)])
       return () => {
-        const curtain = new CurtainStage(element, { print: copy.closing.print, printWidth: 0.84, hem: -1.01, overlay: true })
+        const curtain = new CurtainStage(element, { print: copy.closing.print, printWidth: 0.84, hem: -1.1, overlay: true })
         curtain.open = curtain.away = mode === 'live' ? 1 : 0
         return curtain
       }

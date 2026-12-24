@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { authApi } from './services/auth-api'
 import App from './App'
@@ -116,7 +116,18 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     expect(window.location.hash).toBe('')
   })
 
-  it('allows authenticated user to view LandingPage at / and go back and forth to the app', async () => {
+  it.each(['/login', '/'])('opens the fitting room after signing in from %s', async (path) => {
+    vi.mocked(authApi.login).mockResolvedValue({ id: 'u1', email: 'a@example.com', displayName: 'An', role: 'user', status: 'active', createdAt: '2026-01-01' })
+    // '/' kèm lỗi của link email cũng mở form đăng nhập.
+    window.history.replaceState(null, '', path === '/' ? '/#error=access_denied&error_code=otp_expired' : path)
+    render(<App />)
+    fireEvent.change(await screen.findByPlaceholderText('ban@example.com'), { target: { value: 'a@example.com' } })
+    fireEvent.change(document.querySelector('input[type=password]')!, { target: { value: 'mat-khau-1' } })
+    fireEvent.submit(document.querySelector('form')!)
+    await waitFor(() => expect(window.location.pathname).toBe('/phong-thu'))
+  })
+
+  it('opens the fitting room at / when signed in, and the landing page from the home button', async () => {
     vi.mocked(authApi.me).mockResolvedValue({
       id: 'usr_test_123',
       email: 'nam@test.com',
@@ -129,23 +140,18 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
 
     render(<App />)
 
-    // Should show landing page with "Vào phòng thử" and no sign-in link
-    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Đăng nhập' })).not.toBeInTheDocument()
-    const goToAppBtn = screen.getAllByRole('button', { name: 'Vào phòng thử' })[0]
-    expect(goToAppBtn).toBeInTheDocument()
-
-    // Click to enter app
-    fireEvent.click(goToAppBtn)
-    expect(window.location.pathname).toBe('/phong-thu')
-
     // Inside the app, Header should display "Trang chủ"
     const homeButtons = await screen.findAllByRole('button', { name: /trang chủ/i })
     expect(homeButtons.length).toBeGreaterThanOrEqual(1)
+    expect(window.location.pathname).toBe('/phong-thu')
 
     // Click "Trang chủ" to go back to LandingPage
     fireEvent.click(homeButtons[0])
     expect(window.location.pathname).toBe('/')
     expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Đăng nhập' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Vào phòng thử' })[0])
+    expect(window.location.pathname).toBe('/phong-thu')
   })
 })

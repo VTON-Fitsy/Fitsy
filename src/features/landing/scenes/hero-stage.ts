@@ -31,7 +31,7 @@ export class HeroStage extends CurtainStage {
   private turn = 0
 
   constructor(canvas: HTMLCanvasElement, looks: { id: string; height: number }[]) {
-    super(canvas, { print: 'fitsy', printWidth: 0.74, hem: -0.735 })
+    super(canvas, { print: 'fitsy', printWidth: 0.74, hem: -1.1 })
     const wall = document.createElement('canvas')
     wall.width = 32
     wall.height = 512

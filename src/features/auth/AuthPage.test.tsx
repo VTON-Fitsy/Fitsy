@@ -31,6 +31,13 @@ describe('AuthPage', () => {
     expect(screen.getByRole('button', { name: 'Đăng nhập' })).toBeInTheDocument()
   })
 
+  it('returns to the fitting room after Google sign-in', async () => {
+    vi.mocked(authApi.providers).mockResolvedValue({ google: true })
+    render(<AuthPage onAuthenticated={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: /Google/ }))
+    expect(authApi.startSocialSignIn).toHaveBeenCalledWith('google', '/phong-thu')
+  })
+
   it('renders in register mode when initialMode="register"', () => {
     render(<AuthPage onAuthenticated={vi.fn()} initialMode="register" />)
     const registerTab = screen.getByRole('tab', { name: 'Đăng ký' })

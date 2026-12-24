@@ -14,6 +14,7 @@ import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailab
 import { authApi } from './services/auth-api'
 import { syncMailLanguage } from './services/mail-language'
 import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
+import { CurtainPlaceholder } from './features/landing/CurtainPlaceholder'
 import { clearPendingLook, readPendingLook } from './features/landing/pending-look'
 import { garmentApi } from './services/garment-api'
 import { fetchOnboardingStatus } from './services/onboarding-api'
@@ -725,7 +726,14 @@ function AccountApp() {
 
   useEffect(() => {
     authApi.me()
-      .then(setUser)
+      .then((account) => {
+        // Đã đăng nhập mà mở trang chủ thì vào thẳng phòng thử, trừ khi đang xem landing từ nút "Trang chủ" rồi tải lại.
+        if (account && window.location.pathname === '/' && resolveGuestRoute().view === 'landing' && !window.history.state?.fitsyLanding) {
+          window.history.replaceState(null, '', appViewPaths.fitting)
+          setIsLandingView(false)
+        }
+        setUser(account)
+      })
       .catch((error: unknown) => {
         setStartupError(error instanceof Error ? error.message : t('Không thể kiểm tra phiên đăng nhập.'))
         setUser(null)
@@ -763,7 +771,7 @@ function AccountApp() {
 
   const handleBackToLanding = () => {
     if (window.location.pathname !== '/') {
-      window.history.pushState(null, '', '/')
+      window.history.pushState({ fitsyLanding: true }, '', '/')
     }
     setLinkNotice(null)
     setGuestRoute({ view: 'landing' })
@@ -778,6 +786,8 @@ function AccountApp() {
     setIsLandingView(false)
   }
 
+  const showsLanding = isLandingView && guestRoute.view === 'landing'
+  if (user === undefined && showsLanding) return <CurtainPlaceholder />
   if (user === undefined) {
     return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/65"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
   }
@@ -800,7 +810,7 @@ function AccountApp() {
             setUser(verifiedUser)
             setLinkNotice({ tone: 'success', text: notice })
             setGuestRoute({ view: 'landing' })
-            handleGoToApp(readPendingLook() !== null ? 'fitting' : defaultAppView())
+            handleGoToApp('fitting')
           }}
           onBack={() => {
             if (user) {
@@ -813,9 +823,9 @@ function AccountApp() {
     )
   }
 
-  if (isLandingView && guestRoute.view === 'landing') {
+  if (showsLanding) {
     return (
-      <Suspense fallback={<PageFallback />}>
+      <Suspense fallback={<CurtainPlaceholder />}>
         <LandingPage
           currentUser={user}
           onOpenAuth={handleOpenAuth}
@@ -843,14 +853,9 @@ function AccountApp() {
                 setGuestRoute((route) => ({ ...route, evenSignedIn: false }))
                 if (portal === 'creator') {
                   window.history.replaceState(null, '', '/koc')
-                } else if (
-                  window.location.pathname === '/login' ||
-                  window.location.pathname === '/register' ||
-                  window.location.pathname === '/forgot-password' ||
-                  window.location.pathname === '/reset-password'
-                ) {
-                  // Khách đã chọn một bộ ở landing thì vào thẳng phòng thử để thêm bộ đó vào tủ.
-                  window.history.replaceState(null, '', appViewPaths[readPendingLook() !== null ? 'fitting' : defaultAppView()])
+                } else if (!resolveAppView(window.location.pathname)) {
+                  // Gồm cả '/', nơi link email mở form đăng nhập: để nguyên thì tải lại trang sẽ ra landing.
+                  window.history.replaceState(null, '', appViewPaths.fitting)
                 }
                 setIsLandingView(false)
               }}
