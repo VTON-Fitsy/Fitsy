@@ -315,19 +315,8 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
       <div className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-[#6E4BF2]/[0.04] blur-3xl" />
       <div className="pointer-events-none absolute -bottom-36 -right-20 size-[32rem] rounded-full bg-[#6E4BF2]/[0.03] blur-3xl" />
 
-      <section className="relative grid w-full max-w-5xl overflow-hidden rounded-[26px] border border-white/75 bg-panel shadow-[0_30px_90px_rgba(23,33,29,0.14)] sm:rounded-[34px] lg:grid-cols-[1.05fr_0.95fr]">
-        <div className="relative hidden min-h-[650px] overflow-hidden bg-ink p-10 text-white lg:flex lg:flex-col lg:justify-between">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_15%,rgba(110,75,242,0.15),transparent_40%)]" />
-          <div className="relative">
-            <BrandLogo inverse markClassName="size-12 !bg-[#111114] [&_polygon]:!fill-white" wordmarkClassName="text-2xl [&_.align-super]:!text-white" />
-            <p className="mt-7 text-[11px] font-bold uppercase tracking-[0.22em] text-[#6E4BF2]">{t('Phòng thử đồ')}</p>
-            <h1 className="mt-3 max-w-md font-display text-4xl font-bold leading-[1.15]">{t('Thử phong cách mới trên chính ảnh của bạn')}</h1>
-          </div>
-          <div className="relative flex items-center gap-2 text-xs text-white/70">
-            <ShieldCheck size={16} className="text-[#6E4BF2]" />{t('Bảo mật tài khoản và ảnh cá nhân.')}</div>
-        </div>
-
-        <div className="p-5 sm:p-9 lg:p-10">
+      <section className="relative w-full max-w-lg overflow-hidden rounded-[26px] border border-white/75 bg-panel shadow-[0_30px_90px_rgba(23,33,29,0.14)] sm:rounded-[34px]">
+        <div className="p-5 sm:p-9">
           <div className="mb-5 flex items-center justify-between">
             <button
               type="button"
@@ -336,9 +325,9 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
             >{t('← Quay lại trang giới thiệu')}</button>
           </div>
 
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
+          <div className="mb-8 flex items-center gap-3">
             <BrandLogo markClassName="size-11 !bg-[#111114] [&_polygon]:!fill-white" wordmarkClassName="text-lg [&_.align-super]:!text-ink" />
-            <p className="sr-only">{t('Không gian thử đồ của bạn')}</p>
+            <h1 className="sr-only">{t('Không gian thử đồ của bạn')}</h1>
           </div>
 
           {mode === 'login' && featureEnabled('koc') && <div className="mb-3 grid grid-cols-2 rounded-2xl border border-black/[0.07] bg-white p-1" aria-label={t('Loại tài khoản')}>
