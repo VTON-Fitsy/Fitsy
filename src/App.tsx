@@ -300,12 +300,20 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     if (guidedFirstRun) setGuidePending(true)
   }
 
-  const startGuideTask = (id: GuideTaskId) => {
+  const startGuideTask = (id: GuideTaskId, anotherOutfit = false) => {
     setGuideRun((run) => run + 1)
     // Nhóm đang mở có thể trống trong khi món nằm ở nhóm khác.
     if (id === 'try') useFittingRoomStore.getState().revealAddedGarments(garments)
+    if (anotherOutfit) useFittingRoomStore.getState().loadOutfitGarments([])
     if (id === 'post' && window.location.pathname === appViewPaths.feed) window.history.replaceState(null, '', appViewPaths.feed)
-    navigate(id === 'add' ? 'wardrobe' : id === 'try' ? (selectedCount > 0 ? 'fitting' : 'wardrobe') : id === 'post' ? 'feed' : 'outfits')
+    navigate(id === 'add' ? 'wardrobe' : id === 'try' ? (selectedCount > 0 && !anotherOutfit ? 'fitting' : 'wardrobe') : id === 'post' ? 'feed' : 'outfits')
+  }
+
+  const generateAndShowResult = () => {
+    // Màn hẹp: khung kết quả nằm dưới nút Tạo ảnh, không cuộn tới thì không biết ảnh đang tạo hay đã xong.
+    const result = document.getElementById('fitting-result')
+    if (result && result.getBoundingClientRect().top > window.innerHeight / 2) result.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    return generation.generateAll()
   }
 
   const openPollComposer = () => {
@@ -466,7 +474,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             {hasKocTray && <KocRemixTray />}
 
             <div className="grid grid-cols-1 gap-5 lg:h-[calc(100dvh-230px)] lg:min-h-[640px] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
-              <div className="order-2 min-h-0 lg:order-1">
+              <div id="fitting-result" className="order-2 min-h-0 scroll-mt-20 lg:order-1">
                 <ResultStage
                   states={generation.states}
                   onRegenerate={generation.regenerate}
@@ -484,7 +492,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <div className="order-1 min-h-0 lg:order-2">
                 <PersonPanel
                   ref={personPanelRef}
-                  onGenerate={generation.generateAll}
+                  onGenerate={generateAndShowResult}
                   onClearResults={generation.clearResults}
                   onReloadResults={generation.reloadResults}
                   isGenerating={generation.isGenerating}

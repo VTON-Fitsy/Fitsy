@@ -28,15 +28,15 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     render(<App />)
 
     // Should show landing page elements
-    expect(await screen.findByRole('heading', { level: 1, name: /Phòng thử đồ ảo/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Đăng nhập' }).length).toBeGreaterThanOrEqual(1)
-    expect(screen.getAllByRole('button', { name: 'Trải nghiệm ngay' }).length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByRole('button', { name: 'Vào phòng thử' }).length).toBeGreaterThanOrEqual(1)
   })
 
   it('switches to AuthPage with login mode when "Đăng nhập" is clicked and returns when "← Quay lại trang giới thiệu" is clicked', async () => {
     render(<App />)
 
-    await screen.findByRole('heading', { level: 1, name: /Phòng thử đồ ảo/i })
+    await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })
     const loginButtons = screen.getAllByRole('button', { name: 'Đăng nhập' })
     fireEvent.click(loginButtons[0])
 
@@ -49,15 +49,15 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     const backBtn = screen.getByRole('button', { name: '← Quay lại trang giới thiệu' })
     fireEvent.click(backBtn)
 
-    expect(await screen.findByRole('heading', { level: 1, name: /Phòng thử đồ ảo/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
   })
 
-  it('switches to AuthPage with register mode when "Trải nghiệm ngay" is clicked', async () => {
+  it('switches to AuthPage with register mode when "Vào phòng thử" is clicked', async () => {
     render(<App />)
 
-    await screen.findByRole('heading', { level: 1, name: /Phòng thử đồ ảo/i })
-    const registerCta = screen.getAllByRole('button', { name: 'Trải nghiệm ngay' })[0]
+    await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })
+    const registerCta = screen.getAllByRole('button', { name: 'Vào phòng thử' })[0]
     fireEvent.click(registerCta)
 
     // Should show AuthPage in register mode
@@ -129,10 +129,10 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
 
     render(<App />)
 
-    // Should show landing page with personalized Welcome and "Vào phòng thử đồ"
-    expect(await screen.findByRole('heading', { level: 1, name: /Phòng thử đồ ảo/i })).toBeInTheDocument()
-    expect(screen.getByText('nam hh')).toBeInTheDocument()
-    const goToAppBtn = screen.getAllByRole('button', { name: /vào phòng thử đồ/i })[0]
+    // Should show landing page with "Vào phòng thử" and no sign-in link
+    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Đăng nhập' })).not.toBeInTheDocument()
+    const goToAppBtn = screen.getAllByRole('button', { name: 'Vào phòng thử' })[0]
     expect(goToAppBtn).toBeInTheDocument()
 
     // Click to enter app
@@ -146,6 +146,6 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     // Click "Trang chủ" to go back to LandingPage
     fireEvent.click(homeButtons[0])
     expect(window.location.pathname).toBe('/')
-    expect(await screen.findByRole('heading', { level: 1, name: /Phòng thử đồ ảo/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
   })
 })

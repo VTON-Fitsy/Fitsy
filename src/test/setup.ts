@@ -10,7 +10,7 @@ afterEach(() => {
   cleanup()
 })
 
-// jsdom không có matchMedia; trang landing dùng nó để bật cuộn theo màn trên desktop.
+// jsdom không có matchMedia; trang landing dùng nó để biết khách có bật giảm chuyển động không.
 if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   Object.defineProperty(window, 'matchMedia', {
     writable: true,

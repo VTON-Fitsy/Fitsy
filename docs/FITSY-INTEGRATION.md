@@ -25,9 +25,9 @@ Mỗi ZIP cung cấp một bản vá Git. Áp dụng gói Phối đồ và tài 
 
 ## Thiết kế tương tác và ngôn ngữ
 
-Trang giới thiệu dùng Inter cho tiếng Việt và tiếng Anh. Bộ chọn ngôn ngữ hiện chỉ có tiếng Việt và tiếng Anh (`src/shared/wardrobe/ui-language.ts`); `landing-theme.css` vẫn giữ phông hệ thống cho `zh-Hant` nhưng ngôn ngữ này không còn trong bộ chọn. Người dùng có thể thao tác bằng bàn phím hoặc chạm. Nếu đã bật giảm chuyển động trong hệ điều hành, sàn diễn dừng tự chuyển và thẻ tính năng chuyển trực tiếp. App dùng vùng an toàn của màn hình, cỡ chữ hệ thống và điều chỉnh bố cục khi màn hình hẹp.
+Trang giới thiệu (`src/features/landing/`) dùng phông Archivo và Be Vietnam Pro, tự phục vụ qua `@fontsource`; giao diện sáng và tối nằm trong `landing.css`. Các cảnh 3D viết bằng three.js trong `scenes/`, mỗi cảnh chỉ tải khi khách cuộn gần tới; máy không có WebGL2 thì hiện ảnh. Bộ chọn ngôn ngữ có tiếng Việt và tiếng Anh (`src/shared/wardrobe/ui-language.ts`). Người dùng có thể thao tác bằng bàn phím hoặc chạm. Nếu đã bật giảm chuyển động trong hệ điều hành, các cảnh 3D đứng yên và không chạy theo cuộn trang. App dùng vùng an toàn của màn hình, cỡ chữ hệ thống và điều chỉnh bố cục khi màn hình hẹp.
 
-Nếu cần xem theo vai trò, người dùng thường vào Phòng thử đồ và Tủ đồ. Quản trị viên dùng màn hình Quản trị trên web tại /admin. Tài khoản sáng tạo dùng KOC Studio trên web tại /koc. App có hồ sơ người sáng tạo, bảng tin và theo dõi. Bộ chọn ngôn ngữ ở cuối trang giới thiệu áp dụng cho trang công khai, kể cả thẻ tính năng, tên các bộ phối và nút thao tác.
+Nếu cần xem theo vai trò, người dùng thường vào Phòng thử đồ và Tủ đồ. Quản trị viên dùng màn hình Quản trị trên web tại /admin. Tài khoản sáng tạo dùng KOC Studio trên web tại /koc. App có hồ sơ người sáng tạo, bảng tin và theo dõi. Bộ chọn ngôn ngữ ở cuối trang giới thiệu áp dụng cho trang công khai, kể cả tên các bộ phối và nút thao tác.
 
 Tham chiếu [hướng dẫn thiết kế UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill), [mẫu điều khiển Android](https://github.com/wasabeef/awesome-android-ui), [mẫu danh sách và nhập liệu iOS](https://github.com/cjwirth/awesome-ios-ui), [kích thước cửa sổ trong React Native](https://reactnative.dev/docs/usewindowdimensions) và [vùng an toàn trong Expo](https://docs.expo.dev/versions/v58.0.0/sdk/safe-area-context/).
 

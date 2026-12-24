@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, Camera, Check, LockKeyhole, Shirt, Users, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
-import { socialApi } from '../../services/social-api'
+import { SocialRequestError, socialApi } from '../../services/social-api'
 import type { AuthUser } from '../../types/auth'
 import { storageKeys, writeStoredValue } from '../../services/local-storage-keys'
 import { saveOnboardingStatus } from '../../services/onboarding-api'
@@ -30,6 +30,10 @@ const usernameFrom = (value: string, id: string) => {
     .replace(/^_+|_+$/g, '')
   return (normalized.length >= 3 ? normalized : `user_${id.replace(/-/g, '').slice(0, 12)}`).slice(0, 40)
 }
+
+/** Thêm bốn số vào tên gợi ý khi đã có người dùng tên đó. */
+const withRandomSuffix = (username: string) => `${username.slice(0, 35)}_${1000 + Math.floor(Math.random() * 9000)}`
+const SUGGESTION_ATTEMPTS = 4
 
 const STYLE_OPTIONS = [
   { id: 'minimal', label: t('Tối giản (Minimalism)'), desc: t('Đơn giản, tinh tế, dễ kết hợp'), icon: '☕' },
@@ -174,12 +178,26 @@ export function OnboardingFlow({ user, hasGarments, firstRun = false, onComplete
     setCheckingProfile(true)
     setUsernameError('')
     try {
-      const updated = await socialApi.act('settings', {
-        username,
+      const save = (candidate: string) => socialApi.act('settings', {
+        username: candidate,
         birthDate: snapshot.me.birthDate ? undefined : birthDate,
         invitePolicy,
         defaultVisibility,
       })
+      let updated: SocialSnapshot | null = null
+      let candidate = username
+      // Tên do Fitsy gợi ý mà trùng thì tự đổi; tên người dùng tự gõ thì để họ chọn lại.
+      const suggested = username === usernameFrom(user.displayName, user.id)
+      for (let attempt = 1; !updated; attempt += 1) {
+        try {
+          updated = await save(candidate)
+        } catch (cause) {
+          const taken = cause instanceof SocialRequestError && cause.status === 409
+          if (!taken || !suggested || attempt >= SUGGESTION_ATTEMPTS) throw cause
+          candidate = withRandomSuffix(username)
+        }
+      }
+      setUsername(candidate)
       setSnapshot(updated)
       setStep((current) => current + 1)
     } catch (cause) {

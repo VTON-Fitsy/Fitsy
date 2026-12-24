@@ -211,7 +211,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                     <div className="mx-auto mb-2.5 grid size-10 place-items-center rounded-2xl bg-red-100 text-red-600">
                       <RefreshCw size={16} />
                     </div>
-                    <p className="text-xs leading-5 text-red-700 font-medium">{state.error}</p>
+                    <p role="alert" className="text-xs leading-5 text-red-700 font-medium">{state.error}</p>
                     {state.limitReached ? (
                       onOpenOutfits && (
                         <button

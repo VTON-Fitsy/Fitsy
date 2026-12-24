@@ -4,19 +4,19 @@ import { socialApi } from '../../services/social-api'
 import { useOnPublished, usePublishEntries } from '../social/publish-queue'
 import { GuideBoard, GuideFinished, GuidePaused, GuidePill } from './GuideBoard'
 import { GuideCoach, type AnchorRect } from './GuideCoach'
-import { useGuideStore } from './guide-store'
-import { findAnchor, pickStep, type GuideCounts, type GuideStep, type GuideTask, type GuideTaskId } from './guide-tasks'
+import { statusAfter, useGuideStore } from './guide-store'
+import { findAlert, findAnchor, pickStep, type GuideCounts, type GuideStep, type GuideTask, type GuideTaskId } from './guide-tasks'
 
 /** Chờ màn hình ổn định rồi mới đổi ô, để chuyển trang hay mở hộp thoại không làm ô nhấp nháy. */
 const STEP_SETTLE_MS = 150
 const PAUSE_AFTER_MS = 700
 
-type CoachView = { step: GuideStep; anchor: HTMLElement; rect: AnchorRect } | 'paused' | null
+type CoachView = { step: GuideStep; anchor: HTMLElement; rect: AnchorRect; alert: string | null } | 'paused' | null
 
 const sameView = (a: CoachView, b: CoachView) => {
   if (a === b) return true
   if (!a || !b || a === 'paused' || b === 'paused') return false
-  return a.step.id === b.step.id && a.anchor === b.anchor
+  return a.step.id === b.step.id && a.anchor === b.anchor && a.alert === b.alert
     && a.rect.top === b.rect.top && a.rect.left === b.rect.left && a.rect.width === b.rect.width && a.rect.height === b.rect.height
 }
 
@@ -45,7 +45,7 @@ function useCoachView(task: GuideTask | null, acked: string[]): CoachView {
       else if (!step || !anchor) show('paused')
       else {
         const { top, left, width, height } = anchor.getBoundingClientRect()
-        show({ step, anchor, rect: { top, left, width, height } })
+        show({ step, anchor, rect: { top, left, width, height }, alert: findAlert() })
       }
       frame = requestAnimationFrame(tick)
     }
@@ -63,8 +63,8 @@ type GuideLayerProps = {
   counts: GuideCounts
   hasTryOn: boolean
   isGenerating?: boolean
-  /** Chuyển tới trang bắt đầu của việc. */
-  onStart: (id: GuideTaskId) => void
+  /** Chuyển tới trang bắt đầu của việc. `anotherOutfit`: bỏ các món đang chọn để phối một bộ khác. */
+  onStart: (id: GuideTaskId, anotherOutfit?: boolean) => void
 }
 
 export function GuideLayer({ tasks, counts, hasTryOn, isGenerating = false, onStart }: GuideLayerProps) {
@@ -123,14 +123,15 @@ export function GuideLayer({ tasks, counts, hasTryOn, isGenerating = false, onSt
   const lastAnchor = view && view !== 'paused' && view.step === task?.steps[task.steps.length - 1] ? view.anchor : null
   useEffect(() => {
     if (!replaying || !lastAnchor) return
-    lastAnchor.addEventListener('click', stop)
-    return () => lastAnchor.removeEventListener('click', stop)
-  }, [replaying, lastAnchor, stop])
+    const finishReplay = () => stop(active ? statusAfter(active) : 'open')
+    lastAnchor.addEventListener('click', finishReplay)
+    return () => lastAnchor.removeEventListener('click', finishReplay)
+  }, [replaying, lastAnchor, stop, active])
 
   if (!enabled) return null
 
   if (task && view && view !== 'paused') {
-    return <GuideCoach step={view.step} anchor={view.anchor} rect={view.rect} onAck={() => ack(view.step.id)} onSkip={stop} />
+    return <GuideCoach step={view.step} anchor={view.anchor} rect={view.rect} alert={view.alert} onAck={() => ack(view.step.id)} onSkip={() => stop()} />
   }
   if (task && (publishing || !view || (isGenerating && active === 'try'))) return null
 
@@ -139,10 +140,10 @@ export function GuideLayer({ tasks, counts, hasTryOn, isGenerating = false, onSt
     <div className={'fixed inset-x-3 z-[45] sm:left-6 sm:right-auto sm:max-w-[22rem] lg:bottom-6 '
       + (entries.length ? 'bottom-[calc(10.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(5.75rem+env(safe-area-inset-bottom))] ' : 'bottom-[calc(5.75rem+env(safe-area-inset-bottom))] ')
       + (finished || status === 'open' ? 'sm:w-[22rem]' : '')}>
-      {task ? <GuidePaused title={task.title} onResume={() => onStart(task.id)} onStop={stop} />
+      {task ? <GuidePaused title={task.title} onResume={() => onStart(task.id)} onStop={() => stop()} />
         : finished ? <GuideFinished onClose={() => { setFinished(false); turnOff() }} />
         : status === 'open' ? (
-          <GuideBoard tasks={tasks} counts={counts} isDone={isDone} onStart={(id) => { start(id); onStart(id) }} onMinimize={minimize} onTurnOff={turnOff} />
+          <GuideBoard tasks={tasks} counts={counts} isDone={isDone} onStart={(id, anotherOutfit) => { start(id); onStart(id, anotherOutfit) }} onMinimize={minimize} onTurnOff={turnOff} />
         ) : <GuidePill done={tasks.filter((item) => isDone(item.id)).length} total={tasks.length} onOpen={open} />}
     </div>
   )
