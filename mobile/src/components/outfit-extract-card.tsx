@@ -5,6 +5,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { AppIcon } from '@/components/icon';
 import { PressableScale } from '@/components/pressable-scale';
 import { haptic } from '@/services/haptics';
@@ -55,11 +56,12 @@ export function OutfitExtractCard({ extracting, full, maxItems, onCapture, onPic
  * Thẻ thêm đồ thu gọn được: mặc định chỉ hiện tên và tam giác ngược, bấm để mở 3 lựa chọn xếp dọc.
  * Đang tách món thì luôn mở để thấy tiến trình.
  */
-function CollapsibleAddCard({ title, busy, note, children }: { title: string; busy?: boolean; note?: ReactNode; children: ReactNode }) {
+function CollapsibleAddCard({ title, busy, note, guided = false, children }: { title: string; busy?: boolean; note?: ReactNode; /** Hướng dẫn người mới chỉ vào thẻ này. */ guided?: boolean; children: ReactNode }) {
   const colors = useColors();
   const [open, setOpen] = useState(false);
   const expanded = open || Boolean(busy);
   return <View style={{ gap: spacing.md, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 1px 3px rgba(20, 26, 60, 0.05)' }}>
+    <GuideTarget id={guided && !expanded ? 'add-open' : undefined} press={() => setOpen(true)}>
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
@@ -74,7 +76,10 @@ function CollapsibleAddCard({ title, busy, note, children }: { title: string; bu
         <AppIcon name="triangleDown" size={18} color={colors.label}/>
       </View>
     </Pressable>
-    {expanded && <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)} style={{ gap: spacing.sm }}>{children}</Animated.View>}
+    </GuideTarget>
+    {expanded && <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
+      <GuideTarget id={guided && !busy ? 'add-photo' : undefined} style={{ gap: spacing.sm }}>{children}</GuideTarget>
+    </Animated.View>}
     {note}
   </View>;
 }
@@ -115,7 +120,7 @@ export function SingleItemCard({ full, maxPhotos, language, extracting, sourceBu
   const colors = useColors();
   const copy = extractPhotoCopy[language];
   const disabled = full || sourceBusy || maxPhotos <= 0;
-  return <CollapsibleAddCard title={copy.single} busy={extracting} note={full ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText> : null}>
+  return <CollapsibleAddCard title={copy.single} busy={extracting} guided={!disabled} note={full ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText> : null}>
     {extracting
       ? <ExtractProgress language={language}/>
       : <>

@@ -7,10 +7,12 @@ import { ActivityIndicator, Pressable, TextInput, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { GuideScope, GuideTarget } from '@/components/guide/guide-target';
 import { AppIcon } from '@/components/icon';
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { Notice } from '@/components/notice';
 import { PressableScale } from '@/components/pressable-scale';
+import { SavedOutfitPhotosSheet } from '@/components/saved-outfit-photos';
 import { SegmentedControl } from '@/components/segmented-control';
 import { useIsKoc } from '@/hooks/use-account-role';
 import { useAuth } from '@/providers/auth-provider';
@@ -55,6 +57,7 @@ export default function PostCreateRoute() {
   const [pickError, setPickError] = useState('');
   const [formError, setFormError] = useState('');
   const [preparing, setPreparing] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -165,7 +168,7 @@ export default function PostCreateRoute() {
     </>;
   }
 
-  return <>
+  return <GuideScope>
     <Stack.Screen options={{ title: kind === 'poll' ? t('Tạo bình chọn') : t('Đăng ảnh') }}/>
     <KeyboardScrollView
       contentInsetAdjustmentBehavior="automatic"
@@ -190,7 +193,8 @@ export default function PostCreateRoute() {
           </Pressable>
         </View>)}
       </View>}
-      {assets.length < MAX_IMAGES && <Pressable
+      {assets.length < MAX_IMAGES && <GuideTarget id={assets.length === 0 && !preparing && !savedOpen ? 'post-pick' : undefined} style={{ gap: spacing.sm }}>
+      <Pressable
         accessibilityRole="button"
         accessibilityLabel={assets.length ? t('Thêm ảnh ({0}/3)', assets.length) : t('Chọn 1–3 ảnh outfit')}
         accessibilityState={{ busy: preparing, disabled: preparing }}
@@ -203,7 +207,9 @@ export default function PostCreateRoute() {
               <AppIcon name="gallery" size={28} color={brand.primary}/>
               <AppText variant="headline">{assets.length ? t('Thêm ảnh ({0}/3)', assets.length) : t('Chọn 1–3 ảnh outfit')}</AppText>
             </View>}
-      </Pressable>}
+      </Pressable>
+      <AppButton title={t('Chọn từ bộ đã lưu')} icon="hanger" variant="secondary" disabled={preparing} onPress={() => { setPickError(''); setFormError(''); setSavedOpen(true); }}/>
+      </GuideTarget>}
       {pickError ? <Notice tone="error" text={pickError}/> : null}
       <TextInput
         accessibilityLabel={kind === 'poll' ? t('Câu hỏi') : t('Nội dung')}
@@ -214,7 +220,7 @@ export default function PostCreateRoute() {
         placeholder={kind === 'poll' ? t('Mình nên chọn bộ nào?') : t('Viết vài dòng về outfit…')}
         placeholderTextColor={colors.secondaryLabel}
         style={{ minHeight: 88, padding: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.separator, backgroundColor: colors.surface, color: colors.label, fontSize: 16, textAlignVertical: 'top' }}/>
-      <View style={{ gap: spacing.xs }}>
+      <GuideTarget id={assets.length > 0 ? 'post-visibility' : undefined} style={{ gap: spacing.xs }}>
         <AppText variant="subhead">{t('Quyền riêng tư')}</AppText>
         <SegmentedControl options={visibilityOptions} value={visibility} onChange={(next) => { setChosenVisibility(next); setFormError(''); }} stretch/>
         {visibility === 'groups' && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs }}>
@@ -224,7 +230,7 @@ export default function PostCreateRoute() {
             active={groupIds.includes(group.id)}
             onPress={() => setGroupIds((current) => current.includes(group.id) ? current.filter((id) => id !== group.id) : [...current, group.id])}/>)}
         </View>}
-      </View>
+      </GuideTarget>
       {kind === 'poll' && <View style={{ gap: spacing.xs }}>
         <AppText variant="subhead">{t('Thời hạn')}</AppText>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
@@ -232,12 +238,19 @@ export default function PostCreateRoute() {
         </View>
       </View>}
       {formError ? <Notice tone="error" text={formError}/> : null}
-      <AppButton
-        title={kind === 'poll' ? t('Đăng bình chọn') : t('Đăng outfit')}
-        disabled={!assets.length || preparing}
-        onPress={submit}/>
+      <GuideTarget id={assets.length > 0 && !preparing ? 'post-submit' : undefined} press={submit}>
+        <AppButton
+          title={kind === 'poll' ? t('Đăng bình chọn') : t('Đăng outfit')}
+          disabled={!assets.length || preparing}
+          onPress={submit}/>
+      </GuideTarget>
     </KeyboardScrollView>
-  </>;
+    <SavedOutfitPhotosSheet
+      visible={savedOpen}
+      max={MAX_IMAGES - assets.length}
+      onClose={() => setSavedOpen(false)}
+      onPick={(picked) => setAssets((current) => [...current, ...picked.filter((asset) => !current.some((item) => item.uri === asset.uri))].slice(0, MAX_IMAGES))}/>
+  </GuideScope>;
 }
 
 function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {

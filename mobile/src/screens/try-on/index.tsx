@@ -10,6 +10,7 @@ import { AppIcon } from '@/components/icon';
 import { AppText } from '@/components/app-text';
 import { DotMatrixRingLoader } from '@/components/dot-matrix-ring-loader';
 import { FLY_MS, useFlyToTray } from '@/components/fly-to-tray';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { Notice } from '@/components/notice';
 import { OutfitAngles } from '@/components/outfit-angles';
 import { PressableScale } from '@/components/pressable-scale';
@@ -383,6 +384,8 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   const resumeRef = useRef<PendingGeneration | null>(null);
   const generatingRef = useRef(false);
   const generate = useMutation({
+    // Bảng việc "Bắt đầu với Fitsy" dựa vào khoá này để biết đang tạo ảnh.
+    mutationKey: ['try-on-generate'],
     // Không tự gửi lại ở tầng react-query: mỗi lần thử lại phải dùng đúng Idempotency-Key của generateTryOn.
     retry: false,
     mutationFn: (angle: 'front' | 'back') => {
@@ -702,10 +705,10 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
       <View ref={trayRef} collapsable={false} style={{ width: trayWidth, minHeight: trayHeight, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'center', gap: trayGap }}>
         {previewEntries.length === 0
-          ? <Pressable accessibilityRole="button" accessibilityLabel={t('Chọn đồ để phối')} onPress={() => { haptic.select(); onOpenWardrobe?.({ ids: [], reserved: 0 }); }} style={({ pressed }) => ({ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+          ? <GuideTarget id={garmentItems.length > 0 ? 'try-choose' : undefined} press={() => onOpenWardrobe?.({ ids: [], reserved: 0 })} style={{ width: '100%' }}><Pressable accessibilityRole="button" accessibilityLabel={t('Chọn đồ để phối')} onPress={() => { haptic.select(); onOpenWardrobe?.({ ids: [], reserved: 0 }); }} style={({ pressed }) => ({ width: '100%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.xs, padding: spacing.sm, borderRadius: radius.lg, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="plus" size={22} color={brand.primary}/>
               <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Chọn đồ để phối')}</AppText>
-            </Pressable>
+            </Pressable></GuideTarget>
           : previewEntries.map((item) => <Animated.View key={item.key} entering={ZoomIn.springify().damping(11).stiffness(190).delay(FLY_MS - 100)} exiting={ZoomOut.duration(160)} layout={LinearTransition.springify().damping(18).stiffness(180)} style={{ width: trayCellWidth, height: trayCellHeight, borderRadius: gridSelected ? radius.md : radius.lg, borderCurve: 'continuous', backgroundColor: colors.surface, boxShadow: '0 2px 10px rgba(20, 26, 60, 0.06)' }}>
               <Image source={protectedImageSource(item.imageUrl, session?.access_token, 320)} accessibilityLabel={item.koc ? item.name + t(', từ bài KOC') : item.name} style={{ flex: 1, margin: gridSelected ? spacing.xs : spacing.sm }} contentFit="contain"/>
               <RemoveBadge name={item.name} onPress={item.onRemove} small={gridSelected}/>
@@ -739,11 +742,11 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
                 ? <DotMatrixRingLoader key={generate.submittedAt} startedAt={resumed?.startedAt ?? generate.submittedAt} accessibilityLabel={generate.variables === 'back' ? t('Đang tạo góc sau') : t('Đang tạo outfit')}/>
                 : revealFrom ? <RevealOverlay key={revealFrom} from={revealFrom} onDone={clearReveal}/> : null}
             />
-          : <Pressable accessibilityRole="button" accessibilityLabel={t('Thêm ảnh toàn thân')} onPress={startUpload} disabled={upload.isPending} style={({ pressed }) => ({ width: '100%', aspectRatio: 3 / 5, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
+          : <GuideTarget id={totalSelected > 0 && !upload.isPending ? 'try-photo' : undefined} press={startUpload}><Pressable accessibilityRole="button" accessibilityLabel={t('Thêm ảnh toàn thân')} onPress={startUpload} disabled={upload.isPending} style={({ pressed }) => ({ width: '100%', aspectRatio: 3 / 5, alignItems: 'center', justifyContent: 'center', gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.separator, backgroundColor: colors.surface, opacity: pressed ? 0.7 : 1 })}>
               <AppIcon name="photo" size={32} color={brand.primary}/>
               <AppText variant="headline" style={{ textAlign: 'center' }}>{upload.isPending ? t('Đang tải ảnh…') : t('Thêm ảnh toàn thân')}</AppText>
               <AppText variant="caption" style={{ textAlign: 'center' }}>{t('Ảnh rõ người, đủ sáng')}</AppText>
-            </Pressable>}
+            </Pressable></GuideTarget>}
       </View>
     </View>
     {/* Có góc trước: nút tạo góc sau ngay dưới ảnh. So sánh trước/sau và chia sẻ nằm trong màn xem ảnh (bấm vào ảnh).
@@ -768,7 +771,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
       </View>
     </View>
     {/* Ô đồng ý dùng ảnh: ngay dưới tùy chọn ảnh, tách khỏi thẻ "Ảnh của bạn". */}
-    {personItem && <Pressable
+    {personItem && <GuideTarget id={totalSelected > 0 && !privacyConsent ? 'try-consent' : undefined}><Pressable
       accessibilityRole="checkbox"
       accessibilityState={{ checked: privacyConsent }}
       accessibilityLabel={t('Đồng ý dùng ảnh để tạo outfit AI')}
@@ -779,7 +782,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
         <AppIcon name={privacyConsent ? 'checkboxOn' : 'checkboxOff'} size={22} color={privacyConsent ? brand.primary : colors.secondaryLabel}/>
       </Animated.View>
       <AppText variant="caption" style={{ flex: 1, color: colors.label }}>{t('Đồng ý dùng ảnh để tạo outfit AI')}</AppText>
-    </Pressable>}
+    </Pressable></GuideTarget>}
     {/* Luôn có chỗ đổi/tải ảnh toàn thân, kể cả khi ô bên trên đang hiện ảnh kết quả cũ. */}
     <View style={{ gap: spacing.sm, padding: spacing.md, borderRadius: radius.xl, borderCurve: 'continuous', backgroundColor: colors.surface }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.md }}>
@@ -926,6 +929,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
   </ScrollView>
   <View style={{ gap: spacing.xs, paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.md, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.separator }}>
       {generateHint && <AppText variant="caption" style={{ textAlign: 'center' }}>{generateHint}</AppText>}
+      <GuideTarget id={canGenerate ? 'try-generate' : undefined} press={() => startGenerate('front')}>
       <PressableScale
         accessibilityRole="button"
         accessibilityLabel={t('Tạo outfit ngay')}
@@ -937,6 +941,7 @@ export function TryOnScreen({ onOpenWardrobe, active = true, kocPostId, onKocPos
           ? <><ActivityIndicator color={colors.onBrand}/><AppText variant="headline" style={{ color: colors.onBrand }}>{t('Đang tạo outfit…')}</AppText></>
           : <AppText variant="headline" style={{ color: colors.onBrand, fontSize: 19 }}>{t('Tạo outfit ngay')}</AppText>}
       </PressableScale>
+      </GuideTarget>
       {outfitsFull && <View style={{ flexDirection: 'row', justifyContent: 'center', gap: spacing.lg }}>
         <Pressable accessibilityRole="button" hitSlop={8} onPress={() => router.navigate('/(tabs)/favorites')}>
           <AppText variant="caption" style={{ color: brand.primary, fontWeight: '700' }}>{t('Mở mục Outfit')}</AppText>

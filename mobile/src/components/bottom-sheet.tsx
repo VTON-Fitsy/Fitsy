@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { AppText } from '@/components/app-text';
+import { GuideScope } from '@/components/guide/guide-target';
 import { radius, spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
 import type { Rect } from '@/utils/measure-rect';
@@ -129,6 +130,7 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
   return (
     <Modal visible={mounted} onRequestClose={requestClose}>
       <GestureHandlerRootView style={{ flex: 1 }}>
+        <GuideScope>
         <KeyboardAvoidingView behavior="padding" onLayout={(event) => rootHeight.set(event.nativeEvent.layout.height)} style={{ flex: 1, justifyContent: 'flex-end' }}>
           <Animated.View style={[{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(20, 26, 60, 0.45)' }, backdropStyle]}>
             <Pressable accessibilityRole="button" accessibilityLabel={t('Đóng')} onPress={requestClose} style={{ flex: 1 }}/>
@@ -152,6 +154,7 @@ export function BottomSheet({ visible, title, onClose, onClosed, children, dismi
           </Animated.View>
           {hero && heroActive && <HeroFlight hero={hero} anchor={anchor} progress={progress} drag={drag} scrollY={scrollY} sheetHeight={sheetHeight} rootHeight={rootHeight}/>}
         </KeyboardAvoidingView>
+        </GuideScope>
       </GestureHandlerRootView>
     </Modal>
   );

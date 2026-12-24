@@ -15,6 +15,7 @@ import { Notice } from '@/components/notice';
 import { KocInspirationLink } from '@/components/outfit-garment-list';
 import { AudiencePicker, audienceBody, audienceCount, audienceLabel, audienceOfPoll, type AudienceValue } from '@/components/poll-audience';
 import { PollShareLinksSheet } from '@/components/poll-share-links';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { PressableScale } from '@/components/pressable-scale';
 import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { useIsKoc } from '@/hooks/use-account-role';
@@ -229,8 +230,12 @@ export default function PollsRoute() {
         {act.error && <Notice tone="error" text={act.error instanceof Error ? act.error.message : t('Thao tác thất bại.')} onDismiss={() => act.reset()}/>}
 
         {!isKoc && <View style={{ gap: spacing.sm }}>
-          <AppButton title={t('Nhờ bạn bè chọn giúp')} icon="plus" onPress={() => router.push('/poll-create')}/>
-          <AppButton title={t('Chia sẻ bình chọn A/B')} icon="link" variant="secondary" onPress={() => setShareOpen(true)}/>
+          <GuideTarget id={data.friends.length > 0 ? 'poll-friends' : undefined} press={() => router.push('/poll-create')}>
+            <AppButton title={t('Nhờ bạn bè chọn giúp')} icon="plus" onPress={() => router.push('/poll-create')}/>
+          </GuideTarget>
+          <GuideTarget id={data.friends.length === 0 && !shareOpen ? 'poll-link' : undefined} press={() => setShareOpen(true)}>
+            <AppButton title={t('Chia sẻ bình chọn A/B')} icon="link" variant="secondary" onPress={() => setShareOpen(true)}/>
+          </GuideTarget>
         </View>}
       </View>}/>
     <PollShareLinksSheet visible={shareOpen} onClose={() => setShareOpen(false)}/>

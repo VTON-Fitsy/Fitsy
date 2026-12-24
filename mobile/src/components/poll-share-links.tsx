@@ -7,10 +7,12 @@ import { Platform, Pressable, Share, Switch, View } from 'react-native';
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { BottomSheet } from '@/components/bottom-sheet';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { Notice } from '@/components/notice';
 import { useNow } from '@/hooks/use-now';
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest, protectedImageSource, webBaseUrl } from '@/services/api-client';
+import { guide } from '@/services/guide-store';
 import { haptic } from '@/services/haptics';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { PageResponse, SavedOutfit, SharedPollLink } from '@/types/api';
@@ -64,6 +66,7 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
       queryClient.setQueryData<{ items: SharedPollLink[] }>(['shared-polls'], (old) => ({ items: [entry, ...(old?.items ?? [])] }));
       setSelected([]);
       setConsent(false);
+      guide.complete('poll');
       void share(entry.slug);
     },
   });
@@ -110,7 +113,7 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
         ? <AppText variant="subhead">{t('Lưu hai outfit để tạo bình chọn bằng liên kết.')}</AppText>
         : <View style={{ gap: spacing.sm }}>
             <AppText variant="caption">{t('Chọn hai ảnh mặt trước theo thứ tự A rồi B.')}</AppText>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            <GuideTarget id={visible && selected.length < 2 ? 'poll-pick' : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
               {items.slice(0, visibleCount).map((outfit) => {
                 const order = selected.indexOf(outfit.id);
                 const on = order >= 0;
@@ -128,7 +131,7 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
                   </View>}
                 </Pressable>;
               })}
-            </View>
+            </GuideTarget>
             {(items.length > visibleCount || outfits.hasNextPage) && <AppButton title={t('Xem thêm')} variant="secondary" loading={outfits.isFetchingNextPage} onPress={() => {
               if (visibleCount + VISIBLE_STEP > items.length && outfits.hasNextPage) void outfits.fetchNextPage();
               setVisibleCount((value) => value + VISIBLE_STEP);
@@ -137,11 +140,13 @@ export function PollShareLinksSheet({ visible, onClose }: { visible: boolean; on
               <AppText variant="body" style={{ flex: 1 }}>{t('Ẩn kết quả tới khi khách bỏ phiếu')}</AppText>
               <Switch value={blind} onValueChange={setBlind} accessibilityLabel={t('Ẩn kết quả tới khi khách bỏ phiếu')}/>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <GuideTarget id={visible && selected.length === 2 && !consent ? 'poll-consent' : undefined} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
               <AppText variant="body" style={{ flex: 1 }}>{t('Cho bất kỳ ai có liên kết xem hai ảnh trong 24 giờ')}</AppText>
               <Switch value={consent} onValueChange={setConsent} accessibilityLabel={t('Cho bất kỳ ai có liên kết xem hai ảnh trong 24 giờ')}/>
-            </View>
-            <AppButton title={t('Tạo liên kết')} icon="link" loading={create.isPending} disabled={busy || !consent || selected.length !== 2} onPress={() => create.mutate()}/>
+            </GuideTarget>
+            <GuideTarget id={visible && !busy && consent && selected.length === 2 ? 'poll-submit' : undefined} press={() => create.mutate()}>
+              <AppButton title={t('Tạo liên kết')} icon="link" loading={create.isPending} disabled={busy || !consent || selected.length !== 2} onPress={() => create.mutate()}/>
+            </GuideTarget>
           </View>}
     {(links.data?.items.length ?? 0) > 0 && <View style={{ gap: spacing.xs, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.surface }}>
       {links.data!.items.map((link, index) => {

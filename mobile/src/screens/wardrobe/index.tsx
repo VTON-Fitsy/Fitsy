@@ -8,6 +8,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { BottomSheet, HeroAnchor } from '@/components/bottom-sheet';
 import { FilterButton, FilterSheet, type FilterSection } from '@/components/filter-sheet';
 import type { Rect } from '@/utils/measure-rect';
@@ -798,7 +799,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
         extraData={[selecting, pickedIds, bulkIds]}
         renderItem={({ item: entry, index }) => <Animated.View entering={index < 12 ? FadeIn.duration(240).delay(index * 30) : FadeIn.duration(200)}>
           {entry.type === 'garment'
-          ? <PressableScale
+          ? <GuideTarget id={index === 0 && picking && pickedIds.length === 0 ? 'try-pick' : undefined}><PressableScale
               accessibilityRole={selecting ? 'checkbox' : 'button'}
               accessibilityState={selecting ? { checked: isChosen(entry.item.id) } : undefined}
               accessibilityLabel={selecting ? entry.item.name : t('Sửa ') + entry.item.name}
@@ -825,7 +826,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
                   <AppText variant="caption" style={{ color: colors.secondaryLabel }}>{categoryNames[entry.item.category]}</AppText>
                 </View>
               </View>
-            </PressableScale>
+            </PressableScale></GuideTarget>
           : <OutfitCard
               outfit={entry.item}
               width={itemWidth}
@@ -977,14 +978,16 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
     },
   });
   const duplicates = duplicate.data ?? [];
+  const canConfirm = Boolean(asset) && !noCredits && credits !== undefined && limit > 0;
+  const confirm = () => onConfirm(single ? singleCategory : null, single ? 1 : count);
   return <BottomSheet visible={visible} title={single ? copy.reviewSingle : copy.reviewOutfit} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
     {duplicates.length > 0 && <Notice tone="info" text={t('Ảnh này giống món “{0}” đã có trong tủ. Bạn vẫn có thể thêm tiếp.', duplicates.map((item) => item.name).join('”, “'))}/>}
     {single && <View style={{ gap: spacing.xs }}>
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>{copy.chooseCategory}</AppText>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+      <GuideTarget id={visible && canConfirm ? 'add-category' : undefined} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {categoryValues.map((value) => <Chip key={value} label={copy.categories[value]} active={singleCategory === value} onPress={() => setSingleCategory(value)}/>)}
-      </View>
+      </GuideTarget>
     </View>}
     <View style={{ gap: spacing.xs }}>
       {!single && limit > 1 && <View style={{ gap: spacing.xs }}>
@@ -1017,7 +1020,9 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
       </AppText>
     </View>
     {noCredits && <AppText variant="subhead" style={{ color: colors.destructive }}>{copy.noCredits}</AppText>}
-    <AppButton title={single ? copy.confirmSingle : copy.confirmOutfit} disabled={!asset || noCredits || credits === undefined || limit <= 0} onPress={() => onConfirm(single ? singleCategory : null, single ? 1 : count)}/>
+    <GuideTarget id={visible && single && canConfirm ? 'add-extract' : undefined} press={confirm}>
+      <AppButton title={single ? copy.confirmSingle : copy.confirmOutfit} disabled={!canConfirm} onPress={confirm}/>
+    </GuideTarget>
     {!!onSkip && <AppButton title={intakeCopy[language].skip} variant="secondary" onPress={onSkip}/>}
     <AppButton title={copy.cancel} variant="secondary" onPress={onClose}/>
   </BottomSheet>;

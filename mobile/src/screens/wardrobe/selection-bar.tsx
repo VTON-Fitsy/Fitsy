@@ -1,12 +1,14 @@
 import { Image } from 'expo-image';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import Animated, { FadeInDown, FadeOut } from 'react-native-reanimated';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { GuideTarget } from '@/components/guide/guide-target';
 import { AppIcon } from '@/components/icon';
 import { protectedImageSource } from '@/services/api-client';
+import { guide } from '@/services/guide-store';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Garment } from '@/types/api';
 import { t } from '@/i18n';
@@ -14,6 +16,8 @@ import { t } from '@/i18n';
 /** Khung nổi ở đáy màn khi đang chọn: `children` là hàng nút, `above` là phần xem nhanh phía trên. */
 export function SelectionBar({ above, children }: { above?: ReactNode; children: ReactNode }) {
   const colors = useColors();
+  // Nút thu nhỏ của bảng việc nằm cùng mép dưới: nhường chỗ khi thanh này đang hiện.
+  useEffect(() => guide.quiet(), []);
   return <Animated.View
     entering={FadeInDown.duration(200)}
     exiting={FadeOut.duration(140)}
@@ -49,6 +53,8 @@ export function PickBar({ picked, max, note, accessToken, onRemove, onCancel, on
     </ScrollView>}
   </View>}>
     <AppButton compact title={t('Huỷ')} variant="secondary" onPress={onCancel} style={{ flex: 1 }}/>
-    <AppButton compact title={picked.length > 0 ? t('Phối {0} món', picked.length) : t('Phối đồ')} icon="sparkles" disabled={picked.length === 0} onPress={onDone} style={{ flex: 2 }}/>
+    <GuideTarget id={picked.length > 0 ? 'try-done' : undefined} press={onDone} style={{ flex: 2 }}>
+      <AppButton compact title={picked.length > 0 ? t('Phối {0} món', picked.length) : t('Phối đồ')} icon="sparkles" disabled={picked.length === 0} onPress={onDone}/>
+    </GuideTarget>
   </SelectionBar>;
 }
