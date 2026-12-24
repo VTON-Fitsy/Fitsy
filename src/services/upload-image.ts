@@ -1,4 +1,5 @@
 import { createCanvas } from '../lib/garment-normalizer/io/canvas'
+import { withoutColorProfile } from '../lib/webp'
 
 /** Cạnh dài máy chủ dùng để tách đồ (server/garments/router.ts thu ảnh về 1536 px): gửi to hơn chỉ tốn mạng. */
 export const EXTRACT_UPLOAD_EDGE = 1536
@@ -26,7 +27,7 @@ export async function shrinkForExtract(file: File, maxEdge = EXTRACT_UPLOAD_EDGE
 
     let blob: Blob | null = null
     try {
-      blob = await canvas.toBlob('image/webp', 0.9)
+      blob = await withoutColorProfile(await canvas.toBlob('image/webp', 0.9))
     } catch {
       blob = null
     }

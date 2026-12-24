@@ -1,10 +1,16 @@
+import { withoutColorProfile } from './webp'
+
 /** Máy chủ lưu ảnh cạnh dài tối đa 2048 px, gửi to hơn chỉ tốn mạng. */
 const MAX_EDGE = 2048
 const SMALL_ENOUGH_BYTES = 1_500_000
 
-/** Thu nhỏ ảnh chụp trước khi tải lên. Ảnh đã nhỏ, hoặc trình duyệt không đọc được, thì giữ nguyên ảnh gốc. */
+/**
+ * Đổi ảnh sang WebP vừa cỡ trước khi tải lên: máy chủ cất thẳng WebP, còn JPEG và PNG thì phải tự nén lại rất chậm.
+ * Ảnh đã đúng dạng, hoặc trình duyệt không xử lý được, thì giữ nguyên.
+ */
 export async function shrinkPhoto(file: File): Promise<File> {
-  if (file.size <= SMALL_ENOUGH_BYTES || typeof createImageBitmap !== 'function') return file
+  const small = file.size <= SMALL_ENOUGH_BYTES
+  if ((small && file.type === 'image/webp') || typeof createImageBitmap !== 'function') return file
   try {
     const bitmap = await createImageBitmap(file)
     try {
@@ -17,9 +23,10 @@ export async function shrinkPhoto(file: File): Promise<File> {
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
       const encode = (type: string) => new Promise<Blob | null>(resolve => canvas.toBlob(resolve, type, 0.9))
       let blob = await encode('image/webp')
+      if (blob) blob = await withoutColorProfile(blob)
       // Safari không ghi được WebP. PNG và WebP có thể trong suốt nên không đổi sang JPEG.
-      if (blob?.type !== 'image/webp') blob = file.type === 'image/jpeg' ? await encode('image/jpeg') : null
-      if (!blob || blob.size >= file.size) return file
+      if (blob?.type !== 'image/webp') blob = file.type === 'image/jpeg' && !small ? await encode('image/jpeg') : null
+      if (!blob || (blob.size >= file.size && !small)) return file
       const extension = blob.type === 'image/webp' ? '.webp' : '.jpg'
       return new File([blob], file.name.replace(/\.[^.]*$/, '') + extension, { type: blob.type })
     } finally {
