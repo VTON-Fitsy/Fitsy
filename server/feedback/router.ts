@@ -1,11 +1,15 @@
 import { Router } from 'express'
 import type { PublicUser } from '../auth/auth-store.js'
-import { createFixedWindowRateLimit, type RateLimitStore } from '../http/rate-limit.js'
+import { buildRateLimitKey, createFixedWindowRateLimit, MemoryRateLimitStore, rateLimitIdentity, type RateLimitStore } from '../http/rate-limit.js'
 import { reportError } from '../observability.js'
 import { DEFAULT_FEEDBACK_TO, type FeedbackMailer } from './mailer.js'
 
 const CATEGORIES = { bug: 'Báo lỗi', idea: 'Góp ý', question: 'Câu hỏi', other: 'Khác' } as const
 type Category = keyof typeof CATEGORIES
+
+/** Thư của khách chưa đăng nhập, cộng cả hệ thống: chặn việc đổi nhiều IP để làm ngập hộp thư hỗ trợ. */
+const GUEST_MAILS_PER_DAY = 100
+const DAY_MS = 24 * 60 * 60_000
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const clean = (value: unknown, max: number) => (typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, max) : '')
@@ -17,13 +21,14 @@ export const createFeedbackRouter = (
   options: { to?: string; rateLimits?: RateLimitStore } = {},
 ) => {
   const router = Router()
+  const rateLimits = options.rateLimits ?? new MemoryRateLimitStore()
   const to = options.to?.trim() || DEFAULT_FEEDBACK_TO
   router.post('/', createFixedWindowRateLimit({
     max: 5,
     windowMs: 60 * 60_000,
     namespace: 'feedback',
-    store: options.rateLimits,
-    key: request => request.authUser?.id ?? request.ip ?? 'anonymous',
+    store: rateLimits,
+    key: request => request.authUser?.id ?? rateLimitIdentity.ip(request),
     message: 'Bạn đã gửi nhiều phản hồi trong thời gian ngắn. Vui lòng thử lại sau ít phút.',
   }), async (request, response) => {
     try {
@@ -48,6 +53,10 @@ export const createFeedbackRouter = (
       const user = request.authUser as PublicUser | undefined
       if (!user && !contact) {
         response.status(400).json({ message: 'Hãy nhập email để đội hỗ trợ trả lời bạn.', code: 'feedback_contact_required' })
+        return
+      }
+      if (!user && (await rateLimits.consume(buildRateLimitKey('feedback.guest.daily', 'all'), DAY_MS)).count > GUEST_MAILS_PER_DAY) {
+        response.status(429).json({ message: 'Hôm nay biểu mẫu đã nhận quá nhiều thư. Bạn có thể gửi thư trực tiếp cho đội hỗ trợ.', code: 'rate_limit_exceeded' })
         return
       }
       const platform = body.platform === 'mobile' ? 'mobile' : 'web'

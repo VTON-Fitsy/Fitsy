@@ -6,6 +6,7 @@ import type { ImageStorage } from '../storage/image-storage.js'
 import type { AttributeAnalysisInput, GarmentExtractorService } from './garment-extractor.js'
 import { fieldsToAnalyze, mergeAnalyzedAttributes, parseStoredAttributes, type AttributeField } from './garment-attributes.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
+import { buildRateLimitKey, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
 
 /** Số món gửi trong một lần gọi model: prompt hướng dẫn chỉ trả tiền một lần cho cả nhóm. */
 export const ANALYSIS_BATCH = 8
@@ -16,10 +17,13 @@ export const ANALYSIS_BATCH = 8
 export const ANALYSIS_IMAGE_SIZE = 384
 /** Số lượt tối đa một lần chạy nền (mỗi lượt ANALYSIS_BATCH món). */
 const MAX_BACKGROUND_ROUNDS = 25
+/** Số ảnh món gửi cho model trả tiền mỗi người mỗi ngày; hết thì món còn lại chờ hôm sau. */
+export const DAILY_ANALYSIS_ITEMS = 300
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export type AnalyzeResult = {
   updated: GarmentRecord[]
-  /** Còn bao nhiêu món chờ; 0 khi xong hoặc khi có món lỗi (để không gọi lặp mãi). */
+  /** Còn bao nhiêu món chờ; 0 khi xong, khi có món lỗi hoặc hết lượt trong ngày (để không gọi lặp mãi). */
   remaining: number
 }
 
@@ -30,7 +34,7 @@ type Prepared = { garment: GarmentRecord; fields: AttributeField[]; hash: string
  * - gộp nhiều món vào một lần gọi model, ảnh thu nhỏ;
  * - ảnh giống hệt món đã chấm (theo SHA-256) thì dùng lại, không gọi model;
  * - món đã có thuộc tính phiên bản cũ chỉ hỏi các trường mới;
- * - chỉ xét trong N món mới nhất (giới hạn theo gói);
+ * - chỉ xét trong N món mới nhất (giới hạn theo gói), mỗi ngày tối đa DAILY_ANALYSIS_ITEMS món;
  * - chạy khi người dùng cần gợi ý, không chạy mỗi lần mở tủ đồ.
  */
 export class GarmentAttributeAnalyzer {
@@ -42,7 +46,12 @@ export class GarmentAttributeAnalyzer {
     private readonly extractor: () => GarmentExtractorService,
     /** Người dùng đã cho phép phân tích tủ đồ chưa; không truyền thì luôn được phép (test). */
     private readonly isAllowed?: (userId: string) => boolean | Promise<boolean>,
+    private readonly rateLimits: RateLimitStore = new MemoryRateLimitStore(),
   ) {}
+
+  private async takeDailyItem(userId: string): Promise<boolean> {
+    return (await this.rateLimits.consume(buildRateLimitKey('ai.tag.items', userId), DAY_MS)).count <= DAILY_ANALYSIS_ITEMS
+  }
 
   async analyzePending(userId: string, withinRecent?: number): Promise<AnalyzeResult> {
     // Chưa cho phép thì không gửi ảnh món đồ cho AI.
@@ -52,6 +61,7 @@ export class GarmentAttributeAnalyzer {
     const updated: GarmentRecord[] = []
     const toModel: Prepared[] = []
     let failures = 0
+    let limited = false
 
     for (const garment of batch) {
       const previous = garment.attributes ?? null
@@ -91,6 +101,10 @@ export class GarmentAttributeAnalyzer {
           .resize({ width: ANALYSIS_IMAGE_SIZE, height: ANALYSIS_IMAGE_SIZE, fit: 'inside', withoutEnlargement: true })
           .webp({ quality: 80, effort: 3 })
           .toBuffer()
+        if (!(await this.takeDailyItem(userId))) {
+          limited = true
+          break
+        }
         toModel.push({ garment, fields, hash, input: { buffer: prepared, mimeType: 'image/webp', category: garment.category, fields } })
       } catch (error) {
         failures++
@@ -122,7 +136,7 @@ export class GarmentAttributeAnalyzer {
       }
     }
 
-    const remaining = failures > 0 ? 0 : Math.max(0, pending.length - batch.length)
+    const remaining = failures > 0 || limited ? 0 : Math.max(0, pending.length - batch.length)
     return { updated, remaining }
   }
 

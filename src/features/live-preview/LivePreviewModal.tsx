@@ -10,6 +10,7 @@ import { thumbnailUrl } from '../../services/image-url'
 import { matchGarments } from '../../../server/closet-search/match'
 import { SearchField } from '../../shared/components/SearchField'
 import { checkCameraExposure, type CameraExposure } from './camera-exposure'
+import { prepareReferencePhoto } from './reference-photo'
 import { appLocale, t } from '../../i18n'
 
 const categories = Object.keys(garmentCategoryLabels) as GarmentCategory[]
@@ -77,6 +78,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
   const cameraRef = useRef<MediaStream | null>(null)
   const timersRef = useRef<number[]>([])
   const attemptRef = useRef(0)
+  const uploadAttemptRef = useRef(0)
   const confirmFrameRef = useRef<((confirmed: boolean) => void) | null>(null)
 
   const confirmFrame = () => {
@@ -165,14 +167,21 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
     return () => window.clearInterval(timer)
   }, [phase])
 
-  const chooseUpload = (event: ChangeEvent<HTMLInputElement>) => {
+  const chooseUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ''
     if (!file) return
     if (!ACCEPTED_TYPES.includes(file.type)) { setError(t('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.')); return }
     if (file.size > MAX_UPLOAD_BYTES) { setError(t('Ảnh phải nhỏ hơn 8MB.')); return }
+    const attempt = ++uploadAttemptRef.current
     setError(null)
-    setUpload(file)
+    setUpload(null)
+    try {
+      const photo = await prepareReferencePhoto(file)
+      if (uploadAttemptRef.current === attempt) setUpload(photo)
+    } catch (cause) {
+      if (uploadAttemptRef.current === attempt) setError(cause instanceof Error ? cause.message : t('Không thể đọc ảnh.'))
+    }
   }
 
   // A stored "fast" choice falls back to standard when the plan does not include it.
@@ -440,7 +449,7 @@ export function LivePreviewModal({ open, onClose, onOpenPlans, onUsed }: LivePre
                         </div>
                         <p className="mt-3 text-xs leading-5 text-ink/65">{t('Ảnh sản phẩm chụp riêng món đồ trên nền trơn cho kết quả tốt nhất; tránh ảnh có người đang mặc. Ảnh chỉ dùng cho phiên này và không lưu vào tủ đồ.')}</p>
                       </div>
-                      <input ref={inputRef} type="file" accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={chooseUpload} />
+                      <input ref={inputRef} type="file" accept={ACCEPTED_TYPES.join(',')} className="hidden" onChange={(event) => void chooseUpload(event)} />
                     </div>
                   )}
                 </div>

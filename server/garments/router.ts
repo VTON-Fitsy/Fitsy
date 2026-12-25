@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { Router, type RequestHandler } from 'express'
+import { Router } from 'express'
 import sharp from 'sharp'
 import {
   GARMENT_CATEGORIES, namesMatching, parseGarmentNameLanguage, parseGarmentNames,
@@ -8,11 +8,12 @@ import {
 import type { GarmentRepository } from './garment-repository.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { isReusableWebp } from '../storage/optimize-image.js'
-import { GarmentExtractorService, isDefaultGarmentName, MAX_DETECTED_TARGETS, parseNameLanguage } from './garment-extractor.js'
+import { GarmentExtractorService, isDefaultGarmentName, MAX_DETECTED_TARGETS, parseNameLanguage, type ExtractedGarment } from './garment-extractor.js'
 import type { SocialService } from '../social/social-service.js'
 import { runtimeConfig } from '../config/runtime-config.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import { createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
+import { requireUploadAccount } from '../http/upload-account.js'
 import type { PlanService } from '../plans/plan-service.js'
 import { matchGarments } from '../closet-search/match.js'
 import { pageMetadata, parseClosetQuery, parsePagination } from '../http/pagination.js'
@@ -44,12 +45,10 @@ const uploadFields = upload.fields([
   { name: 'backProcessed', maxCount: 1 },
 ])
 
-const requireUploadAccount: RequestHandler = (request, _response, next) => {
-  const expected = request.get('X-Fitsy-Account')
-  next(expected && expected !== request.authUser.id
-    ? new AuthError(409, 'Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.')
-    : undefined)
-}
+/** Khoá ảnh trong kho của một món vừa tách; null khi ảnh không nằm trong kho. */
+const extractedImageKey = (item: ExtractedGarment): string | null => item.studioImageUrl.startsWith('/uploads/')
+  ? decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length))
+  : null
 
 /** Trường `attributes` (JSON) client gửi kèm khi tạo món từ kết quả AI; rác thì bỏ qua. */
 const parseAttributesField = (raw: unknown, category: GarmentCategory) => {
@@ -109,7 +108,7 @@ export function createGarmentRouter(
     vilaoVisionModel: process.env.VILAO_VISION_MODEL,
     vilaoSingleItemImageModel: process.env.VILAO_SINGLE_ITEM_IMAGE_MODEL,
     vilaoOutfitItemImageModel: process.env.VILAO_OUTFIT_ITEM_IMAGE_MODEL,
-  }))
+  }), undefined, rateLimits)
   const colorCache = new GarmentColorCache(images)
   const fingerprints = new ImageFingerprintCache(images)
   const extractJobs = new ExtractJobRegistry<object>()
@@ -180,6 +179,7 @@ export function createGarmentRouter(
   router.post('/duplicate-check', duplicateRateLimit, singleUpload, async (request, response, next) => {
     try {
       if (!request.file) throw new AuthError(400, 'Thiếu ảnh cần kiểm tra.')
+      await validateImageContent(request.file)
       let target: bigint
       try {
         target = await differenceHash(request.file.buffer)
@@ -214,8 +214,8 @@ export function createGarmentRouter(
   })
 
   router.post('/ai-extract', requireUploadAccount, aiRateLimit, singleUpload, async (request, response, next) => {
-    let reservation: CreditReservation | null = null
-    let outstandingCredits = 0
+    /** Lượt đã giữ credit nhưng chưa giao cho runExtraction. */
+    let unclaimed: CreditReservation | null = null
     try {
       const planStatus = plans ? await plans.status(request.authUser) : null
       const maxItems = planStatus?.entitlements.wardrobeItems ?? MAX_GARMENTS_PER_USER
@@ -230,7 +230,7 @@ export function createGarmentRouter(
         response.status(403).json({ message: 'Gói hiện tại chưa hỗ trợ tách nhiều món từ một ảnh. Hãy dùng “Thêm một món” hoặc nâng lên gói Plus.' })
         return
       }
-      const requestedCount = Number(request.body.maxItems)
+      const requestedCount = typeof request.body.maxItems === 'string' ? Number(request.body.maxItems) : NaN
       const extractCount = Number.isInteger(requestedCount) && requestedCount >= 1
         ? Math.min(requestedCount, planExtractLimit)
         : planExtractLimit
@@ -257,6 +257,7 @@ export function createGarmentRouter(
           .toBuffer()
 
       let maxGeneratedItems = Math.min(remainingSlots, single ? 1 : extractCount)
+      let reservation: CreditReservation | null = null
       if (credits) {
         const status = await credits.status(request.authUser)
         if (!status.unlimited) maxGeneratedItems = Math.min(maxGeneratedItems, status.remaining ?? 0)
@@ -265,8 +266,8 @@ export function createGarmentRouter(
         }
         // tryConsume is atomic: if the balance dropped since status(), this throws 402
         // and nothing is reserved.
-        reservation = await credits.reserve(request.authUser, maxGeneratedItems)
-        outstandingCredits = reservation.amount
+        reservation = await credits.reserveExtraction(request.authUser, maxGeneratedItems)
+        unclaimed = reservation
       }
 
       const defaultCategory = (GARMENT_CATEGORIES.includes(request.body.category)
@@ -296,25 +297,30 @@ export function createGarmentRouter(
       const user = request.authUser
       const language = nameLanguage(request)
       const persist = request.body.persist === 'true' || request.body.persist === true
-      // Chạy AI và hoàn lượt: hàm này tự hoàn phần lượt còn giữ khi lỗi, nên dùng được cả khi chạy nền
+      const background = request.body.background === 'true' || request.body.background === true
+      // Chạy AI và hoàn lượt: hàm này tự đóng lượt giữ credit cả khi lỗi, nên dùng được cả khi chạy nền
       // (request đã trả về trước khi AI xong).
       const runExtraction = async () => {
-        let held = reservation?.amount ?? 0
+        let usedCredits = 0
+        /** Ảnh đã lưu vào kho mà chưa món nào trong tủ dùng. */
+        const unownedKeys = new Set<string>()
+        const track = (items: ExtractedGarment[]) => {
+          for (const item of items) {
+            const key = extractedImageKey(item)
+            if (key) unownedKeys.add(key)
+          }
+        }
         try {
-          // Món không vẽ được ảnh sản phẩm bị bỏ (không lưu ảnh cắt thô) và không tính lượt: lượt được hoàn ngay dưới đây.
+          // Món không vẽ được ảnh sản phẩm bị bỏ (không lưu ảnh cắt thô) và không tính lượt.
           const { items, failed } = await activeExtractor.extractWithReport(
             optimizedInput,
             'image/webp',
             defaultCategory,
             // Tên món theo ngôn ngữ giao diện người dùng đang dùng (bản app cũ không gửi: tiếng Việt).
-            { ...extractOptions, maxItems: maxGeneratedItems, language: parseNameLanguage(request.body.language) },
+            { ...extractOptions, maxItems: maxGeneratedItems, language: parseNameLanguage(request.body.language), onAbandoned: track },
           )
 
-          if (credits && reservation) {
-            const unused = Math.max(0, reservation.amount - items.length)
-            if (unused > 0) await credits.refund(user, { ...reservation, amount: unused })
-            held = Math.min(reservation.amount, items.length)
-          }
+          track(items)
 
           console.info(`[AI Extract] Completed items=${items.length} failed=${failed.length}`)
           if (persist) {
@@ -329,8 +335,8 @@ export function createGarmentRouter(
               return { name: `${name} ${index}`, names: names ? Object.fromEntries(Object.entries(names).map(([nameLang, value]) => [nameLang, `${value} ${index}`])) as typeof names : names }
             }
             for (const item of items) {
-              if (!item.studioImageUrl.startsWith('/uploads/')) continue
-              const key = decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length))
+              const key = extractedImageKey(item)
+              if (!key) continue
               const label = numbered(item.name.slice(0, 80) || 'Món đồ mới', parseGarmentNames(item.names), item.category)
               const record: GarmentRecord = {
                 id: randomUUID(),
@@ -346,51 +352,42 @@ export function createGarmentRouter(
                 attributes: item.attributes,
               }
               const created = await repository.createIfBelowLimit(record, maxItems)
+              unownedKeys.delete(key)
               if (!created) {
                 await discardImages(cleanup, [key], 'wardrobe_limit_reached')
                 continue
               }
               garments.push(toResponse(created, images, language))
             }
-            held = 0
+            usedCredits = items.length
             return { items, garments, failed }
           }
-          for (const item of items) if (item.studioImageUrl.startsWith('/uploads/')) {
-            await social?.trackTemporaryImage(user.id, decodeURIComponent(item.studioImageUrl.slice('/uploads/'.length)))
-          }
-          held = 0
+          // Client chưa lưu món: ảnh là ảnh tạm có hạn, job dọn kho tự xoá khi hết hạn.
+          for (const key of unownedKeys) await social?.trackTemporaryImage(user.id, key)
+          // Máy chủ đang tắt thì client không còn lấy được kết quả chạy nền: không tính lượt.
+          usedCredits = background && credits?.draining ? 0 : items.length
           return { items, failed }
         } catch (error) {
-          if (credits && reservation && held > 0) {
-            try {
-              await credits.refund(user, { ...reservation, amount: held })
-            } catch (refundError) {
-              console.error('[AI Extract] Could not refund reserved credits:', refundError instanceof Error ? refundError.message : 'Unknown error')
-            }
-          }
+          // Client không nhận được kết quả (vd. tài khoản vừa bị xoá) nên các ảnh này không ai dùng nữa.
+          await discardImages(cleanup, unownedKeys, 'extraction_failed')
           console.warn('[AI Extract] Failed safely')
           throw error
+        } finally {
+          if (credits && reservation) await credits.finishExtraction(user, reservation, usedCredits)
         }
       }
-      // Từ đây runExtraction giữ phần lượt đã đặt và tự hoàn khi lỗi.
-      outstandingCredits = 0
+      unclaimed = null
 
       // background: trả mã lượt ngay (202), AI chạy tiếp ở máy chủ. Client lưu mã lượt nên đóng cửa sổ hay
       // tải lại trang vẫn lấy được kết quả qua GET /ai-extract/jobs/:id.
-      if (request.body.background === 'true' || request.body.background === true) {
+      if (background) {
         const jobId = extractJobs.start(user.id, runExtraction)
         response.status(202).json({ jobId })
         return
       }
       response.json(await runExtraction())
     } catch (error) {
-      if (credits && reservation && outstandingCredits > 0) {
-        try {
-          await credits.refund(request.authUser, { ...reservation, amount: outstandingCredits })
-        } catch (refundError) {
-          console.error('[AI Extract] Could not refund reserved credits:', refundError instanceof Error ? refundError.message : 'Unknown error')
-        }
-      }
+      if (credits && unclaimed) await credits.finishExtraction(request.authUser, unclaimed, 0)
       console.warn('[AI Extract] Failed safely')
       next(error)
     }

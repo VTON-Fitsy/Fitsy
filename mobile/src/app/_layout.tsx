@@ -4,14 +4,14 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import { StatusBar } from 'expo-status-bar';
 import NetInfo from '@react-native-community/netinfo';
-import { focusManager, onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { focusManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { AuthProvider, useAuth } from '@/providers/auth-provider';
-import { ApiError } from '@/services/api-client';
 import { initObservability, withObservability } from '@/services/observability';
+import { queryClient, switchQueryAccount } from '@/services/query-client';
 import { SchemeProvider, useColors, useResolvedScheme } from '@/theme';
 import { ModalCloseButton } from '@/components/modal-close-button';
 import { t } from '@/i18n';
@@ -29,35 +29,13 @@ onlineManager.setEventListener((setOnline) => NetInfo.addEventListener((state) =
   setOnline(state.isConnected !== false);
 }));
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 30_000,
-      retry: (failureCount, error) => {
-        if (error instanceof ApiError && ['network_error', 'request_timeout'].includes(error.code ?? '')) return false;
-        if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
-        return failureCount < 1;
-      },
-      refetchOnReconnect: true,
-      refetchOnWindowFocus: true,
-    },
-  },
-});
-
 function RootNavigator() {
   const colors = useColors();
   const scheme = useResolvedScheme();
   const { ready, session } = useAuth();
   const userId = session?.user.id ?? null;
-  // Đổi tài khoản hoặc đăng xuất: bỏ toàn bộ dữ liệu đã tải của người trước,
-  // tránh người sau thoáng thấy tủ đồ/ảnh của người trước trong cache.
-  const previousUserId = useRef(userId);
-  useEffect(() => {
-    if (previousUserId.current !== userId) {
-      if (previousUserId.current !== null) queryClient.clear();
-      previousUserId.current = userId;
-    }
-  }, [userId]);
+  // Gọi ngay lúc vẽ, không đợi useEffect: màn của người mới đọc cache trước khi effect ở đây chạy.
+  switchQueryAccount(userId);
 
   useEffect(() => {
     focusManager.setFocused(AppState.currentState === 'active');

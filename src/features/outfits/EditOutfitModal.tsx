@@ -19,6 +19,8 @@ type EditOutfitModalProps = {
   onSave: (id: string, updates: {
     title?: string | null
     visibility: OutfitPolicy['visibility']
+    /** Người dùng tự chọn quyền xem, kể cả khi chọn lại đúng giá trị đang có. */
+    visibilityChosen?: boolean
     groupIds: string[]
   }) => void | Promise<unknown>
   onRemoveAngle: (id: string, angle: 'front' | 'back') => void | Promise<unknown>
@@ -50,6 +52,7 @@ export function EditOutfitModal({
   const [currentOutfit, setCurrentOutfit] = useState<SavedOutfit | null>(outfit)
   const [title, setTitle] = useState('')
   const [visibility, setVisibility] = useState<OutfitPolicy['visibility']>(currentVisibility)
+  const [visibilityChosen, setVisibilityChosen] = useState(false)
   const [groupIds, setGroupIds] = useState<string[]>(currentGroupIds)
   const [isSaving, setIsSaving] = useState(false)
   const [isRemoving, setIsRemoving] = useState(false)
@@ -62,6 +65,7 @@ export function EditOutfitModal({
     if (outfit) {
       setTitle(currentTitle || '')
       setVisibility(currentVisibility)
+      setVisibilityChosen(false)
       setGroupIds(currentGroupIds)
       setError(null)
       setPendingRemoval(null)
@@ -91,7 +95,7 @@ export function EditOutfitModal({
   const hasBack = Boolean(currentOutfit.backImageUrl)
 
   // Máy chủ xoá các bình chọn dùng bộ đồ khi bộ đồ chuyển sang "Chỉ mình tôi": hỏi lại trước.
-  const removesPolls = pollCount > 0 && visibility === 'private' && currentVisibility !== 'private'
+  const removesPolls = pollCount > 0 && visibility === 'private' && (visibilityChosen || currentVisibility !== 'private')
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -115,6 +119,7 @@ export function EditOutfitModal({
       await onSave(currentOutfit.id, {
         title: title.trim() || null,
         visibility,
+        ...(visibilityChosen ? { visibilityChosen } : {}),
         groupIds: visibility === 'groups' ? groupIds : [],
       })
       onClose()
@@ -298,7 +303,7 @@ export function EditOutfitModal({
             <select
               id="outfit-visibility"
               value={visibility}
-              onChange={(event) => setVisibility(event.target.value as OutfitPolicy['visibility'])}
+              onChange={(event) => { setVisibility(event.target.value as OutfitPolicy['visibility']); setVisibilityChosen(true) }}
               className="w-full rounded-2xl border border-black/[0.08] bg-white px-4 py-2.5 text-sm font-semibold text-ink outline-none transition focus:border-sage-400 focus:ring-2 focus:ring-sage-400/20"
             >
               <option value="private">{t('Chỉ mình tôi')}</option>

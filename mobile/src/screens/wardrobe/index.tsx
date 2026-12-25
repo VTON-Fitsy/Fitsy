@@ -1209,7 +1209,7 @@ function OutfitEditor({ outfit, visible, origin, title: initialTitle, policy, so
   // Bài KOC cần mở sau khi sheet đóng xong (sheet là Modal nên màn mới sẽ bị che nếu mở ngay).
   const openAfterClose = useRef<string | null>(null);
   const policyChanged = Boolean(social) && (pickedVisibility !== null || pickedGroupIds !== null)
-    && (visibility !== initialVisibility || groupIds.slice().sort().join(',') !== (policy?.groupIds ?? []).slice().sort().join(','));
+    && (visibility !== initialVisibility || (pickedVisibility !== null && !policy) || groupIds.slice().sort().join(',') !== (policy?.groupIds ?? []).slice().sort().join(','));
   // T16: chuyển sang "Chỉ mình tôi" hay xoá outfit thì máy chủ gỡ luôn các bình chọn của mình dùng outfit này.
   const pollsUsing = social ? social.polls.filter((poll) => poll.owner.id === social.me.id && poll.outfits.some((item) => item.id === outfit.id)).length : 0;
   const titleChanged = title.trim() !== originalTitle.trim();

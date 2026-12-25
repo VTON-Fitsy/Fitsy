@@ -1,5 +1,6 @@
 import type { SocialPerson, SocialProfileView, SocialSnapshot } from '../../server/social/types'
 import { apiFetch, shareInflight } from './api-client'
+import { accountHeaders } from './current-account'
 import { t, tServer } from '../i18n'
 
 const SNAPSHOT_TTL_MS = 5_000
@@ -18,8 +19,8 @@ export class SocialRequestError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-async function request<T>(path: string, body?: Record<string, unknown>): Promise<T> {
-  const response = await apiFetch('/api/social' + path, body ? { method: 'POST', headers: {'Content-Type':'application/json'}, body:JSON.stringify(body) } : { cache:'no-store' })
+async function request<T>(path: string, body?: Record<string, unknown>, expectedUserId?: string): Promise<T> {
+  const response = await apiFetch('/api/social' + path, body ? { method: 'POST', headers: {'Content-Type':'application/json', ...accountHeaders(expectedUserId)}, body:JSON.stringify(body) } : { cache:'no-store' })
   const data = await response.json()
   if (!response.ok) throw new SocialRequestError(tServer(data.message) ?? t('Không thể kết nối.'), response.status)
   return data as T
@@ -54,17 +55,18 @@ export const socialApi = {
     await request<unknown>(`/${action}?view=notifications`, id ? { id } : {})
     socialApi.clearCache()
   },
-  act: (action: string, body: Record<string, unknown>) => {
+  /** `expectedUserId`: tài khoản của việc này; bỏ trống thì là tài khoản tab đang hiển thị. */
+  act: (action: string, body: Record<string, unknown>, expectedUserId?: string) => {
     const epoch = ++snapshotEpoch
     snapshotRequest = null
-    return request<SocialSnapshot>('/'+action,body)
+    return request<SocialSnapshot>('/'+action,body,expectedUserId)
       .then((snapshot) => epoch === snapshotEpoch ? rememberSnapshot(snapshot) : snapshot)
   },
   uploadAvatar: async (file: File) => {
     const epoch = snapshotEpoch
     const form = new FormData()
     form.set('avatar', file)
-    const response = await apiFetch('/api/social/avatar', { method: 'POST', body: form })
+    const response = await apiFetch('/api/social/avatar', { method: 'POST', body: form, headers: accountHeaders() })
     const data = await response.json() as SocialSnapshot | { message?: string }
     if (!response.ok) throw new Error('message' in data && data.message ? t(data.message) : t('Không thể cập nhật ảnh đại diện.'))
     if (epoch !== snapshotEpoch) return data as SocialSnapshot
@@ -72,12 +74,12 @@ export const socialApi = {
     snapshotRequest = null
     return rememberSnapshot(data as SocialSnapshot)
   },
-  publish: async (form: FormData) => {
+  publish: async (form: FormData, expectedUserId?: string) => {
     const epoch = ++snapshotEpoch
     snapshotRequest = null
-    const response = await apiFetch('/api/social/publish', { method:'POST', body:form })
+    const response = await apiFetch('/api/social/publish', { method:'POST', body:form, headers:accountHeaders(expectedUserId) })
     const data = await response.json().catch(() => ({})) as SocialSnapshot | { message?: string }
-    if (!response.ok) throw new Error('message' in data && data.message ? t(data.message) : t('Không thể đăng outfit.'))
+    if (!response.ok) throw new SocialRequestError('message' in data && data.message ? t(data.message) : t('Không thể đăng outfit.'), response.status)
     return epoch === snapshotEpoch ? rememberSnapshot(data as SocialSnapshot) : data as SocialSnapshot
   },
   search: (q: string) => request<SocialPerson[]>('/search?q='+encodeURIComponent(q)),

@@ -1,6 +1,6 @@
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { optimizeImageForStorage } from './optimize-image.js'
+import { optimizeImageForStorage, withImageDecode } from './optimize-image.js'
 
 describe('optimizeImageForStorage', () => {
   it('chuyển PNG lớn sang WebP khi dung lượng nhỏ hơn', async () => {
@@ -44,5 +44,24 @@ describe('optimizeImageForStorage', () => {
 
     const large = await sharp({ create: { width: 2_400, height: 300, channels: 3, background: '#336699' } }).webp().toBuffer()
     expect((await sharp((await optimizeImageForStorage(large, 'image/webp')).buffer).metadata()).width).toBe(2_048)
+  })
+})
+
+describe('withImageDecode', () => {
+  it('chỉ chạy một việc mỗi lúc, việc lỗi không làm kẹt hàng', async () => {
+    let running = 0
+    let peak = 0
+    const work = (fail: boolean) => withImageDecode(async () => {
+      running += 1
+      peak = Math.max(peak, running)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      running -= 1
+      if (fail) throw new Error('hỏng')
+      return 'xong'
+    })
+    const results = await Promise.allSettled([work(false), work(true), work(false)])
+    expect(results.map((result) => result.status)).toEqual(['fulfilled', 'rejected', 'fulfilled'])
+    expect(peak).toBe(1)
+    expect(await work(false)).toBe('xong')
   })
 })

@@ -11,10 +11,19 @@ export type AuthResult = {
 export type MailLanguage = 'vi' | 'en'
 
 /** Mã/link trong email: `tokenHash` lấy từ link, hoặc `email` + `code` người dùng tự nhập. */
-export type EmailCodeInput = { type: 'signup' | 'recovery' | 'email_change' } & (
+export type EmailCodeInput = (
+  | { type: 'signup'; password: string }
+  | { type: 'recovery' | 'email_change' }
+) & (
   | { tokenHash: string }
   | { email: string; code: string }
 )
+
+/** `pending`: đổi email còn chờ xác nhận ở hộp thư còn lại. `email-changed`: đã đổi xong, không kèm phiên. */
+export type EmailCodeResult =
+  | { status: 'session'; session: AuthResult }
+  | { status: 'email-changed'; userId: string }
+  | { status: 'pending' }
 
 export interface AuthBackend {
   register(input: {
@@ -28,15 +37,18 @@ export interface AuthBackend {
   resendSignupConfirmation?(email: string): Promise<void>
   /** `language`: ngôn ngữ trang đang dùng, ưu tiên hơn ngôn ngữ đã lưu trong tài khoản. */
   requestPasswordReset?(email: string, language?: MailLanguage): Promise<void>
-  /** null: đổi email đang chờ xác nhận thêm ở hộp thư còn lại, chưa có phiên. */
-  verifyEmailCode?(input: EmailCodeInput): Promise<AuthResult | null>
+  /**
+   * `signup` ghi luôn mật khẩu của người đang xác minh: email có thể đã bị người khác đăng ký trước bằng mật khẩu của họ.
+   */
+  verifyEmailCode?(input: EmailCodeInput): Promise<EmailCodeResult>
   resetPassword?(input: {
     accessToken: string
     refreshToken: string
     password: string
   }): Promise<AuthResult>
   authenticate(token: string | null): MaybePromise<PublicUser | null>
-  refresh?(refreshToken: string | null): Promise<AuthResult | null>
+  /** null: phiên đã hết. Máy chủ tài khoản đang lỗi hoặc quá tải thì ném `AuthError`, không trả null. */
+  refresh?(refreshToken: string | null, clientAddress?: string): Promise<AuthResult | null>
   /** everywhere: thu hồi mọi phiên của người dùng (L23), không chỉ phiên này. */
   logout(token: string | null, options?: { everywhere?: boolean }): MaybePromise<void>
   /** Ngôn ngữ của email gửi cho tài khoản này (mẫu mail ở supabase/templates). */

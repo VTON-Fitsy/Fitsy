@@ -12,7 +12,13 @@ import { SqliteGarmentRepository } from '../garments/sqlite-garment-repository.j
 import type { ImageStorage } from '../storage/image-storage.js'
 import { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
 import { resetPaletteAttempts } from '../garments/garment-enrichment.js'
+import { recommendOutfits, TIME_BUDGET_MS } from './engine.js'
 import { createRecommendationRouter } from './router.js'
+
+vi.mock('./engine.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('./engine.js')>()
+  return { ...original, recommendOutfits: vi.fn(original.recommendOutfits) }
+})
 
 const user: PublicUser = { id: 'user-1', email: 'u@example.com', displayName: 'User', createdAt: new Date().toISOString(), role: 'user', status: 'active' }
 const images = {
@@ -70,6 +76,13 @@ describe('outfit recommendation routes', () => {
     expect((await post('', { vibe: 'everyday', weather, limit: 0 })).status).toBe(400)
     expect((await post('', { vibe: 'everyday', weather, limit: 99 })).status).toBe(400)
     expect((await post('/swap', { vibe: 'everyday', weather, slot: 'hat', garmentIds: [] })).status).toBe(400)
+  })
+
+  it('gửi dồn dập thì trả 429, tính chung gợi ý và đổi món', async () => {
+    const statuses: number[] = []
+    for (let i = 0; i < 40; i += 1) statuses.push((await post(i % 2 ? '' : '/swap', {})).status)
+    expect(statuses[0]).toBe(400)
+    expect(statuses.at(-1)).toBe(429)
   })
 
   it('tủ rỗng trả 200, không có bộ và nêu ô còn thiếu', async () => {
@@ -133,6 +146,22 @@ describe('outfit recommendation routes', () => {
     expect(new Set(next.map((outfit) => outfit.id)).size).toBe(next.length)
     // Lắc máy xin một bộ: còn một bộ chưa xem thì chỉ trả đúng bộ đó.
     expect((await ask({ limit: 1, excludeOutfitIds: skipped })).map((outfit) => outfit.id)).toEqual([remaining])
+  })
+
+  it('lượt nối thêm bộ từ đầu luôn còn phần thời gian riêng trong tổng chung', async () => {
+    seed()
+    const engine = vi.mocked(recommendOutfits)
+    const seen: string[] = []
+    // Bỏ dần các bộ đã thấy tới khi máy chủ phải chạy thêm lượt từ đầu.
+    for (let i = 0; i < 20; i += 1) {
+      engine.mockClear()
+      const { outfits } = await (await post('', { vibe: 'everyday', weather, excludeOutfitIds: seen })).json() as { outfits: Array<{ id: string }> }
+      if (engine.mock.calls.length > 1) break
+      seen.push(...outfits.map((outfit) => outfit.id))
+    }
+    expect(engine).toHaveBeenCalledTimes(2)
+    const [run, restart] = engine.mock.calls.map((call) => call[3]?.deadline ?? 0)
+    expect(restart! - run!).toBeCloseTo(TIME_BUDGET_MS * 0.4)
   })
 
   it('ghi lượt gợi ý; chỉ lưu id bộ khi đã cho phép phân tích tủ đồ', async () => {

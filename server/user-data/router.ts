@@ -12,6 +12,7 @@ import {
 import type { ImageStorage } from '../storage/image-storage.js'
 import { ONBOARDING_STATUSES, type OnboardingStatus, type UserDataRepository } from './user-data-repository.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
+import { requireUploadAccount } from '../http/upload-account.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { MAX_LOOK_ITEMS, MAX_SAVED_LOOKS, MIN_LOOK_ITEMS, utcDate, WORN_LOG_DAYS } from './saved-look.js'
 import {
@@ -169,7 +170,7 @@ export function createUserDataRouter(
     }
   })
 
-  router.post('/person-image', upload.single('personImage'), async (request, response, next) => {
+  router.post('/person-image', requireUploadAccount, upload.single('personImage'), async (request, response, next) => {
     let newImageKey: string | null = null
     let stored = false
     try {

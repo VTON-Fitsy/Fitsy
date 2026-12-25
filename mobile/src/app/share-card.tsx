@@ -6,7 +6,7 @@ import * as Sharing from 'expo-sharing';
 import { useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { captureRef } from 'react-native-view-shot';
+import { captureRef, releaseCapture } from 'react-native-view-shot';
 
 import { KeyboardScrollView } from '@/components/keyboard-scroll-view';
 import { AppButton } from '@/components/app-button';
@@ -56,13 +56,16 @@ export default function ShareCardRoute() {
       return;
     }
     setSharing(true);
+    let file: string | null = null;
     try {
-      const file = await captureRef(cardRef as unknown as Parameters<typeof captureRef>[0], { format: 'png', quality: 1, result: 'tmpfile' });
+      file = await captureRef(cardRef as unknown as Parameters<typeof captureRef>[0], { format: 'png', quality: 1, result: 'tmpfile' });
       haptic.success();
       await Sharing.shareAsync(file, { mimeType: 'image/png', dialogTitle: t('Chia sẻ outfit'), UTI: 'public.png' });
     } catch {
       setError(t('Chưa tạo được ảnh để chia sẻ. Vui lòng thử lại.'));
     } finally {
+      // Android: app nhận có thể còn đang đọc file, để bước dọn lúc đăng xuất xoá.
+      if (file && Platform.OS === 'ios') releaseCapture(file);
       setSharing(false);
     }
   };

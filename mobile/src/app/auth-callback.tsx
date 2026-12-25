@@ -9,7 +9,7 @@ import { t } from '@/i18n';
 
 export default function AuthCallbackRoute() {
   const colors = useColors();
-  const { linkError, session, staleInitialLink } = useAuth();
+  const { linkError, recoveryMode, session, staleInitialLink } = useAuth();
   // Mở màn này mà không có mã hợp lệ (hoặc xác minh treo) thì quay về đăng nhập, không kẹt vòng quay mãi.
   const [timedOut, setTimedOut] = useState(false);
   useEffect(() => {
@@ -17,6 +17,7 @@ export default function AuthCallbackRoute() {
     return () => clearTimeout(timer);
   }, []);
 
+  if (recoveryMode) return <Redirect href="/reset-password" />;
   if (session) return <Redirect href="/(tabs)/home" />;
   // Liên kết đã xử lý trước khi app tải lại (đổi ngôn ngữ) thì không còn gì để chờ.
   if (linkError || timedOut || staleInitialLink) return <Redirect href="/auth" />;

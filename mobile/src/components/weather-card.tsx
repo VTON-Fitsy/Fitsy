@@ -437,8 +437,8 @@ export function WeatherCard({
     consentAskedRef.current = true;
     const answer = (consent: boolean) => {
       void saveWardrobeConsent(consent)
-        .then((saved) => {
-          queryClient.setQueryData(wardrobeConsentQueryKey, saved);
+        .then(() => {
+          void queryClient.invalidateQueries({ queryKey: wardrobeConsentQueryKey });
           void queryClient.invalidateQueries({ queryKey: recommendationsQueryKey });
         })
         .catch(() => setLookNotice(t('Không lưu được lựa chọn phân tích tủ đồ.')));

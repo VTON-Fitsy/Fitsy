@@ -66,10 +66,11 @@ import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
 import { ExcelPaymentLedger } from './billing/excel-payment-ledger.js'
-import { configureSharp } from './storage/sharp-config.js'
+import { blockSvgDecoding, configureSharp } from './storage/sharp-config.js'
 import { ThumbnailService, withThumbnailWarmup } from './storage/thumbnails.js'
 
 configureSharp()
+blockSvgDecoding()
 
 const port = Number(process.env.PORT ?? 8787)
 const isDevelopment = process.argv.includes('--dev')
@@ -250,8 +251,13 @@ const sweepStaleGenerations = async () => {
   }
   if (failed.length) console.warn(`[generation.sweep] Đã đóng ${failed.length} yêu cầu tạo ảnh bị gián đoạn.`)
 }
+const sweepStaleExtractions = async () => {
+  const refunded = await creditService.sweepExtractions(STALE_GENERATION_MS)
+  if (refunded) console.warn(`[extraction.sweep] Đã hoàn credit cho ${refunded} lượt tách đồ bị gián đoạn.`)
+}
 const generationSweepTimer = setInterval(() => {
   void sweepStaleGenerations().catch((error: unknown) => console.error('[generation.sweep]', error instanceof Error ? error.message : error))
+  void sweepStaleExtractions().catch((error: unknown) => console.error('[extraction.sweep]', error instanceof Error ? error.message : error))
 }, 5 * 60_000)
 generationSweepTimer.unref()
 const paymentGateways: PaymentGateway[] = []
@@ -419,12 +425,16 @@ server.listen(port, host, () => {
 // Render sends SIGTERM and kills the process about 30 seconds later. Stop taking
 // new connections, let in-flight requests finish, and exit before that deadline.
 const SHUTDOWN_GRACE_MS = 25_000
+const EXTRACTION_DRAIN_MS = 18_000
 let isShuttingDown = false
 const shutdown = async (signal: string) => {
   if (isShuttingDown) return
   isShuttingDown = true
   console.log(`[shutdown] ${signal} received; draining connections.`)
+  creditService.startDraining()
   const releaseResources = async () => {
+    // Lượt tách đồ chạy nền không giữ kết nối nào nên server.close không chờ; SHUTDOWN_GRACE_MS vẫn là hạn chót.
+    await creditService.waitForExtractions(EXTRACTION_DRAIN_MS)
     storageCleanup.stop?.()
     clearInterval(generationSweepTimer)
     kocService.stop()

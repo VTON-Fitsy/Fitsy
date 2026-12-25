@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PublicUser } from '../auth/auth-store.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { StorageCleanup } from '../storage/storage-cleanup.js'
+import { SOCIAL_WRITE_BURST } from './limits.js'
 import { createSocialRouter, withoutKocSnapshot, type SocialRouterHooks } from './router.js'
 import type { SocialService } from './social-service.js'
 import type { SocialSnapshot } from './types.js'
@@ -201,5 +202,70 @@ describe('social router /publish (gửi lại cùng mã)', () => {
     const { status, cleanup } = await publish(() => (++checks === 1 ? [] : ['/uploads/old.webp']))
     expect(status).toBe(200)
     expect(cleanup.enqueue).toHaveBeenCalledWith(['new-1.webp'], 'post_upload_duplicate')
+  })
+})
+
+describe('social router: tài khoản đã đổi, giới hạn thao tác và số giờ', () => {
+  const start = async () => {
+    const store = { snapshot: vi.fn(async () => ({ posts: [] })), act: vi.fn(async (_user: string, _action: string, _body: Record<string, unknown>) => ({ posts: [] })) }
+    let saved = 0
+    const images = { save: vi.fn(async () => `new-${++saved}.webp`), publicUrl: (key: string) => `/uploads/${key}` }
+    const app = express()
+    app.use(express.json())
+    app.use((request, _response, next) => { request.authUser = { ...user, id: 'user-1', role: 'user' }; next() })
+    app.use('/api/social', createSocialRouter(store as unknown as SocialService, images as unknown as ImageStorage))
+    const errors: express.ErrorRequestHandler = (error, _request, response, _next) => { response.status((error as { statusCode?: number }).statusCode ?? 500).end() }
+    app.use(errors)
+    const server = app.listen(0)
+    await new Promise<void>(resolve => server.once('listening', () => resolve()))
+    return { store, images, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/social`, close: () => new Promise<void>(resolve => server.close(() => resolve())) }
+  }
+  const post = (url: string, headers: Record<string, string> = {}) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}' })
+
+  it('từ chối khi header báo tài khoản khác, cho qua khi khớp hoặc không gửi', async () => {
+    const { store, images, url, close } = await start()
+    try {
+      const form = new FormData()
+      form.append('images', new Blob([new Uint8Array([1])], { type: 'image/png' }), 'a.png')
+      expect((await fetch(`${url}/publish`, { method: 'POST', headers: { 'X-Fitsy-Account': 'other' }, body: form })).status).toBe(409)
+      expect((await post(`${url}/poll-create`, { 'X-Fitsy-Account': 'other' })).status).toBe(409)
+      const avatar = new FormData()
+      avatar.append('avatar', new Blob([new Uint8Array([1])], { type: 'image/png' }), 'a.png')
+      expect((await fetch(`${url}/avatar`, { method: 'POST', headers: { 'X-Fitsy-Account': 'other' }, body: avatar })).status).toBe(409)
+      expect(images.save).not.toHaveBeenCalled()
+      expect(store.act).not.toHaveBeenCalled()
+      expect((await post(`${url}/poll-create`, { 'X-Fitsy-Account': 'user-1' })).status).toBe(200)
+      expect((await post(`${url}/poll-create`)).status).toBe(200)
+      expect(store.act).toHaveBeenCalledTimes(2)
+    } finally { await close() }
+  })
+
+  it('giới hạn số thao tác ghi của một người nhưng vẫn cho đọc', async () => {
+    const { url, close } = await start()
+    try {
+      const statuses: number[] = []
+      for (let index = 0; index < SOCIAL_WRITE_BURST * 2; index += 1) statuses.push((await post(`${url}/vote`)).status)
+      expect(statuses.slice(0, SOCIAL_WRITE_BURST).every(status => status === 200)).toBe(true)
+      expect(statuses).toContain(429)
+      expect((await fetch(url)).status).toBe(200)
+    } finally { await close() }
+  })
+
+  it('chỉ đọc số giờ từ một trường dạng chuỗi', async () => {
+    const { store, url, close } = await start()
+    try {
+      const photo = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } }).png().toBuffer()
+      const hours = async (...values: string[]) => {
+        const form = new FormData()
+        for (let index = 0; index < 2; index += 1) form.append('images', new Blob([new Uint8Array(photo)], { type: 'image/png' }), 'a.png')
+        form.append('kind', 'poll')
+        for (const value of values) form.append('hours', value)
+        await fetch(`${url}/publish`, { method: 'POST', body: form })
+        return store.act.mock.lastCall?.[2].hours
+      }
+      expect(await hours()).toBe(24)
+      expect(await hours('6')).toBe(6)
+      expect(await hours('6', '6')).toBeNaN()
+    } finally { await close() }
   })
 })

@@ -29,8 +29,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    # Chỉ biến công khai ở đây: npm ci chạy mã của mọi thư viện nên không được thấy secret.
     env:
-      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       EXPO_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
       EXPO_ACCOUNT_OWNER: ${{ vars.EXPO_ACCOUNT_OWNER }}
       EXPO_PUBLIC_API_URL: ${{ vars.EXPO_PUBLIC_API_URL }}
@@ -45,7 +45,6 @@ jobs:
       REPOSITORY: ${{ github.repository }}
       DEPLOY_REVISION: ${{ github.sha }}
       REF_NAME: ${{ github.ref }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -56,6 +55,8 @@ jobs:
           cache: npm
           cache-dependency-path: mobile/package-lock.json
       - run: node scripts/check-ci.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
       - run: node scripts/check-release.mjs
       - run: node scripts/prepare-mobile-release.mjs
       - run: npm ci
@@ -65,6 +66,8 @@ jobs:
       - name: Build and optionally upload this build
         working-directory: mobile
         shell: bash
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           test -n "$EXPO_TOKEN" || { echo "Configure EXPO_TOKEN and EAS credentials first."; exit 1; }
           args=(--platform "$BUILD_PLATFORM" --profile "$BUILD_PROFILE" --non-interactive --wait)

@@ -17,6 +17,7 @@ import { passwordHint, passwordProblem } from '../../shared/password-rules'
 import { t } from '../../i18n'
 import { appViewPaths } from '../../navigation'
 import { readEmailLink, type AuthLinkNotice, type EmailLink } from './auth-link'
+import { LinkedAccountStep } from './LinkedAccountStep'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -95,6 +96,7 @@ const contentByMode: Record<AuthMode, { eyebrow: string; title?: string; descrip
 export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, onBackToLanding }: AuthPageProps) {
   const [recovery] = useState(readRecoveryState)
   const [recoveryCredentials, setRecoveryCredentials] = useState(recovery.credentials)
+  const [linkedUser, setLinkedUser] = useState<AuthUser | null>(null)
   const canReset = Boolean(recoveryCredentials || recovery.link)
   const [mode, setMode] = useState<AuthMode>(() => {
     if (recovery.requested) return 'reset'
@@ -219,7 +221,8 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
         const credentials = recoveryCredentials ?? await authApi.verifyRecovery({ tokenHash: recovery.link!.tokenHash })
         setRecoveryCredentials(credentials)
         const user = await authApi.resetPassword({ ...credentials, password })
-        onAuthenticated(user, 'user')
+        if (recovery.requested) setLinkedUser(user)
+        else onAuthenticated(user, 'user')
         return
       }
       const user = mode === 'login'
@@ -254,6 +257,17 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
       setError(t('Nhập đủ các chữ số của mã trong email.'))
       return
     }
+    if (mode !== 'forgot') {
+      const problem = password ? passwordProblem(password, t) : t('Hãy nhập mật khẩu.')
+      if (problem) {
+        setError(problem)
+        return
+      }
+      if (mode === 'register' && password !== confirmPassword) {
+        setError(t('Mật khẩu nhập lại chưa khớp.'))
+        return
+      }
+    }
     setIsVerifyingCode(true)
     setError(null)
     try {
@@ -264,8 +278,8 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
         window.history.replaceState(null, '', '/reset-password')
         return
       }
-      const user = await authApi.verifyEmail({ type: 'signup', email, code: cleanCode })
-      if (user) onAuthenticated(user, 'user')
+      const result = await authApi.verifyEmail({ type: 'signup', email, code: cleanCode, password })
+      if (result.status === 'signed-in') onAuthenticated(result.user, 'user')
     } catch (codeError) {
       setError(codeError instanceof Error ? codeError.message : t('Không thể xác thực tài khoản.'))
     } finally {
@@ -325,6 +339,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
             <button type="button" onClick={()=>setPortal('creator')} className={`rounded-xl px-3 py-2.5 text-xs font-bold transition ${portal==='creator'?'bg-ink text-white shadow-sm':'text-ink/65 hover:text-[#6E4BF2]'}`}>KOL/KOC</button>
           </div>}
 
+          {linkedUser ? <LinkedAccountStep user={linkedUser} onContinue={() => onAuthenticated(linkedUser, 'user')} /> : <>
           {(mode === 'login' || mode === 'register') ? (
             <div className="rounded-2xl bg-black/[0.04] p-1" role="tablist" aria-label={t('Đăng nhập hoặc đăng ký')}>
               <div className="grid grid-cols-2">
@@ -425,6 +440,7 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
               <button type="button" onClick={() => changeMode('forgot')} className="w-full text-center text-xs font-bold text-[#6E4BF2] hover:underline">{t('Yêu cầu liên kết mới')}</button>
             )}
           </form>
+          </>}
         </div>
       </section>
     </main>

@@ -59,6 +59,17 @@ describe('recommendOutfits', () => {
     expect(outfits.every((result) => result.slots.shoes?.id === 'loafers')).toBe(true)
   })
 
+  it('quá mốc dừng thì không dò tiếp giày ngoài nhóm đầu', () => {
+    const items = [
+      ...wardrobe().filter((item) => item.category !== 'shoes'),
+      ...Array.from({ length: 12 }, (_, i) => garment(`suede-${i}`, 'shoes', { subType: 'suede_shoes', styles: ['casual', 'street'], formality: 2, warmth: 2, colors: ['brown'] })),
+      garment('loafers', 'shoes', { subType: 'loafers', styles: ['office'], formality: 2, warmth: 2, colors: ['black'] }),
+    ]
+    const rainy = context({ weather: { temperatureC: 24, condition: 'rainy' } })
+    const { outfits } = recommendOutfits(items, rainy, 3, { deadline: 0 })
+    expect(outfits.every((result) => !result.slots.shoes)).toBe(true)
+  })
+
   it('món AI gắn trái mùa xuống sau món đúng mùa', () => {
     const items = [
       garment('winter-tee', 'tops', { subType: 't_shirt', styles: ['casual', 'street'], formality: 2, warmth: 2, seasons: ['winter'], colors: ['white'] }),

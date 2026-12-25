@@ -8,7 +8,7 @@ export type ClosetGap = { slot: 'tops' | 'bottoms' | 'shoes'; message: string }
 /** Số ứng viên giữ lại mỗi ô sau khi chấm sơ bộ: giới hạn tổ hợp cho tủ 1.000 món trên server 0.15 CPU. */
 const CANDIDATE_CAPS = { tops: 20, bottoms: 20, onepiece: 15, outerwear: 8, shoes: 8, accessories: 20 } as const
 /** Ghép quá thời gian này thì dừng và dùng các bộ đã có (server Render gói nhỏ). */
-const TIME_BUDGET_MS = 300
+export const TIME_BUDGET_MS = 300
 const MAX_ACCESSORIES = 2
 /** Bộ 55–69 chỉ hiện khi số bộ từ 70 điểm ít hơn mức này ("tủ thiếu lựa chọn"). */
 const MIN_GOOD_OUTFITS = 3
@@ -189,6 +189,8 @@ export function recommendOutfits(
   limit: number,
   options: {
     timeBudgetMs?: number
+    /** Mốc dừng (epoch ms) dùng chung khi một yêu cầu chạy bộ máy nhiều lần; có thì bỏ qua timeBudgetMs. */
+    deadline?: number
     /** Id các bộ (id món chính nối bằng ':') người dùng đã bỏ qua trong phiên: không gợi ý lại. */
     excludeOutfitIds?: readonly string[]
     /** Nguồn ngẫu nhiên cho phần khám phá; không truyền thì xếp hạng xác định (dùng cho test). */
@@ -196,9 +198,8 @@ export function recommendOutfits(
   } = {},
 ): { outfits: ScoredOutfit[]; gaps: ClosetGap[]; missingShoes: boolean } {
   const excluded = new Set(options.excludeOutfitIds ?? [])
-  const timeBudget = options.timeBudgetMs ?? TIME_BUDGET_MS
-  const started = Date.now()
-  const outOfTime = () => Date.now() - started > timeBudget
+  const deadline = options.deadline ?? Date.now() + (options.timeBudgetMs ?? TIME_BUDGET_MS)
+  const outOfTime = () => Date.now() > deadline
   const filterCtx: EngineContext = { ...context, wardrobeHasShoes: true }
 
   const tops = topCandidates(garments, 'tops', filterCtx)
@@ -242,6 +243,7 @@ export function recommendOutfits(
       if (ctx.weather.temperatureC < 25 || (body.setId && outer.setId === body.setId) || ctx.vibe === 'smart' || ctx.vibe === 'elegant') outerOptions.push(outer)
     }
     for (const outerwear of outerOptions) {
+      if (outerwear && outOfTime()) break
       const draft: OutfitSlots = outerwear ? { ...base, outerwear } : base
       // Giữ vài đôi giày tốt nhất cho mỗi thân bộ (không chỉ đôi đứng đầu), để khi chọn lô hiển thị
       // còn phương án đổi giày thay vì một đôi lặp lại ở mọi bộ.
@@ -252,6 +254,7 @@ export function recommendOutfits(
       }
       if (!withShoes.length) {
         for (const shoe of spareShoes) {
+          if (outOfTime()) break
           const evaluated = evaluate({ ...draft, shoes: shoe }, ctx)
           if (evaluated && !excluded.has(evaluated.id)) withShoes.push(evaluated)
         }
@@ -294,8 +297,10 @@ export function recommendOutfits(
 export function swapOutfitSlot(garments: EngineGarment[], current: OutfitSlots, slot: SlotName, context: EngineContext): ScoredOutfit | null {
   const ctx: EngineContext = { ...context, wardrobeHasShoes: garments.some((item) => item.category === 'shoes') }
   const currentId = current[slot]?.id
+  const deadline = Date.now() + TIME_BUDGET_MS
   let best: Evaluated | null = null
   for (const item of garments) {
+    if (best && Date.now() > deadline) break
     if (item.category !== slot || item.id === currentId || itemViolation(item, ctx)) continue
     const options: OutfitSlots[] = [{ ...current, [slot]: item }]
     // Đồ một mảnh mới không cùng bộ gốc với quần đang mặc kèm: thử bỏ quần (và áo trong).

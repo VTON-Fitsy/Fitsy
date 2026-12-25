@@ -31,12 +31,15 @@ const readAuthError = async (response: Response) => {
 }
 
 type EmailCode = { tokenHash: string } | { email: string; code: string }
-type VerifyEmailResponse =
+type VerifyEmailInput = { type: 'signup'; password: string } | { type: 'email_change' }
+/** `pending`: đổi email còn chờ xác nhận ở hộp thư còn lại. `email-changed` chỉ kèm `user` khi đang đăng nhập đúng tài khoản đó. */
+type VerifyEmailResult =
   | { status: 'signed-in'; user: AuthUser }
-  | { status: 'recovery'; accessToken: string; refreshToken: string }
+  | { status: 'email-changed'; user?: AuthUser }
   | { status: 'pending' }
+type VerifyEmailResponse = VerifyEmailResult | { status: 'recovery'; accessToken: string; refreshToken: string }
 
-const verifyEmailCode = async (input: { type: 'signup' | 'recovery' | 'email_change' } & EmailCode): Promise<VerifyEmailResponse> => {
+const verifyEmailCode = async (input: (VerifyEmailInput | { type: 'recovery' }) & EmailCode): Promise<VerifyEmailResponse> => {
   const response = await apiFetch('/api/auth/verify-email', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -109,10 +112,10 @@ export const authApi = {
     return ((await response.json()) as { user: AuthUser }).user
   },
 
-  /** null: đổi email còn chờ xác nhận ở hộp thư còn lại. */
-  async verifyEmail(input: { type: 'signup' | 'email_change' } & EmailCode): Promise<AuthUser | null> {
+  async verifyEmail(input: VerifyEmailInput & EmailCode): Promise<VerifyEmailResult> {
     const result = await verifyEmailCode(input)
-    return result.status === 'signed-in' ? result.user : null
+    if (result.status === 'recovery') throw new AuthApiError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'))
+    return result
   },
 
   /** Đổi mã đặt lại mật khẩu lấy phiên khôi phục dùng cho `resetPassword`. */

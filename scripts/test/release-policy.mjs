@@ -33,6 +33,17 @@ test('main rules name runnable CI jobs and require a PR at the current base', ()
   for (const check of parameters.required_status_checks) assert(workflow.split(/\r?\n/).includes('  ' + check.context + ':'))
 })
 
+test('release workflows expose secrets only to the steps that use them', () => {
+  for (const name of ['deploy.yml', 'mobile-release.yml']) {
+    const workflow = read('.github/workflows/' + name)
+    const [jobSetup, steps] = workflow.split(/^    steps:\r?$/m)
+    assert(!/secrets\.|github\.token/.test(jobSetup), name + ' must not set secrets for the whole job')
+    const using = steps.split(/^      - /m).filter(step => step.includes('secrets.'))
+    assert(using.length > 0)
+    for (const step of using) assert(!/npm ci|npm run build|npm run check/.test(step), name + ' exposes a secret to dependency code')
+  }
+})
+
 test('release preflight accepts public config and rejects missing values, insecure URLs and external billing', () => {
   assert.equal(run('check-release.mjs', config).status, 0)
   for (const invalid of [{ EXPO_PROJECT_ID: '' }, { EXPO_PUBLIC_API_URL: 'http://localhost' }, { EXPO_PUBLIC_BILLING_MODE: 'external' }]) {

@@ -6,7 +6,9 @@ import type { ImageStorage } from '../storage/image-storage.js'
 import type { UserDataRepository } from '../user-data/user-data-repository.js'
 import { TRY_ON_ANGLES, type ImageProvider, type TryOnAngle } from '../providers/image-provider.js'
 import { runtimeConfig } from '../config/runtime-config.js'
-import { createFixedWindowRateLimit, MemoryRateLimitStore, type RateLimitStore } from '../http/rate-limit.js'
+import { createFixedWindowRateLimit, type RateLimitStore } from '../http/rate-limit.js'
+import { claimGeneration } from '../http/generation-idempotency.js'
+import { requireUploadAccount } from '../http/upload-account.js'
 import type { CreditService } from '../credits/credit-service.js'
 import type { PlanService } from '../plans/plan-service.js'
 import { AuthError } from '../auth/auth-service.js'
@@ -17,6 +19,7 @@ import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../
 import { generationCreditKey } from '../services/generation-requests.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
 import type { GarmentImageSource, GarmentPromptInfo } from '../providers/image-provider.js'
+import type { SpendingCeiling } from '../providers/spending-ceiling.js'
 import { namesMatching } from '../garments/garment.js'
 import { describeGarmentAttributes } from '../prompts/try-on-prompt.js'
 import type { KocRemixItem, KocRemixRef, OutfitInspiration, OutfitKocItem } from '../koc/types.js'
@@ -84,27 +87,29 @@ const kocSnapshot = (item: KocRemixItem): OutfitKocItem => ({
   category: item.category,
 })
 
+/** Gắn vào generationIdempotency chứ không vào router: gửi lại một yêu cầu đã biết thì không tính lượt. */
+export const createGenerationRateLimit = (rateLimits: RateLimitStore) => createFixedWindowRateLimit({
+  max: runtimeConfig.aiRequestsPerWindow,
+  windowMs: runtimeConfig.aiRequestWindowMs,
+  namespace: 'ai.generate.user',
+  store: rateLimits,
+  key: (request) => 'user:' + request.authUser.id,
+  skip: (request) => request.authUser.role === 'admin',
+  message: 'Bạn đã dùng hết lượt tạo ảnh trong khoảng thời gian này. Vui lòng thử lại sau.',
+})
+
 export function createGenerationRouter(
   provider: ImageProvider,
   garments: GarmentRepository,
   userData: UserDataRepository,
   images: ImageStorage,
   credits: CreditService,
-  rateLimits: RateLimitStore = new MemoryRateLimitStore(),
+  spendingCeiling?: SpendingCeiling,
   plans?: PlanService,
   cleanup: StorageCleanup = new ImmediateStorageCleanup(images),
   remix?: GenerationRemixDeps,
 ) {
   const router = Router()
-  const aiRateLimit = createFixedWindowRateLimit({
-    max: runtimeConfig.aiRequestsPerWindow,
-    windowMs: runtimeConfig.aiRequestWindowMs,
-    namespace: 'ai.generate.user',
-    store: rateLimits,
-    key: (request) => 'user:' + request.authUser.id,
-    skip: (request) => request.authUser.role === 'admin',
-    message: 'Bạn đã dùng hết lượt tạo ảnh trong khoảng thời gian này. Vui lòng thử lại sau.',
-  })
 
   const toResponse = (item: { angle: TryOnAngle; imageUrl: string; createdAt: string }) => ({
     angle: item.angle,
@@ -236,12 +241,17 @@ export function createGenerationRouter(
 
   // Ảnh tải trực tiếp thành một bộ đồ độc lập (không gắn món trong tủ đồ), dùng giới hạn lưu như bộ đồ thường.
   const photoUpload = createImageUpload(1)
-  router.post('/outfit-photo', photoUpload.single('photo'), async (request, response, next) => {
+  router.post('/outfit-photo', requireUploadAccount, photoUpload.single('photo'), async (request, response, next) => {
     let newKey: string | null = null
     try {
       const userId = request.authUser.id
       if (!request.file) {
         response.status(400).json({ message: 'Vui lòng chọn ảnh bộ đồ.' })
+        return
+      }
+      const maxOutfits = await outfitLimit(request.authUser)
+      if (await userData.countSavedOutfits(userId) >= maxOutfits) {
+        response.status(409).json({ message: `Gói hiện tại lưu tối đa ${maxOutfits} outfit.` })
         return
       }
       await validateImageContent(request.file)
@@ -251,7 +261,6 @@ export function createGenerationRouter(
         .webp({ quality: 90, effort: 4 })
         .toBuffer()
       newKey = await images.save(normalized, 'image/webp')
-      const maxOutfits = await outfitLimit(request.authUser)
       const record: SavedOutfitRecord = {
         id: randomUUID(),
         frontImageUrl: images.publicUrl(newKey),
@@ -296,7 +305,7 @@ export function createGenerationRouter(
     }
   })
 
-  router.post('/angles/:angle', aiRateLimit, async (request, response, next) => {
+  router.post('/angles/:angle', async (request, response, next) => {
     try {
       const userId = request.authUser.id
       const angle = request.params.angle as TryOnAngle
@@ -437,6 +446,9 @@ export function createGenerationRouter(
         ? frontReference
         : images.publicUrl(person.imageKey)
 
+      await credits.assertAvailable(request.authUser)
+      if (!(await claimGeneration(response))) return
+
       // Mỗi provider response hiện tạo đúng một ảnh. Nếu provider hỗ trợ batch,
       // reserve số lượng output trước khi gọi để mỗi ảnh đều được tính credit.
       // Khoá lượt trừ gắn với Idempotency-Key: nếu tiến trình bị cắt giữa chừng, job dọn
@@ -449,6 +461,7 @@ export function createGenerationRouter(
       )
       let generated
       try {
+        await spendingCeiling?.()
         generated = await provider.generate({
           personImageUrl,
           garmentImageUrls,

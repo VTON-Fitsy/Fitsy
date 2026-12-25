@@ -45,6 +45,9 @@ export type ModerationResolution = {
   actorId?: string
 }
 
+/** Những gì takeDownReported đã gỡ. */
+export type ReportTakeDown = { postsHidden: number; pollEnded: boolean; avatarCleared: boolean; linksRevoked: number }
+
 export interface SocialService {
   snapshot(userId: string): MaybePromise<SocialSnapshot>
   /** Chỉ danh sách thông báo; không có thì router lấy từ snapshot. */
@@ -65,6 +68,14 @@ export interface SocialService {
   isReportedImage?(key: string): MaybePromise<boolean>
   /** Hides every post of the user from all feeds; returns the number of posts hidden. */
   hideUserPosts?(userId: string): MaybePromise<number>
+  /**
+   * takeDownReported(reportId: string): MaybePromise<ReportTakeDown | null>
+   *
+   * Gỡ nội dung của người bị báo cáo: ẩn mọi bài đăng (như hideUserPosts), kết thúc bình chọn bị báo cáo,
+   * xoá ảnh đại diện nếu báo cáo trang cá nhân, và thu hồi mọi liên kết bình chọn công khai của họ.
+   * Không đóng báo cáo, nên gọi TRƯỚC resolveModerationReport. Trả null khi báo cáo không còn mở.
+   */
+  takeDownReported?(reportId: string): MaybePromise<ReportTakeDown | null>
   /** Starts periodic background maintenance, when the implementation needs it. */
   startMaintenance?(intervalMs?: number): void
   /** Đăng bài KOC đã duyệt: chèn dòng social_posts cùng id, visibility 'public', group_ids rỗng. */
@@ -77,10 +88,7 @@ export interface SocialService {
   relations?(viewerId: string): MaybePromise<SocialRelations>
   /** Tên, username, ảnh đại diện của các tài khoản (id không có thì bỏ qua). Không có email. */
   publicPeople?(userIds: string[]): MaybePromise<Record<string, SocialPerson>>
-  /**
-   * Trong các id bài KOC, những bài còn trên bảng tin (chưa bị admin ẩn / gỡ). Chỉ store không JOIN được
-   * với koc_posts (SQLite) cần cài; PostgreSQL lọc bằng JOIN social_posts.hidden_at IS NULL.
-   */
+  /** Trong các id bài KOC, những bài còn trên bảng tin (chưa bị admin ẩn / gỡ, chủ bài không bị khoá). */
   visibleCreatorPostIds?(postIds: string[]): MaybePromise<string[]>
   /** Ảnh đại diện của chính người dùng (rỗng nếu chưa có), không phải dựng cả snapshot. */
   avatarOf?(userId: string): MaybePromise<string>

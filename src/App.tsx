@@ -12,6 +12,7 @@ import { useSelectionPersistence } from './features/fitting-room/useSelectionPer
 import { usePlanStatus } from './features/plans/usePlanStatus'
 import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailable, type AppView } from './navigation'
 import { authApi } from './services/auth-api'
+import { setCurrentAccount } from './services/current-account'
 import { syncMailLanguage } from './services/mail-language'
 import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
 import { CurtainPlaceholder } from './features/landing/CurtainPlaceholder'
@@ -30,6 +31,7 @@ import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans
 import { t } from './i18n'
 import { PublishStatus } from './features/social/PublishStatus'
 import { clearPublishing } from './features/social/publish-queue'
+import { clearDrafts, purgeExpiredDrafts } from './features/wardrobe/upload-garment/photo-drafts'
 import { useGuideStore } from './features/guide/guide-store'
 import { useAutoOpenGuide } from './features/guide/use-auto-open-guide'
 import { visibleTasks, type GuideTaskId } from './features/guide/guide-tasks'
@@ -292,6 +294,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       socialApi.clearCache()
       tryOnApi.clearCache()
       void clearPublishing(user.id)
+      void clearDrafts(user.id)
       resetWorkspace()
       onLoggedOut()
     } catch (error) {
@@ -730,8 +733,14 @@ function AccountApp() {
   const [isLandingView, setIsLandingView] = useState(() => window.location.pathname === '/')
 
   useEffect(() => {
+    void purgeExpiredDrafts()
     authApi.me()
       .then((account) => {
+        // Hết phiên hoặc vừa xoá tài khoản: không để ảnh của người trước nằm lại. Lỗi mạng rơi vào catch nên vẫn giữ.
+        if (!account) {
+          void clearPublishing()
+          void clearDrafts()
+        }
         // Đã đăng nhập mà mở trang chủ thì vào thẳng phòng thử, trừ khi đang xem landing từ nút "Trang chủ" rồi tải lại.
         if (account && window.location.pathname === '/' && resolveGuestRoute().view === 'landing' && !(featureEnabled('landing') && window.history.state?.fitsyLanding)) {
           window.history.replaceState(null, '', appViewPaths.fitting)
@@ -760,6 +769,7 @@ function AccountApp() {
   }, [linkNotice])
 
   const userId = user?.id
+  useEffect(() => { setCurrentAccount(userId ?? null) }, [userId])
   useEffect(() => {
     if (userId) void syncMailLanguage(userId)
   }, [userId])
@@ -817,6 +827,7 @@ function AccountApp() {
     return (
       <Suspense fallback={<PageFallback />}>
         <VerifyEmailPage
+          currentEmail={user?.email}
           onVerified={(verifiedUser, notice) => {
             setUser(verifiedUser)
             setLinkNotice({ tone: 'success', text: notice })

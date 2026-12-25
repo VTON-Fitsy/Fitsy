@@ -88,11 +88,10 @@ services:
         value: "24"
       - key: AI_QUEUE_TIMEOUT_MS
         value: "25000"
-      # AI_DAILY_REQUEST_LIMIT (cầu dao chung 24 giờ cho mọi người dùng) cố ý KHÔNG đặt ở đây. Bộ đếm
-      # hiện chạy trước giới hạn theo người dùng (AI_REQUESTS_PER_15_MIN), kiểm tra upload và trừ
-      # credit, nên mọi POST (kể cả 400/409/429 không gọi OpenRouter) đều bị đếm: một tài khoản free
-      # gửi vài trăm request rỗng là tắt AI của cả hệ thống tới hết 24 giờ. Chỉ bật khi bộ đếm đã
-      # được chuyển xuống ngay trước lời gọi provider.
+      # AI_DAILY_REQUEST_LIMIT (trần chi phí chung 24 giờ cho mọi người dùng) để trống = tắt. Bộ đếm
+      # chạy sau khi đã trừ credit, ngay trước từng lời gọi model: mỗi ảnh thử đồ tính 1, mỗi lượt
+      # tách đồ tính 1 cho bước nhận diện cộng 1 cho mỗi ảnh món. Muốn bật thì đặt cao hơn nhiều mức
+      # dùng thật mỗi ngày: chạm trần là AI của cả hệ thống dừng tới hết cửa sổ 24 giờ.
       # Use Supabase's transaction pooler URL (port 6543) for DATABASE_URL so this
       # many connections per instance never exhausts the database's own limit.
       - key: DATABASE_POOL_MAX

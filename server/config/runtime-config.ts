@@ -1,3 +1,5 @@
+import { createHmac } from 'node:crypto'
+
 const positiveInteger = (value: string | undefined, fallback: number): number => {
   const parsed = Number(value)
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback
@@ -19,6 +21,8 @@ const appBaseUrl = (
   || process.env.RENDER_EXTERNAL_URL?.trim()
   || `http://127.0.0.1:${positiveInteger(process.env.PORT, 8787)}`
 ).replace(/\/+$/, '')
+
+const supabaseServerKey = process.env.SUPABASE_SECRET_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
 
 export const runtimeConfig = {
   appBaseUrl,
@@ -63,6 +67,9 @@ export const runtimeConfig = {
     // A `*` entry is a development convenience (Expo Go), never something to run in production.
     .filter(value => Boolean(value) && !(value.includes('*') && process.env.NODE_ENV === 'production')),
   adminEmails: (process.env.ADMIN_EMAILS ?? '').split(',').map(value => value.trim().toLowerCase()).filter(Boolean),
+  // Khoá băm email của tài khoản đã xoá (deleted_account_credits). Không có khoá nào thì tắt phần này.
+  accountHashSecret: process.env.ACCOUNT_HASH_SECRET?.trim()
+    || (supabaseServerKey ? createHmac('sha256', supabaseServerKey).update('fitsy:deleted-account-email').digest('hex') : undefined),
   // Luồng KOL/KOC (KOC Studio, bảng tin KOC, phối lại, duyệt bài KOC). Tắt mặc định cho tới khi ra mắt.
   featureKoc: process.env.FEATURE_KOC?.trim() === 'true',
 }

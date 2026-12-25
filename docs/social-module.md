@@ -17,7 +17,9 @@
 ## Quyền riêng tư
 
 - Mặc định outfit riêng tư. Mỗi lần tạo bình chọn cấp quyền cho danh sách người nhận đã xác nhận; chọn nhóm là chọn nhanh danh sách bạn bè hiện tại trong nhóm, không tự thêm người vào bài đã gửi.
-- Chia sẻ hồ sơ theo Bạn bè/Nhóm cập nhật theo quan hệ và thành viên hiện tại. Trở về Riêng tư sẽ xoá các bình chọn chứa outfit đó.
+- Chia sẻ hồ sơ theo Bạn bè/Nhóm cập nhật theo quan hệ và thành viên hiện tại. Trở về Riêng tư sẽ xoá các bình chọn và thu hồi liên kết bình chọn công khai chứa outfit đó. Bài chia sẻ cho nhóm chỉ hiện khi đăng sau lúc cả người đăng lẫn người xem vào nhóm; rời rồi vào lại thì tính từ lần vào mới.
+- Đổi quyền xem outfit mặc định chỉ áp dụng cho outfit lưu sau đó; outfit cũ giữ nguyên quyền xem.
+- Tài khoản bị khoá: bài, bình chọn, outfit, ảnh đại diện và liên kết công khai ẩn với người khác, mở khoá thì hiện lại.
 - Huỷ kết bạn/chặn thu hồi quyền bài, phiếu và link ảnh; kết bạn lại không tự phục hồi người nhận của bình chọn cũ. Không gửi thông báo huỷ/chặn.
 - Các ảnh tủ đồ, ảnh người và kết quả chưa chia sẻ chỉ chủ sở hữu được đọc. Mọi ảnh đi qua `/uploads/:key`: backend kiểm tra phiên và quyền rồi chuyển hướng tới URL R2 ký ngắn hạn (`R2_SIGNED_READ_TTL_SECONDS`, mặc định 5 phút) với cache `private`. Sau khi thu hồi quyền, trình duyệt đã tải có thể còn giữ ảnh tới hết thời hạn đó. Không thể thu hồi bản ảnh người nhận đã tự tải/chụp lại.
 - Tuổi tự khai (chưa có xác minh giấy tờ). Chưa khai hoặc dưới 18 chỉ nhận lời mời khi có bạn chung hoặc mã mời. Ngày sinh không công khai, chỉ nhập một lần. Mã mời có thể đổi, mã cũ hết hiệu lực.
@@ -26,6 +28,7 @@
 
 ## Kỹ thuật / giới hạn MVP
 
+- Các giới hạn số lượng (nhóm, thành viên, bình chọn đang mở, liên kết công khai, số phiếu, tốc độ thao tác) nằm trong `server/social/limits.ts`.
 - Routes: /ban-be, /bang-tin, /bang-tin?poll=ID, /ho-so (hồ sơ người khác), /p/:slug (bình chọn qua link). Khi cờ tính năng `social` tắt, /ban-be và /bang-tin không mở được. Notification lời mời mở /ban-be?tab=requests.
 - API có auth: `GET /api/social`, `/search`, `/invite`, `/profile/:id`; `POST /avatar`, `/publish` (bài hoặc bình chọn từ ảnh), `/post-delete` và `POST /:action` cho các thao tác còn lại. Validation và quyền nằm ở backend, không tin dữ liệu client.
 - Tìm bạn tự động sau khi nhập 2 ký tự, hỗ trợ tên hiển thị không dấu và `@username`. Kết quả ưu tiên username khớp chính xác/khớp đầu, loại tài khoản hiện tại và người đã chặn.

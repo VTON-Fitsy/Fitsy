@@ -68,7 +68,7 @@ describe('AuthPage', () => {
     const user = { id: 'u1' } as never
     const onAuthenticated = vi.fn()
     vi.mocked(authApi.register).mockRejectedValue(Object.assign(new Error('Check your inbox'), { code: 'email_confirmation_required' }))
-    vi.mocked(authApi.verifyEmail).mockResolvedValue(user)
+    vi.mocked(authApi.verifyEmail).mockResolvedValue({ status: 'signed-in', user })
     render(<AuthPage onAuthenticated={onAuthenticated} initialMode="register" />)
     fireEvent.change(screen.getByPlaceholderText('Tên của bạn'), { target: { value: 'Lan' } })
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'lan@example.com' } })
@@ -79,7 +79,7 @@ describe('AuthPage', () => {
     fireEvent.change(await screen.findByLabelText('Mã trong email'), { target: { value: '123 456' } })
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận mã' }))
     await waitFor(() => expect(onAuthenticated).toHaveBeenCalledWith(user, 'user'))
-    expect(authApi.verifyEmail).toHaveBeenCalledWith({ type: 'signup', email: 'lan@example.com', code: '123456' })
+    expect(authApi.verifyEmail).toHaveBeenCalledWith({ type: 'signup', email: 'lan@example.com', code: '123456', password: 'Password-1' })
   })
 
   it('says what the password is missing instead of sending it', () => {
@@ -94,16 +94,21 @@ describe('AuthPage', () => {
     expect(authApi.register).not.toHaveBeenCalled()
   })
 
-  it('redeems the emailed reset link only when the new password is submitted', async () => {
+  it('redeems the emailed reset link only when the new password is submitted, then names the account', async () => {
+    const onAuthenticated = vi.fn()
     window.history.replaceState(null, '', '/reset-password#type=recovery&token_hash=reset-hash-1')
     vi.mocked(authApi.verifyRecovery).mockResolvedValue({ accessToken: 'a', refreshToken: 'r' })
-    vi.mocked(authApi.resetPassword).mockResolvedValue({ id: 'u1' } as never)
-    render(<AuthPage onAuthenticated={vi.fn()} />)
+    vi.mocked(authApi.resetPassword).mockResolvedValue({ id: 'u1', email: 'lan@example.com' } as never)
+    render(<AuthPage onAuthenticated={onAuthenticated} />)
     expect(window.location.hash).toBe('')
     expect(authApi.verifyRecovery).not.toHaveBeenCalled()
     fireEvent.change(screen.getByLabelText('Mật khẩu mới'), { target: { value: 'Password-2' } })
     fireEvent.change(screen.getByPlaceholderText('Nhập lại mật khẩu'), { target: { value: 'Password-2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu mật khẩu mới' }))
     await waitFor(() => expect(authApi.resetPassword).toHaveBeenCalledWith({ accessToken: 'a', refreshToken: 'r', password: 'Password-2' }))
+    expect(await screen.findByText('lan@example.com')).toBeInTheDocument()
+    expect(onAuthenticated).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Vào Fitsy' }))
+    expect(onAuthenticated).toHaveBeenCalled()
   })
 })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { t } from '../../i18n'
 import { shrinkPhoto } from '../../lib/shrink-photo'
-import { socialApi } from '../../services/social-api'
+import { SocialRequestError, socialApi } from '../../services/social-api'
 import { publishStorage } from './publish-storage'
 
 type PublishContent = { kind: 'post' | 'poll' } & (
@@ -38,17 +38,22 @@ async function withLock(id: string, action: () => Promise<void>) {
   await navigator.locks.request('fitsy-publish-' + id, { ifAvailable: true }, lock => lock ? action() : undefined)
 }
 
+/** Cookie không còn là của tài khoản này: đã đăng xuất hoặc đổi tài khoản ở tab khác. */
+const isSessionLost = (cause: unknown) => cause instanceof SocialRequestError
+  && (cause.status === 401 || cause.status === 409 && cause.message === t('Tài khoản đã thay đổi. Tải lại trang để tiếp tục.'))
+
 async function sendJob(job: PublishJob): Promise<SocialSnapshot> {
-  if ('outfitPoll' in job) return socialApi.act('poll-create', { ...job.outfitPoll, clientId: job.id })
+  if ('outfitPoll' in job) return socialApi.act('poll-create', { ...job.outfitPoll, clientId: job.id }, job.userId)
   const form = new FormData()
   for (const file of job.files) form.append('images', await shrinkPhoto(file))
   for (const [name, value] of Object.entries(job.fields)) form.set(name, value)
   form.set('kind', job.kind)
   form.set('clientId', job.id)
-  return socialApi.publish(form)
+  return socialApi.publish(form, job.userId)
 }
 
 const send = (job: PublishJob) => withLock(job.id, async () => {
+  if (activeUserId !== job.userId) return
   setEntry({ job, status: 'sending' })
   await publishStorage.save(job)
   try {
@@ -58,10 +63,17 @@ const send = (job: PublishJob) => withLock(job.id, async () => {
     setEntry({ job, status: 'done' })
     publishedListeners.forEach(listener => listener(snapshot))
   } catch (cause) {
+    // Đã đăng xuất trong lúc gửi: không cất lại ảnh vào trình duyệt.
+    if (activeUserId !== job.userId) {
+      await publishStorage.remove(job.id)
+      return
+    }
     // Trình duyệt báo mất kết nối bằng TypeError, câu chữ tiếng Anh.
     const error = cause instanceof Error && !(cause instanceof TypeError) ? cause.message : t('Kết nối tới máy chủ bị gián đoạn. Vui lòng thử lại.')
-    await publishStorage.save({ ...job, failed: error })
+    if (isSessionLost(cause)) await publishStorage.remove(job.id)
+    else await publishStorage.save({ ...job, failed: error })
     if (activeUserId === job.userId) setEntry({ job, status: 'failed', error })
+    else await publishStorage.remove(job.id)
   }
 })
 
@@ -94,10 +106,11 @@ export async function resumePublishing(userId: string) {
   }
 }
 
-/** Đăng xuất: bỏ bài còn dở của tài khoản này khỏi máy. */
-export async function clearPublishing(userId: string) {
+/** Đăng xuất: bỏ bài còn dở của tài khoản này khỏi máy; bỏ trống `userId` thì bỏ bài của mọi tài khoản. */
+export async function clearPublishing(userId?: string) {
   activeUserId = null
   setEntries([])
+  if (!userId) return publishStorage.clear()
   for (const job of await publishStorage.list(userId)) await publishStorage.remove(job.id)
 }
 

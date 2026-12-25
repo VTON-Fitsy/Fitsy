@@ -79,6 +79,18 @@ describe('FacePhotoCheck', () => {
     vi.spyOn(console, 'warn').mockImplementationOnce(() => undefined)
     expect(await new FacePhotoCheck(10_000).check(Buffer.from('không phải ảnh'))).toBeNull()
   })
+
+  it('hàng chờ đầy thì bỏ qua ảnh mới, xử lý xong lại nhận tiếp', async () => {
+    const info = vi.mocked(console.info)
+    check = new FacePhotoCheck(1)
+    const busy = Array.from({ length: 5 }, () => check!.check(Buffer.from('x')))
+    expect(await check.check(Buffer.from('x'))).toBeNull()
+    const skipped = () => info.mock.calls.filter(([message]) => String(message).includes('quá nhiều ảnh')).length
+    expect(skipped()).toBe(1)
+    await Promise.all(busy)
+    await check.check(Buffer.from('x'))
+    expect(skipped()).toBe(1)
+  })
 })
 
 describe('GET /api/person-image/check', () => {

@@ -217,8 +217,9 @@ describe('attributesAfterCategoryChange', () => {
     expect(after.subType).toBeUndefined()
     expect(after.fit).toBeUndefined()
     expect(after.length).toBeUndefined()
-    expect(after.imageHash).toBeUndefined()
     expect(fieldsToAnalyze(after)).toEqual(ALL_ATTRIBUTE_FIELDS)
+    // Đổi loại lần nữa khi chưa được chấm lại: vẫn giữ phần đọc từ ảnh.
+    expect(attributesAfterCategoryChange(after, 'tops')).toMatchObject({ styles: ['sport'], colors: ['red'], material: 'synthetic', coverage: defaultAttributesFor('tops').coverage, source: 'inferred' })
   })
 
   it('người dùng tự chỉnh: giữ giá trị họ đặt, chỉ đổi vùng cơ thể và lớp áo', () => {
