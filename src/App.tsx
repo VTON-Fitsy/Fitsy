@@ -252,6 +252,11 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     }
   }, [])
 
+  const goHome = () => {
+    if (onGoToLanding && featureEnabled('landing')) onGoToLanding()
+    else navigate(defaultAppView())
+  }
+
   const openGarmentUpload = () => {
     if (garments.length >= entitlements.wardrobeItems) {
       setError(t('Gói hiện tại lưu tối đa {0} món trong tủ đồ.', entitlements.wardrobeItems))
@@ -363,7 +368,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         isLoggingOut={isLoggingOut}
         onLogout={() => void logout()}
         avatarUrl={avatarUrl}
-        onGoToLanding={onGoToLanding}
+        onHome={goHome}
       />
 
       <Suspense fallback={<PageFallback />}>
@@ -636,7 +641,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         kocStudio={user.role === 'koc'}
         onKoc={() => navigate('koc')}
         onShop={() => navigate('shop')}
-        onGoToLanding={onGoToLanding}
+        onGoToLanding={featureEnabled('landing') ? onGoToLanding : undefined}
       />
       {pendingLook !== null && onboardingResolved && !showOnboarding && (activeView === 'fitting' || activeView === 'wardrobe') && (
         <Suspense fallback={null}>
@@ -728,7 +733,7 @@ function AccountApp() {
     authApi.me()
       .then((account) => {
         // Đã đăng nhập mà mở trang chủ thì vào thẳng phòng thử, trừ khi đang xem landing từ nút "Trang chủ" rồi tải lại.
-        if (account && window.location.pathname === '/' && resolveGuestRoute().view === 'landing' && !window.history.state?.fitsyLanding) {
+        if (account && window.location.pathname === '/' && resolveGuestRoute().view === 'landing' && !(featureEnabled('landing') && window.history.state?.fitsyLanding)) {
           window.history.replaceState(null, '', appViewPaths.fitting)
           setIsLandingView(false)
         }
@@ -770,6 +775,11 @@ function AccountApp() {
   }
 
   const handleBackToLanding = () => {
+    if (user && !featureEnabled('landing')) {
+      setGuestRoute({ view: 'landing' })
+      handleGoToApp(defaultAppView())
+      return
+    }
     if (window.location.pathname !== '/') {
       window.history.pushState({ fitsyLanding: true }, '', '/')
     }
@@ -786,7 +796,8 @@ function AccountApp() {
     setIsLandingView(false)
   }
 
-  const showsLanding = isLandingView && guestRoute.view === 'landing'
+  const landingEnabled = featureEnabled('landing')
+  const showsLanding = landingEnabled && isLandingView && guestRoute.view === 'landing'
   if (user === undefined && showsLanding) return <CurtainPlaceholder />
   if (user === undefined) {
     return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/65"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
@@ -839,13 +850,13 @@ function AccountApp() {
     return (
       <>
         <Suspense fallback={<PageFallback />}>
-          {guestRoute.view === 'landing' ? (
+          {landingEnabled && guestRoute.view === 'landing' ? (
             <LandingPage onOpenAuth={handleOpenAuth} currentUser={null} onGoToApp={handleGoToApp} />
           ) : (
             <AuthPage
               initialMode={guestRoute.mode}
               linkNotice={linkNotice}
-              onBackToLanding={handleBackToLanding}
+              onBackToLanding={landingEnabled ? handleBackToLanding : undefined}
               onAuthenticated={(authenticatedUser, portal) => {
                 setStartupError(null)
                 setLinkNotice(null)

@@ -2383,6 +2383,8 @@ export const en: Record<string, string> = {
   "Nút \"Lưu ảnh\" tải bộ gợi ý thành ảnh Lookbook (mới có trên web).": "The \"Save image\" button that downloads a suggested outfit as a Lookbook image (web only for now).",
   "Theo dõi KOL/KOC": "Follow KOL/KOC",
   "Nút Theo dõi, số người theo dõi, lọc \"Đang theo dõi\". Tắt thì chỉ còn kết bạn, dữ liệu cũ vẫn giữ.": "The Follow button, follower counts and the \"Following\" filter. When off, only friends remain and existing data is kept.",
+  "Trang giới thiệu": "Landing page",
+  "Trang đầu tiên khách thấy khi mở web. Tắt thì khách vào thẳng trang đăng nhập.": "The first page visitors see on the web. When off, visitors go straight to the sign-in page.",
   "Món đồ trong ảnh": "Item in photo",
   "Nhóm trang phục không hợp lệ.": "Invalid clothing group.",
   "Gói hiện tại chưa hỗ trợ tách nhiều món từ một ảnh. Hãy dùng “Thêm một món” hoặc nâng lên gói Plus.": "Your current plan doesn't support extracting multiple items from one photo. Use “Add one item” or upgrade to Plus.",
