@@ -120,16 +120,6 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
     window.history.replaceState(null, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash)
   }, [recovery.requested])
 
-  const handleBackToLanding = () => {
-    if (onBackToLanding) {
-      onBackToLanding()
-    } else {
-      if (window.location.pathname !== '/') {
-        window.history.pushState(null, '', '/')
-      }
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    }
-  }
   const [portal, setPortal] = useState<'user'|'creator'>('user')
   const [displayName, setDisplayName] = useState('')
   const [emailInvalid, setEmailInvalid] = useState(false)
@@ -317,13 +307,13 @@ export function AuthPage({ onAuthenticated, initialMode = 'login', linkNotice, o
 
       <section className="relative w-full max-w-lg overflow-hidden rounded-[26px] border border-white/75 bg-panel shadow-[0_30px_90px_rgba(23,33,29,0.14)] sm:rounded-[34px]">
         <div className="p-5 sm:p-9">
-          <div className="mb-5 flex items-center justify-between">
+          {onBackToLanding && <div className="mb-5 flex items-center justify-between">
             <button
               type="button"
-              onClick={handleBackToLanding}
+              onClick={onBackToLanding}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink/65 transition hover:text-[#6E4BF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] rounded py-1"
             >{t('← Quay lại trang giới thiệu')}</button>
-          </div>
+          </div>}
 
           <div className="mb-8 flex items-center gap-3">
             <BrandLogo markClassName="size-11 !bg-[#111114] [&_polygon]:!fill-white" wordmarkClassName="text-lg [&_.align-super]:!text-ink" />

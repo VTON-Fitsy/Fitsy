@@ -2,11 +2,27 @@ import assert from 'node:assert/strict'
 
 const fitsWidth = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
 
+/** Công tắc "Trang giới thiệu" mặc định tắt: bật riêng cho trình duyệt thử để landing vẫn được kiểm. */
+const enableLanding = context => context.route('**/api/config', async route => {
+  const response = await route.fetch()
+  const config = await response.json()
+  await route.fulfill({ response, json: { ...config, features: { ...config.features, landing: true } } })
+})
+
 /** Trang landing: chọn bộ, phối theo nhiệt độ, đổi ngôn ngữ vi/en, giao diện tối, không tràn ngang. */
 export async function landingBrowserSmoke(browser, base) {
+  const guest = await browser.newContext()
+  try {
+    const page = await guest.newPage()
+    await page.goto(base, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('tab', { name: 'Đăng nhập' }).waitFor()
+    assert.equal(await page.locator('.fitsy-landing').count(), 0, 'The landing page must stay hidden while its switch is off.')
+  } finally { await guest.close() }
+
   // Giảm chuyển động: mọi phần đứng yên ở trạng thái cuối, không phụ thuộc vị trí cuộn trang.
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce' })
   try {
+    await enableLanding(context)
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -53,6 +69,7 @@ export async function landingBrowserSmoke(browser, base) {
 
   const touch = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' })
   try {
+    await enableLanding(touch)
     const page = await touch.newPage()
     await page.goto(base, { waitUntil: 'domcontentloaded' })
     await page.getByRole('heading', { name: 'Fitsy, phòng thử đồ ảo' }).waitFor()

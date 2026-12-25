@@ -15,7 +15,7 @@ type HeaderProps = {
   isLoggingOut: boolean
   onLogout: () => void
   avatarUrl?: string | null
-  onGoToLanding?: () => void
+  onHome: () => void
 }
 
 type NavigationItem = {
@@ -44,7 +44,7 @@ export function Header({
   isLoggingOut,
   onLogout,
   avatarUrl,
-  onGoToLanding,
+  onHome,
 }: HeaderProps) {
   // Mục của tính năng đang tắt (trang admin → Tính năng) không hiện trên menu.
   const navigationItems = allNavigationItems.filter((item) => viewAvailable(item.view))
@@ -238,13 +238,7 @@ export function Header({
         <div className="flex items-center justify-start gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={(event) => {
-              if (onGoToLanding) {
-                onGoToLanding()
-              } else {
-                openView(event as unknown as MouseEvent<HTMLAnchorElement>, 'feed', 0)
-              }
-            }}
+            onClick={onHome}
             className="btn-mobile-glass group relative inline-flex h-11 items-center gap-3 rounded-full border border-black/15 bg-white/40 p-1.5 pr-5 text-ink shadow-[0_6px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:border-black/25 hover:bg-white/65 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
             title={tx('Quay lại trang chủ Fitsy')}
           >

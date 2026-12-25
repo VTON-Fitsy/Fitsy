@@ -17,6 +17,7 @@ describe('FeatureFlagService', () => {
     expect(await flags.isEnabled('try_on')).toBe(true)
     expect(await flags.isEnabled('lookbook')).toBe(false)
     expect(await flags.isEnabled('follow')).toBe(false)
+    expect(await flags.isEnabled('landing')).toBe(false)
   })
 
   it('admin đổi thì đọc ngay giá trị mới và trả giá trị trước đó', async () => {

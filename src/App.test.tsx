@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetFeatureFlags, setFeatureFlags } from './lib/features'
 import { authApi } from './services/auth-api'
 import App from './App'
 
@@ -22,7 +23,9 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     vi.mocked(authApi.me).mockResolvedValue(null)
     vi.mocked(authApi.providers).mockResolvedValue({ google: false })
     window.history.replaceState(null, '', '/')
+    setFeatureFlags({ landing: true })
   })
+  afterEach(resetFeatureFlags)
 
   it('renders LandingPage by default when user is not authenticated', async () => {
     render(<App />)
@@ -153,5 +156,24 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Vào phòng thử' })[0])
     expect(window.location.pathname).toBe('/phong-thu')
+  })
+
+  it('sends guests to the sign-in form when the landing page is switched off', async () => {
+    setFeatureFlags({ landing: false })
+    render(<App />)
+    expect(await screen.findByRole('tab', { name: 'Đăng nhập' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('button', { name: '← Quay lại trang giới thiệu' })).not.toBeInTheDocument()
+  })
+
+  it('opens the feed from the home button when the landing page is switched off', async () => {
+    setFeatureFlags({ landing: false })
+    vi.mocked(authApi.me).mockResolvedValue({ id: 'u1', email: 'a@example.com', displayName: 'An', role: 'user', status: 'active', createdAt: '2026-01-01' })
+    // Tải lại từ một landing mở trước khi admin tắt.
+    window.history.replaceState({ fitsyLanding: true }, '', '/')
+    render(<App />)
+    const home = (await screen.findAllByRole('button', { name: /trang chủ/i }))[0]
+    expect(window.location.pathname).toBe('/phong-thu')
+    fireEvent.click(home)
+    expect(window.location.pathname).toBe('/bang-tin')
   })
 })
