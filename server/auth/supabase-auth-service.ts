@@ -1,7 +1,10 @@
+import { createHash } from 'node:crypto'
 import { createClient, isAuthRetryableFetchError, type User } from '@supabase/supabase-js'
-import type { AuthBackend, AuthResult, EmailCodeInput, MailLanguage, OAuthProvider } from './auth-backend.js'
+import type { AuthBackend, AuthResult, EmailCodeInput, EmailCodeResult, MailLanguage, OAuthProvider } from './auth-backend.js'
 import { AuthError } from './auth-service.js'
 import type { PublicUser } from './auth-store.js'
+import { FailedAttempts } from './failed-attempts.js'
+import { newPasswordProblem, PASSWORD_CHARACTERS_MESSAGE } from './password-rules.js'
 import type { UserRole } from '../admin/types.js'
 
 /**
@@ -22,6 +25,18 @@ const displayNameFromMetadata = (metadata: Record<string, unknown> | undefined, 
 /** Thời gian tối đa từ lần đăng nhập Google gần nhất tới lúc xoá tài khoản (T4). */
 const REAUTH_WINDOW_MS = 10 * 60 * 1000
 export const REAUTH_REQUIRED_MESSAGE = 'Hãy đăng nhập lại bằng Google rồi xoá tài khoản trong vòng 10 phút.'
+const RECOVERY_WINDOW_MS = 60 * 60 * 1000
+/** Cách đăng nhập (claim `amr`) chứng minh người dùng vừa mở được hộp thư của tài khoản. */
+const MAILBOX_METHODS = ['otp', 'recovery', 'magiclink']
+
+/** `timestamp` trong `amr` tính bằng giây. */
+const signedInRecently = (claims: Record<string, unknown> | undefined, methods: readonly string[], windowMs: number): boolean =>
+  Array.isArray(claims?.amr) && (claims.amr as unknown[]).some(entry => {
+    if (!entry || typeof entry !== 'object') return false
+    const { method, timestamp } = entry as { method?: unknown; timestamp?: unknown }
+    return typeof method === 'string' && methods.includes(method)
+      && typeof timestamp === 'number' && Date.now() - timestamp * 1000 <= windowMs
+  })
 
 /** Accounts created through Google have no password until they set one. */
 const hasPasswordFrom = (appMetadata: Record<string, unknown> | undefined): boolean | undefined => {
@@ -76,10 +91,16 @@ const validate = (email: string, displayName: string, password: string): void =>
   }
 }
 
+const isSamePassword = (code: string | undefined, message: string) => code === 'same_password' || /different from the old/i.test(message)
+
+const UNSUPPORTED_MFA = 'insufficient_aal'
+const UNSUPPORTED_MFA_MESSAGE = 'Tài khoản này đang bật xác thực hai lớp mà Fitsy không hỗ trợ, nên chưa đổi được thông tin đăng nhập. Hãy liên hệ fitsy.support@gmail.com để được giúp.'
+
 /** Lý do Supabase từ chối mật khẩu mới, hoặc null nếu lỗi không phải do mật khẩu. */
 const rejectedPasswordMessage = (code: string | undefined, message: string): string | null => {
-  if (code === 'same_password' || /different from the old/i.test(message)) return 'Mật khẩu mới phải khác mật khẩu hiện tại.'
-  if (/at least one character of each/i.test(message)) return 'Mật khẩu cần có đủ chữ thường, chữ hoa, số và ký tự đặc biệt.'
+  if (code === UNSUPPORTED_MFA) return UNSUPPORTED_MFA_MESSAGE
+  if (isSamePassword(code, message)) return 'Mật khẩu mới phải khác mật khẩu hiện tại.'
+  if (/at least one character of each/i.test(message)) return PASSWORD_CHARACTERS_MESSAGE
   if (code === 'weak_password' || /weak|pwned|leaked/i.test(message)) return 'Mật khẩu quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.'
   return null
 }
@@ -88,6 +109,17 @@ const EMAIL_CONFIRMATION_REQUIRED = 'email_confirmation_required'
 const AUTH_REQUEST_TIMEOUT_MS = 10_000
 const TOKEN_CACHE_TTL_MS = 60_000
 const TOKEN_CACHE_MAX_ENTRIES = 5_000
+
+/** Rộng tay: Supabase đang dùng cả mã ngắn 12–22 ký tự lẫn mã dài kiểu mới. */
+const REFRESH_TOKEN_FORMAT = /^[\w.~+/=-]{8,512}$/
+const REJECTED_REFRESH_TTL_MS = 5 * 60_000
+const REJECTED_REFRESH_MAX_ENTRIES = 5_000
+const FAILED_REFRESH_PER_ADDRESS = 30
+const FAILED_REFRESH_WINDOW_MS = 5 * 60_000
+
+/** Supabase quá tải, lỗi hoặc không tới được: chưa biết thông tin đăng nhập đúng hay sai. */
+const isTemporaryAuthError = (error: { status?: number }) => !error.status || error.status === 429 || error.status >= 500
+const authBusy = () => new AuthError(503, 'Dịch vụ tài khoản đang bận. Vui lòng thử lại sau ít phút.', 'auth_unavailable')
 
 export class SupabaseAuthService implements AuthBackend {
   // Stateless calls only (token verification, sending emails). Anything that
@@ -102,6 +134,11 @@ export class SupabaseAuthService implements AuthBackend {
   // (or, on projects with a legacy HS256 secret, call Supabase for) the same token
   // on every request. Entries never outlive the token's own expiry.
   private readonly verifiedTokens = new Map<string, { user: PublicUser; expiresAt: number }>()
+  /** Mã làm mới (đã băm) Supabase vừa từ chối, kèm thời điểm được hỏi lại. */
+  private readonly rejectedRefreshes = new Map<string, number>()
+  private readonly pendingRefreshes = new Map<string, Promise<AuthResult | null>>()
+  // Supabase giới hạn lượt gọi theo địa chỉ của máy chủ này, nên một người gửi cookie giả có thể dùng hết phần của mọi người.
+  private readonly failedRefreshes = new FailedAttempts(FAILED_REFRESH_PER_ADDRESS, FAILED_REFRESH_WINDOW_MS)
 
   constructor(
     private readonly url: string,
@@ -136,7 +173,7 @@ export class SupabaseAuthService implements AuthBackend {
    * Updates the signed-in user through the Auth REST API. `auth.updateUser()` cannot
    * be used here: it needs a session stored in the client, which a server never has.
    */
-  private async updateAuthUser(token: string, attributes: Record<string, unknown>): Promise<{ user: User | null; code: string; message: string }> {
+  private async updateAuthUser(token: string, attributes: Record<string, unknown>): Promise<{ user: User | null; status: number; code: string; message: string }> {
     let response: Response
     try {
       response = await this.fetch(`${this.url.replace(/\/+$/, '')}/auth/v1/user`, {
@@ -151,11 +188,12 @@ export class SupabaseAuthService implements AuthBackend {
     if (!response.ok || !body || typeof body.id !== 'string') {
       return {
         user: null,
+        status: response.status,
         code: String(body?.error_code ?? body?.code ?? response.status),
         message: String(body?.msg ?? body?.message ?? body?.error_description ?? ''),
       }
     }
-    return { user: body as unknown as User, code: '', message: '' }
+    return { user: body as unknown as User, status: response.status, code: '', message: '' }
   }
 
   async register(input: { email: string; displayName: string; password: string; legacyClaimToken?: string; language?: MailLanguage }): Promise<AuthResult> {
@@ -199,6 +237,7 @@ export class SupabaseAuthService implements AuthBackend {
       password,
     })
     if (error) {
+      if (isTemporaryAuthError(error)) throw authBusy()
       const unconfirmed = error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message)
       throw new AuthError(
         unconfirmed ? 403 : 401,
@@ -227,13 +266,17 @@ export class SupabaseAuthService implements AuthBackend {
       status: error.status,
       message: error.message,
     })
-    const rateLimited = error.status === 429 || /rate limit|too many/i.test(error.message)
-    throw new AuthError(
-      rateLimited ? 429 : 502,
-      rateLimited
-        ? 'Bạn vừa yêu cầu gửi email. Vui lòng đợi khoảng một phút rồi thử lại.'
-        : 'Chưa thể gửi lại email xác minh. Vui lòng thử lại sau.',
-    )
+    this.throwIfUnreachable(error)
+  }
+
+  /**
+   * Supabase chỉ báo lỗi gửi (quá nhanh, SMTP hỏng trả 500) khi email có tài khoản: trả lỗi riêng là để lộ
+   * email đã đăng ký. Chỉ báo khi không tới được dịch vụ.
+   */
+  private throwIfUnreachable(error: { status?: number }): void {
+    if (isAuthRetryableFetchError(error) && error.status !== 500) {
+      throw new AuthError(502, 'Dịch vụ tài khoản đang gặp sự cố. Vui lòng thử lại sau.')
+    }
   }
 
   async requestPasswordReset(emailInput: string, language?: MailLanguage): Promise<void> {
@@ -246,11 +289,17 @@ export class SupabaseAuthService implements AuthBackend {
     const { error } = await this.client.auth.resetPasswordForEmail(email, { redirectTo })
     if (!error) return
     console.error('[auth.reset] Supabase could not send the reset email', { code: error.code, status: error.status, message: error.message })
-    if (isAuthRetryableFetchError(error)) throw new AuthError(502, 'Dịch vụ tài khoản đang gặp sự cố. Vui lòng thử lại sau.')
-    // Supabase chỉ báo lỗi gửi (quá nhanh, SMTP hỏng) khi email có tài khoản: trả lỗi riêng là để lộ email đã đăng ký.
+    this.throwIfUnreachable(error)
   }
 
-  async verifyEmailCode(input: EmailCodeInput): Promise<AuthResult | null> {
+  async verifyEmailCode(input: EmailCodeInput): Promise<EmailCodeResult> {
+    if (input.type === 'signup') {
+      if (!input.password) {
+        throw new AuthError(400, 'Hãy tải lại trang rồi nhập mật khẩu bạn muốn dùng để hoàn tất xác minh email.', 'password_required')
+      }
+      const problem = newPasswordProblem(input.password)
+      if (problem) throw new AuthError(400, problem, 'password_invalid')
+    }
     const type = input.type === 'signup' ? 'email' : input.type
     const { data, error } = await this.createAuthClient().auth.verifyOtp('tokenHash' in input
       ? { token_hash: input.tokenHash, type }
@@ -261,11 +310,29 @@ export class SupabaseAuthService implements AuthBackend {
       throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
     }
     if (!data.session) {
-      if (input.type === 'email_change') return null
+      if (input.type === 'email_change') return { status: 'pending' }
       throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
     }
     const { session } = data
-    return this.fromSession(data.user ?? session.user, session.access_token, session.refresh_token, session.expires_at)
+    const user = data.user ?? session.user
+    if (input.type === 'email_change') {
+      await this.logout(session.access_token)
+      return { status: 'email-changed', userId: user.id }
+    }
+    if (input.type === 'signup' && !await this.saveSignupPassword(session.access_token, input.password)) {
+      await this.logout(session.access_token)
+      throw new AuthError(502, 'Email đã được xác minh nhưng chưa lưu được mật khẩu. Hãy chọn Quên mật khẩu để đặt mật khẩu rồi đăng nhập.', 'password_not_saved')
+    }
+    return { status: 'session', session: this.fromSession(user, session.access_token, session.refresh_token, session.expires_at) }
+  }
+
+  private async saveSignupPassword(token: string, password: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const result = await this.updateAuthUser(token, { password }).catch(() => null)
+      if (result && (result.user || isSamePassword(result.code, result.message))) return true
+      console.error('[auth.signup] Could not store the password after verification', { code: result?.code, message: result?.message })
+    }
+    return false
   }
 
   async resetPassword(input: { accessToken: string; refreshToken: string; password: string }): Promise<AuthResult> {
@@ -282,12 +349,20 @@ export class SupabaseAuthService implements AuthBackend {
       access_token: input.accessToken,
       refresh_token: input.refreshToken,
     })
+    if (sessionError && isTemporaryAuthError(sessionError)) throw authBusy()
     if (sessionError || !sessionData.user || !sessionData.session) {
+      throw new AuthError(400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
+    }
+    const { data: verified, error: claimsError } = await this.client.auth.getClaims(sessionData.session.access_token)
+    if (claimsError && isTemporaryAuthError(claimsError)) throw authBusy()
+    if (!signedInRecently(verified?.claims, MAILBOX_METHODS, RECOVERY_WINDOW_MS)) {
       throw new AuthError(400, 'Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')
     }
 
     const { data, error } = await recoveryClient.auth.updateUser({ password: input.password })
     if (error || !data.user) {
+      if (error && isTemporaryAuthError(error)) throw authBusy()
+      if (error?.code === UNSUPPORTED_MFA) this.reportUnsupportedMfa(sessionData.user.id)
       throw new AuthError(400, (error && rejectedPasswordMessage(error.code, error.message)) ?? 'Không thể cập nhật mật khẩu. Hãy yêu cầu một liên kết mới.')
     }
     return this.fromSession(
@@ -309,6 +384,7 @@ export class SupabaseAuthService implements AuthBackend {
     // getClaims verifies signature/issuer/expiry and caches Supabase JWKS locally for
     // asymmetric projects, avoiding a remote Auth request for every API/image request.
     const { data, error } = await this.client.auth.getClaims(token)
+    if (error && (isAuthRetryableFetchError(error) || error.status === 429)) throw authBusy()
     if (error || !data?.claims) return null
     const user = toPublicUserFromClaims(data.claims)
     if (!user) return null
@@ -323,12 +399,43 @@ export class SupabaseAuthService implements AuthBackend {
     return user
   }
 
-  async refresh(refreshToken: string | null): Promise<AuthResult | null> {
-    if (!refreshToken) return null
-    // Never the shared client: see the note on `client`.
-    const { data, error } = await this.createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
-    if (error || !data.user || !data.session) return null
-    return this.fromSession(data.user, data.session.access_token, data.session.refresh_token, data.session.expires_at)
+  async refresh(refreshToken: string | null, clientAddress = 'unknown'): Promise<AuthResult | null> {
+    if (!refreshToken || !REFRESH_TOKEN_FORMAT.test(refreshToken)) return null
+    const key = createHash('sha256').update(refreshToken).digest('base64url')
+    const rejectedUntil = this.rejectedRefreshes.get(key)
+    if (rejectedUntil !== undefined) {
+      if (rejectedUntil > Date.now()) return null
+      this.rejectedRefreshes.delete(key)
+    }
+    // Trang tải nhiều ảnh cùng lúc gửi cùng một mã: chỉ đổi một lần.
+    const pending = this.pendingRefreshes.get(key)
+    if (pending) return pending
+    if (!this.failedRefreshes.reserve(clientAddress)) {
+      throw new AuthError(429, 'Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.', 'rate_limit_exceeded')
+    }
+    const request = this.requestRefresh(refreshToken, key, clientAddress).finally(() => this.pendingRefreshes.delete(key))
+    this.pendingRefreshes.set(key, request)
+    return request
+  }
+
+  private async requestRefresh(refreshToken: string, key: string, clientAddress: string): Promise<AuthResult | null> {
+    let rejected = false
+    try {
+      // Never the shared client: see the note on `client`.
+      const { data, error } = await this.createAuthClient().auth.refreshSession({ refresh_token: refreshToken })
+      if (error && isTemporaryAuthError(error)) throw authBusy()
+      if (error || !data.user || !data.session) {
+        rejected = true
+        if (this.rejectedRefreshes.size >= REJECTED_REFRESH_MAX_ENTRIES) {
+          this.rejectedRefreshes.delete(this.rejectedRefreshes.keys().next().value as string)
+        }
+        this.rejectedRefreshes.set(key, Date.now() + REJECTED_REFRESH_TTL_MS)
+        return null
+      }
+      return this.fromSession(data.user, data.session.access_token, data.session.refresh_token, data.session.expires_at)
+    } finally {
+      if (!rejected) this.failedRefreshes.release(clientAddress)
+    }
   }
 
   async logout(token: string | null, options: { everywhere?: boolean } = {}): Promise<void> {
@@ -337,14 +444,19 @@ export class SupabaseAuthService implements AuthBackend {
     this.verifiedTokens.delete(token)
     if (owner && options.everywhere) for (const [cachedToken, entry] of this.verifiedTokens) if (entry.user.id === owner) this.verifiedTokens.delete(cachedToken)
     // Revoke this session's refresh token at Supabase so a copied cookie cannot be
-    // used after sign-out. Best effort: the caller clears the cookies either way.
+    // used after sign-out. Best effort for one device: the caller clears the cookies either way.
+    let revoked = false
     try {
-      await this.fetch(`${this.url.replace(/\/+$/, '')}/auth/v1/logout?scope=${options.everywhere ? 'global' : 'local'}`, {
+      const response = await this.fetch(`${this.url.replace(/\/+$/, '')}/auth/v1/logout?scope=${options.everywhere ? 'global' : 'local'}`, {
         method: 'POST',
         headers: { apikey: this.publishableKey, Authorization: `Bearer ${token}` },
       })
+      revoked = response.ok
     } catch {
       // Supabase unreachable: the access token still expires on its own schedule.
+    }
+    if (options.everywhere && !revoked) {
+      throw new AuthError(502, 'Chưa đăng xuất được khỏi mọi thiết bị. Vui lòng thử lại.')
     }
   }
 
@@ -379,11 +491,22 @@ export class SupabaseAuthService implements AuthBackend {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail) || newEmail.length > 254) {
       throw new AuthError(400, 'Email không hợp lệ.')
     }
-    await this.verifyCurrentPassword(userId, input.password, token, 'Mật khẩu xác nhận không đúng.')
+    const current = await this.verifyCurrentPassword(userId, input.password, token, 'Mật khẩu xác nhận không đúng.')
     const result = await this.updateAuthUser(token!, { email: newEmail, ...(input.language ? { data: { lang: input.language } } : {}) })
     if (!result.user || result.user.id !== userId) {
-      const duplicate = result.code === 'email_exists' || /already|registered|exists/i.test(result.message)
-      throw new AuthError(duplicate ? 409 : 400, duplicate ? 'Email này đã được sử dụng.' : 'Không thể đổi email. Vui lòng thử lại sau.')
+      // Trả lời như khi đã gửi thư, để không lộ email nào đang có tài khoản.
+      if (result.code === 'email_exists' || /already|registered|exists/i.test(result.message)) return toPublicUser(current)
+      if (result.code === UNSUPPORTED_MFA) {
+        this.reportUnsupportedMfa(userId)
+        throw new AuthError(400, UNSUPPORTED_MFA_MESSAGE)
+      }
+      // Lỗi gửi thư (quá nhanh, SMTP hỏng trả 500) chỉ có khi email mới còn trống.
+      if (result.code === 'over_email_send_rate_limit' || result.status === 500) {
+        console.error('[auth.change-email] Supabase could not send the confirmation email', { code: result.code, status: result.status, message: result.message })
+        return toPublicUser(current)
+      }
+      if (isTemporaryAuthError(result)) throw authBusy()
+      throw new AuthError(400, 'Không thể đổi email. Vui lòng thử lại sau.')
     }
     this.verifiedTokens.delete(token!)
     return toPublicUser(result.user)
@@ -394,8 +517,14 @@ export class SupabaseAuthService implements AuthBackend {
       throw new AuthError(400, 'Mật khẩu mới phải từ 8 đến 128 ký tự.')
     }
     await this.verifyCurrentPassword(userId, input.currentPassword, token, 'Mật khẩu hiện tại không đúng.')
-    const result = await this.updateAuthUser(token!, { password: input.newPassword, ...(input.language ? { data: { lang: input.language } } : {}) })
+    const result = await this.updateAuthUser(token!, {
+      password: input.newPassword,
+      current_password: input.currentPassword,
+      ...(input.language ? { data: { lang: input.language } } : {}),
+    })
     if (!result.user || result.user.id !== userId) {
+      if (result.code === UNSUPPORTED_MFA) this.reportUnsupportedMfa(userId)
+      if (result.code === 'reauthentication_needed') throw new AuthError(400, 'Hãy đăng xuất, đăng nhập lại rồi đổi mật khẩu.')
       throw new AuthError(400, rejectedPasswordMessage(result.code, result.message) ?? 'Không thể đổi mật khẩu. Vui lòng thử lại sau.')
     }
   }
@@ -403,17 +532,17 @@ export class SupabaseAuthService implements AuthBackend {
   async confirmIdentity(userId: string, input: { password: string }, token?: string | null): Promise<void> {
     if (!token) throw new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.')
     const { data, error } = await this.client.auth.getUser(token)
+    if (error && isTemporaryAuthError(error)) throw authBusy()
     if (error || !data.user || data.user.id !== userId) throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.')
     if (hasPasswordFrom(data.user.app_metadata) !== false) {
       if (!input.password) throw new AuthError(400, 'Hãy nhập mật khẩu để xác nhận.')
       await this.verifyCurrentPassword(userId, input.password, token, 'Mật khẩu không đúng.')
       return
     }
-    // Tài khoản chỉ có Google: không có mật khẩu để hỏi, nên yêu cầu lần đăng nhập gần nhất (claim amr) còn mới.
-    const claims = (await this.client.auth.getClaims(token)).data?.claims as Record<string, unknown> | undefined
-    const amr = Array.isArray(claims?.amr) ? claims.amr as Array<{ timestamp?: unknown }> : []
-    const lastSignIn = Math.max(0, ...amr.map(entry => typeof entry?.timestamp === 'number' ? entry.timestamp * 1000 : 0))
-    if (Date.now() - lastSignIn > REAUTH_WINDOW_MS) throw new AuthError(403, REAUTH_REQUIRED_MESSAGE)
+    // Tài khoản chỉ có Google: không có mật khẩu để hỏi, nên yêu cầu vừa đăng nhập bằng chính Google.
+    const { data: verified, error: claimsError } = await this.client.auth.getClaims(token)
+    if (claimsError && isTemporaryAuthError(claimsError)) throw authBusy()
+    if (!signedInRecently(verified?.claims, ['oauth'], REAUTH_WINDOW_MS)) throw new AuthError(403, REAUTH_REQUIRED_MESSAGE)
   }
 
   async deleteAccount(userId: string, token?: string | null): Promise<void> {
@@ -460,6 +589,11 @@ export class SupabaseAuthService implements AuthBackend {
     return this.fromSession(body.user, body.access_token, body.refresh_token, expiresAt)
   }
 
+  /** Fitsy không có xác thực hai lớp, nên tài khoản gặp lỗi này có thể đã bị người khác gắn thêm thiết bị. */
+  private reportUnsupportedMfa(userId: string): void {
+    console.error('[auth.mfa] Account has an authenticator Fitsy does not support', { userId })
+  }
+
   private fromSession(
     user: User,
     accessToken: string,
@@ -479,17 +613,20 @@ export class SupabaseAuthService implements AuthBackend {
     password: string,
     token: string | null | undefined,
     errorMessage: string,
-  ): Promise<void> {
+  ): Promise<User> {
     if (!token) throw new AuthError(401, 'Vui lòng đăng nhập để tiếp tục.')
     const { data, error } = await this.client.auth.getUser(token)
+    if (error && isTemporaryAuthError(error)) throw authBusy()
     const email = data.user?.email
     if (error || !email || data.user?.id !== userId) {
       throw new AuthError(401, 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn.')
     }
     const verificationClient = this.createAuthClient()
     const verified = await verificationClient.auth.signInWithPassword({ email, password })
+    if (verified.error && isTemporaryAuthError(verified.error)) throw authBusy()
     if (verified.error || !verified.data.user || verified.data.user.id !== userId) {
       throw new AuthError(400, errorMessage)
     }
+    return data.user
   }
 }

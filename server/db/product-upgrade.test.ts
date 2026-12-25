@@ -38,6 +38,10 @@ it('upgrades a product database in place, preserves an existing account and refu
       '041_review_indexes.sql',
       '042_recommendation_impressions.sql',
       '043_function_execute_defaults.sql',
+      '044_extraction_reservations.sql',
+      '045_social_privacy.sql',
+      '046_deleted_account_credits.sql',
+      '047_drop_social_state.sql',
     ])
     for (const migration of migrations.filter(m => m.name < '016')) await db.pool.query(migration.sql)
     const id = '22442244-2244-4244-8244-224422442244'
@@ -47,6 +51,18 @@ it('upgrades a product database in place, preserves an existing account and refu
     for (const migration of appended) await db.pool.query(migration.sql)
     await verifyReleaseSchema(db.pool)
     expect((await db.pool.query('SELECT display_name FROM public.profiles WHERE id=$1', [id])).rows[0]?.display_name).toBe('Existing Fitsy user')
+
+    const hasLegacySocial = async () => (await db.pool.query("SELECT to_regclass('public.social_state') IS NOT NULL AS kept")).rows[0]?.kept
+    expect(await hasLegacySocial()).toBe(false)
+    const dropLegacySocial = migrations.find(m => m.name === '047_drop_social_state.sql')!
+    await db.pool.query('create table public.social_state (id smallint primary key, data jsonb not null)')
+    await db.pool.query(`insert into public.social_state(id, data) values (1, '{"profiles":[{"id":"x"}],"friends":[]}')`)
+    await db.pool.query(dropLegacySocial.sql)
+    expect(await hasLegacySocial()).toBe(true)
+    await db.pool.query("insert into public.social_profiles(user_id, username, invite_code) values ($1, 'upgraded', 'upgrade-code')", [id])
+    await db.pool.query(dropLegacySocial.sql)
+    expect(await hasLegacySocial()).toBe(false)
+
     await db.pool.query('grant select on public.generation_requests to authenticated')
     await expect(verifyReleaseSchema(db.pool)).rejects.toThrow('privileges')
   } finally { await db.close() }

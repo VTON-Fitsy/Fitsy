@@ -32,7 +32,7 @@ describe('EditOutfitModal', () => {
     expect(dialog).toHaveTextContent('2 bình chọn của bạn đang dùng bộ đồ này sẽ bị xoá cùng các lượt chọn.')
     expect(onSave).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Vẫn lưu' }))
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith('outfit-1', { title: null, visibility: 'private', groupIds: [] }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('outfit-1', { title: null, visibility: 'private', visibilityChosen: true, groupIds: [] }))
   })
 
   it('saves without asking when no poll uses the outfit', async () => {
@@ -41,5 +41,14 @@ describe('EditOutfitModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('dialog', { name: 'Chuyển bộ đồ sang "Chỉ mình tôi"?' })).not.toBeInTheDocument()
+  })
+
+  it('marks an explicit choice even when it equals the current visibility', async () => {
+    const onSave = renderModal({ currentVisibility: 'private' })
+    const select = screen.getByLabelText('Ai được xem?')
+    fireEvent.change(select, { target: { value: 'friends' } })
+    fireEvent.change(select, { target: { value: 'private' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('outfit-1', { title: null, visibility: 'private', visibilityChosen: true, groupIds: [] }))
   })
 })

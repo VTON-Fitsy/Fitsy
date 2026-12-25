@@ -1,14 +1,16 @@
 import express from 'express'
 import type { AddressInfo } from 'node:net'
 import { expect, it } from 'vitest'
-import { generationIdempotency } from './generation-idempotency.js'
+import { claimGeneration, generationIdempotency } from './generation-idempotency.js'
 import { MemoryGenerationRequestStore } from '../services/generation-requests.js'
 
 it('accepts existing Fitsy clients and replays a returned key without running the provider twice', async () => {
   const app = express()
   app.use((req, _res, next) => { req.authUser = { id: 'existing-account' } as Express.Request['authUser']; next() })
   let calls = 0
-  app.post('/', generationIdempotency(new MemoryGenerationRequestStore(), true), (_req, res) => res.json({ calls: ++calls }))
+  app.post('/', generationIdempotency(new MemoryGenerationRequestStore(), true), async (_req, res) => {
+    if (await claimGeneration(res)) res.json({ calls: ++calls })
+  })
   const server = app.listen(0)
   const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
   try {

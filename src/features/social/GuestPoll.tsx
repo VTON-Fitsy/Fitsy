@@ -1,7 +1,7 @@
 import { reactions } from '../../../server/social/poll-reactions'
 import { useEffect, useState } from 'react'
 import { apiFetch } from '../../services/api-client'
-import { t } from '../../i18n'
+import { t, tServer } from '../../i18n'
 
 type View = { expired: boolean; choice: 'A'|'B'|null; reaction:keyof typeof reactions|null; reactions: Partial<Record<keyof typeof reactions,number>>; totals: {A:number;B:number}|null }
 
@@ -23,7 +23,7 @@ export function GuestPoll({slug}:{slug:string}) {
     setBusy(true);setError('')
     try {
       const r=await apiFetch(path+'/vote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({choice,reaction})})
-      if(!r.ok)throw new Error(t('Bình chọn chưa được ghi nhận. Hãy tải lại trang.'))
+      if(!r.ok)throw new Error(tServer((await r.json().catch(()=>({}))).message) ?? t('Bình chọn chưa được ghi nhận. Hãy tải lại trang.'))
       setPoll(await r.json())
     }catch(e){setError(e instanceof Error?e.message:t('Chưa ghi nhận được phiếu.'))}finally{setBusy(false)}
   }

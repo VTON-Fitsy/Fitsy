@@ -3,6 +3,7 @@ import type { KocFeedPost, KocRemixRef } from '../../server/koc/types'
 import { applyOutfitCustomizations, removeOutfitCustomization } from './outfit-customizations'
 import type { CreditStatus, GeneratedTryOnResult, SavedOutfit, TryOnAngle, TryOnResult } from '../types/fitting-room'
 import { apiFetch, shareInflight } from './api-client'
+import { accountHeaders } from './current-account'
 import { t, tServer } from '../i18n'
 import { waitForGenerationReceipt, type PendingGeneration } from '../shared/pending-generation'
 
@@ -222,9 +223,10 @@ export const tryOnApi = {
 
   /** Tải một ảnh bộ đồ lên trực tiếp (không gắn món trong tủ đồ). Máy chủ nén ảnh và lưu như bộ đồ thường. */
   async uploadOutfitPhoto(file: File): Promise<SavedOutfit> {
+    const headers = accountHeaders()
     const form = new FormData()
     form.append('photo', await shrinkPhoto(file))
-    const response = await apiFetch('/api/generations/outfit-photo', { method: 'POST', body: form })
+    const response = await apiFetch('/api/generations/outfit-photo', { method: 'POST', body: form, headers })
     if (!response.ok) throw new Error(await parseError(response))
     invalidateOutfits()
     return response.json() as Promise<SavedOutfit>

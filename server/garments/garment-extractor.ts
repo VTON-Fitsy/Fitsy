@@ -4,6 +4,7 @@ import { GARMENT_CATEGORIES, parseGarmentNames, type GarmentCategory, type Garme
 import { ALL_ATTRIBUTE_FIELDS, SUBTYPES_BY_CATEGORY, sanitizeGarmentAttributes, type AttributeField, type GarmentAttributes } from './garment-attributes.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, outfitItemsSemaphore, singleItemSemaphore } from '../providers/ai-concurrency.js'
+import type { SpendingCeiling } from '../providers/spending-ceiling.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
 import { sendWithVilaoSize, vilaoSizes } from '../providers/vilao-size.js'
 
@@ -63,6 +64,8 @@ export type GarmentExtractorOptions = {
   /** Model Vilao vẽ ảnh sản phẩm khi tách món từ ảnh outfit; thiếu thì đọc VILAO_OUTFIT_ITEM_IMAGE_MODEL, trống = FLUX. */
   vilaoOutfitItemImageModel?: string
   isMock?: boolean
+  /** Trần chi phí chung, tính từng lời gọi model khi tách đồ (không tính việc chấm thuộc tính). */
+  spendingCeiling?: SpendingCeiling
   fetchImpl?: typeof fetch
 }
 
@@ -74,6 +77,8 @@ export type ExtractTargetsOptions = {
   maxItems?: number
   /** Ngôn ngữ giao diện của người dùng: tên món được đặt bằng ngôn ngữ này (mặc định tiếng Việt). */
   language?: NameLanguage
+  /** Nhận các món đã lưu ảnh nhưng cả lượt tách bị huỷ, để nơi gọi xoá ảnh. */
+  onAbandoned?: (items: ExtractedGarment[]) => void
 }
 
 export type NameLanguage = 'vi' | 'en'
@@ -573,7 +578,10 @@ export class GarmentExtractorService {
       }
     }
     await Promise.all(Array.from({ length: Math.min(EXTRACT_CONCURRENCY, targets.length) }, worker))
-    if (fatalError !== null) throw fatalError
+    if (fatalError !== null) {
+      extractOptions?.onAbandoned?.(outcomes.flatMap((outcome) => outcome?.generated ? [outcome.generated] : []))
+      throw fatalError
+    }
 
     const results: ExtractedGarment[] = []
     const failed: FailedExtraction[] = []
@@ -756,6 +764,8 @@ Return strictly one JSON object and nothing else:
 }`
 
     const userPrompt = `Find and locate up to ${limit} distinct clothing items, shoe pairs and fashion accessories in this photo, most prominent first, following the rules. The user opened the "${defaultCategory}" section; use that only to decide which item to list first when several are equally prominent, never to change an item's category or to add an item that is not there. If there is no real clothing or accessory for people, return {"items": []}.`
+
+    await this.options.spendingCeiling?.()
 
     try {
       const res = await this.fetchImpl(useVilao ? VILAO_CHAT_API_URL : OPENROUTER_CHAT_API_URL, {
@@ -1013,6 +1023,8 @@ Return strictly one JSON object and nothing else:
         signal: AbortSignal.timeout(120_000),
       })
     }
+
+    await this.options.spendingCeiling?.()
 
     // Lỗi tạm thời (429, 5xx, quá giờ, rớt mạng) thử lại một lần; lỗi 4xx khác (vd. 403 bị
     // kiểm duyệt chặn) thử lại cũng vô ích nên dừng ngay.

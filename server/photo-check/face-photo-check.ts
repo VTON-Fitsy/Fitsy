@@ -18,6 +18,8 @@ const VIEWS = [{ scale: 1, flop: false }, { scale: 0.75, flop: false }, { scale:
 const IDLE_MS = 5 * 60_000
 /** CPU của gói miễn phí rất yếu: lần đầu phải nạp WASM nên chờ rộng tay. */
 const TIMEOUT_MS = 30_000
+/** Tính cả ảnh đang kiểm tra. Đầy thì bỏ qua: đây chỉ là cảnh báo, không đáng giữ thêm ảnh trong RAM. */
+const MAX_PENDING_CHECKS = 5
 
 type Reply = { id: number; faces?: DetectedFace[]; error?: string }
 
@@ -29,11 +31,24 @@ export class FacePhotoCheck implements PhotoCheck {
   private worker: Worker | null = null
   private idleTimer: NodeJS.Timeout | undefined
   private nextId = 0
+  private pending = 0
+  private lastCheck: Promise<unknown> = Promise.resolve()
   private readonly waiting = new Map<number, { done: (faces: DetectedFace[]) => void; fail: (error: Error) => void }>()
 
   constructor(private readonly maxMemoryMb = 340) {}
 
   async check(image: Buffer): Promise<PhotoIssue | null> {
+    if (this.pending >= MAX_PENDING_CHECKS) {
+      console.info('[photo-check] Bỏ qua: đang có quá nhiều ảnh chờ kiểm tra')
+      return null
+    }
+    this.pending += 1
+    const task = this.lastCheck.then(() => this.inspect(image)).finally(() => { this.pending -= 1 })
+    this.lastCheck = task.catch(() => undefined)
+    return task
+  }
+
+  private async inspect(image: Buffer): Promise<PhotoIssue | null> {
     const usedMb = await usedMemoryMb()
     if (usedMb > this.maxMemoryMb) {
       console.info(`[photo-check] Bỏ qua: đang dùng ${usedMb} MB RAM, vượt ngưỡng ${this.maxMemoryMb} MB`)

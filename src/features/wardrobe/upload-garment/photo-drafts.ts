@@ -83,3 +83,14 @@ export async function writeDraft<T extends object>(key: string, value: T | null)
   if (value) await draftTransaction(store => store.put({ ...value, expiresAt: Date.now() + wardrobePhotoDraftLifetime }, key))
   else await draftTransaction(store => store.delete(key))
 }
+
+/** Xoá bản nháp của một tài khoản; bỏ trống `userId` thì xoá của mọi tài khoản đã dùng trình duyệt này. */
+export async function clearDrafts(userId?: string): Promise<void> {
+  // Khoá có dạng JSON.stringify([userId, form]).
+  const prefix = userId && JSON.stringify([userId]).slice(0, -1) + ','
+  await draftTransaction(store => prefix ? store.delete(IDBKeyRange.bound(prefix, prefix + '\uffff')) : store.clear())
+    .catch(() => undefined)
+}
+
+/** Mọi giao dịch đều dọn bản hết hạn; gọi lúc mở app để không phải chờ người dùng mở lại form. */
+export const purgeExpiredDrafts = (): Promise<void> => draftTransaction(store => store.count()).then(() => undefined, () => undefined)

@@ -4,7 +4,7 @@ import type { PoolClient } from 'pg'
 import { AuthError } from '../auth/auth-service.js'
 import { withTransaction, type PostgresPool } from '../storage/postgres.js'
 import type { SavedOutfitRecord } from '../user-data/saved-outfit.js'
-import type { CreatorPostPublication, ModerationReport, ReportedContent, SocialRelations, SocialService } from './social-service.js'
+import type { CreatorPostPublication, ModerationReport, ReportedContent, ReportTakeDown, SocialRelations, SocialService } from './social-service.js'
 import { parseReportSubject } from './report-subject.js'
 import { isReviewNotification, reviewNotificationText } from './review-notifications.js'
 import type { OutfitPolicy, PollAudience, SharedOutfit, SocialPerson, SocialPoll, SocialProfile, SocialProfileView, SocialSnapshot, SocialPost, SocialVisibility, ReviewNotificationKind, SocialNotification } from './types.js'
@@ -12,6 +12,12 @@ import { prepareSocialSearch, socialSearchScore } from './search.js'
 import { canViewProfile, DEFAULT_PROFILE_VISIBILITY, parsePollHours, parseProfileVisibility, pollAudienceOf, resolvePollAudience } from './poll-audience.js'
 import { KOC_DENIED, KOC_NOT_FRIENDABLE, kocBlocked } from './koc-policy.js'
 import { CREATE_ACTIONS, readClientId } from './client-id.js'
+import { SOCIAL_ACTIONS } from './actions.js'
+import { UserQueue } from './user-queue.js'
+import {
+  BUSY_MESSAGE, DAILY_POLL_LIMIT_MESSAGE, GROUP_LIMIT_MESSAGE, GROUP_MEMBER_LIMIT_MESSAGE, MAX_DAILY_POLLS_PER_OWNER, MAX_GROUP_MEMBERS, MAX_GROUPS_PER_OWNER, MAX_OPEN_POLLS_PER_OWNER,
+  MAX_WAITING_ACTIONS, OPEN_POLL_LIMIT_MESSAGE, POLL_LINK_RETENTION_MS,
+} from './limits.js'
 
 /*
  * Social graph on normalized PostgreSQL tables (migration 009).
@@ -25,7 +31,8 @@ import { CREATE_ACTIONS, readClientId } from './client-id.js'
 
 type Profile = Omit<SocialProfile, 'name'>
 type RequestRow = { sharePast15d?: boolean; id: string; from: string; to: string; createdAt: number }
-type Group = { id: string; ownerId: string; name: string; members: string[] }
+/** `joinedAt`: lần vào nhóm hiện tại của từng thành viên (epoch ms). */
+type Group = { id: string; ownerId: string; name: string; members: string[]; joinedAt: Record<string, number> }
 type Poll = { id: string; ownerId: string; title: string; outfitIds: string[]; imageOptions?: { id: string; imageUrl: string }[]; visibility?: SocialVisibility; audience?: PollAudience; groupIds?: string[]; recipients: string[]; votes: Record<string, string>; createdAt: number; expiresAt: number; closed: boolean; winnerId: string | null; notified: boolean }
 type Post = { id: string; ownerId: string; caption: string; imageUrls: string[]; visibility: SocialVisibility; groupIds: string[]; createdAt: number; hidden?: boolean }
 type Notice = { id: string; userId: string; actor: string; kind: 'request' | 'poll' | 'result' | ReviewNotificationKind; targetId: string; read: boolean; createdAt: number }
@@ -34,7 +41,7 @@ type State = { history: FriendHistory; profiles: Profile[]; friends: [string, st
 type DbOutfit = SavedOutfitRecord & { ownerId: string }
 /** Bài KOC được ghi nguồn cảm hứng (chỉ bài đang đăng) và các cặp chặn giữa KOC đó với người xem / chủ bộ đồ. */
 type Inspirations = { posts: Map<string, { kocId: string; name: string; username: string }>; blocks: Set<string> }
-type Context = { users: { id: string; name: string; role: string }[]; outfits: DbOutfit[]; followerCounts: Map<string, number>; inspirations?: Inspirations }
+type Context = { users: { id: string; name: string; role: string; suspended: boolean }[]; outfits: DbOutfit[]; followerCounts: Map<string, number>; inspirations?: Inspirations }
 type Db = PostgresPool | PoolClient
 type Loaded = { state: State; context: Context }
 type LoadMode = 'full' | 'notifications' | 'media' | 'action' | 'profile'
@@ -46,6 +53,9 @@ const POLL_LOAD_LIMIT = 200
 const POST_LOAD_LIMIT = 300
 const NOTICE_LOAD_LIMIT = 200
 const CREATOR_LIMIT = 100
+const GROUP_LOAD_LIMIT = 500
+const LOCK_TIMEOUT = '3s'
+const STATEMENT_TIMEOUT = '10s'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const fail = (message: string, code = 400): never => { throw new AuthError(code, message) }
@@ -61,6 +71,8 @@ const urlsForKey = (key: string): string[] => [...new Set([`/uploads/${key}`, `/
 const pairKey = (a: string, b: string) => a < b ? `${a}|${b}` : `${b}|${a}`
 const uniq = (values: Iterable<string>): string[] => [...new Set(values)]
 const isUniqueViolation = (error: unknown) => typeof error === 'object' && error !== null && (error as { code?: string }).code === '23505'
+/** 55P03: quá lock_timeout; 57014: quá statement_timeout. */
+const isTimeout = (error: unknown) => ['55P03', '57014'].includes((error as { code?: string } | null)?.code ?? '')
 const freshState = (): State => ({ history: {}, profiles: [], friends: [], requests: [], groups: [], polls: [], posts: [], follows: [], blocks: [], reports: [], notices: [], policies: [] })
 const clone = <T>(value: T): T => structuredClone(value)
 
@@ -68,6 +80,7 @@ export class PostgresSocialStore implements SocialService {
   // Users known to have a social_profiles row; avoids an upsert per request.
   private readonly knownProfiles = new Set<string>()
   private maintenanceTimer: NodeJS.Timeout | null = null
+  private readonly queue = new UserQueue(MAX_WAITING_ACTIONS)
 
   constructor(private readonly pool: PostgresPool) {}
 
@@ -77,6 +90,14 @@ export class PostgresSocialStore implements SocialService {
     const results: unknown[] = []
     for (const task of tasks) results.push(await task())
     return results as never
+  }
+
+  /** Giao dịch ghi: chờ khoá hoặc chạy quá lâu thì tự huỷ thay vì giữ kết nối của pool. */
+  private write<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    return withTransaction(this.pool, async client => {
+      await client.query("SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true)", [LOCK_TIMEOUT, STATEMENT_TIMEOUT])
+      return work(client)
+    })
   }
 
   async close(): Promise<void> {
@@ -109,6 +130,7 @@ export class PostgresSocialStore implements SocialService {
       await this.pool.query("DELETE FROM social_notifications WHERE created_at < now() - interval '180 days'")
       // L11: dọn bảng tạm theo giờ, không chờ tới lượt request kế tiếp (ít người dùng thì gần như không bao giờ dọn).
       await this.pool.query('DELETE FROM api_rate_limits WHERE expires_at < now()')
+      await this.pool.query('DELETE FROM public_poll_links WHERE expires < $1', [Date.now() - POLL_LINK_RETENTION_MS])
       await this.pool.query('DELETE FROM generation_requests WHERE ctid IN (SELECT ctid FROM generation_requests WHERE expires_at <= now() LIMIT 5000)')
       // L12: hạ gói đã hết hạn về free ngay cả khi người dùng không quay lại (getPlan cũng tự hạ khi có request).
       await this.pool.query(`WITH previous AS (
@@ -182,11 +204,13 @@ export class PostgresSocialStore implements SocialService {
     const [friendRows, requestRows, groupRows, blockRows, followRows, pollIdRows, noticeRows] = await this.all(db, [
       () => db.query<{ user_a: string; user_b: string; a_since: Date | null; b_since: Date | null }>('SELECT user_a, user_b, a_since, b_since FROM friendships WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])', [focus]),
       () => media ? noRows<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>() : db.query<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>('SELECT id, from_id, to_id, created_at, share_past_15d FROM friend_requests WHERE from_id = ANY($1::uuid[]) OR to_id = ANY($1::uuid[])', [focus]),
-      () => db.query<{ id: string; owner_id: string; name: string; members: string[] }>(
-        `SELECT g.id, g.owner_id, g.name, array_agg(m.user_id::text ORDER BY m.position, m.user_id) AS members
+      () => db.query<{ id: string; owner_id: string; name: string; members: string[]; joined: string[] }>(
+        `SELECT g.id, g.owner_id, g.name, array_agg(m.user_id::text ORDER BY m.position, m.user_id) AS members,
+                array_agg(floor(extract(epoch FROM m.joined_at) * 1000)::bigint::text ORDER BY m.position, m.user_id) AS joined
          FROM friend_groups g JOIN friend_group_members m ON m.group_id = g.id
          WHERE g.id IN (SELECT group_id FROM friend_group_members WHERE user_id = ANY($1::uuid[]))
-         GROUP BY g.id`, [focus]),
+         GROUP BY g.id
+         ORDER BY g.owner_id = ANY($1::uuid[]) DESC, g.created_at, g.id LIMIT ${GROUP_LOAD_LIMIT * focus.length}`, [focus]),
       () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) OR blocked_id = ANY($1::uuid[])', [focus]),
       // Follows made by focus users; a creator's full follower list is loaded only when asked for
       // (addressing a public poll), since it can run to thousands of rows.
@@ -215,7 +239,10 @@ export class PostgresSocialStore implements SocialService {
     }
     state.friends = friendRows.rows.map(row => [row.user_a, row.user_b])
     state.requests = requestRows.rows.map(row => ({ id: row.id, from: row.from_id, to: row.to_id, sharePast15d: row.share_past_15d, createdAt: ms(row.created_at) }))
-    state.groups = groupRows.rows.map(row => ({ id: row.id, ownerId: row.owner_id, name: row.name, members: row.members }))
+    state.groups = groupRows.rows.map(row => ({
+      id: row.id, ownerId: row.owner_id, name: row.name, members: row.members,
+      joinedAt: Object.fromEntries(row.members.map((member, index) => [member, Number(row.joined[index])])),
+    }))
     state.blocks = blockRows.rows.map(row => [row.blocker_id, row.blocked_id])
     state.follows = followRows.rows.map(row => [row.follower_id, row.creator_id])
     state.notices = noticeRows.rows.map(row => ({ id: row.id, userId: row.user_id, actor: row.actor_id, kind: row.kind, targetId: row.target_id, read: row.read, createdAt: ms(row.created_at) }))
@@ -275,8 +302,8 @@ export class PostgresSocialStore implements SocialService {
     const ownOutfits = mode !== 'media' && mode !== 'notifications'
 
     const [profileRows, pairRows, blockPairRows, followPairRows, outfitRows, policyRows, followerRows] = await this.all(db, [
-      () => db.query<{ id: string; name: string; role: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
-        `SELECT p.id, p.display_name AS name, p.role, s.username, s.avatar, to_char(s.birth_date, 'YYYY-MM-DD') AS birth_date,
+      () => db.query<{ id: string; name: string; role: string; status: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
+        `SELECT p.id, p.display_name AS name, p.role, p.status, s.username, s.avatar, to_char(s.birth_date, 'YYYY-MM-DD') AS birth_date,
                 s.invite_code, s.invite_policy, s.default_visibility, s.profile_visibility
          FROM profiles p JOIN social_profiles s ON s.user_id = p.id WHERE p.id = ANY($1::uuid[])`, [related]),
       () => db.query<{ user_a: string; user_b: string }>('SELECT user_a, user_b FROM friendships WHERE user_a = ANY($1::uuid[]) AND user_b = ANY($1::uuid[])', [related]),
@@ -304,7 +331,7 @@ export class PostgresSocialStore implements SocialService {
     state.policies = policyRows.rows.map(row => ({ outfitId: row.outfit_id, ownerId: row.owner_id, visibility: row.visibility, groupIds: row.group_ids, official: row.official }))
 
     const context: Context = {
-      users: profileRows.rows.map(row => ({ id: row.id, name: row.name, role: row.role })),
+      users: profileRows.rows.map(row => ({ id: row.id, name: row.name, role: row.role, suspended: row.status === 'suspended' })),
       outfits: outfitRows.rows.map(row => ({
         id: row.id, ownerId: row.user_id, frontImageUrl: row.front_image_url, frontImageKey: row.front_image_key,
         backImageUrl: row.back_image_url, backImageKey: row.back_image_key, garmentIds: row.garment_ids ?? [],
@@ -376,7 +403,7 @@ export class PostgresSocialStore implements SocialService {
     const profile = state.profiles.find(item => item.id === id)
     const user = context.users.find(item => item.id === id)
     if (!profile || !user) return fail('Không tìm thấy người dùng.', 404)
-    return { id, username: profile.username, avatar: profile.avatar, name: user.name, creator: user.role === 'koc' || user.role === 'admin', ...(user.role === 'koc' ? { koc: true } : {}) }
+    return { id, username: profile.username, avatar: user.suspended ? '' : profile.avatar, name: user.name, creator: user.role === 'koc' || user.role === 'admin', ...(user.role === 'koc' ? { koc: true } : {}) }
   }
   /** Có đủ hồ sơ để dựng SocialPerson (tránh lỗi 404 khi một tài khoản vừa bị xoá). */
   private known(state: State, context: Context, id: string) { return state.profiles.some(item => item.id === id) && context.users.some(item => item.id === id) }
@@ -398,9 +425,15 @@ export class PostgresSocialStore implements SocialService {
   private isKoc(context: Context, id: string) { return context.users.some(item => item.id === id && item.role === 'koc') }
   private activeRecipients(state: State, context: Context, poll: Poll) { return poll.recipients.filter(id => !this.isKoc(context, id) && !this.blocked(state, poll.ownerId, id) && (this.friend(state, poll.ownerId, id) || Boolean(poll.visibility === 'public' && state.follows.some(([follower, creator]) => follower === id && creator === poll.ownerId)))) }
   private ownerOutfits(context: Context, ownerId: string) { return context.outfits.filter(outfit => outfit.ownerId === ownerId) }
+  private suspended(context: Context, id: string) { return context.users.some(item => item.id === id && item.suspended) }
+  /** Hai người đang cùng một trong các nhóm này, và nội dung tạo sau khi cả hai vào nhóm (lần vào hiện tại). */
+  private sharesGroup(state: State, groupIds: string[], a: string, b: string, createdAt: number) {
+    return state.groups.some(group => groupIds.includes(group.id) && [a, b].every(id => group.members.includes(id) && createdAt >= (group.joinedAt[id] ?? 0)))
+  }
+  private openPolls(state: State, owner: string) { return state.polls.filter(poll => poll.ownerId === owner && !this.pollEnded(poll)).length }
   /** Bình chọn đã kết thúc (hết hạn hoặc chủ kết thúc sớm) chỉ còn chủ bình chọn thấy. */
   private pollEnded(poll: Poll) { return poll.closed || poll.expiresAt <= Date.now() }
-  private visiblePoll(state: State, context: Context, poll: Poll, user: string) { if (poll.ownerId !== user && this.pollEnded(poll)) return false; return (poll.ownerId === user || this.activeRecipients(state, context, poll).includes(user)) && (poll.imageOptions?.length ? true : poll.outfitIds.every(id => this.ownerOutfits(context, poll.ownerId).some(outfit => outfit.id === id))) }
+  private visiblePoll(state: State, context: Context, poll: Poll, user: string) { if (poll.ownerId !== user && (this.pollEnded(poll) || this.suspended(context, poll.ownerId))) return false; if (poll.ownerId !== user && poll.visibility === 'groups' && !this.sharesGroup(state, poll.groupIds ?? [], poll.ownerId, user, poll.createdAt)) return false; return (poll.ownerId === user || this.activeRecipients(state, context, poll).includes(user)) && (poll.imageOptions?.length ? true : poll.outfitIds.every(id => this.ownerOutfits(context, poll.ownerId).some(outfit => outfit.id === id))) }
   private pollNeedsResult(poll: Poll) { return !poll.notified && (poll.closed || poll.expiresAt <= Date.now()) }
   private endExpired(state: State, only?: Set<string>) {
     for (const poll of state.polls) if ((!only || only.has(poll.id)) && this.pollNeedsResult(poll)) {
@@ -428,9 +461,9 @@ export class PostgresSocialStore implements SocialService {
     if (blocked(viewer, source.kocId) || blocked(outfit.ownerId, source.kocId)) return shared
     return { ...shared, inspiration: { postId: outfit.inspirationPostId, koc: { id: source.kocId, name: source.name, username: source.username } } }
   }
-  private visiblePost(state: State, context: Context, post: Post, viewer: string) { if (post.hidden) return false; if (post.ownerId === viewer) return true; if (this.blocked(state, post.ownerId, viewer)) return false; if (post.visibility === 'public') return true; if (post.visibility === 'private') return false; if (context.users.some(u => u.id === post.ownerId && (u.role === 'koc' || u.role === 'admin'))) return true; if (post.visibility === 'friends') return this.friend(state, post.ownerId, viewer) && withinHistory(state.history, post.ownerId, viewer, post.createdAt); if (post.visibility === 'groups') return state.groups.some(group => post.groupIds.includes(group.id) && group.members.includes(post.ownerId) && group.members.includes(viewer)); return false }
+  private visiblePost(state: State, context: Context, post: Post, viewer: string) { if (post.hidden) return false; if (post.ownerId === viewer) return true; if (this.suspended(context, post.ownerId) || this.blocked(state, post.ownerId, viewer)) return false; if (post.visibility === 'public') return true; if (post.visibility === 'friends') return this.friend(state, post.ownerId, viewer) && withinHistory(state.history, post.ownerId, viewer, post.createdAt); if (post.visibility === 'groups') return this.sharesGroup(state, post.groupIds, post.ownerId, viewer, post.createdAt); return false }
   private socialPost(state: State, context: Context, post: Post): SocialPost { const owner = this.person(state, context, post.ownerId); return { id: post.id, owner, caption: post.caption, imageUrls: post.imageUrls, visibility: post.visibility, groupIds: post.groupIds, createdAt: post.createdAt, creator: Boolean(owner.creator) } }
-  private canViewOutfit(state: State, context: Context, viewer: string, owner: string, outfitId: string) { if (viewer === owner) return true; if (this.blocked(state, viewer, owner)) return false; if (state.polls.some(poll => poll.ownerId === owner && !poll.imageOptions?.length && poll.outfitIds.includes(outfitId) && this.visiblePoll(state, context, poll, viewer))) return true; if (!this.friend(state, viewer, owner)) return false; const policy = state.policies.find(item => item.ownerId === owner && item.outfitId === outfitId); const visibility = policy?.visibility ?? state.profiles.find(profile => profile.id === owner)?.defaultVisibility ?? 'private'; if (visibility === 'friends') return true; if (policy?.visibility === 'groups' && state.groups.some(group => policy.groupIds.includes(group.id) && group.members.includes(owner) && group.members.includes(viewer))) return true; return state.polls.some(poll => poll.ownerId === owner && poll.outfitIds.includes(outfitId) && poll.recipients.includes(viewer) && this.visiblePoll(state, context, poll, viewer)) }
+  private canViewOutfit(state: State, context: Context, viewer: string, owner: string, outfitId: string) { if (viewer === owner) return true; if (this.suspended(context, owner) || this.blocked(state, viewer, owner)) return false; if (state.polls.some(poll => poll.ownerId === owner && !poll.imageOptions?.length && poll.outfitIds.includes(outfitId) && this.visiblePoll(state, context, poll, viewer))) return true; if (!this.friend(state, viewer, owner)) return false; const policy = state.policies.find(item => item.ownerId === owner && item.outfitId === outfitId); const visibility = policy?.visibility ?? state.profiles.find(profile => profile.id === owner)?.defaultVisibility ?? 'private'; if (visibility === 'friends') return true; if (policy?.visibility === 'groups' && state.groups.some(group => policy.groupIds.includes(group.id) && group.members.includes(owner) && group.members.includes(viewer))) return true; return state.polls.some(poll => poll.ownerId === owner && poll.outfitIds.includes(outfitId) && poll.recipients.includes(viewer) && this.visiblePoll(state, context, poll, viewer)) }
   private sever(state: State, a: string, b: string) { state.friends = state.friends.filter(([x, y]) => !((x === a && y === b) || (x === b && y === a))); state.requests = state.requests.filter(row => !((row.from === a && row.to === b) || (row.from === b && row.to === a))); for (const group of state.groups) { if (group.ownerId === a) group.members = group.members.filter(id => id !== b); if (group.ownerId === b) group.members = group.members.filter(id => id !== a) } for (const poll of state.polls) { if (poll.ownerId === a) { poll.recipients = poll.recipients.filter(id => id !== b); delete poll.votes[b] } if (poll.ownerId === b) { poll.recipients = poll.recipients.filter(id => id !== a); delete poll.votes[a] } } }
 
   // ---------------------------------------------------------------------------
@@ -570,7 +603,7 @@ export class PostgresSocialStore implements SocialService {
       friends: this.friends(state, user).map(id => this.person(state, context, id)),
       incoming: requests.filter(row => row.to.id === user),
       outgoing: requests.filter(row => row.from.id === user),
-      groups: state.groups.filter(group => group.members.includes(user)).map(group => ({ ...group, members: group.members.filter(id => !this.blocked(state, user, id)).map(id => this.person(state, context, id)) })),
+      groups: state.groups.filter(group => group.members.includes(user)).map(group => ({ id: group.id, ownerId: group.ownerId, name: group.name, members: group.members.filter(id => !this.blocked(state, user, id)).map(id => this.person(state, context, id)) })),
       polls: state.polls.filter(poll => this.visiblePoll(state, context, poll, user)).map(poll => this.poll(state, context, poll, user)).sort((a, b) => pendingFirst(b) - pendingFirst(a) || b.createdAt - a.createdAt),
       blocked: state.blocks.filter(([a]) => a === user).map(([, b]) => this.person(state, context, b)),
       notifications: this.notificationList(state, context, user),
@@ -619,7 +652,7 @@ export class PostgresSocialStore implements SocialService {
   private async people(userIds: string[]): Promise<SocialPerson[]> {
     await this.ensureProfiles(this.pool, userIds)
     const rows = await this.pool.query<{ id: string; name: string; role: string; username: string; avatar: string }>(
-      'SELECT p.id, p.display_name AS name, p.role, s.username, s.avatar FROM profiles p JOIN social_profiles s ON s.user_id = p.id WHERE p.id = ANY($1::uuid[])', [userIds])
+      `SELECT p.id, p.display_name AS name, p.role, s.username, CASE WHEN p.status = 'suspended' THEN '' ELSE s.avatar END AS avatar FROM profiles p JOIN social_profiles s ON s.user_id = p.id WHERE p.id = ANY($1::uuid[])`, [userIds])
     return rows.rows.map(row => ({ id: row.id, username: row.username, avatar: row.avatar, name: row.name, creator: row.role === 'koc' || row.role === 'admin', ...(row.role === 'koc' ? { koc: true } : {}) }))
   }
 
@@ -674,14 +707,15 @@ export class PostgresSocialStore implements SocialService {
            OR EXISTS (SELECT 1 FROM try_on_images WHERE user_id = $1 AND image_key = $2)
            OR EXISTS (SELECT 1 FROM saved_outfits WHERE user_id = $1 AND (front_image_key = $2 OR back_image_key = $2))
            OR EXISTS (SELECT 1 FROM temporary_images WHERE owner_id = $1 AND image_key = $2 AND expires_at > now())
-           OR EXISTS (SELECT 1 FROM social_profiles WHERE avatar = ANY($3::text[])) AS allowed`, [user, key, urls])
+           OR EXISTS (SELECT 1 FROM social_profiles s JOIN profiles p ON p.id = s.user_id
+                      WHERE s.avatar = ANY($3::text[]) AND (p.status <> 'suspended' OR p.id = $1)) AS allowed`, [user, key, urls])
     if (direct.rows[0]?.allowed) return true
 
     const [posts, polls, outfits] = await Promise.all([
       this.pool.query<{ id: string; owner_id: string; open: boolean }>(
         `SELECT id, owner_id, visibility = 'public' AND NOT EXISTS (
                   SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $2 AND b.blocked_id = p.owner_id) OR (b.blocker_id = p.owner_id AND b.blocked_id = $2)
-                ) AS open
+                ) AND NOT EXISTS (SELECT 1 FROM profiles o WHERE o.id = p.owner_id AND o.status = 'suspended') AS open
          FROM social_posts p WHERE image_urls && $1::text[] AND hidden_at IS NULL LIMIT 20`, [urls, user]),
       this.pool.query<{ poll_id: string; owner_id: string }>('SELECT o.poll_id, p.owner_id FROM social_poll_options o JOIN social_polls p ON p.id = o.poll_id WHERE o.image_url = ANY($1::text[]) LIMIT 20', [urls]),
       this.pool.query<{ id: string; user_id: string }>('SELECT id, user_id FROM saved_outfits WHERE front_image_key = $1 OR back_image_key = $1 LIMIT 20', [key]),
@@ -760,6 +794,44 @@ export class PostgresSocialStore implements SocialService {
     if (!isUuid(user)) return 0
     const result = await this.pool.query('UPDATE social_posts SET hidden_at = now() WHERE owner_id = $1 AND hidden_at IS NULL', [user])
     return result.rowCount ?? 0
+  }
+
+  /** takeDownReported(reportId: string): Promise<ReportTakeDown | null>. Xem SocialService. */
+  async takeDownReported(reportId: string): Promise<ReportTakeDown | null> {
+    if (!isUuid(reportId)) return null
+    return this.write(async client => {
+      const report = (await client.query<{ target_id: string; reason: string }>("SELECT target_id, reason FROM user_reports WHERE id = $1 AND status = 'open'", [reportId])).rows[0]
+      if (!report) return null
+      const target = report.target_id
+      const subject = parseReportSubject(report.reason)
+      await this.lock(client, [target])
+      const posts = await client.query('UPDATE social_posts SET hidden_at = now() WHERE owner_id = $1 AND hidden_at IS NULL', [target])
+      const poll = subject?.kind === 'poll' && subject.id
+        ? await client.query('UPDATE social_polls SET closed = true WHERE id = $1 AND owner_id = $2 AND NOT closed', [subject.id, target])
+        : null
+      const avatar = subject?.kind === 'profile'
+        ? (await client.query<{ avatar: string }>('SELECT avatar FROM social_profiles WHERE user_id = $1', [target])).rows[0]?.avatar ?? ''
+        : ''
+      if (avatar) {
+        await client.query("UPDATE social_profiles SET avatar = '' WHERE user_id = $1", [target])
+        const key = imageKeyFromUrl(avatar)
+        if (key) await this.queueImageCleanup(client, [key], 'avatar_taken_down')
+      }
+      const links = await client.query('DELETE FROM public_poll_links WHERE owner = $1', [target])
+      return { postsHidden: posts.rowCount ?? 0, pollEnded: Boolean(poll?.rowCount), avatarCleared: Boolean(avatar), linksRevoked: links.rowCount ?? 0 }
+    })
+  }
+
+  async visibleCreatorPostIds(postIds: string[]): Promise<string[]> {
+    const wanted = uniq(postIds.filter(isUuid))
+    if (!wanted.length) return []
+    const { rows } = await this.pool.query<{ id: string }>(
+      "SELECT s.id FROM social_posts s JOIN profiles p ON p.id = s.owner_id WHERE s.id = ANY($1::uuid[]) AND s.hidden_at IS NULL AND p.status <> 'suspended'", [wanted])
+    return rows.map(row => row.id)
+  }
+
+  private async queueImageCleanup(client: PoolClient, keys: string[], reason: string): Promise<void> {
+    await client.query('INSERT INTO storage_cleanup_queue(image_key, reason) SELECT unnest($1::text[]), $2::text ON CONFLICT (image_key) DO NOTHING', [keys, reason])
   }
 
   /** Đăng bài KOC đã duyệt: chèn dòng social_posts cùng id (công khai, không nhóm), dưới khoá của chủ bài. */
@@ -897,6 +969,11 @@ export class PostgresSocialStore implements SocialService {
 
   async act(user: string, action: string, body: Record<string, unknown>): Promise<SocialSnapshot> {
     if (!isUuid(user)) return fail('Không tìm thấy người dùng.', 404)
+    if (!SOCIAL_ACTIONS.has(action)) return fail('Thao tác không hợp lệ.')
+    return this.queue.run(user, () => this.perform(user, action, body))
+  }
+
+  private async perform(user: string, action: string, body: Record<string, unknown>): Promise<SocialSnapshot> {
     const target = typeof body.targetId === 'string' ? body.targetId : ''
     if (target && !isUuid(target) && ['request', 'unfriend', 'block', 'unblock', 'report', 'follow', 'unfollow'].includes(action)) {
       return fail(action === 'follow' || action === 'unfollow' ? 'Nhà sáng tạo không hợp lệ.' : 'Người dùng không hợp lệ.', action === 'follow' || action === 'unfollow' ? 404 : 400)
@@ -918,18 +995,32 @@ export class PostgresSocialStore implements SocialService {
     const focus = [user, ...(isUuid(target) ? [target] : [])]
     await this.ensureProfiles(this.pool, focus)
     try {
-      await withTransaction(this.pool, async client => {
+      await this.write(async client => {
         await this.lock(client, focus)
         // Addressing a public poll needs every follower of the author.
         const followersOf = (action === 'poll-create' || action === 'poll-audience' || action === 'image-poll-create') && (body.audience === 'public' || body.visibility === 'public') ? [user] : []
         // P4: chỉ đăng/xoá bài cần danh sách bài; các thao tác khác (bỏ phiếu, theo dõi, kết bạn...) bỏ phần bảng tin.
         const mode: LoadMode = action === 'post-create' || action === 'post-delete' ? 'full' : 'action'
-        const { state, context } = await this.load(client, focus, { transactional: true, followersOf, mode })
+        const createsPoll = action === 'poll-create' || action === 'image-poll-create'
+        // Danh sách tải sẵn chỉ gồm các bình chọn mới nhất (cả của người khác gửi tới), nên lấy riêng bình chọn còn mở của mình để đếm đủ.
+        const openPolls = createsPoll
+          ? await client.query<{ id: string }>('SELECT id FROM social_polls WHERE owner_id = $1 AND NOT closed AND expires_at > now() LIMIT $2', [user, MAX_OPEN_POLLS_PER_OWNER])
+          : await noRows<{ id: string }>()
+        const { state, context } = await this.load(client, focus, { transactional: true, followersOf, mode, pollIds: openPolls.rows.map(row => row.id) })
         const before = clone(state)
         this.apply(state, context, user, target, action, body)
+        // Gửi lại cùng clientId không thêm bình chọn nên không bị tính.
+        if (createsPoll && state.polls.length > before.polls.length) {
+          const recent = await client.query<{ count: number }>("SELECT count(*)::int AS count FROM social_polls WHERE owner_id = $1 AND created_at > now() - interval '1 day'", [user])
+          if (recent.rows[0]!.count >= MAX_DAILY_POLLS_PER_OWNER) fail(DAILY_POLL_LIMIT_MESSAGE, 429)
+        }
         await this.sync(client, before, state)
+        if (action === 'outfit-policy' && body.visibility === 'private') {
+          await client.query('DELETE FROM public_poll_links WHERE owner = $1 AND (option_a = $2 OR option_b = $2)', [user, str(body.outfitId)])
+        }
       })
     } catch (error) {
+      if (isTimeout(error)) fail(BUSY_MESSAGE, 503)
       if (isUniqueViolation(error)) {
         const constraint = (error as { constraint?: string }).constraint ?? ''
         if (constraint.includes('username')) fail('Username đã được sử dụng.', 409)
@@ -1007,13 +1098,20 @@ export class PostgresSocialStore implements SocialService {
       if (action === 'report') { const reason = str(body.reason, 1000); if (reason.length < 5) fail('Mô tả báo cáo ít nhất 5 ký tự.'); state.reports.push({ id: randomUUID(), from: user, target, reason, createdAt: Date.now() }) }
     } else if (action === 'group-save') {
       const name = str(body.name, 60); if (!name) fail('Cần tên nhóm.')
-      const members = ids(body.memberIds)
+      const members = [user, ...ids(body.memberIds, 1000).filter(id => id !== user)]
+      if (members.length > MAX_GROUP_MEMBERS) fail(GROUP_MEMBER_LIMIT_MESSAGE)
       if (members.some(id => id !== user && !this.friend(state, user, id))) fail('Chỉ thêm bạn bè vào nhóm.')
       const existing = state.groups.find(group => group.id === body.id)
       if (body.id && !existing) fail('Nhóm không còn tồn tại.', 404)
       if (existing && existing.ownerId !== user) fail('Chỉ chủ nhóm được chỉnh sửa.', 403)
-      if (existing) { existing.name = name; existing.members = [user, ...members.filter(id => id !== user)] }
-      else state.groups.push({ id: randomUUID(), ownerId: user, name, members: [user, ...members.filter(id => id !== user)] })
+      const now = Date.now()
+      // Ai không còn trong nhóm mà được thêm lại thì tính từ lần vào mới.
+      const joinedAt = Object.fromEntries(members.map(id => [id, existing?.members.includes(id) ? existing.joinedAt[id] ?? 0 : now]))
+      if (existing) Object.assign(existing, { name, members, joinedAt })
+      else {
+        if (state.groups.filter(group => group.ownerId === user).length >= MAX_GROUPS_PER_OWNER) fail(GROUP_LIMIT_MESSAGE)
+        state.groups.push({ id: randomUUID(), ownerId: user, name, members, joinedAt })
+      }
     } else if (action === 'group-leave') {
       const group = state.groups.find(item => item.id === body.id && item.members.includes(user)) ?? fail('Nhóm không khả dụng.', 404)
       if (group.ownerId === user) state.groups = state.groups.filter(item => item.id !== group.id)
@@ -1048,6 +1146,7 @@ export class PostgresSocialStore implements SocialService {
       if (action === 'follow' && !state.follows.some(([follower, id]) => follower === user && id === target)) state.follows.push([user, target])
       if (action === 'unfollow') state.follows = state.follows.filter(([follower, id]) => !(follower === user && id === target))
     } else if (action === 'image-poll-create') {
+      if (this.openPolls(state, user) >= MAX_OPEN_POLLS_PER_OWNER) fail(OPEN_POLL_LIMIT_MESSAGE)
       const imageUrls = ids(body.imageUrls, 3)
       if (imageUrls.length < 2 || imageUrls.some(url => !url.startsWith('/uploads/'))) fail('Chọn 2–3 ảnh để tạo bình chọn.')
       const hours = parsePollHours(body.hours)
@@ -1066,6 +1165,7 @@ export class PostgresSocialStore implements SocialService {
       const poll: Poll = { id: createdId ?? randomUUID(), ownerId: user, title: str(body.title, 120) || 'Mình nên chọn bộ nào?', outfitIds: options.map(option => option.id), imageOptions: options, visibility: visibility as SocialVisibility, ...(toAllFriends ? { audience: 'friends' as const } : {}), groupIds: visibility === 'groups' ? groupIds : [], recipients, votes: {}, createdAt: Date.now(), expiresAt: Date.now() + hours * 3600000, closed: false, winnerId: null, notified: false }
       state.polls.push(poll); for (const id of recipients) this.notice(state, id, user, 'poll', poll.id)
     } else if (action === 'poll-create') {
+      if (this.openPolls(state, user) >= MAX_OPEN_POLLS_PER_OWNER) fail(OPEN_POLL_LIMIT_MESSAGE)
       const outfitIds = ids(body.outfitIds, 3)
       if (outfitIds.length < 2 || outfitIds.some(id => !this.ownerOutfits(context, user).some(outfit => outfit.id === id))) fail('Chọn 2–3 outfit của bạn.')
       const hours = parsePollHours(body.hours)
@@ -1133,6 +1233,12 @@ export class PostgresSocialStore implements SocialService {
           'UPDATE social_profiles SET username=$2, avatar=$3, birth_date=$4::date, invite_code=$5, invite_policy=$6, default_visibility=$7, profile_visibility=$8 WHERE user_id=$1',
           [profile.id, profile.username, profile.avatar, profile.birthDate, profile.inviteCode, profile.invitePolicy, profile.defaultVisibility, profile.profileVisibility])
       }
+      // Mặc định mới chỉ áp cho bộ đồ lưu sau này: bộ cũ chưa chọn riêng thì ghi lại quyền xem đang có.
+      if (old.defaultVisibility !== profile.defaultVisibility) {
+        await client.query(
+          `INSERT INTO outfit_policies(outfit_id, owner_id, visibility)
+           SELECT id, user_id, $2::text FROM saved_outfits WHERE user_id = $1 ON CONFLICT (outfit_id) DO NOTHING`, [profile.id, old.defaultVisibility])
+      }
     }
 
     const friends = diffKeys(before.friends, after.friends, ([a, b]) => pairKey(a, b))
@@ -1161,13 +1267,22 @@ export class PostgresSocialStore implements SocialService {
       const old = oldGroups.get(group.id)
       if (!old) await client.query('INSERT INTO friend_groups(id, owner_id, name) VALUES($1,$2,$3)', [group.id, group.ownerId, group.name])
       else if (old.name !== group.name) await client.query('UPDATE friend_groups SET name=$2 WHERE id=$1', [group.id, group.name])
-      if (!old || old.members.join() !== group.members.join()) {
-        await client.query('DELETE FROM friend_group_members WHERE group_id=$1 AND NOT (user_id = ANY($2::uuid[]))', [group.id, group.members])
-        await client.query(
-          `INSERT INTO friend_group_members(group_id, user_id, position)
-           SELECT $1, member, position - 1 FROM unnest($2::uuid[]) WITH ORDINALITY AS m(member, position)
-           ON CONFLICT (group_id, user_id) DO UPDATE SET position = EXCLUDED.position`, [group.id, group.members])
+      if (old && old.members.join() === group.members.join()) continue
+      const removed = (old?.members ?? []).filter(id => !group.members.includes(id))
+      const added = group.members.filter(id => !old?.members.includes(id))
+      if (removed.length) {
+        await client.query('DELETE FROM friend_group_members WHERE group_id=$1 AND user_id = ANY($2::uuid[])', [group.id, removed])
+        await client.query('UPDATE outfit_policies SET group_ids = array_remove(group_ids, $1::uuid) WHERE owner_id = ANY($2::uuid[]) AND $1::uuid = ANY(group_ids)', [group.id, removed])
       }
+      if (added.length) {
+        await client.query(
+          `INSERT INTO friend_group_members(group_id, user_id, joined_at)
+           SELECT $1, member, joined FROM unnest($2::uuid[], $3::timestamptz[]) AS m(member, joined)
+           ON CONFLICT (group_id, user_id) DO NOTHING`, [group.id, added, added.map(id => ts(group.joinedAt[id] ?? Date.now()))])
+      }
+      await client.query(
+        `UPDATE friend_group_members g SET position = m.position - 1
+         FROM unnest($2::uuid[]) WITH ORDINALITY AS m(member, position) WHERE g.group_id = $1 AND g.user_id = m.member`, [group.id, group.members])
     }
 
     const oldPolls = byId(before.polls); const newPolls = byId(after.polls)
@@ -1248,9 +1363,7 @@ export class PostgresSocialStore implements SocialService {
       ...before.polls.filter(poll => !newPolls.has(poll.id)).flatMap(poll => (poll.imageOptions ?? []).map(option => option.imageUrl)),
     ].map(imageKeyFromUrl).filter((key): key is string => Boolean(key)))
     if (orphanedKeys.length) {
-      await client.query(
-        `INSERT INTO storage_cleanup_queue(image_key, reason) SELECT unnest($1::text[]), 'social_content_deleted'
-         ON CONFLICT (image_key) DO NOTHING`, [orphanedKeys])
+      await this.queueImageCleanup(client, orphanedKeys, 'social_content_deleted')
     }
 
     for (const report of diffKeys(before.reports, after.reports, report => report.id).added) {

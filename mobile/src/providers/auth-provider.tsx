@@ -1,8 +1,8 @@
-import type { Session, User } from '@supabase/supabase-js';
+import type { AuthError, Session, User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import { onlineManager } from '@tanstack/react-query';
-import { createContext, type PropsWithChildren, use, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, type PropsWithChildren, use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { showDialog } from '@/components/app-dialog';
@@ -21,10 +21,15 @@ import { clearDeviceDataOnSignOut } from '@/services/sign-out-cleanup';
 
 type AuthContextValue = {
   ready: boolean;
+  /** null khi `recoveryMode`: phiên đó chỉ dùng để đặt mật khẩu, chưa được vào app. */
   session: Session | null;
   user: User | null;
+  /** Vừa mở được hộp thư (đặt lại mật khẩu, xác minh đăng ký) và phải đặt mật khẩu mới trước khi vào app. */
   recoveryMode: boolean;
+  recoveryEmail: string | null;
   linkError: string | null;
+  /** Liên kết mở app đang được xử lý. */
+  linkPending: boolean;
   /**
    * Liên kết mở app (đặt lại mật khẩu, xác minh) đã được xử lý trước khi app tải lại (đổi ngôn ngữ):
    * màn của liên kết đó không còn việc gì để làm.
@@ -36,8 +41,8 @@ type AuthContextValue = {
   signInWithProvider: (provider: SocialProvider) => Promise<'signed-in' | 'cancelled'>;
   resendConfirmation: (email: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
-  /** Mã trong email: `signup` thì đăng nhập luôn, `recovery` thì chuyển sang đặt mật khẩu mới. */
-  verifyEmailCode: (email: string, code: string, type: 'signup' | 'recovery') => Promise<void>;
+  /** Mã trong email: `signup` lưu `password` rồi đăng nhập, `recovery` thì chuyển sang đặt mật khẩu mới. */
+  verifyEmailCode: (email: string, code: string, purpose: { type: 'signup'; password: string } | { type: 'recovery' }) => Promise<void>;
   resetPassword: (password: string) => Promise<void>;
   finishRecovery: () => void;
   /** `everywhere`: thu hồi phiên trên mọi thiết bị (cần mạng; lỗi thì ném lỗi và vẫn giữ đăng nhập). */
@@ -63,7 +68,8 @@ const isConnectionError = (error: { status?: number; message: string }) =>
 /** Lý do Supabase từ chối mật khẩu mới, hoặc null nếu lỗi không phải do mật khẩu. */
 const rejectedPassword = (code: string | undefined) => code === 'same_password'
   ? t('Mật khẩu mới phải khác mật khẩu hiện tại.')
-  : code === 'weak_password' ? t('Mật khẩu quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.') : null;
+  : code === 'weak_password' ? t('Mật khẩu quá yếu hoặc đã bị lộ. Hãy chọn mật khẩu khác.')
+    : code === 'insufficient_aal' ? t('Tài khoản này đang bật xác thực hai lớp mà Fitsy không hỗ trợ, nên chưa đổi được thông tin đăng nhập. Hãy liên hệ fitsy.support@gmail.com để được giúp.') : null;
 const connectionFailure = () => t('Không thể kết nối máy chủ. Hãy kiểm tra mạng hoặc cập nhật ứng dụng rồi thử lại.');
 
 /**
@@ -92,6 +98,34 @@ async function initialUrlAlreadyHandled(url: string) {
 async function rememberHandledInitialUrl(url: string) {
   await authStorage.setItem(HANDLED_INITIAL_URL_KEY, JSON.stringify({ id: fingerprint(url), at: Date.now() })).catch(() => undefined);
 }
+
+/**
+ * Có mặt từ lúc bắt đầu xác minh đăng ký tới khi lưu xong mật khẩu, để app bị tắt giữa chừng thì lần mở sau vẫn
+ * bắt đặt mật khẩu. Chỉ lưu tài khoản đang đăng nhập trước đó, không lưu mật khẩu.
+ */
+const PASSWORD_PENDING_KEY = 'fitsy.password-pending';
+const clearPasswordPending = () => authStorage.removeItem(PASSWORD_PENDING_KEY).catch(() => undefined);
+const passwordStillPending = async () => {
+  const raw = await authStorage.getItem(PASSWORD_PENDING_KEY).catch(() => null);
+  if (!raw) return false;
+  const stored = await readStoredSession();
+  try {
+    const { previousUserId } = JSON.parse(raw) as { previousUserId?: string | null };
+    if (stored && stored.user.id !== previousUserId) return true;
+  } catch { /* Dữ liệu hỏng: coi như không có. */ }
+  await clearPasswordPending();
+  return false;
+};
+
+/** Trùng mật khẩu đang có nghĩa là mật khẩu này đã được lưu từ lúc đăng ký. */
+const saveSignupPassword = async (password: string): Promise<boolean> => {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const saved = await supabase.auth.updateUser({ password })
+      .then(({ error }) => !error || error.code === 'same_password', () => false);
+    if (saved) return true;
+  }
+  return false;
+};
 
 /** Supabase báo lỗi liên kết (hết hạn, đã dùng) bằng `error`/`error_code` trong query hoặc trong `#`. */
 function linkErrorCode(url: string, query: Record<string, unknown> | null | undefined) {
@@ -193,6 +227,13 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [staleInitialLink, setStaleInitialLink] = useState(false);
+  const [linkPending, setLinkPending] = useState(!authConfigurationError);
+  /** Mật khẩu vừa gõ khi đăng ký, chỉ giữ trong bộ nhớ để dùng khi mở link xác minh. */
+  const typedSignup = useRef<{ email: string; password: string } | null>(null);
+  /** Đang xác minh đăng ký: chưa đưa phiên mới vào app cho tới khi biết mật khẩu đã lưu được chưa. */
+  const holdingSession = useRef(false);
+  /** Phiên hiện tại đến từ xác minh đăng ký và chưa lưu được mật khẩu của người này. */
+  const signupPasswordPending = useRef(false);
   /** Tài khoản của phiên gần nhất, để dọn dữ liệu trên máy khi phiên bị thu hồi từ xa. */
   const lastUserId = useRef<string | undefined>(undefined);
   /** Đang chạy `signOut` của app: tự dọn dữ liệu ở đó, listener không dọn lần nữa. */
@@ -207,15 +248,54 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (userId) void syncMailLanguage(userId);
   }, [userId]);
 
+  /**
+   * Email vừa xác minh có thể đã bị người khác đăng ký trước bằng mật khẩu của họ. Vì vậy phải lưu mật khẩu của
+   * người đang xác minh; chưa lưu được thì chuyển sang màn đặt mật khẩu mới thay vì vào app.
+   */
+  const verifySignup = useCallback(async (
+    verify: () => Promise<{ data: { session: Session | null }; error: AuthError | null }>,
+    typed: { email: string; password: string } | null,
+  ): Promise<{ error: AuthError | null; passwordSaved: boolean }> => {
+    if (!signupPasswordPending.current) {
+      const previousUserId = (await readStoredSession())?.user.id ?? null;
+      await authStorage.setItem(PASSWORD_PENDING_KEY, JSON.stringify({ previousUserId })).catch(() => undefined);
+    }
+    holdingSession.current = true;
+    try {
+      const { data, error } = await verify();
+      if (error || !data.session) {
+        if (!signupPasswordPending.current) await clearPasswordPending();
+        return { error, passwordSaved: false };
+      }
+      const passwordSaved = typed !== null
+        && typed.email === data.session.user.email?.toLowerCase()
+        && await saveSignupPassword(typed.password);
+      typedSignup.current = null;
+      signupPasswordPending.current = !passwordSaved;
+      if (passwordSaved) await clearPasswordPending();
+      setRecoveryMode(!passwordSaved);
+      setSession(data.session);
+      return { error: null, passwordSaved };
+    } finally {
+      holdingSession.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     if (authConfigurationError) {
       return;
     }
     let active = true;
+    const pendingCheck = passwordStillPending().then((pending) => {
+      if (!active || !pending) return;
+      signupPasswordPending.current = true;
+      setRecoveryMode(true);
+    });
     const restore = async () => {
+      await pendingCheck;
       try {
         const { data, error } = await getSessionWithTimeout();
-        if (!active) return;
+        if (!active || holdingSession.current) return;
         if (!error) {
           setSession(data.session);
           return;
@@ -228,22 +308,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // còn trong máy (chỉ bị xoá khi máy chủ từ chối). Giữ người dùng đăng nhập bằng phiên đó;
       // có mạng lại thì supabase-js tự làm mới (TOKEN_REFRESHED) hoặc đăng xuất (SIGNED_OUT).
       const stored = await readStoredSession();
-      if (active && stored) setSession((current) => current ?? stored);
+      if (active && stored && !holdingSession.current) setSession((current) => current ?? stored);
     };
     void restore().finally(() => {
       if (active) setReady(true);
     });
     const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (holdingSession.current && event !== 'SIGNED_OUT') return;
       if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true);
       if (event === 'SIGNED_OUT') {
         setRecoveryMode(false);
+        signupPasswordPending.current = false;
+        void clearPasswordPending();
         // Phiên bị thu hồi từ xa (đổi mật khẩu, đăng xuất mọi thiết bị…): dọn dữ liệu như khi tự đăng xuất.
         if (!signingOut.current) void clearDeviceDataOnSignOut(lastUserId.current);
       }
-      if (event === 'INITIAL_SESSION' && !nextSession) {
+      if (event === 'INITIAL_SESSION') {
         // Mở app lúc mất mạng: supabase-js báo "không có phiên" khi chưa làm mới được token,
         // dù phiên vẫn nằm trong máy. Tin bộ nhớ máy: còn phiên thì giữ, không có thì đúng là đã đăng xuất.
-        void readStoredSession().then((stored) => {
+        void pendingCheck.then(() => nextSession ?? readStoredSession()).then((stored) => {
           if (!active) return;
           setSession(stored);
           setReady(true);
@@ -267,7 +350,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const path = (parsed.path ?? '').replace(/^\/+/, '');
       const type = parsed.queryParams?.type;
       const isRecovery = path === 'reset-password' || type === 'recovery';
-      if (isRecovery) setRecoveryMode(true);
       setLinkError(null);
       setStaleInitialLink(false);
 
@@ -305,11 +387,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
         consumedCodes.add(tokenHash);
         if (!await confirmEmailLink()) {
           consumedCodes.delete(tokenHash);
-          if (isRecovery) setRecoveryMode(false);
           setStaleInitialLink(true);
           return;
         }
-        const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: isRecovery ? 'recovery' : 'email' });
+        const { error } = isRecovery
+          ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'recovery' })
+          : await verifySignup(() => supabase.auth.verifyOtp({ token_hash: tokenHash, type: 'email' }), typedSignup.current);
         if (error) {
           // Mất mạng thì mã vẫn còn dùng được: cho mở lại liên kết.
           if (isConnectionError(error)) consumedCodes.delete(tokenHash);
@@ -326,7 +409,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (typeof code === 'string') {
         if (consumedCodes.has(code)) return;
         consumedCodes.add(code);
-        const { error } = await supabase.auth.exchangeCodeForSession(code);
+        const { error } = await verifySignup(() => supabase.auth.exchangeCodeForSession(code), null);
         if (error) setLinkError(t('Liên kết xác thực không hợp lệ hoặc đã hết hạn.'));
         return;
       }
@@ -350,8 +433,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       }
       await rememberHandledInitialUrl(url);
       await consume(url);
+    }).finally(() => setLinkPending(false));
+    const linkSubscription = Linking.addEventListener('url', ({ url }) => {
+      setLinkPending(true);
+      void consume(url).finally(() => setLinkPending(false));
     });
-    const linkSubscription = Linking.addEventListener('url', ({ url }) => { void consume(url); });
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') supabase.auth.startAutoRefresh();
       else supabase.auth.stopAutoRefresh();
@@ -360,14 +446,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       linkSubscription.remove();
       appStateSubscription.remove();
     };
-  }, []);
+  }, [verifySignup]);
 
   const value = useMemo<AuthContextValue>(() => ({
     ready,
-    session,
-    user: session?.user ?? null,
+    session: recoveryMode ? null : session,
+    user: recoveryMode ? null : session?.user ?? null,
     recoveryMode,
+    recoveryEmail: recoveryMode ? session?.user.email ?? null : null,
     linkError,
+    linkPending,
     staleInitialLink,
     configurationError: authConfigurationError,
     signIn: async (email, password) => {
@@ -376,6 +464,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (error) {
         const unconfirmed = error.code === 'email_not_confirmed' || /email not confirmed/i.test(error.message);
         if (unconfirmed) {
+          typedSignup.current = { email: email.trim().toLowerCase(), password };
           throw new AuthFlowError(t('Email chưa được xác minh. Hãy kiểm tra hộp thư hoặc gửi lại email xác minh.'), 'email_not_confirmed');
         }
         const invalidCredentials =
@@ -388,6 +477,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           ? connectionFailure()
           : t('Chưa thể đăng nhập. Vui lòng thử lại sau.'));
       }
+      typedSignup.current = null;
     },
     signUp: async (name, email, password) => {
       setLinkError(null);
@@ -405,7 +495,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
           ? connectionFailure()
           : rejectedPassword(error.code) ?? t('Chưa thể tạo tài khoản. Hãy kiểm tra thông tin hoặc đăng nhập nếu bạn đã có tài khoản.'));
       }
-      return data.session ? 'signed-in' : 'confirmation-required';
+      if (data.session) return 'signed-in';
+      typedSignup.current = { email: email.trim().toLowerCase(), password };
+      return 'confirmation-required';
     },
     signInWithProvider: async (provider) => {
       setLinkError(null);
@@ -443,14 +535,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // Lỗi gửi chỉ xảy ra với email có tài khoản, nên không báo riêng để tránh lộ email đã đăng ký.
       if (error && isConnectionError(error)) throw new Error(connectionFailure());
     },
-    verifyEmailCode: async (email, code, type) => {
+    verifyEmailCode: async (email, code, purpose) => {
       setLinkError(null);
-      const { error } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token: code,
-        type: type === 'recovery' ? 'recovery' : 'email',
-      });
-      if (!error) return;
+      const address = email.trim().toLowerCase();
+      const { error, passwordSaved } = purpose.type === 'signup'
+        ? await verifySignup(
+          () => supabase.auth.verifyOtp({ email: address, token: code, type: 'email' }),
+          { email: address, password: purpose.password },
+        )
+        : { ...await supabase.auth.verifyOtp({ email: address, token: code, type: 'recovery' }), passwordSaved: true };
+      if (!error) {
+        if (!passwordSaved) throw new Error(t('Email đã được xác minh nhưng chưa lưu được mật khẩu. Hãy lưu lại mật khẩu để vào Fitsy.'));
+        return;
+      }
       throw new Error(isConnectionError(error)
         ? connectionFailure()
         : error.status === 429
@@ -458,14 +555,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
           : t('Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.'));
     },
     resetPassword: async (password) => {
-      if (!session) throw new Error(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
+      if (!session || !recoveryMode) throw new Error(t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.'));
       const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw new Error(rejectedPassword(error.code) ?? t('Chưa thể cập nhật mật khẩu. Vui lòng yêu cầu liên kết mới.'));
+      if (error && !(signupPasswordPending.current && error.code === 'same_password')) throw new Error(rejectedPassword(error.code) ?? t('Chưa thể cập nhật mật khẩu. Vui lòng yêu cầu liên kết mới.'));
+      signupPasswordPending.current = false;
+      await clearPasswordPending();
       setRecoveryMode(false);
       setLinkError(null);
     },
     finishRecovery: () => {
-      setRecoveryMode(false);
+      if (!signupPasswordPending.current) setRecoveryMode(false);
       setLinkError(null);
     },
     signOut: async ({ everywhere = false } = {}) => {
@@ -496,12 +595,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
         setSession(null);
         setRecoveryMode(false);
         setLinkError(null);
+        typedSignup.current = null;
+        signupPasswordPending.current = false;
+        await clearPasswordPending();
         await clearDeviceDataOnSignOut(userId);
       } finally {
         signingOut.current = false;
       }
     },
-  }), [linkError, ready, recoveryMode, session, staleInitialLink]);
+  }), [linkError, linkPending, ready, recoveryMode, session, staleInitialLink, verifySignup]);
 
   return <AuthContext value={value}>{children}</AuthContext>;
 }

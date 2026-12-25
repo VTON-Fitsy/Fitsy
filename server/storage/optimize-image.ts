@@ -5,10 +5,27 @@ export type PreparedImage = {
   mimeType: string
 }
 
-const MAX_INPUT_PIXELS = 24_000_000
+/** Máy ảnh "24 MP" của điện thoại thật ra chụp 5712 × 4284 = 24,5 MP. */
+export const MAX_INPUT_PIXELS = 25_000_000
 const MAX_STORED_EDGE = 2_048
 const MAX_REUSED_BYTES_PER_PIXEL = 0.4
 const PIXEL_CHUNKS = new Set(['VP8 ', 'VP8L', 'VP8X', 'ALPH'])
+
+let decoding = false
+const waitingDecodes: Array<() => void> = []
+
+/** Cả máy chủ chỉ giải mã một ảnh người dùng mỗi lúc: một ảnh 24 MP đã chiếm gần 100 MB RAM. Không gọi lồng nhau. */
+export async function withImageDecode<T>(decode: () => Promise<T>): Promise<T> {
+  if (decoding) await new Promise<void>((resolve) => { waitingDecodes.push(resolve) })
+  decoding = true
+  try {
+    return await decode()
+  } finally {
+    const next = waitingDecodes.shift()
+    if (next) next()
+    else decoding = false
+  }
+}
 
 /** Chỉ gồm điểm ảnh: ảnh có EXIF/XMP (vị trí chụp), ảnh động hay dữ liệu gắn thêm đều phải nén lại để loại bỏ. */
 function isPixelOnlyWebp(buffer: Buffer) {
@@ -32,7 +49,10 @@ export async function isReusableWebp(buffer: Buffer, limits: { maxEdge: number; 
 
 export async function optimizeImageForStorage(buffer: Buffer, mimeType: string): Promise<PreparedImage> {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(mimeType)) return { buffer, mimeType }
+  return withImageDecode(() => encodeForStorage(buffer, mimeType))
+}
 
+async function encodeForStorage(buffer: Buffer, mimeType: string): Promise<PreparedImage> {
   const image = sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS })
   const metadata = await image.metadata()
   const { width = 0, height = 0 } = metadata

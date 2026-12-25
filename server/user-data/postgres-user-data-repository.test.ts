@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createTestDatabase, type TestDatabase } from '../__tests__/pglite-pool.js'
 import { PostgresUserDataRepository } from './postgres-user-data-repository.js'
+import { MAX_IMPRESSIONS_PER_USER } from './user-data-repository.js'
 
 const USER = '00000000-0000-4000-8000-000000000001'
 const OTHER = '00000000-0000-4000-8000-000000000002'
@@ -45,6 +46,19 @@ describe('PostgresUserDataRepository: bộ đã lưu và lịch sử đã mặc'
     // Ghi bộ đồ trỏ tới bài không còn: lưu null thay vì lỗi khoá ngoại.
     await repository.saveOutfit(USER, { ...base, id: '00000000-0000-4000-b000-000000000002', frontImageUrl: '/uploads/g.webp', kocItems: [], inspirationPostId: POST, inspirationCredit: true })
     expect((await repository.listSavedOutfits(USER)).find(item => item.frontImageUrl === '/uploads/g.webp')?.inspirationPostId).toBeNull()
+  })
+
+  it('lượt gợi ý: chỉ giữ số lượt mới nhất của mỗi người', async () => {
+    for (const id of [USER, OTHER]) {
+      await test.db.query("insert into recommendation_impressions(user_id, vibe, shown, created_at) select $1::uuid, 'everyday', 1, now() - n * interval '1 minute' from generate_series(1, 600) n", [id])
+    }
+    await repository.addRecommendationImpression(USER, { vibe: 'smart', shown: 2, outfitIds: null, excluded: 0 }, '1970-01-01T00:00:00.000Z')
+    const rows = (await test.db.query<{ user_id: string; total: number; newest: number }>(
+      "select user_id, count(*)::int as total, (count(*) filter (where vibe = 'smart'))::int as newest from recommendation_impressions group by user_id order by user_id")).rows
+    expect(rows).toEqual([
+      { user_id: USER, total: MAX_IMPRESSIONS_PER_USER, newest: 1 },
+      { user_id: OTHER, total: 600, newest: 0 },
+    ])
   })
 
   it('hồ sơ gu: chưa lưu trả null, lưu rồi đọc lại và ghi đè', async () => {

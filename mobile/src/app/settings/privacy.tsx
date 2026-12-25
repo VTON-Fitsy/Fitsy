@@ -20,6 +20,7 @@ import { storeSocialSnapshot } from '@/services/social-cache';
 type InvitePolicy = SocialSnapshot['me']['invitePolicy'];
 type Visibility = SocialSnapshot['me']['defaultVisibility'];
 type ProfileVisibility = NonNullable<SocialSnapshot['me']['profileVisibility']>;
+type PrivacyChoices = { invitePolicy: InvitePolicy; defaultVisibility: Visibility; profileVisibility: ProfileVisibility };
 
 export default function PrivacySettingsRoute() {
   const social = useQuery({ queryKey: ['social'], queryFn: () => apiRequest<SocialSnapshot>('/api/social') });
@@ -76,9 +77,14 @@ function WardrobeConsentCard() {
 function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
   const colors = useColors();
   const queryClient = useQueryClient();
-  const [invitePolicy, setInvitePolicy] = useState<InvitePolicy>(snapshot.me.invitePolicy);
-  const [defaultVisibility, setDefaultVisibility] = useState<Visibility>(snapshot.me.defaultVisibility);
-  const [profileVisibility, setProfileVisibility] = useState<ProfileVisibility>(snapshot.me.profileVisibility ?? 'friends');
+  const saved: PrivacyChoices = {
+    invitePolicy: snapshot.me.invitePolicy,
+    defaultVisibility: snapshot.me.defaultVisibility,
+    profileVisibility: snapshot.me.profileVisibility ?? 'friends',
+  };
+  // Chỉ giữ mục người dùng vừa đổi; mục khác theo bản mới nhất từ máy chủ, để lưu không đè lựa chọn ở thiết bị khác.
+  const [edited, setEdited] = useState<Partial<PrivacyChoices>>({});
+  const { invitePolicy, defaultVisibility, profileVisibility } = { ...saved, ...edited };
   const [feedback, setFeedback] = useState<Feedback>(null);
 
   const save = useMutation({
@@ -90,39 +96,42 @@ function PrivacyCard({ snapshot }: { snapshot: SocialSnapshot }) {
       body: JSON.stringify({
         username: snapshot.me.username,
         birthDate: snapshot.me.birthDate,
+        // Máy chủ luôn cần invitePolicy; hai mục còn lại chỉ gửi khi người dùng đổi.
         invitePolicy,
-        defaultVisibility,
-        profileVisibility,
+        ...(defaultVisibility !== saved.defaultVisibility ? { defaultVisibility } : {}),
+        ...(profileVisibility !== saved.profileVisibility ? { profileVisibility } : {}),
       }),
     }),
     onSuccess: (next) => {
       void storeSocialSnapshot(queryClient, next);
-      setInvitePolicy(next.me.invitePolicy);
-      setDefaultVisibility(next.me.defaultVisibility);
-      setProfileVisibility(next.me.profileVisibility ?? 'friends');
+      setEdited({});
       setFeedback({ tone: 'success', text: t('Đã lưu quyền riêng tư.') });
     },
     onError: (error) => setFeedback({ tone: 'error', text: errorMessage(error, t('Không thể lưu quyền riêng tư.')) }),
   });
 
-  const changed = invitePolicy !== snapshot.me.invitePolicy
-    || defaultVisibility !== snapshot.me.defaultVisibility
-    || profileVisibility !== (snapshot.me.profileVisibility ?? 'friends');
+  // Chọn lại đúng giá trị đang lưu thì coi như chưa đổi.
+  const edit = (choice: Partial<PrivacyChoices>) => setEdited((current) => Object.fromEntries(
+    Object.entries({ ...current, ...choice }).filter(([key, value]) => value !== saved[key as keyof PrivacyChoices]),
+  ) as Partial<PrivacyChoices>);
+  const changed = invitePolicy !== saved.invitePolicy
+    || defaultVisibility !== saved.defaultVisibility
+    || profileVisibility !== saved.profileVisibility;
 
   return <SettingsCard title={t('Quyền riêng tư')}>
     <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>{t('Ai được gửi lời mời?')}</AppText>
-    <ChoiceRow value={invitePolicy} onChange={setInvitePolicy} choices={[
+    <ChoiceRow value={invitePolicy} onChange={(value) => edit({ invitePolicy: value })} choices={[
       ['known', t('Bạn chung / mã mời')],
       ['code', t('Chỉ mã mời')],
       ['everyone', t('Mọi người')],
     ]}/>
     <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>{t('Quyền xem outfit mặc định')}</AppText>
-    <ChoiceRow value={defaultVisibility} onChange={setDefaultVisibility} choices={[
+    <ChoiceRow value={defaultVisibility} onChange={(value) => edit({ defaultVisibility: value })} choices={[
       ['private', t('Chỉ mình tôi')],
       ['friends', t('Bạn bè')],
     ]}/>
     <AppText variant="caption" style={{ color: colors.label, fontWeight: '700' }}>{t('Ai được xem trang cá nhân?')}</AppText>
-    <ChoiceRow value={profileVisibility} onChange={setProfileVisibility} choices={[
+    <ChoiceRow value={profileVisibility} onChange={(value) => edit({ profileVisibility: value })} choices={[
       ['everyone', t('Mọi người')],
       ['friends', t('Bạn bè')],
       ['private', t('Chỉ mình tôi')],

@@ -19,6 +19,7 @@ export type DeletedUserData = {
   historyImageKeys: string[]
 }
 
+export const MAX_IMPRESSIONS_PER_USER = 500
 export type RecommendationImpression = { vibe: string; shown: number; outfitIds: string[] | null; excluded: number }
 
 export interface UserDataRepository {
@@ -79,7 +80,7 @@ export interface UserDataRepository {
   listFeedbackSince(userId: string, since: string, limit: number): MaybePromise<FeedbackEventRecord[]>
   /**
    * Ghi một lượt gợi ý đã hiển thị (đo tỉ lệ chọn). `outfitIds` null khi chưa cho phép phân tích tủ đồ.
-   * Bỏ các lượt cũ hơn keepSince.
+   * Bỏ các lượt cũ hơn keepSince và giữ tối đa MAX_IMPRESSIONS_PER_USER lượt mới nhất.
    */
   addRecommendationImpression(userId: string, impression: RecommendationImpression, keepSince: string): MaybePromise<void>
   /** Hồ sơ gu phối đồ; null khi người dùng chưa lưu lần nào. */

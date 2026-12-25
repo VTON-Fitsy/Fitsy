@@ -1,5 +1,6 @@
 import type { PersonImage, PersonImageHistoryItem } from '../types/fitting-room'
 import { apiFetch, shareInflight } from './api-client'
+import { accountHeaders } from './current-account'
 import { tryOnApi } from './try-on-api'
 import { t, tServer } from '../i18n'
 
@@ -42,7 +43,7 @@ export const personApi = {
     form.set('width', String(input.width))
     form.set('height', String(input.height))
     form.set('warnings', JSON.stringify(input.warnings))
-    const response = await apiFetch('/api/person-image', { method: 'POST', body: form })
+    const response = await apiFetch('/api/person-image', { method: 'POST', body: form, headers: accountHeaders() })
     if (!response.ok) throw new Error(await parseError(response))
     tryOnApi.clearCache()
     return response.json() as Promise<PersonImage>

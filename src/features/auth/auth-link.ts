@@ -39,9 +39,11 @@ export function readEmailLink(): EmailLink | null {
   const type = params.get('type')
   const tokenHash = params.get('token_hash')
   if (!tokenHash || (type !== 'signup' && type !== 'recovery' && type !== 'email_change')) return null
-  const redirectTo = params.get('redirect_to') ?? ''
-  const appLink = /^fitsy:\/\/(auth-callback|reset-password)$/.test(redirectTo)
-    ? `${redirectTo}?type=${type}&token_hash=${encodeURIComponent(tokenHash)}`
-    : null
-  return { type, tokenHash, appLink }
+  const screen = /^fitsy:\/\/(auth-callback|reset-password)$/.exec(params.get('redirect_to') ?? '')?.[1]
+  return { type, tokenHash, appLink: screen && type !== 'email_change' ? appLinkTo(`${screen}?type=${type}&token_hash=${encodeURIComponent(tokenHash)}`) : null }
 }
+
+/** Trên Android nêu rõ package, để app khác cũng đăng ký fitsy:// không nhận được mã trong email. */
+const appLinkTo = (target: string) => /Android/i.test(navigator.userAgent)
+  ? `intent://${target}#Intent;scheme=fitsy;package=vn.fitsy.app;end`
+  : `fitsy://${target}`

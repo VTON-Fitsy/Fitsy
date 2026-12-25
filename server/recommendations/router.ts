@@ -11,7 +11,9 @@ import { utcDate } from '../user-data/saved-look.js'
 import type { UserDataRepository } from '../user-data/user-data-repository.js'
 import { backfillPalettes } from '../garments/garment-enrichment.js'
 import type { LocalAttributeModel } from '../garments/local-attribute-model.js'
-import { recommendOutfits, swapOutfitSlot } from './engine.js'
+import { createTokenBucketRateLimit } from '../http/rate-limit.js'
+import { UserQueue } from '../social/user-queue.js'
+import { recommendOutfits, swapOutfitSlot, TIME_BUDGET_MS } from './engine.js'
 import { SAMPLE_GARMENT_RECORDS, sampleGarmentResponse } from './sample-wardrobe.js'
 import {
   DEFAULT_STYLE_PROFILE,
@@ -41,6 +43,12 @@ const MIN_CYCLE_BATCH = 2
 const MAX_OUTFIT_ID_LENGTH = 300
 /** Thời gian tối đa tính bù màu chủ đạo cho đồ cũ trong một lượt gợi ý; phần còn lại để lượt sau. */
 const PALETTE_BACKFILL_MS = 1_500
+/** Tính chung gợi ý và đổi món của một người. */
+const REQUESTS_PER_MINUTE = 20
+const REQUEST_BURST = 30
+const MAX_WAITING_RUNS = 3
+/** Phần thời gian của lượt đầu khi có bộ cần bỏ qua; phần còn lại dành cho lượt nối thêm bộ từ đầu. */
+const FIRST_RUN_SHARE = 0.6
 
 type OutfitResponse = Omit<ScoredOutfit, 'slots'> & {
   slots: Partial<Record<SlotName, GarmentResponse>> & { accessories: GarmentResponse[] }
@@ -111,6 +119,14 @@ export function createRecommendationRouter(
   options: RecommendationRouterOptions = {},
 ): Router {
   const router = Router()
+  router.use(createTokenBucketRateLimit({
+    requestsPerMinute: REQUESTS_PER_MINUTE,
+    burst: REQUEST_BURST,
+    key: (request) => `recommendations:${request.authUser.id}`,
+    message: 'Bạn đang gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
+  }))
+  // Bộ máy chạy đồng bộ trên luồng chính: mỗi người một lượt một lúc để không chiếm hết máy chủ.
+  const runs = new UserQueue(MAX_WAITING_RUNS)
 
   const analyzeIfNeeded = async (user: PublicUser) => {
     if (!options.analyzer) return
@@ -181,23 +197,30 @@ export function createRecommendationRouter(
       // null = chưa hỏi: gợi ý vẫn chạy (không AI, không học gu), client hỏi người dùng.
       const analysisConsent = parsed.sample ? null : await userData.getWardrobeAnalysisConsent(request.authUser.id)
       if (analysisConsent === true) await analyzeIfNeeded(request.authUser)
-      const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisConsent === true)
       const limit = (rawLimit as number | undefined) ?? DEFAULT_LIMIT
       // Bộ mẫu luôn ra cùng kết quả; tủ thật thỉnh thoảng thử bộ chưa có phản hồi.
       const random = parsed.sample ? undefined : Math.random
-      let result = recommendOutfits(wardrobe, ctx, limit, { excludeOutfitIds: parsed.excludeOutfitIds, random })
-      // Tủ nhỏ đã lướt (gần) hết mọi bộ: lô còn lại quá ít để "Bộ khác" đi tiếp thì nối thêm các bộ từ đầu,
-      // bộ chưa xem đứng trước, thay vì trả một bộ duy nhất (nút "Bộ khác" bị khoá) hoặc báo không có gợi ý.
-      if (parsed.excludeOutfitIds.length && result.outfits.length < Math.min(MIN_CYCLE_BATCH, limit)) {
-        const restart = recommendOutfits(wardrobe, ctx, limit, { random })
+      const { result, byId } = await runs.run(request.authUser.id, async () => {
+        const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisConsent === true)
+        const startedAt = Date.now()
+        const deadline = startedAt + TIME_BUDGET_MS
+        const firstDeadline = parsed.excludeOutfitIds.length ? startedAt + TIME_BUDGET_MS * FIRST_RUN_SHARE : deadline
+        const result = recommendOutfits(wardrobe, ctx, limit, { excludeOutfitIds: parsed.excludeOutfitIds, random, deadline: firstDeadline })
+        if (!parsed.excludeOutfitIds.length || result.outfits.length >= Math.min(MIN_CYCLE_BATCH, limit)) return { result, byId }
+        // Tủ nhỏ đã lướt (gần) hết mọi bộ: lô còn lại quá ít để "Bộ khác" đi tiếp thì nối thêm các bộ từ đầu,
+        // bộ chưa xem đứng trước, thay vì trả một bộ duy nhất (nút "Bộ khác" bị khoá) hoặc báo không có gợi ý.
+        const restart = recommendOutfits(wardrobe, ctx, limit, { random, deadline })
         const unseen = new Set(result.outfits.map((outfit) => outfit.id))
-        result = {
-          outfits: [...result.outfits, ...restart.outfits.filter((outfit) => !unseen.has(outfit.id))].slice(0, limit),
-          gaps: restart.gaps,
-          // Thiếu giày khi tủ không có giày dùng được, hoặc mọi bộ trả về đều không có giày.
-          missingShoes: result.outfits.length ? result.missingShoes && restart.missingShoes : restart.missingShoes,
+        return {
+          byId,
+          result: {
+            outfits: [...result.outfits, ...restart.outfits.filter((outfit) => !unseen.has(outfit.id))].slice(0, limit),
+            gaps: restart.gaps,
+            // Thiếu giày khi tủ không có giày dùng được, hoặc mọi bộ trả về đều không có giày.
+            missingShoes: result.outfits.length ? result.missingShoes && restart.missingShoes : restart.missingShoes,
+          },
         }
-      }
+      })
       if (!parsed.sample) {
         // Đo tỉ lệ chọn bộ gợi ý; chỉ lưu id bộ khi đã cho phép phân tích tủ đồ. Lỗi ghi không ảnh hưởng gợi ý.
         void (async () => userData.addRecommendationImpression(request.authUser.id, {
@@ -235,17 +258,19 @@ export function createRecommendationRouter(
       }
       const ids = Array.isArray(body.garmentIds) ? body.garmentIds.filter((id): id is string => typeof id === 'string').slice(0, MAX_SWAP_IDS) : []
       const analysisAllowed = !parsed.sample && await userData.getWardrobeAnalysisConsent(request.authUser.id) === true
-      const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisAllowed)
-      // Chỉ dựng bộ hiện tại từ món của chính người dùng; id lạ bị bỏ qua.
-      const current: OutfitSlots = { accessories: [] }
-      for (const id of ids) {
-        const record = byId.get(id)
-        if (!record) continue
-        const item = toEngineGarment(record)
-        if (item.category === 'accessories') current.accessories.push(item)
-        else current[item.category] = item
-      }
-      const swapped = swapOutfitSlot(wardrobe, current, body.slot as SlotName, ctx)
+      const { swapped, byId } = await runs.run(request.authUser.id, async () => {
+        const { ctx, garments: wardrobe, byId } = await loadContext(request.authUser.id, parsed, analysisAllowed)
+        // Chỉ dựng bộ hiện tại từ món của chính người dùng; id lạ bị bỏ qua.
+        const current: OutfitSlots = { accessories: [] }
+        for (const id of ids) {
+          const record = byId.get(id)
+          if (!record) continue
+          const item = toEngineGarment(record)
+          if (item.category === 'accessories') current.accessories.push(item)
+          else current[item.category] = item
+        }
+        return { swapped: swapOutfitSlot(wardrobe, current, body.slot as SlotName, ctx), byId }
+      })
       response.setHeader('Cache-Control', 'private, no-store')
       response.json({ outfit: swapped ? respond(swapped, byId, nameLanguage(request), parsed.sample) : null })
     } catch (error) {

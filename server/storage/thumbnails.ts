@@ -1,5 +1,6 @@
 import sharp, { type Sharp } from 'sharp'
 import type { ImageStorage } from './image-storage.js'
+import { withImageDecode } from './optimize-image.js'
 
 /** Chiều rộng ảnh thu nhỏ được phép xin qua `/uploads/:key?w=`. */
 export const THUMBNAIL_WIDTHS = [160, 320, 640] as const
@@ -73,18 +74,18 @@ export class ThumbnailService {
 
   /**
    * Tạo sẵn các cỡ hay dùng cho ảnh vừa lưu: đọc và giải mã ảnh gốc một lần cho mọi cỡ, không hỏi storage
-   * vì khoá mới chắc chắn chưa có bản thu nhỏ. Người xem tới trong lúc này chờ chung qua `inflight`.
+   * bản thu nhỏ đã có chưa vì khoá mới chắc chắn chưa có bản thu nhỏ. Người xem tới trong lúc này chờ chung qua `inflight`.
    */
   async warm(key: string): Promise<void> {
-    if (!this.images.saveWithKey) return
+    if (!this.images.saveWithKey || !this.images.exists) return
     const decoded = (async () => {
       await this.acquire()
       const original = await this.images.read(key)
-      return sharp(original.buffer, { limitInputPixels: 40_000_000 })
+      return withImageDecode(() => sharp(original.buffer, { limitInputPixels: 40_000_000 })
         .rotate()
         .resize({ width: Math.max(...WARM_THUMBNAIL_WIDTHS), withoutEnlargement: true })
         .raw()
-        .toBuffer({ resolveWithObject: true })
+        .toBuffer({ resolveWithObject: true }))
     })()
     let previous: Promise<unknown> = Promise.resolve()
     const jobs = WARM_THUMBNAIL_WIDTHS.map((width) => {
@@ -100,17 +101,26 @@ export class ThumbnailService {
     })
     const results = await Promise.allSettled(jobs)
     this.release()
+    await this.removeIfOrphaned(key, WARM_THUMBNAIL_WIDTHS.map((width) => thumbnailKey(key, width)))
     const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
     if (failed) throw failed.reason
   }
 
   private async store(target: string, width: ThumbnailWidth, image: Sharp): Promise<void> {
-    const buffer = await image
+    const buffer = await withImageDecode(() => image
       .resize({ width, withoutEnlargement: true })
       .webp({ quality: 74, alphaQuality: 80, effort: 3 })
-      .toBuffer()
+      .toBuffer())
     await this.images.saveWithKey!(target, buffer, 'image/webp')
     this.remember(target)
+  }
+
+  /** Ảnh gốc bị xoá trong lúc đang tạo bản thu nhỏ: bản ghi sau lệnh xoá không còn dòng nào trỏ tới, phải tự dọn ở đây. */
+  private async removeIfOrphaned(key: string, targets: string[]): Promise<boolean> {
+    if (await this.images.exists!(key)) return false
+    for (const target of targets) this.known.delete(target)
+    await Promise.all(targets.map((target) => this.images.delete(target)))
+    return true
   }
 
   private remember(target: string) {
@@ -128,6 +138,7 @@ export class ThumbnailService {
       } finally {
         this.release()
       }
+      if (await this.removeIfOrphaned(key, [target])) throw new Error('Ảnh gốc đã bị xoá.')
     }
     this.remember(target)
     return target

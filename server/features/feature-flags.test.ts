@@ -87,7 +87,7 @@ describe('feature routes', () => {
     expect((await admin.put('try_on', { enabled: 'no' })).status).toBe(400)
     expect((await fetch(`${admin.base}/api/try`, { method: 'POST' })).status).toBe(200)
     expect((await admin.put('try_on', { enabled: false })).status).toBe(200)
-    expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ role: 'admin' }), 'feature_flag.changed', 'try_on', { from: 'true', to: 'false' })
+    expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ role: 'admin' }), 'feature_flag.changed', 'admin-1', { flag: 'try_on', from: 'try_on: true', to: 'try_on: false' })
     const blocked = await fetch(`${admin.base}/api/try`, { method: 'POST' })
     expect(blocked.status).toBe(503)
     expect(await blocked.json()).toMatchObject({ code: 'feature_disabled', feature: 'try_on' })

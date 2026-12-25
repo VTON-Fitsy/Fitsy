@@ -6,6 +6,7 @@ import path from 'node:path'
 import { AuthStore } from '../auth/auth-store.js'
 import { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
 import { SqliteGarmentRepository } from '../garments/sqlite-garment-repository.js'
+import { DAILY_POLL_LIMIT_MESSAGE, GROUP_LIMIT_MESSAGE, GROUP_MEMBER_LIMIT_MESSAGE, MAX_DAILY_POLLS_PER_OWNER, MAX_GROUP_MEMBERS, MAX_GROUPS_PER_OWNER, MAX_OPEN_POLLS_PER_OWNER, OPEN_POLL_LIMIT_MESSAGE } from './limits.js'
 import { SocialStore } from './social-store.js'
 import Database from 'better-sqlite3'
 describe('Social access and voting',()=>{
@@ -63,13 +64,117 @@ it('requires invite codes for unknown ages and protects private profile data',()
   expect(social.profile('bob','alice').outfits).toHaveLength(0)
   expect(social.profile('outsider','alice').locked).toBe(true)
  })
- it('applies the profile default visibility only when an outfit has no explicit policy',()=>{
+ const setStatus=(id:string,status:string)=>{const db=new Database(dbPath);db.prepare('UPDATE users SET status=? WHERE id=?').run(status,id);db.close()}
+ it('applies a new default visibility only to outfits saved afterwards',()=>{
   connect('alice','bob')
-  expect(social.profile('bob','alice').outfits).toHaveLength(0)
-  social.act('alice','settings',{username:'alice_style',invitePolicy:'known',defaultVisibility:'friends'})
-  expect(social.profile('bob','alice').outfits).toHaveLength(2)
+  const settings=(defaultVisibility:'private'|'friends')=>social.act('alice','settings',{username:'alice_style',invitePolicy:'known',defaultVisibility})
+  const shared=()=>social.profile('bob','alice').outfits.map(outfit=>outfit.id).sort()
+  social.act('alice','outfit-policy',{outfitId:'two',visibility:'friends',groupIds:[]})
+  expect(settings('friends').policies.find(policy=>policy.outfitId==='one')?.visibility).toBe('private')
+  expect(shared()).toEqual(['two'])
+  outfits.saveOutfit('alice',{id:'three',frontImageUrl:'/uploads/three.png',frontImageKey:'three.png',backImageUrl:null,backImageKey:null,garmentIds:[],createdAt:new Date().toISOString()})
+  expect(shared()).toEqual(['three','two'])
+  settings('private')
+  expect(shared()).toEqual(['three','two'])
+ })
+ it('keeps friends posts and outfits of admins and promoted KOCs away from strangers',()=>{
+  social.act('boss','post-create',{imageUrls:['/uploads/boss.webp'],caption:'Của admin',visibility:'friends',groupIds:[]})
+  outfits.saveOutfit('boss',{id:'boss-one',frontImageUrl:'/uploads/boss-one.png',frontImageKey:'boss-one.png',backImageUrl:null,backImageKey:null,garmentIds:[],createdAt:new Date().toISOString()})
+  expect(social.profile('outsider','boss')).toMatchObject({posts:[],outfits:[]})
+  expect(social.canReadImage('outsider','boss.webp')).toBe(false)
+  expect(social.canReadImage('outsider','boss-one.png')).toBe(false)
+ })
+ it('shows group posts only from after both people joined, and starts over on a re-join',()=>{
+  connect('alice','carol');connect('bob','carol');connect('carol','outsider')
+  const start=Date.now(),clock=vi.spyOn(Date,'now')
+  try{
+   clock.mockReturnValue(start)
+   const group=social.act('carol','group-save',{name:'Nhóm',memberIds:['alice','bob']}).groups[0]!
+   expect(group).not.toHaveProperty('joinedAt')
+   const post=(key:string)=>social.act('alice','post-create',{imageUrls:['/uploads/'+key],caption:key,visibility:'groups',groupIds:[group.id]})
+   const captions=(viewer:string)=>social.snapshot(viewer).posts.map(item=>item.caption).sort()
+   const save=()=>social.act('carol','group-save',{id:group.id,name:'Nhóm',memberIds:['alice','bob','outsider']})
+   post('first.webp')
+   clock.mockReturnValue(start+1000)
+   save()
+   expect(captions('bob')).toEqual(['first.webp'])
+   expect(captions('outsider')).toEqual([])
+   expect(social.canReadImage('outsider','first.webp')).toBe(false)
+   social.act('alice','group-leave',{id:group.id})
+   clock.mockReturnValue(start+2000)
+   save()
+   expect(captions('bob')).toEqual([])
+   post('second.webp')
+   expect(captions('bob')).toEqual(['second.webp'])
+   expect(captions('outsider')).toEqual(['second.webp'])
+  }finally{clock.mockRestore()}
+ })
+ it('stops a group poll for someone who is no longer in the group',()=>{
+  connect('alice','bob');connect('alice','carol')
+  const group=social.act('alice','group-save',{name:'Nhóm',memberIds:['bob','carol']}).groups[0]!
+  social.act('alice','image-poll-create',{imageUrls:['/uploads/a.webp','/uploads/b.webp'],title:'Nhóm chọn',hours:1,visibility:'groups',groupIds:[group.id]})
+  expect(social.canReadImage('bob','a.webp')).toBe(true)
+  social.act('alice','group-save',{id:group.id,name:'Nhóm',memberIds:['carol']})
+  expect(social.snapshot('bob').polls).toEqual([])
+  expect(social.canReadImage('bob','a.webp')).toBe(false)
+  expect(social.snapshot('carol').polls).toHaveLength(1)
+ })
+ it('hides a suspended account from others, including public links, and restores it later',async()=>{
+  poll()
+  social.act('alice','settings',{username:'alice_style',avatar:'/uploads/avatar.webp',invitePolicy:'known'})
+  social.act('alice','post-create',{imageUrls:['/uploads/post.webp'],caption:'Bài',visibility:'friends',groupIds:[]})
+  const {slug}=(await outfits.publicPolls.create('alice','one','two',1,false))!
+  const keys=['avatar.webp','post.webp','one.png']
+  const readable=()=>keys.map(key=>social.canReadImage('bob',key))
+  expect(readable()).toEqual([true,true,true])
+  setStatus('alice','suspended')
+  expect(readable()).toEqual([false,false,false])
+  expect(social.snapshot('bob')).toMatchObject({posts:[],polls:[]})
+  expect(await outfits.publicPolls.get(slug,'guest')).toBeNull()
+  setStatus('alice','active')
+  expect(readable()).toEqual([true,true,true])
+  expect(await outfits.publicPolls.image(slug,'A')).not.toBeNull()
+ })
+ it('takes down reported content and revokes public links; private outfits revoke theirs too',async()=>{
+  const p=poll()
+  social.act('alice','settings',{username:'alice_style',avatar:'/uploads/avatar.webp',invitePolicy:'known'})
+  await outfits.publicPolls.create('alice','one','two',1,false)
+  social.act('alice','outfit-policy',{outfitId:'one',visibility:'friends',groupIds:[]})
+  expect(await outfits.publicPolls.list('alice')).toHaveLength(1)
+  social.act('bob','report',{targetId:'alice',reason:`[Bình chọn ${p.id}] Không phù hợp`})
+  social.act('carol','report',{targetId:'alice',reason:'[Trang cá nhân] Ảnh không phù hợp'})
+  const reports=social.moderationReports()
+  const id=(from:string)=>reports.find(report=>report.from===from)!.id
+  expect(social.takeDownReported(id('bob'))).toEqual({postsHidden:0,pollEnded:true,avatarCleared:false,linksRevoked:1})
+  expect(social.snapshot('carol').polls).toEqual([])
+  expect(social.takeDownReported(id('carol'))).toMatchObject({avatarCleared:true})
+  expect(social.avatarOf('alice')).toBe('')
+  expect(social.takeDownReported('ghost')).toBeNull()
+  await outfits.publicPolls.create('alice','one','two',1,false)
   social.act('alice','outfit-policy',{outfitId:'one',visibility:'private',groupIds:[]})
-  expect(social.profile('bob','alice').outfits.map(outfit=>outfit.id)).toEqual(['two'])
+  expect(await outfits.publicPolls.list('alice')).toEqual([])
+ })
+ it('caps groups per owner, members per group and open polls',()=>{
+  const message=(fn:()=>unknown)=>{try{fn()}catch(caught){return (caught as {publicMessage?:string}).publicMessage}return null}
+  connect('alice','bob')
+  for(let index=0;index<MAX_GROUPS_PER_OWNER;index+=1)social.act('alice','group-save',{name:'Nhóm '+index,memberIds:[]})
+  expect(message(()=>social.act('alice','group-save',{name:'Thừa',memberIds:[]}))).toBe(GROUP_LIMIT_MESSAGE)
+  const tooMany=Array.from({length:MAX_GROUP_MEMBERS},(_,index)=>'friend-'+index)
+  expect(message(()=>social.act('alice','group-save',{name:'Đông',memberIds:tooMany}))).toBe(GROUP_MEMBER_LIMIT_MESSAGE)
+  const create=()=>social.act('alice','poll-create',{outfitIds:['one','two'],audience:'friends',hours:1})
+  for(let index=0;index<MAX_OPEN_POLLS_PER_OWNER;index+=1)create()
+  expect(message(create)).toBe(OPEN_POLL_LIMIT_MESSAGE)
+ })
+ it('counts ended polls towards the daily limit',()=>{
+  connect('alice','bob')
+  const now=Date.now();const clock=vi.spyOn(Date,'now').mockReturnValue(now)
+  const create=()=>social.act('alice','poll-create',{outfitIds:['one','two'],audience:'friends',hours:1}).polls.find(p=>!p.closed)!
+  try{
+   for(let index=0;index<MAX_DAILY_POLLS_PER_OWNER;index+=1)social.act('alice','poll-close',{id:create().id})
+   expect(create).toThrow(expect.objectContaining({statusCode:429,publicMessage:DAILY_POLL_LIMIT_MESSAGE}))
+   clock.mockReturnValue(now+25*3600000)
+   expect(create()).toBeTruthy()
+  }finally{clock.mockRestore()}
  })
  it('only recipients vote; vote changes replace rather than accumulate',()=>{
   const p=poll()

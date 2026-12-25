@@ -78,7 +78,8 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
 
-  if (auth.session && mode !== 'reset' && !auth.recoveryMode) {
+  // Đang đăng nhập mà mở màn đặt mật khẩu không qua email thì về app; chỉ nán lại khi liên kết đang xử lý hoặc bị lỗi.
+  if (auth.session && !(mode === 'reset' && (auth.linkPending || auth.linkError))) {
     return <Redirect href="/(tabs)/home" />;
   }
 
@@ -94,13 +95,14 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
   };
 
   const leaveRecovery = async (nextMode: 'login' | 'forgot') => {
-    // Bỏ dở phiên đặt lại mật khẩu thì đăng xuất phiên đó. Liên kết lỗi thì phiên đang có (nếu có)
-    // không phải phiên đặt lại mật khẩu, nên giữ nguyên.
-    if (mode === 'reset' && auth.session && !auth.linkError) {
+    // Bỏ dở phiên đặt mật khẩu thì đăng xuất phiên đó. Liên kết lỗi thì phiên đang có (nếu có)
+    // không phải phiên đặt mật khẩu, nên giữ nguyên.
+    if (auth.recoveryMode) {
       try {
         await auth.signOut();
-      } catch {
-        // The recovery screen still needs to close even if remote sign-out is unavailable.
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : t('Không thể đăng xuất.'));
+        return;
       }
     }
     auth.finishRecovery();
@@ -123,7 +125,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
     if (mode === 'register' && (name.trim().length < 2 || name.trim().length > 50)) {
       return t('Tên hiển thị phải từ 2 đến 50 ký tự.');
     }
-    if (mode === 'reset' && (!auth.session || auth.linkError)) {
+    if (mode === 'reset' && !auth.recoveryMode) {
       return t('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.');
     }
     return null;
@@ -201,10 +203,21 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
       setError(t('Nhập đủ các chữ số của mã trong email.'));
       return;
     }
+    if (mode !== 'forgot') {
+      const problem = password ? passwordProblem(password, t) : t('Vui lòng nhập mật khẩu.');
+      if (problem) {
+        setError(problem);
+        return;
+      }
+      if (mode === 'register' && password !== confirmPassword) {
+        setError(t('Mật khẩu nhập lại chưa khớp.'));
+        return;
+      }
+    }
     setVerifyingCode(true);
     setError(null);
     try {
-      await auth.verifyEmailCode(email, cleanCode, mode === 'forgot' ? 'recovery' : 'signup');
+      await auth.verifyEmailCode(email, cleanCode, mode === 'forgot' ? { type: 'recovery' } : { type: 'signup', password });
       setNotice(null);
       setCode('');
       setResetRequested(false);
@@ -300,6 +313,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
               </AppText>
               {content.title ? <AppText variant="title">{content.title}</AppText> : null}
               {content.description ? <AppText variant="subhead">{content.description}</AppText> : null}
+              {auth.recoveryEmail ? <AppText variant="subhead">{t('Tài khoản: {0}', auth.recoveryEmail)}</AppText> : null}
             </View>
 
             {mode === 'register' && (
@@ -446,7 +460,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
               ))}
             </>}
 
-            {awaitingConfirmation && (
+            {awaitingConfirmation && (mode === 'login' || mode === 'register') && (
               <AppButton
                 title={t('Gửi lại email xác minh')}
                 loading={resending}
@@ -455,7 +469,7 @@ export function AuthScreen({ initialMode = 'login' }: { initialMode?: AuthMode }
               />
             )}
 
-            {mode === 'reset' && (!auth.session || auth.linkError) && (
+            {mode === 'reset' && !auth.recoveryMode && (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void leaveRecovery('forgot')}

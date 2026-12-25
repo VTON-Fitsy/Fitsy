@@ -86,17 +86,22 @@ const mailLanguage = (request: Request): MailLanguage | undefined => {
 const readEmailCode = (body: Record<string, unknown> | undefined): EmailCodeInput | null => {
   const type = body?.type
   if (type !== 'signup' && type !== 'recovery' && type !== 'email_change') return null
-  if (typeof body?.tokenHash === 'string') return /^[\w-]{10,200}$/.test(body.tokenHash) ? { type, tokenHash: body.tokenHash } : null
+  const purpose: { type: 'signup'; password: string } | { type: 'recovery' | 'email_change' } = type === 'signup'
+    ? { type, password: typeof body?.password === 'string' ? body.password : '' }
+    : { type }
+  if (typeof body?.tokenHash === 'string') return /^[\w-]{10,200}$/.test(body.tokenHash) ? { ...purpose, tokenHash: body.tokenHash } : null
   if (type === 'email_change' || typeof body?.email !== 'string' || typeof body.code !== 'string') return null
   const email = body.email.trim()
   const code = body.code.replace(/\s/g, '')
-  return email && email.length <= 254 && /^\d{6,10}$/.test(code) ? { type, email, code } : null
+  return email && email.length <= 254 && /^\d{6,10}$/.test(code) ? { ...purpose, email, code } : null
 }
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const PASSWORD_RESET_WINDOW_MS = 15 * 60 * 1000
 const PASSWORD_CHECK_WINDOW_MS = 15 * 60 * 1000
 const CONFIRMATION_RESEND_WINDOW_MS = 60 * 1000
+/** Trần cho một email tính trên mọi IP; giới hạn thấp hơn tính theo cặp email + IP để người lạ không khoá được chủ tài khoản. */
+const ACCOUNT_CEILING_PER_WINDOW = 100
 
 type CookieOptions = { secure: boolean; sessionDays: number }
 
@@ -121,7 +126,7 @@ const resolveUser = async (auth: AuthBackend, request: Request, response: Respon
   const token = readAccessToken(request)
   const user = await auth.authenticate(token)
   if (user) return decorate ? await decorate(user) : user
-  const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE))
+  const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE), rateLimitIdentity.ip(request))
   if (!refreshed) return null
   setSessionCookies(response, refreshed, options)
   return decorate ? await decorate(refreshed.user) : refreshed.user
@@ -162,6 +167,7 @@ export function createAuthRouter(
   const cookieOptions = { secure: secureCookies, sessionDays }
   const ipKey = (request: Request) => 'ip:' + rateLimitIdentity.ip(request)
   const accountKey = (request: Request) => rateLimitIdentity.account(request.body?.email)
+  const accountIpKey = (request: Request) => accountKey(request).map(account => account + '|' + ipKey(request))
   const limited = 'Bạn đã thử quá nhiều lần. Vui lòng đợi rồi thử lại.'
   const registerLimit = createFixedWindowRateLimit({
     namespace: 'auth.register.ip', store: rateLimits, max: runtimeConfig.authRegisterIpPerHour,
@@ -171,16 +177,24 @@ export function createAuthRouter(
     namespace: 'auth.login.ip', store: rateLimits, max: runtimeConfig.authLoginIpPerWindow,
     windowMs: LOGIN_WINDOW_MS, key: ipKey, message: limited,
   })
+  const loginAccountIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.login.account-ip', store: rateLimits, max: runtimeConfig.authLoginAccountPerWindow,
+    windowMs: LOGIN_WINDOW_MS, key: accountIpKey, message: limited,
+  })
   const loginAccountLimit = createFixedWindowRateLimit({
-    namespace: 'auth.login.account', store: rateLimits, max: runtimeConfig.authLoginAccountPerWindow,
+    namespace: 'auth.login.account', store: rateLimits, max: ACCOUNT_CEILING_PER_WINDOW,
     windowMs: LOGIN_WINDOW_MS, key: accountKey, message: limited,
   })
   const resetIpLimit = createFixedWindowRateLimit({
     namespace: 'auth.reset.ip', store: rateLimits, max: runtimeConfig.passwordResetIpPerWindow,
     windowMs: PASSWORD_RESET_WINDOW_MS, key: ipKey, message: limited,
   })
+  const resetAccountIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.reset.account-ip', store: rateLimits, max: runtimeConfig.passwordResetAccountPerWindow,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: accountIpKey, message: limited,
+  })
   const resetAccountLimit = createFixedWindowRateLimit({
-    namespace: 'auth.reset.account', store: rateLimits, max: runtimeConfig.passwordResetAccountPerWindow,
+    namespace: 'auth.reset.account', store: rateLimits, max: ACCOUNT_CEILING_PER_WINDOW,
     windowMs: PASSWORD_RESET_WINDOW_MS, key: accountKey, message: limited,
   })
   const resendConfirmationIpLimit = createFixedWindowRateLimit({
@@ -197,12 +211,31 @@ export function createAuthRouter(
     namespace: 'auth.email-code.ip', store: rateLimits, max: 60,
     windowMs: PASSWORD_RESET_WINDOW_MS, key: ipKey, message: limited,
   })
+  const emailCodeAccountIpLimit = createFixedWindowRateLimit({
+    namespace: 'auth.email-code.account-ip', store: rateLimits, max: 10,
+    windowMs: PASSWORD_RESET_WINDOW_MS, key: accountIpKey, message: limited,
+  })
   const emailCodeAccountLimit = createFixedWindowRateLimit({
-    namespace: 'auth.email-code.account', store: rateLimits, max: 10,
+    namespace: 'auth.email-code.account', store: rateLimits, max: ACCOUNT_CEILING_PER_WINDOW,
     windowMs: PASSWORD_RESET_WINDOW_MS, key: accountKey, message: limited,
   })
 
   const requireUser = createRequireAuth(auth, secureCookies, sessionDays, decorate)
+
+  /** Trình duyệt đang đăng nhập sẵn đúng tài khoản vừa đổi email: làm mới phiên của nó để thấy ngay email mới. */
+  const refreshOwnSession = async (request: Request, response: Response, userId: string): Promise<PublicUser | null> => {
+    try {
+      const current = await auth.authenticate(readAccessToken(request))
+      if (current?.id !== userId) return null
+      const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE), rateLimitIdentity.ip(request))
+      if (!refreshed || refreshed.user.id !== userId) return null
+      setSessionCookies(response, refreshed, cookieOptions)
+      return decorate ? await decorate(refreshed.user) : refreshed.user
+    } catch {
+      return null
+    }
+  }
+
   /** Shared by every route that re-checks the password, so a stolen session cannot be used to guess it. */
   const passwordCheckLimit = createFixedWindowRateLimit({
     namespace: 'auth.password-check.user', store: rateLimits, max: 10,
@@ -377,15 +410,15 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/login', loginIpLimit, loginAccountLimit, async (request, response, next) => {
+  router.post('/login', loginIpLimit, loginAccountIpLimit, loginAccountLimit, async (request, response, next) => {
     try {
       const email = typeof request.body.email === 'string' ? request.body.email : ''
       const result = await auth.login(
         email,
         typeof request.body.password === 'string' ? request.body.password : '',
       )
-      const account = rateLimitIdentity.account(email)[0]
-      if (account) await rateLimits.reset(buildRateLimitKey('auth.login.account', account))
+      for (const key of accountIpKey(request)) await rateLimits.reset(buildRateLimitKey('auth.login.account-ip', key))
+      for (const key of accountKey(request)) await rateLimits.reset(buildRateLimitKey('auth.login.account', key))
       setSessionCookies(response, result, cookieOptions)
       response.json({ user: decorate ? await decorate(result.user) : result.user })
     } catch (error) {
@@ -408,7 +441,7 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/forgot-password', resetIpLimit, resetAccountLimit, async (request, response, next) => {
+  router.post('/forgot-password', resetIpLimit, resetAccountIpLimit, resetAccountLimit, async (request, response, next) => {
     try {
       if (!auth.requestPasswordReset) throw new AuthError(501, 'Khôi phục mật khẩu chưa được bật ở môi trường này.')
       const email = typeof request.body.email === 'string' ? request.body.email : ''
@@ -422,17 +455,24 @@ export function createAuthRouter(
     }
   })
 
-  router.post('/verify-email', emailCodeIpLimit, emailCodeAccountLimit, async (request, response, next) => {
+  router.post('/verify-email', emailCodeIpLimit, emailCodeAccountIpLimit, emailCodeAccountLimit, async (request, response, next) => {
     try {
       if (!auth.verifyEmailCode) throw new AuthError(501, 'Xác minh email chưa được bật ở môi trường này.')
       const input = readEmailCode(request.body)
       if (!input) throw new AuthError(400, 'Mã hoặc liên kết không đúng hoặc đã hết hạn. Hãy yêu cầu email mới.', 'email_code_invalid')
-      const result = await auth.verifyEmailCode(input)
+      const outcome = await auth.verifyEmailCode(input)
       response.setHeader('Cache-Control', 'private, no-store')
-      if (!result) {
+      if (outcome.status === 'pending') {
         response.json({ status: 'pending' })
         return
       }
+      if (outcome.status === 'email-changed') {
+        // Không đăng nhập bằng thư đổi email: tài khoản đó có thể của người khác và họ vẫn giữ mật khẩu.
+        const user = await refreshOwnSession(request, response, outcome.userId)
+        response.json({ status: 'email-changed', ...(user ? { user } : {}) })
+        return
+      }
+      const result = outcome.session
       if (input.type === 'recovery') {
         // Chưa đăng nhập ngay: trình duyệt giữ phiên khôi phục này cho tới khi đặt xong mật khẩu mới.
         response.json({ status: 'recovery', accessToken: result.token, refreshToken: result.refreshToken ?? '' })
@@ -566,7 +606,17 @@ export function createAuthRouter(
 
   router.post('/logout', async (request, response, next) => {
     try {
-      await auth.logout(readAccessToken(request), { everywhere: request.body?.everywhere === true })
+      const everywhere = request.body?.everywhere === true
+      let token = readAccessToken(request)
+      if (everywhere && !await auth.authenticate(token)) {
+        const refreshed = await auth.refresh?.(readCookie(request, REFRESH_COOKIE), rateLimitIdentity.ip(request))
+        if (!refreshed) {
+          throw new AuthError(401, 'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại rồi đăng xuất mọi thiết bị.', 'authentication_required')
+        }
+        setSessionCookies(response, refreshed, cookieOptions)
+        token = refreshed.token
+      }
+      await auth.logout(token, { everywhere })
     } catch (error) {
       next(error)
       return

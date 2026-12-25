@@ -16,7 +16,7 @@ import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
 import type { PostgresPool } from '../storage/postgres.js'
 import type { ListOptions } from '../http/pagination.js'
-import type { DeletedUserData, OnboardingStatus, RecommendationImpression, UserDataRepository } from './user-data-repository.js'
+import { MAX_IMPRESSIONS_PER_USER, type DeletedUserData, type OnboardingStatus, type RecommendationImpression, type UserDataRepository } from './user-data-repository.js'
 
 const iso = (value: Date | string): string => new Date(value).toISOString()
 
@@ -461,8 +461,10 @@ export class PostgresUserDataRepository implements UserDataRepository {
       WITH inserted AS (
         INSERT INTO recommendation_impressions (user_id, vibe, shown, outfit_ids, excluded) VALUES ($1, $2, $3, $4, $5)
       )
-      DELETE FROM recommendation_impressions WHERE user_id=$1 AND created_at < $6::timestamptz
-    `, [userId, impression.vibe, impression.shown, impression.outfitIds, impression.excluded, keepSince])
+      DELETE FROM recommendation_impressions WHERE user_id=$1 AND (created_at < $6::timestamptz OR id IN (
+        SELECT id FROM recommendation_impressions WHERE user_id=$1 ORDER BY created_at DESC, id DESC OFFSET $7
+      ))
+    `, [userId, impression.vibe, impression.shown, impression.outfitIds, impression.excluded, keepSince, MAX_IMPRESSIONS_PER_USER - 1])
   }
 
   async listFeedbackSince(userId: string, since: string, limit: number): Promise<FeedbackEventRecord[]> {

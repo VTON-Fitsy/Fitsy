@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import sharp from 'sharp'
 import type { ImageStorage } from '../storage/image-storage.js'
+import { ImageProviderError } from '../providers/image-provider-error.js'
 import { GarmentExtractorService, cropGarmentBox, normalizeGarmentCategory, reasoningParam } from './garment-extractor.js'
 
 const samplePng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -325,6 +326,30 @@ describe('GarmentExtractorService', () => {
       .rejects.toMatchObject({ code: 'provider_unavailable', statusCode: 503 })
     // Không gọi lại lần "vẽ từ mô tả" vì đây không phải lỗi kiểm duyệt.
     expect(fetchImpl).toHaveBeenCalledTimes(1)
+  })
+
+  it('chạm trần chi phí giữa chừng thì dừng cả lượt và giao lại món đã vẽ để xoá ảnh', async () => {
+    const storage = createMockStorage()
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => new Response(JSON.stringify(String(input).includes('/images')
+      ? { data: [{ b64_json: validPng.toString('base64') }] }
+      : { choices: [{ message: { content: JSON.stringify({ items: [
+        { category: 'tops', name_vi: 'Áo thun trắng', name_en: 'White tee', description: 'White cotton t-shirt.' },
+        { category: 'bottoms', name_vi: 'Quần jean xanh', name_en: 'Blue jeans', description: 'Blue denim jeans.' },
+      ] }) } }] }), { status: 200, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch
+    let calls = 0
+    const extractor = new GarmentExtractorService(storage, {
+      openrouterApiKey: 'test-or-key',
+      fluxModel: 'black-forest-labs/flux-3-image-klein',
+      visionModel: 'test-vision',
+      fetchImpl,
+      // Nhận diện + ảnh đầu tiên được phép, ảnh thứ hai chạm trần.
+      spendingCeiling: async () => { if (++calls > 2) throw new ImageProviderError('quota_exceeded', 429, 'Hết trần.') },
+    })
+    const abandoned: string[] = []
+    await expect(extractor.extractWithReport(validPng, 'image/png', 'tops', { onAbandoned: (items) => abandoned.push(...items.map((item) => item.studioImageUrl)) }))
+      .rejects.toMatchObject({ statusCode: 429 })
+    expect(fetchImpl).toHaveBeenCalledTimes(2)
+    expect(abandoned).toEqual(['/uploads/extracted_1.png'])
   })
 
   it('tách cả bộ mà không nhận ra món nào thì báo not_detected, không bịa món', async () => {

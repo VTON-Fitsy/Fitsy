@@ -14,6 +14,7 @@ export async function differenceHash(buffer: Buffer): Promise<bigint> {
     .flatten({ background: '#ffffff' })
     .greyscale()
     .resize(72, 64, { fit: 'fill' })
+    .timeout({ seconds: 10 })
     .raw()
     .toBuffer({ resolveWithObject: true })
   const cells = new Float64Array(9 * 8)

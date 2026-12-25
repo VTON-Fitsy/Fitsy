@@ -7,6 +7,8 @@ import path from 'node:path'
 import type { Server } from 'node:http'
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { AdminService } from './admin/admin-service.js'
+import { SqliteAdminRepository } from './admin/sqlite-admin-repository.js'
 import { createApp } from './app.js'
 import { AuthService } from './auth/auth-service.js'
 import { AuthStore } from './auth/auth-store.js'
@@ -73,6 +75,31 @@ describe('HTTP API', () => {
     form.set('personImage', new Blob([new Uint8Array(buffer)], { type: 'image/png' }), 'photo.png')
     return form
   }
+
+  it('does not give 5 more free credits to an address freed by an email change', async () => {
+    const databasePath = path.join(directory, 'test.sqlite')
+    const authStore = new AuthStore(databasePath)
+    const garments = new SqliteGarmentRepository(databasePath)
+    const userData = new SqliteUserDataRepository(databasePath)
+    const adminRepository = new SqliteAdminRepository(databasePath)
+    closers.push(() => authStore.close(), () => garments.close(), () => userData.close(), () => adminRepository.close())
+    const admin = new AdminService(adminRepository, [], 0, 'test-secret')
+    const app = createApp(garments, userData, new LocalImageStorage(path.join(directory, 'uploads')), '', new MockImageProvider(0),
+      new AuthService(authStore), false, undefined, undefined, admin)
+    await new Promise<void>(resolve => server.close(() => resolve()))
+    server = app.listen(0)
+    const authUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/auth`
+    const post = (route: string, body: object, session = '') => fetch(`${authUrl}${route}`, {
+      method: 'POST', headers: { ...MUTATION, 'Content-Type': 'application/json', Cookie: session }, body: JSON.stringify(body),
+    })
+    const balance = (email: string) => adminRepository.listUsers({ search: email, exactEmail: true })[0]!.creditBalance
+
+    expect((await post('/change-email', { newEmail: 'moved@example.com', password: 'password-123' }, cookie)).status).toBe(200)
+    const again = await post('/register', { email: 'user@example.com', displayName: 'Again', password: 'password-123' })
+    expect(again.status).toBe(201)
+    await fetch(`${authUrl}/me`, { headers: { Cookie: again.headers.getSetCookie().map(value => value.split(';')[0]).join('; ') } })
+    expect(balance('user@example.com')).toBe(balance('moved@example.com') - 5)
+  })
 
   it('treats a missing or malformed body as a client error, not a server error', async () => {
     const empty = await fetch(`${baseUrl}/api/auth/login`, { method: 'POST', headers: MUTATION })
@@ -166,7 +193,7 @@ describe('HTTP API', () => {
     }
     const resized = await sharp(vertical).resize(120, 120).jpeg({ quality: 70 }).toBuffer()
     expect(await check(resized)).toEqual([{ id, name: 'Áo kẻ' }])
-    expect(await check(await stripes(false))).toEqual([])
+    expect(await check(await sharp(await stripes(false)).jpeg().toBuffer())).toEqual([])
   })
 
   it('stores one image when both garment slots receive the same file', async () => {

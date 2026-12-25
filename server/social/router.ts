@@ -1,12 +1,15 @@
 import { Router } from 'express'
 import sharp from 'sharp'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
+import { createTokenBucketRateLimit } from '../http/rate-limit.js'
+import { requireUploadAccount } from '../http/upload-account.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { SocialService } from './social-service.js'
 import type { SharedOutfit, SocialProfileView, SocialSnapshot } from './types.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { KOC_DENIED } from './koc-policy.js'
 import { readClientId } from './client-id.js'
+import { SOCIAL_WRITE_BURST, SOCIAL_WRITES_PER_MINUTE, TOO_FAST_MESSAGE } from './limits.js'
 
 const avatarUpload = createImageUpload(1).single('avatar')
 const postUpload = createImageUpload(3).array('images', 3)
@@ -57,6 +60,13 @@ export function createSocialRouter(
 ) {
   const router = Router()
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'private, no-store'); next() })
+  router.use(createTokenBucketRateLimit({
+    requestsPerMinute: SOCIAL_WRITES_PER_MINUTE,
+    burst: SOCIAL_WRITE_BURST,
+    key: req => `social-write:${req.authUser.id}`,
+    message: TOO_FAST_MESSAGE,
+    skip: req => req.method === 'GET' || req.method === 'HEAD',
+  }))
   const kocOn = async () => (typeof hooks.kocEnabled === 'function' ? await hooks.kocEnabled() : hooks.kocEnabled ?? true)
   // serverTime: giờ máy chủ, để app tính hạn bình chọn đúng cả khi giờ trên máy người dùng bị lệch.
   const out = async (snapshot: SocialSnapshot): Promise<SocialSnapshot> => ({ ...((await kocOn()) ? snapshot : withoutKocSnapshot(snapshot)), serverTime: Date.now() })
@@ -85,7 +95,7 @@ export function createSocialRouter(
     } catch (error) { next(error) }
   })
   // Moderation lives under /api/admin/moderation (admin router), where every action is audited.
-  router.post('/avatar', avatarUpload, async (req,res,next) => {
+  router.post('/avatar', requireUploadAccount, avatarUpload, async (req,res,next) => {
     let savedKey: string | null = null
     try {
       if (!req.file) {
@@ -140,7 +150,7 @@ export function createSocialRouter(
   router.post('/publish', (req,res,next) => {
     if (req.authUser.role === 'koc') { res.status(403).json({ message: KOC_DENIED }); return }
     next()
-  }, postUpload, async (req,res,next) => {
+  }, requireUploadAccount, postUpload, async (req,res,next) => {
     const savedKeys: string[] = []
     const uploads: Promise<string>[] = []
     try {
@@ -171,12 +181,13 @@ export function createSocialRouter(
         if (typeof value !== 'string' || !value) return []
         try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed : [] } catch { return [] }
       }
+      const rawHours: unknown = req.body?.hours
       const updated = await store.act(req.authUser.id, kind === 'poll' ? 'image-poll-create' : 'post-create', {
         ...(clientId ? { clientId } : {}),
         imageUrls,
         caption:req.body?.caption ?? '',
         title:req.body?.title ?? '',
-        hours:Number(req.body?.hours ?? 24),
+        hours:rawHours === undefined ? 24 : typeof rawHours === 'string' ? Number(rawHours) : Number.NaN,
         visibility:req.body?.visibility ?? 'friends',
         groupIds:parseIds(req.body?.groupIds),
         recipientIds:parseIds(req.body?.recipientIds),
@@ -206,6 +217,7 @@ export function createSocialRouter(
       res.json(await out(updated))
     } catch (error) { next(error) }
   })
+  router.post('/poll-create', requireUploadAccount)
   router.post('/:action', async (req,res,next) => {
     try {
       const action = String(req.params.action)

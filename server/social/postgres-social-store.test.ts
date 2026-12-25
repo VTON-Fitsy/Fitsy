@@ -2,6 +2,8 @@
 // Mirrors social-store.test.ts against the normalized PostgreSQL implementation.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestDatabase, type TestDatabase } from '../__tests__/pglite-pool.js'
+import { PostgresUserDataRepository } from '../user-data/postgres-user-data-repository.js'
+import { DAILY_POLL_LIMIT_MESSAGE, GROUP_LIMIT_MESSAGE, GROUP_MEMBER_LIMIT_MESSAGE, MAX_DAILY_POLLS_PER_OWNER, MAX_GROUP_MEMBERS, MAX_GROUPS_PER_OWNER, MAX_OPEN_POLLS_PER_OWNER, OPEN_POLL_LIMIT_MESSAGE } from './limits.js'
 import { PostgresSocialStore } from './postgres-social-store.js'
 
 const names = ['alice', 'bob', 'carol', 'outsider', 'creator', 'viet', 'boss'] as const
@@ -73,13 +75,186 @@ it('requires invite codes for unknown ages and protects private profile data', a
     expect((await social.profile(U.outsider, U.alice)).locked).toBe(true)
   })
 
-  it('applies the profile default visibility only when an outfit has no explicit policy', async () => {
+  it('applies a new default visibility only to outfits saved afterwards', async () => {
     await connect('alice', 'bob')
-    expect((await social.profile(U.bob, U.alice)).outfits).toHaveLength(0)
-    await social.act(U.alice, 'settings', { username: 'alice_style', invitePolicy: 'known', defaultVisibility: 'friends' })
-    expect((await social.profile(U.bob, U.alice)).outfits).toHaveLength(2)
-    await social.act(U.alice, 'outfit-policy', { outfitId: OUTFIT.one, visibility: 'private', groupIds: [] })
-    expect((await social.profile(U.bob, U.alice)).outfits.map(outfit => outfit.id)).toEqual([OUTFIT.two])
+    const settings = (defaultVisibility: 'private' | 'friends') => social.act(U.alice, 'settings', { username: 'alice_style', invitePolicy: 'known', defaultVisibility })
+    const shared = async () => (await social.profile(U.bob, U.alice)).outfits.map(outfit => outfit.id)
+    await social.act(U.alice, 'outfit-policy', { outfitId: OUTFIT.two, visibility: 'friends', groupIds: [] })
+    const changed = await settings('friends')
+    expect(changed.policies.find(policy => policy.outfitId === OUTFIT.one)?.visibility).toBe('private')
+    expect(await shared()).toEqual([OUTFIT.two])
+    expect(await social.canReadImage(U.bob, 'one.png')).toBe(false)
+    const later = 'aaaaaaaa-0000-4000-8000-000000000003'
+    await test.db.query("insert into saved_outfits(id,user_id,front_image_url,front_image_key) values($1,$2,'/uploads/three.png','three.png')", [later, U.alice])
+    expect((await shared()).sort()).toEqual([OUTFIT.two, later].sort())
+    await settings('private')
+    expect((await shared()).sort()).toEqual([OUTFIT.two, later].sort())
+  })
+
+  it('keeps friends and group posts of admins and promoted KOCs away from strangers', async () => {
+    await connect('alice', 'bob')
+    await social.act(U.boss, 'post-create', { imageUrls: ['/uploads/boss.webp'], caption: 'Của admin', visibility: 'friends', groupIds: [] })
+    await social.act(U.alice, 'post-create', { imageUrls: ['/uploads/before.webp'], caption: 'Trước khi thành KOC', visibility: 'friends', groupIds: [] })
+    await test.db.query("update profiles set role='koc' where id=$1", [U.alice])
+    expect((await social.profile(U.outsider, U.boss)).posts).toEqual([])
+    expect((await social.profile(U.outsider, U.alice)).posts).toEqual([])
+    expect(await social.canReadImage(U.outsider, 'boss.webp')).toBe(false)
+    expect(await social.canReadImage(U.outsider, 'before.webp')).toBe(false)
+    expect(await social.canReadImage(U.bob, 'before.webp')).toBe(true)
+  })
+
+  it('shows group posts only from after both people joined, and starts over on a re-join', async () => {
+    await connect('alice', 'carol'); await connect('bob', 'carol'); await connect('carol', 'outsider')
+    const start = Date.now()
+    const clock = vi.spyOn(Date, 'now')
+    try {
+      clock.mockReturnValue(start)
+      const group = (await social.act(U.carol, 'group-save', { name: 'Nhóm', memberIds: [U.alice, U.bob] })).groups[0]!
+      expect(group).not.toHaveProperty('joinedAt')
+      const post = (key: string) => social.act(U.alice, 'post-create', { imageUrls: [`/uploads/${key}`], caption: key, visibility: 'groups', groupIds: [group.id] })
+      const captions = async (viewer: Name) => (await social.snapshot(U[viewer])).posts.map(item => item.caption).sort()
+      const save = (memberIds: string[]) => social.act(U.carol, 'group-save', { id: group.id, name: 'Nhóm', memberIds })
+      await post('first.webp')
+      expect(await captions('bob')).toEqual(['first.webp'])
+
+      clock.mockReturnValue(start + 1000)
+      await save([U.alice, U.bob, U.outsider])
+      expect(await captions('bob')).toEqual(['first.webp'])
+      expect(await captions('outsider')).toEqual([])
+      expect(await social.canReadImage(U.outsider, 'first.webp')).toBe(false)
+      await post('second.webp')
+      expect(await captions('outsider')).toEqual(['second.webp'])
+
+      await social.act(U.alice, 'group-leave', { id: group.id })
+      expect(await captions('bob')).toEqual([])
+      clock.mockReturnValue(start + 2000)
+      await save([U.alice, U.bob, U.outsider])
+      expect(await captions('bob')).toEqual([])
+      await post('third.webp')
+      expect(await captions('bob')).toEqual(['third.webp'])
+      // Thành viên có từ trước migration (mốc 1970) vẫn thấy mọi bài của nhóm.
+      await test.db.query("update friend_group_members set joined_at = timestamptz '1970-01-01 00:00:00+00' where group_id = $1", [group.id])
+      expect(await captions('bob')).toEqual(['first.webp', 'second.webp', 'third.webp'])
+    } finally { clock.mockRestore() }
+  })
+
+  it('stops a group poll for someone who is no longer in the group', async () => {
+    await connect('alice', 'bob'); await connect('alice', 'carol')
+    const group = (await social.act(U.alice, 'group-save', { name: 'Nhóm', memberIds: [U.bob, U.carol] })).groups[0]!
+    const created = (await social.act(U.alice, 'image-poll-create', { imageUrls: ['/uploads/a.webp', '/uploads/b.webp'], title: 'Nhóm chọn', hours: 1, visibility: 'groups', groupIds: [group.id] })).polls[0]!
+    expect(await social.canReadImage(U.bob, 'a.webp')).toBe(true)
+    await social.act(U.alice, 'group-save', { id: group.id, name: 'Nhóm', memberIds: [U.carol] })
+    expect((await social.snapshot(U.bob)).polls).toEqual([])
+    expect(await social.canReadImage(U.bob, 'a.webp')).toBe(false)
+    await expect(social.act(U.bob, 'vote', { id: created.id, outfitId: created.outfits[0]!.id })).rejects.toThrow()
+    expect((await social.snapshot(U.carol)).polls.map(item => item.id)).toEqual([created.id])
+  })
+
+  it('hides everything of a suspended account from others and brings it back when unlocked', async () => {
+    await connect('alice', 'bob')
+    await social.act(U.alice, 'settings', { username: 'alice_style', avatar: '/uploads/avatar.webp', invitePolicy: 'known', profileVisibility: 'friends' })
+    await social.act(U.alice, 'post-create', { imageUrls: ['/uploads/post.webp'], caption: 'Bài', visibility: 'friends', groupIds: [] })
+    await social.act(U.alice, 'image-poll-create', { imageUrls: ['/uploads/a.webp', '/uploads/b.webp'], title: 'Ảnh', hours: 1, visibility: 'friends' })
+    await social.act(U.alice, 'outfit-policy', { outfitId: OUTFIT.one, visibility: 'friends', groupIds: [] })
+    await social.publishCreatorPost({ id: KOC_POST(40), ownerId: U.alice, caption: 'Công khai', imageUrls: ['/uploads/public.webp'], createdAt: Date.now() })
+    const links = new PostgresUserDataRepository(test.pool).publicPolls
+    const { slug } = (await links.create(U.alice, OUTFIT.one, OUTFIT.two, 1, false))!
+    const keys = ['avatar.webp', 'post.webp', 'a.webp', 'one.png', 'public.webp']
+    const readable = async () => Promise.all(keys.map(key => social.canReadImage(U.bob, key)))
+    expect(await readable()).toEqual(keys.map(() => true))
+
+    await test.db.query("update profiles set status='suspended' where id=$1", [U.alice])
+    expect(await readable()).toEqual(keys.map(() => false))
+    const snapshot = await social.snapshot(U.bob)
+    expect(snapshot.posts).toEqual([]); expect(snapshot.polls).toEqual([])
+    expect(snapshot.friends[0]?.avatar).toBe('')
+    expect(await social.profile(U.bob, U.alice)).toMatchObject({ posts: [], polls: [], outfits: [] })
+    expect((await social.publicPeople([U.alice]))[U.alice]?.avatar).toBe('')
+    expect(await social.visibleCreatorPostIds([KOC_POST(40)])).toEqual([])
+    expect(await links.get(slug, 'guest')).toBeNull()
+    expect(await links.image(slug, 'A')).toBeNull()
+    expect(await links.vote(slug, 'guest', 'A')).toBe(false)
+
+    await test.db.query("update profiles set status='active' where id=$1", [U.alice])
+    expect(await readable()).toEqual(keys.map(() => true))
+    expect((await social.snapshot(U.bob)).polls).toHaveLength(1)
+    expect(await links.image(slug, 'A')).not.toBeNull()
+  })
+
+  it('takes down the reported poll or avatar together with posts and public links', async () => {
+    const p = await poll()
+    await social.act(U.alice, 'settings', { username: 'alice_style', avatar: '/uploads/avatar.webp', invitePolicy: 'known' })
+    await social.act(U.alice, 'post-create', { imageUrls: ['/uploads/post.webp'], caption: 'Bài', visibility: 'friends', groupIds: [] })
+    const links = new PostgresUserDataRepository(test.pool).publicPolls
+    await links.create(U.alice, OUTFIT.one, OUTFIT.two, 1, false)
+    await social.act(U.bob, 'report', { targetId: U.alice, reason: `[Bình chọn ${p.id}] Không phù hợp` })
+    await social.act(U.carol, 'report', { targetId: U.alice, reason: '[Trang cá nhân] Ảnh đại diện không phù hợp' })
+    const reports = await social.moderationReports()
+    const pollReport = reports.find(report => report.from === U.bob)!
+    const profileReport = reports.find(report => report.from === U.carol)!
+
+    expect(await social.takeDownReported(pollReport.id)).toEqual({ postsHidden: 1, pollEnded: true, avatarCleared: false, linksRevoked: 1 })
+    expect((await social.snapshot(U.carol)).polls).toEqual([])
+    expect((await social.snapshot(U.carol)).posts).toEqual([])
+    expect(await links.list(U.alice)).toEqual([])
+    expect(await social.avatarOf(U.alice)).toBe('/uploads/avatar.webp')
+
+    expect(await social.takeDownReported(profileReport.id)).toEqual({ postsHidden: 0, pollEnded: false, avatarCleared: true, linksRevoked: 0 })
+    expect(await social.avatarOf(U.alice)).toBe('')
+    expect((await test.db.query("select 1 from storage_cleanup_queue where image_key = 'avatar.webp'")).rows).toHaveLength(1)
+    await social.resolveModerationReport(pollReport.id)
+    expect(await social.takeDownReported(pollReport.id)).toBeNull()
+  })
+
+  it('revokes public poll links when one of their outfits becomes private', async () => {
+    const links = new PostgresUserDataRepository(test.pool).publicPolls
+    const { slug } = (await links.create(U.alice, OUTFIT.one, OUTFIT.two, 24, true))!
+    await social.act(U.alice, 'outfit-policy', { outfitId: OUTFIT.two, visibility: 'friends', groupIds: [] })
+    expect(await links.image(slug, 'A')).not.toBeNull()
+    await social.act(U.alice, 'outfit-policy', { outfitId: OUTFIT.two, visibility: 'private', groupIds: [] })
+    expect(await links.image(slug, 'A')).toBeNull()
+    expect(await links.list(U.alice)).toEqual([])
+  })
+
+  it('removes public poll links a week after they expire, for every owner', async () => {
+    const links = new PostgresUserDataRepository(test.pool).publicPolls
+    const old = (await links.create(U.alice, OUTFIT.one, OUTFIT.two, 1, true))!
+    const recent = (await links.create(U.alice, OUTFIT.one, OUTFIT.two, 1, true))!
+    await test.db.query('update public_poll_links set expires=$2 where slug=$1', [old.slug, Date.now() - 8 * 86400000])
+    await test.db.query('update public_poll_links set expires=$2 where slug=$1', [recent.slug, Date.now() - 6 * 86400000])
+    await social.runMaintenance(true)
+    expect((await links.list(U.alice)).map(link => link.slug)).toEqual([recent.slug])
+  })
+
+  it('caps groups per owner, members per group and open polls', async () => {
+    await connect('alice', 'bob')
+    await test.db.query("insert into friend_groups(id, owner_id, name) select gen_random_uuid(), $1, 'Nhóm' from generate_series(1, $2::int)", [U.alice, MAX_GROUPS_PER_OWNER])
+    await test.db.query('insert into friend_group_members(group_id, user_id) select id, owner_id from friend_groups where owner_id = $1', [U.alice])
+    await expect(social.act(U.alice, 'group-save', { name: 'Thừa', memberIds: [] })).rejects.toMatchObject({ statusCode: 400, publicMessage: GROUP_LIMIT_MESSAGE })
+    const own = (await social.snapshot(U.alice)).groups[0]!
+    expect((await social.act(U.alice, 'group-save', { id: own.id, name: 'Đổi tên', memberIds: [U.bob] })).groups).toHaveLength(MAX_GROUPS_PER_OWNER)
+    const tooMany = Array.from({ length: MAX_GROUP_MEMBERS }, (_, index) => uid(100 + index))
+    await expect(social.act(U.alice, 'group-save', { id: own.id, name: 'Đông', memberIds: tooMany })).rejects.toMatchObject({ publicMessage: GROUP_MEMBER_LIMIT_MESSAGE })
+
+    await test.db.query("insert into social_polls(id, owner_id, title, visibility, created_at, expires_at) select gen_random_uuid(), $1, 'Cũ', 'friends', now(), now() + interval '1 hour' from generate_series(1, $2::int)", [U.alice, MAX_OPEN_POLLS_PER_OWNER])
+    const create = () => social.act(U.alice, 'poll-create', { outfitIds: [OUTFIT.one, OUTFIT.two], audience: 'friends', hours: 1 })
+    await expect(create()).rejects.toMatchObject({ publicMessage: OPEN_POLL_LIMIT_MESSAGE })
+    await test.db.query("update social_polls set closed = true where title = 'Cũ'")
+    const clientId = '00000000-0000-4000-8000-0000000000d9'
+    const once = () => social.act(U.alice, 'poll-create', { clientId, outfitIds: [OUTFIT.one, OUTFIT.two], audience: 'friends', hours: 1 })
+    await expect(once()).resolves.toBeTruthy()
+
+    await test.db.query("insert into social_polls(id, owner_id, title, visibility, created_at, expires_at, closed) select gen_random_uuid(), $1, 'Đã đóng', 'friends', now() - interval '2 hours', now() - interval '1 hour', true from generate_series(1, $2::int)", [U.alice, MAX_DAILY_POLLS_PER_OWNER])
+    await expect(create()).rejects.toMatchObject({ statusCode: 429, publicMessage: DAILY_POLL_LIMIT_MESSAGE })
+    await expect(once()).resolves.toBeTruthy()
+    await test.db.query("update social_polls set created_at = now() - interval '25 hours' where title in ('Cũ', 'Đã đóng')")
+    await expect(create()).resolves.toBeTruthy()
+  })
+
+  it('rejects an unknown action before taking a database connection', async () => {
+    const connection = vi.spyOn(test.pool, 'connect')
+    await expect(social.act(U.alice, 'anything', {})).rejects.toMatchObject({ statusCode: 400, publicMessage: 'Thao tác không hợp lệ.' })
+    expect(connection).not.toHaveBeenCalled()
   })
 
   it('only recipients vote; vote changes replace rather than accumulate', async () => {
@@ -510,7 +685,9 @@ it('requires invite codes for unknown ages and protects private profile data', a
         polls: [], posts: [{ id: 'cccccccc-0000-4000-8000-000000000001', ownerId: U.bob, caption: 'Hi', imageUrls: ['/uploads/x.webp'], visibility: 'friends', groupIds: [], createdAt: Date.now() }],
         follows: [], blocks: [], reports: [], notices: [], policies: [], temporaryImages: [],
       }
-      await fresh.db.query('update social_state set data = $1 where id = 1', [JSON.stringify(legacy)])
+      // Migration 047 đã bỏ bảng cũ; dựng lại để chạy riêng phần chép dữ liệu của 009.
+      await fresh.db.exec('create table social_state (id smallint primary key, data jsonb not null)')
+      await fresh.db.query('insert into social_state(id, data) values (1, $1)', [JSON.stringify(legacy)])
       const { readFileSync } = await import('node:fs')
       const path = await import('node:path')
       await fresh.db.exec(readFileSync(path.resolve(import.meta.dirname, '../../supabase/migrations/009_social_normalized.sql'), 'utf8'))

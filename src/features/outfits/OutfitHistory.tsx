@@ -141,14 +141,15 @@ export function OutfitHistory({
   const handleSaveOutfit = async (id: string, updates: {
     title?: string | null
     visibility: 'private' | 'friends' | 'groups'
+    visibilityChosen?: boolean
     groupIds: string[]
   }) => {
-    // Chỉ gửi quyền xem khi thật sự đổi: gửi lại "Chỉ mình tôi" (kể cả khi chỉ đổi tên) làm máy chủ xoá
+    // Chỉ gửi quyền xem khi người dùng chọn: gửi lại "Chỉ mình tôi" (kể cả khi chỉ đổi tên) làm máy chủ xoá
     // các bình chọn đang dùng bộ đồ này.
     const policy = social?.policies.find(item => item.outfitId === id)
     const currentVisibility = policy?.visibility ?? social?.me.defaultVisibility ?? 'private'
     const sameGroups = [...(policy?.groupIds ?? [])].sort().join(',') === [...updates.groupIds].sort().join(',')
-    if (updates.visibility !== currentVisibility || !sameGroups) {
+    if (updates.visibilityChosen || updates.visibility !== currentVisibility || !sameGroups) {
       const nextSocial = await socialApi.act('outfit-policy', {
         outfitId: id,
         visibility: updates.visibility,

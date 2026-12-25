@@ -33,6 +33,9 @@ export const REQUIRED_COLUMNS: ReadonlyArray<{ table: string; column: string; mi
   { table: 'credit_ledger', column: 'generation_key', migration: '038_db_hardening.sql' },
   { table: 'social_hidden_polls', column: 'poll_id', migration: '040_hidden_polls.sql' },
   { table: 'recommendation_impressions', column: 'outfit_ids', migration: '042_recommendation_impressions.sql' },
+  { table: 'extraction_reservations', column: 'touched_at', migration: '044_extraction_reservations.sql' },
+  { table: 'friend_group_members', column: 'joined_at', migration: '045_social_privacy.sql' },
+  { table: 'deleted_account_credits', column: 'credits_left', migration: '046_deleted_account_credits.sql' },
 ]
 
 /** Trả danh sách migration còn thiếu (rỗng nghĩa là schema đủ). */

@@ -234,16 +234,19 @@ export const sanitizeGarmentAttributes = (
  *   đặt lại phần phụ thuộc loại (vùng cơ thể, lớp áo, kiểu món, dáng, độ dài) và đánh dấu inferred
  *   để AI chấm lại theo loại mới khi người dùng cho phép phân tích tủ đồ.
  * - user (người dùng tự chỉnh): giữ giá trị họ đặt, chỉ đổi vùng cơ thể và lớp áo theo loại mới.
- * Luôn giữ mã bộ (setId); bỏ imageHash vì kết quả cũ không còn khớp loại mới.
+ * Món AI đã chấm giữ imageHash qua mỗi lần đổi loại: đang chờ chấm lại mà đổi loại tiếp thì vẫn biết phần đọc
+ * từ ảnh là kết quả thật, không phải mặc định. Hash chỉ được dùng lại cho món khác khi nguồn là vision.
+ * Luôn giữ mã bộ (setId).
  */
 export const attributesAfterCategoryChange = (previous: GarmentAttributes, category: string): GarmentAttributes => {
   const fallback = defaultAttributesFor(category)
-  const { imageHash: _imageHash, localChecked: _localChecked, ...rest } = previous
+  const { imageHash, localChecked: _localChecked, ...rest } = previous
   if (previous.source === 'user') return { ...rest, coverage: fallback.coverage, layer: fallback.layer }
-  if (previous.source === 'inferred') return { ...fallback, setId: previous.setId, ...(previous.palette ? { palette: previous.palette } : {}) }
+  if (previous.source === 'inferred' && !imageHash) return { ...fallback, setId: previous.setId, ...(previous.palette ? { palette: previous.palette } : {}) }
   const { subType: _subType, fit: _fit, length: _length, ...fromImage } = rest
   return {
     ...fromImage,
+    ...(imageHash ? { imageHash } : {}),
     coverage: fallback.coverage,
     layer: fallback.layer,
     source: 'inferred',

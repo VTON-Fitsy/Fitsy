@@ -15,7 +15,7 @@ import { parseStoredStyleProfile } from '../recommendations/style-profile.js'
 import type { StyleProfile } from '../recommendations/types.js'
 import type { TryOnResultRecord } from './try-on-result.js'
 import type { TryOnAngle } from '../providers/image-provider.js'
-import type { DeletedUserData, OnboardingStatus, RecommendationImpression, UserDataRepository } from './user-data-repository.js'
+import { MAX_IMPRESSIONS_PER_USER, type DeletedUserData, type OnboardingStatus, type RecommendationImpression, type UserDataRepository } from './user-data-repository.js'
 import type { ListOptions } from '../http/pagination.js'
 
 type PersonImageRow = {
@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
     this.publicPolls = new SharedPollStore({
       rows: async (sql, args) => this.database.prepare(sql).all(...args) as Record<string, unknown>[],
       change: async (sql, args) => this.database.prepare(sql).run(...args).changes,
-    })
+    }, 'users')
     const personColumns = this.database.pragma('table_info(person_image)') as Array<{ name: string }>
     if (!personColumns.some((column) => column.name === 'user_id')) {
       this.database.exec(`
@@ -704,6 +704,11 @@ CREATE TABLE IF NOT EXISTS public_poll_ballots (
       this.database.prepare('INSERT INTO recommendation_impressions (user_id, vibe, shown, outfit_ids_json, excluded, created_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(userId, impression.vibe, impression.shown, impression.outfitIds ? JSON.stringify(impression.outfitIds) : null, impression.excluded, new Date().toISOString())
       this.database.prepare('DELETE FROM recommendation_impressions WHERE user_id = ? AND created_at < ?').run(userId, keepSince)
+      this.database.prepare(`
+        DELETE FROM recommendation_impressions WHERE user_id = ? AND id NOT IN (
+          SELECT id FROM recommendation_impressions WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
+        )
+      `).run(userId, userId, MAX_IMPRESSIONS_PER_USER)
     })()
   }
 

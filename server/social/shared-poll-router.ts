@@ -6,7 +6,9 @@ import { Router, type Request, type Response } from 'express'
 import type { SharedPollStore } from './shared-poll-store.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import { KOC_DENIED } from './koc-policy.js'
-import { createTokenBucketRateLimit } from '../http/rate-limit.js'
+import { createTokenBucketRateLimit, rateLimitIdentity } from '../http/rate-limit.js'
+import { NEW_VOTER_LIMIT_MESSAGE, POLL_FULL_MESSAGE } from './limits.js'
+import { NewVoterLimit } from './new-voter-limit.js'
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 const guestCookie = 'fitsy_poll_guest'
@@ -20,7 +22,8 @@ function guest(req: Request, res: Response, secure: boolean) {
 export function publicPollReader(store: SharedPollStore, images: ImageStorage, secure: boolean) {
   const router = Router()
   router.use((_req,res,next)=>{res.setHeader('Cache-Control','private, no-store');res.setHeader('Referrer-Policy','no-referrer');next()})
-  router.param('slug',(_req,res,next,slug)=>{if(uuid.test(slug)) next();else res.sendStatus(404)})
+  // Viết hoa chữ trong uuid vẫn là cùng một link, nên quy về chữ thường để các giới hạn theo link đếm chung.
+  router.param('slug',(req,res,next,slug)=>{if(!uuid.test(slug)){res.sendStatus(404);return}req.params.slug=String(slug).toLowerCase();next()})
   router.get('/:slug',async(req,res)=>{
     const poll=await store.get(String(req.params.slug),guest(req,res,secure))
     if(!poll) {res.sendStatus(404);return}
@@ -28,14 +31,25 @@ export function publicPollReader(store: SharedPollStore, images: ImageStorage, s
   })
   // L13: phiếu khách gắn với cookie, xoá cookie là bầu lại được. Giới hạn số lần bầu của mỗi IP cho từng bình chọn
   // để không bơm phiếu hàng loạt (đổi lựa chọn của chính mình vẫn thoải mái).
-  const voteLimit = createTokenBucketRateLimit({ requestsPerMinute: 3, burst: 6, key: req => `public-poll-vote:${String(req.params.slug)}:${req.ip ?? 'unknown'}`, message: 'Bạn bình chọn quá nhanh, thử lại sau ít phút.' })
+  const voteLimit = createTokenBucketRateLimit({ requestsPerMinute: 3, burst: 6, key: req => `public-poll-vote:${String(req.params.slug)}:${rateLimitIdentity.ip(req)}`, message: 'Bạn bình chọn quá nhanh, thử lại sau ít phút.' })
+  const newVoters = new NewVoterLimit()
   router.post('/:slug/vote',voteLimit,async(req,res)=>{
     const reaction=req.body?.reaction ?? ''
     if(typeof reaction!=='string' || (reaction!=='' && !Object.hasOwn(reactions,reaction))){res.sendStatus(400);return}
     const choice=req.body?.choice
     if(choice!=='A' && choice!=='B'){res.sendStatus(400);return}
     const slug=String(req.params.slug), voter=guest(req,res,secure)
-    if(!await store.vote(slug,voter,choice,reaction as keyof typeof reactions | '')){res.status(410).json({message:'Bình chọn đã hết hạn hoặc đã được thu hồi.'});return}
+    const returning=await store.hasVoted(slug,voter), network=`${slug}:${rateLimitIdentity.ip(req)}`
+    if(!returning && !newVoters.take(network)){res.status(429).json({message:NEW_VOTER_LIMIT_MESSAGE});return}
+    let voted=false
+    try{voted=await store.vote(slug,voter,choice,reaction as keyof typeof reactions | '')}
+    finally{if(!returning && !voted)newVoters.giveBack(network)}
+    if(!voted){
+      const open=await store.get(slug,voter)
+      if(open && !open.expired)res.status(409).json({message:POLL_FULL_MESSAGE})
+      else res.status(410).json({message:'Bình chọn đã hết hạn hoặc đã được thu hồi.'})
+      return
+    }
     res.json(await store.get(slug,voter))
   })
   router.get('/:slug/image/:choice',async(req,res)=>{

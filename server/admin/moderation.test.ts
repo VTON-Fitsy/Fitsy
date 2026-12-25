@@ -48,6 +48,10 @@ describe('Moderation', () => {
     await expect(admin.moderate(actor(MOD, 'moderator'), social, report!.id, { suspend: true })).rejects.toMatchObject({ statusCode: 403 })
     await admin.moderate(actor(ADMIN, 'admin'), social, report!.id, { suspend: true })
     expect((await test.db.query<{ status: string }>('select status from profiles where id=$1', [TARGET])).rows[0]?.status).toBe('suspended')
+    // Khoá từ báo cáo gỡ luôn nội dung: mở khoá sau này thì bài vẫn ẩn.
+    expect((await test.db.query('select 1 from social_posts where owner_id=$1 and hidden_at is null', [TARGET])).rows).toEqual([])
+    const audit = (await test.db.query<{ action: string }>('select action from admin_audit_logs')).rows.map(row => row.action)
+    expect(new Set(audit)).toEqual(new Set(['user.status_changed', 'user.posts_hidden', 'report.resolved']))
   })
 
   it('dismisses a report without side effects', async () => {

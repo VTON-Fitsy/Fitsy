@@ -22,7 +22,7 @@ Trang quản trị có URL /admin.
 
 ## Kích hoạt admin đầu tiên
 
-1. Production: chạy lần lượt toàn bộ `supabase/migrations/` (hiện 001 đến 043) trong Supabase SQL Editor hoặc bằng `npm run db:migrate` trên bản build, trước khi deploy code cần chúng. Riêng việc có admin cần ít nhất 001 và 002.
+1. Production: chạy lần lượt toàn bộ `supabase/migrations/` (hiện 001 đến 047) trong Supabase SQL Editor hoặc bằng `npm run db:migrate` trên bản build, trước khi deploy code cần chúng. Riêng việc có admin cần ít nhất 001 và 002.
 2. Thêm biến môi trường backend: ADMIN_EMAILS=owner@example.com. Có thể nhập nhiều email, phân tách bằng dấu phẩy.
 3. Gắn role trong `app_metadata` của tài khoản đó trên Supabase (chỉ phía Supabase sửa được, người dùng không tự đặt được):
 
@@ -33,7 +33,7 @@ Trang quản trị có URL /admin.
    ```
 
 4. Redeploy backend, đăng xuất rồi đăng nhập lại để token mới có role. Backend chỉ cấp admin khi **cả hai** điều kiện đúng: email nằm trong ADMIN_EMAILS và `app_metadata.role = admin`. Chỉ khớp email thì không đủ, để một người đăng ký bằng email đó (khi chưa bật xác minh email) không chiếm được quyền.
-5. Sau khi đã có admin hoạt động, các role khác được quản lý tại /admin. Bỏ email khỏi ADMIN_EMAILS không tự hạ role đã lưu trong `profiles`.
+5. Sau khi đã có admin hoạt động, các role khác được quản lý tại /admin. Bỏ email khỏi ADMIN_EMAILS không tự hạ role đã lưu trong `profiles`. Ngược lại, tài khoản còn trong ADMIN_EMAILS sẽ được cấp lại admin ở request kế tiếp, nên /admin từ chối hạ quyền: xoá email khỏi ADMIN_EMAILS và `app_metadata.role`, redeploy rồi đổi role. Khoá tài khoản thì có hiệu lực ngay, không cần làm các bước này.
 
 Không đưa ADMIN_EMAILS vào biến VITE_* hoặc frontend.
 
@@ -42,7 +42,7 @@ Không đưa ADMIN_EMAILS vào biến VITE_* hoặc frontend.
 | Chức năng | User/KOC | Moderator | Admin |
 | --- | --- | --- | --- |
 | Mở /admin | Không | Có | Có |
-| Xem tổng quan/người dùng | Không | Có (email bị che) | Có |
+| Xem tổng quan/người dùng | Không | Có (email bị che, chỉ tìm được theo tên hoặc đúng toàn bộ email) | Có |
 | Đổi role | Không | Không | Có |
 | Khoá/mở khoá | Không | Không | Có |
 | Đặt số lượt tạo ảnh còn lại (0 đến 1.000.000; không áp dụng cho admin) | Không | Không | Có |
@@ -50,9 +50,9 @@ Không đưa ADMIN_EMAILS vào biến VITE_* hoặc frontend.
 | Bật/tắt cờ tính năng (tab **Tính năng**) | Không | Không | Có |
 | Xem audit log | Không | Không | Có |
 | Tải sổ giao dịch Excel | Không | Không | Có |
-| Xem báo cáo người dùng | Không | Có | Có |
+| Xem báo cáo người dùng | Không | Có (trừ báo cáo về admin/moderator, kể cả chính mình) | Có |
 | Đánh dấu đã xử lý / bỏ qua báo cáo | Không | Có | Có |
-| Ẩn toàn bộ bài đăng của người bị báo cáo | Không | Có | Có |
+| Gỡ nội dung của người bị báo cáo | Không | Có | Có |
 | Khoá tài khoản từ báo cáo | Không | Không | Có |
 | Duyệt / từ chối bài KOC, duyệt mẫu | Không | Có | Có |
 | Duyệt / từ chối sản phẩm KOC đề xuất | Không | Có | Có |
@@ -84,7 +84,7 @@ Backend kiểm tra lại quyền cho mọi endpoint. Ẩn nút trên frontend ch
 ## Moderation
 
 - Người dùng báo cáo một tài khoản trong mục Bạn bè; báo cáo vào bảng `user_reports` với trạng thái `open`, không báo cho người bị báo cáo.
-- Tab **Báo cáo** trong /admin liệt kê báo cáo đang mở. Các nút: **Đã xử lý**, **Ẩn bài đăng** (ẩn mọi bài của người bị báo cáo khỏi feed và khỏi đường dẫn ảnh), **Khoá tài khoản** (chỉ admin), **Bỏ qua**.
+- Tab **Báo cáo** trong /admin liệt kê báo cáo đang mở. Các nút: **Đã xử lý**, **Gỡ nội dung** (ẩn mọi bài của người bị báo cáo, thu hồi link bình chọn công khai của họ, kết thúc bình chọn hoặc xoá ảnh đại diện nếu đó là thứ bị báo cáo), **Khoá tài khoản** (chỉ admin; gỡ luôn nội dung như trên), **Bỏ qua**. Báo cáo về admin/moderator chỉ admin thấy và xử lý được.
 - API: `GET /api/admin/moderation/reports`, `POST /api/admin/moderation/reports/:id` với body `{status: 'resolved' | 'dismissed', note?, hidePosts?, suspend?}`.
 
 ## Duyệt bài KOC và sản phẩm

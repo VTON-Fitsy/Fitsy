@@ -32,6 +32,7 @@ async function run<T>(action: (store: IDBObjectStore) => IDBRequest<T>): Promise
 export const publishStorage = {
   save: (job: StoredJob) => run(store => store.put(job)).then(() => undefined, () => undefined),
   remove: (id: string) => run(store => store.delete(id)).then(() => undefined, () => undefined),
+  clear: () => run(store => store.clear()).then(() => undefined, () => undefined),
   async list(userId: string): Promise<StoredJob[]> {
     const jobs = await run(store => store.getAll() as IDBRequest<StoredJob[]>).catch(() => [])
     const expired = jobs.filter(job => Date.now() - job.createdAt > LIFETIME_MS)

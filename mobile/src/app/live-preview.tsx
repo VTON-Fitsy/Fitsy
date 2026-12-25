@@ -150,8 +150,12 @@ export default function LivePreviewRoute() {
           ? { source: 'wardrobe', garmentId, speed }
           : { source: 'upload', category: uploadCategory, speed }),
       });
+      if (!isCurrent()) {
+        // Có thể đã đổi tài khoản: tải lại số lượt thay vì ghi số của người trước.
+        void queryClient.invalidateQueries({ queryKey: ['live-preview-status'] });
+        return;
+      }
       queryClient.setQueryData(['live-preview-status'], started.status);
-      if (!isCurrent()) return;
       const seconds = started.session.seconds;
       setSecondsLeft(seconds);
       timersRef.current.push(setTimeout(() => {

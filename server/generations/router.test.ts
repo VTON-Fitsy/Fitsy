@@ -2,6 +2,7 @@
 import express, { type ErrorRequestHandler } from 'express'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
+import sharp from 'sharp'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthError } from '../auth/auth-service.js'
 import type { PublicUser } from '../auth/auth-store.js'
@@ -11,6 +12,8 @@ import type { GarmentRecord } from '../garments/garment.js'
 import type { GarmentRepository } from '../garments/garment-repository.js'
 import { generationIdempotency } from '../http/generation-idempotency.js'
 import { MemoryRateLimitStore } from '../http/rate-limit.js'
+import { createSpendingCeiling } from '../providers/spending-ceiling.js'
+import { ImageProviderError } from '../providers/image-provider-error.js'
 import type { KocRemixItem, KocRemixRef } from '../koc/types.js'
 import { PlanService } from '../plans/plan-service.js'
 import type { SubscriptionPlanId } from '../plans/types.js'
@@ -19,7 +22,7 @@ import { MemoryGenerationRequestStore } from '../services/generation-requests.js
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { StorageCleanup } from '../storage/storage-cleanup.js'
 import { SqliteUserDataRepository } from '../user-data/sqlite-user-data-repository.js'
-import { createGenerationRouter, sanitizeKocLabel, type GenerationRemixDeps } from './router.js'
+import { createGenerationRateLimit, createGenerationRouter, sanitizeKocLabel, type GenerationRemixDeps } from './router.js'
 
 const user: PublicUser = { id: 'user-1', email: 'u@example.com', displayName: 'Lan', createdAt: '2026-01-01T00:00:00.000Z', role: 'user', status: 'active' }
 const POST = 'aaaaaaaa-0000-4000-8000-000000000001'
@@ -39,7 +42,7 @@ const remixItem = (ref: KocRemixRef, overrides: Partial<KocRemixItem> = {}): Koc
   ...overrides,
 })
 
-type Setup = { plan?: SubscriptionPlanId; remix?: GenerationRemixDeps | null; providerError?: Error }
+type Setup = { plan?: SubscriptionPlanId; remix?: GenerationRemixDeps | null; providerError?: Error; dailyCalls?: number }
 
 describe('generation router', () => {
   let server: Server | null = null
@@ -60,7 +63,7 @@ describe('generation router', () => {
       findById: vi.fn(async (_userId: string, id: string) => wardrobe.get(id) ?? null),
       list: vi.fn(async () => [...wardrobe.values()]),
     } as unknown as GarmentRepository
-    const images = { publicUrl: (key: string) => `/uploads/${key}`, delete: vi.fn(async () => undefined) } as unknown as ImageStorage
+    const images = { publicUrl: (key: string) => `/uploads/${key}`, delete: vi.fn(async () => undefined), save: vi.fn(async () => 'photo.webp') }
     const cleanup = { enqueue: vi.fn(async () => undefined) } as unknown as StorageCleanup
     const plans = new PlanService({ getPlan: () => setup.plan ?? 'pro', close: () => undefined })
     const credits = new CreditService(new MemoryCreditRepository(), plans)
@@ -82,10 +85,12 @@ describe('generation router', () => {
     const app = express()
     app.use(express.json())
     app.use((request, _response, next) => { request.authUser = user; next() })
-    app.post('/api/generations/angles/:angle', generationIdempotency(new MemoryGenerationRequestStore(), true))
-    app.use('/api/generations', createGenerationRouter(provider, garments, repository, images, credits, new MemoryRateLimitStore(), plans, cleanup, remix))
+    const requests = new MemoryGenerationRequestStore()
+    const ceiling = createSpendingCeiling(new MemoryRateLimitStore(), setup.dailyCalls)
+    app.post('/api/generations/angles/:angle', generationIdempotency(requests, true, createGenerationRateLimit(new MemoryRateLimitStore())))
+    app.use('/api/generations', createGenerationRouter(provider, garments, repository, images as unknown as ImageStorage, credits, ceiling, plans, cleanup, remix))
     const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
-      if (error instanceof AuthError) response.status(error.statusCode).json({ message: error.publicMessage })
+      if (error instanceof AuthError || error instanceof ImageProviderError) response.status(error.statusCode).json({ message: error.publicMessage })
       else response.status(500).json({ message: error instanceof Error ? error.message : 'error' })
     }
     app.use(errorHandler)
@@ -101,7 +106,7 @@ describe('generation router', () => {
     const generate = (angle: string, body: Record<string, unknown>, key?: string) =>
       request('POST', `/angles/${angle}`, { privacyConfirmed: true, ...body }, key ? { 'Idempotency-Key': key } : {})
     const remaining = async () => (await credits.status(user)).remaining
-    return { repository, provider, calls, resolveRemixItems, recordRemix, fetchImage, request, generate, remaining }
+    return { repository, provider, calls, resolveRemixItems, recordRemix, fetchImage, request, generate, remaining, requests, images, base }
   }
 
   it('làm sạch tên món KOC trước khi đưa vào prompt', () => {
@@ -258,5 +263,43 @@ describe('generation router', () => {
     expect(await app.remaining()).toBe(4)
     const conflict = await app.generate('front', { ...body, creditInspiration: false }, 'remix-key-0001')
     expect(conflict.status).toBe(409)
+  })
+
+  it('không lưu biên nhận cho lượt bị từ chối trước khi trừ credit', async () => {
+    const app = await start()
+    expect((await app.generate('front', { garmentIds: [] }, 'rejected-key-1')).status).toBe(400)
+    expect(await app.requests.find(user.id, 'rejected-key-1')).toBeNull()
+    // Hết credit: 402 mà không để lại biên nhận.
+    for (let index = 0; index < 5; index += 1) expect((await app.generate('front', { garmentIds: ['g1'] }, `paid-key-000${index}`)).status).toBe(200)
+    expect((await app.generate('front', { garmentIds: ['g1'] }, 'broke-key-0001')).status).toBe(402)
+    expect(await app.requests.find(user.id, 'broke-key-0001')).toBeNull()
+    expect(await app.requests.find(user.id, 'paid-key-0000')).toMatchObject({ status: 200 })
+  })
+
+  it('trần chi phí chỉ tính lượt đã trừ credit; chạm trần thì hoàn credit và không gọi provider', async () => {
+    const app = await start({ dailyCalls: 1 })
+    expect((await app.generate('front', { garmentIds: [] })).status).toBe(400)
+    expect((await app.generate('front', { garmentIds: ['g1'] })).status).toBe(200)
+    const blocked = await app.generate('front', { garmentIds: ['g1'] })
+    expect(blocked.status).toBe(429)
+    expect(app.provider.generate).toHaveBeenCalledTimes(1)
+    expect(await app.remaining()).toBe(4)
+  })
+
+  it('ảnh bộ đồ: hết chỗ thì từ chối trước khi lưu ảnh; tab của tài khoản khác bị từ chối', async () => {
+    const app = await start({ plan: 'free' })
+    const count = vi.spyOn(app.repository, 'countSavedOutfits').mockReturnValue(10_000)
+    const upload = async (headers: Record<string, string> = {}) => {
+      const buffer = await sharp({ create: { width: 20, height: 30, channels: 3, background: '#336699' } }).png().toBuffer()
+      const form = new FormData()
+      form.set('photo', new Blob([new Uint8Array(buffer)], { type: 'image/png' }), 'photo.png')
+      return fetch(`${app.base}/outfit-photo`, { method: 'POST', headers, body: form })
+    }
+    expect((await upload()).status).toBe(409)
+    expect(app.images.save).not.toHaveBeenCalled()
+    count.mockRestore()
+    expect((await upload({ 'X-Fitsy-Account': 'someone-else' })).status).toBe(409)
+    expect(app.images.save).not.toHaveBeenCalled()
+    expect((await upload({ 'X-Fitsy-Account': user.id })).status).toBe(201)
   })
 })

@@ -14,7 +14,7 @@ import { GarmentAttributeAnalyzer } from './garments/attribute-analyzer.js'
 import { createUserDataRouter } from './user-data/router.js'
 import type { PhotoCheck } from './photo-check/face-photo-check.js'
 import { historyImageKeys } from './user-data/person-image.js'
-import { createGenerationRouter } from './generations/router.js'
+import { createGenerationRateLimit, createGenerationRouter } from './generations/router.js'
 import { createMockImageRouter } from './providers/mock-images-router.js'
 import type { ImageProvider } from './providers/image-provider.js'
 import { ImageProviderError } from './providers/image-provider-error.js'
@@ -25,7 +25,8 @@ import type { OAuthStateStore } from './auth/oauth-store.js'
 import { createGoogleOAuth } from './auth/google-oauth.js'
 import { GarmentExtractorService } from './garments/garment-extractor.js'
 import { AiQueueBusyError } from './providers/ai-concurrency.js'
-import { ImmediateStorageCleanup, type StorageCleanup } from './storage/storage-cleanup.js'
+import { createSpendingCeiling } from './providers/spending-ceiling.js'
+import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from './storage/storage-cleanup.js'
 import { createRecommendationRouter } from './recommendations/router.js'
 import { isThumbnailKey, isThumbnailWidth, ThumbnailService } from './storage/thumbnails.js'
 import type { SocialService } from './social/social-service.js'
@@ -37,9 +38,9 @@ import { reportError } from './observability.js'
 import type { AdminService } from './admin/admin-service.js'
 import { createAdminRouter } from './admin/router.js'
 import {
-  createFixedWindowRateLimit,
   createTokenBucketRateLimit,
   MemoryRateLimitStore,
+  rateLimitIdentity,
   type RateLimitStore,
 } from './http/rate-limit.js'
 import { CreditService } from './credits/credit-service.js'
@@ -138,7 +139,7 @@ export function createApp(
   app.use('/api', createTokenBucketRateLimit({
     requestsPerMinute: runtimeConfig.apiIpRequestsPerMinute,
     burst: runtimeConfig.apiIpBurst,
-    key: (request) => `ip-ceiling:${request.ip ?? request.socket.remoteAddress ?? 'unknown'}`,
+    key: (request) => `ip-ceiling:${rateLimitIdentity.ip(request)}`,
     skip: (request) => request.path === '/health',
   }))
   app.use('/api', createTokenBucketRateLimit({
@@ -151,9 +152,14 @@ export function createApp(
       if (bearer) return `session:${bearer}`
       const sessionCookie = request.headers.cookie?.split(';').map(part => part.trim()).find(part => part.startsWith(`${SESSION_COOKIE}=`))
       if (sessionCookie) return `session:${sessionCookie.slice(SESSION_COOKIE.length + 1)}`
-      return `ip:${request.ip ?? request.socket.remoteAddress ?? 'unknown'}`
+      return `ip:${rateLimitIdentity.ip(request)}`
     },
     skip: (request) => request.path === '/health',
+  }))
+  // Đếm riêng với /api và gấp đôi, vì một màn lưới ảnh tải hàng chục ảnh cùng lúc.
+  app.use('/uploads', createTokenBucketRateLimit({
+    requestsPerMinute: runtimeConfig.apiIpRequestsPerMinute * 2,
+    burst: runtimeConfig.apiIpBurst * 2,
   }))
   app.use(express.json({ limit: '32kb' }))
   app.use('/api', (request, response, next) => {
@@ -167,6 +173,7 @@ export function createApp(
   if (billingService) app.use('/api/billing/webhooks', createBillingWebhookRouter(billingService))
   app.use('/api', requireMutationHeader)
 
+  const spendingCeiling = createSpendingCeiling(sharedRateLimits, runtimeConfig.aiDailyRequestLimit)
   const extractor =
     garmentExtractor ??
     new GarmentExtractorService(images, {
@@ -181,12 +188,14 @@ export function createApp(
       vilaoVisionModel: process.env.VILAO_VISION_MODEL,
       vilaoSingleItemImageModel: process.env.VILAO_SINGLE_ITEM_IMAGE_MODEL,
       vilaoOutfitItemImageModel: process.env.VILAO_OUTFIT_ITEM_IMAGE_MODEL,
+      spendingCeiling,
     })
   const attributeAnalyzer = new GarmentAttributeAnalyzer(
     repository,
     images,
     () => extractor,
     async (userId) => await userDataRepository.getWardrobeAnalysisConsent(userId) === true,
+    sharedRateLimits,
   )
   // Model mở chạy trên máy chủ điền kiểu món/độ ôm/chất liệu còn thiếu (tắt mặc định, xem LOCAL_ATTRIBUTE_MODEL).
   // Ảnh không rời máy chủ nên chạy cả khi chưa hỏi; chỉ dừng khi người dùng đã từ chối phân tích tủ đồ.
@@ -214,20 +223,17 @@ export function createApp(
     const resolved = resolveUser ? await resolveUser(user) : user
     return (await kocEnabled()) ? resolved : asRegularUser(resolved)
   }
-  const deleteAccountData = async (user: Express.Request['authUser'], token: string | null) => {
-    if (!authService.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
-    // Collect every image key before the account row is removed: the database
-    // cascades away the rows that reference them.
+  const collectAccountImages = async (userId: string) => {
     const [garments, person, results, outfits, history, socialKeys, kocKeys] = await Promise.all([
-      repository.list(user.id),
-      userDataRepository.getPersonImage(user.id),
-      userDataRepository.listTryOnResults(user.id),
-      userDataRepository.listSavedOutfits(user.id),
-      userDataRepository.listPersonImageHistory(user.id),
-      social ? social.listUserImageKeys(user.id) : Promise.resolve([] as string[]),
-      kocService ? kocService.listUserImageKeys(user.id) : Promise.resolve([] as string[]),
+      repository.list(userId),
+      userDataRepository.getPersonImage(userId),
+      userDataRepository.listTryOnResults(userId),
+      userDataRepository.listSavedOutfits(userId),
+      userDataRepository.listPersonImageHistory(userId),
+      social ? social.listUserImageKeys(userId) : Promise.resolve([] as string[]),
+      kocService ? kocService.listUserImageKeys(userId) : Promise.resolve([] as string[]),
     ])
-    const imageKeys = new Set<string>([
+    const imageKeys = [
       ...garments.flatMap(item => [item.frontOriginalKey, item.frontProcessedKey, item.backOriginalKey, item.backProcessedKey]),
       person?.imageKey,
       ...results.map(item => item.imageKey),
@@ -235,29 +241,46 @@ export function createApp(
       ...historyImageKeys(history),
       ...socialKeys,
       ...kocKeys,
-    ].filter((key): key is string => Boolean(key)))
+    ].filter((key): key is string => Boolean(key))
+    return { garments, imageKeys }
+  }
+  const deleteAccountData = async (user: Express.Request['authUser'], token: string | null) => {
+    if (!authService.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
+    // Xếp hàng dọn ảnh trước: xoá tài khoản xong thì database đã cascade mất các dòng trỏ tới ảnh.
+    const before = await collectAccountImages(user.id)
+    const imageKeys = new Set(before.imageKeys)
+    await admin?.queueAccountImages(imageKeys)
+    await admin?.rememberDeletedAccount(user)
 
     await authService.deleteAccount(user.id, token)
 
     try {
+      // Ảnh lưu trong lúc đang xoá. PostgreSQL đã cascade các dòng này; ở đó trigger của migration 046 xếp hàng chúng.
+      const after = await collectAccountImages(user.id)
+      for (const key of after.imageKeys) imageKeys.add(key)
       // PostgreSQL cascades these from auth.users; SQLite needs explicit cleanup.
       await social?.deleteUserData(user.id)
       await kocService?.deleteUserData(user.id)
-      await Promise.all(garments.map(item => repository.delete(user.id, item.id)))
+      await Promise.all(after.garments.map(item => repository.delete(user.id, item.id)))
       await userDataRepository.clearAllUserData(user.id)
       await generationRequests.deleteUser(user.id)
     } catch (error) {
       console.error('[account.delete] Database cleanup needs retry:', error instanceof Error ? error.message : 'Unknown error')
     }
     // Durable in production: failed object deletions are retried in the background.
-    await cleanup.enqueue(imageKeys, 'account_deleted')
+    await discardImages(cleanup, imageKeys, 'account_deleted')
     imageProvider.clearCache?.()
   }
   // Google sends people back to this server, not to Supabase, so its consent
   // screen shows this site's domain. Absent credentials simply leave the button hidden.
   const googleOAuth = createGoogleOAuth(new URL('/api/auth/oauth/callback', runtimeConfig.appBaseUrl).toString())
-  app.use('/api/auth', createAuthRouter(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser, sharedRateLimits, deleteAccountData, googleOAuth, oauthStateStore))
   const requireAuth = createRequireAuth(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser)
+  // Trước router auth: đổi xong thì không còn biết email cũ.
+  if (admin) app.post('/api/auth/change-email', requireAuth, async (request, _response, next) => {
+    await admin.rememberReleasedEmail(request.authUser)
+    next()
+  })
+  app.use('/api/auth', createAuthRouter(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser, sharedRateLimits, deleteAccountData, googleOAuth, oauthStateStore))
   // Cờ tính năng: web/app đọc công khai để ẩn giao diện; admin bật/tắt không cần build lại.
   app.use('/api/config', createFeatureConfigRouter(featureFlags))
   app.use('/api/admin/feature-flags', requireAuth, createFeatureFlagAdminRouter(featureFlags, admin))
@@ -428,7 +451,7 @@ export function createApp(
   app.use('/api/support', feedbackRouter)
   // Retry receipts bypass both AI rate limits and the daily spend ceiling.
   app.get('/api/generations/receipt', requireAuth, generationReceipt(generationRequests))
-  app.post('/api/generations/angles/:angle', requireAuth, feature('try_on'), generationIdempotency(generationRequests, true))
+  app.post('/api/generations/angles/:angle', requireAuth, feature('try_on'), generationIdempotency(generationRequests, true, createGenerationRateLimit(sharedRateLimits)))
   app.post('/api/live-preview/sessions', requireAuth, feature('live_preview'))
   app.post('/api/garments/ai-extract', requireAuth, feature('ai_extract'))
   app.use('/api/live-preview', requireAuth, createLivePreviewRouter(livePreview, {
@@ -436,26 +459,12 @@ export function createApp(
     dailyLimit: runtimeConfig.livePreviewDailyLimit,
     appOrigin: new URL(runtimeConfig.appBaseUrl).origin,
   }))
-  // Global circuit breaker for paid AI calls, shared across instances through the
-  // rate-limit store. Disabled unless AI_DAILY_REQUEST_LIMIT is set.
-  if (runtimeConfig.aiDailyRequestLimit) {
-    const aiDailyBudget = createFixedWindowRateLimit({
-      max: runtimeConfig.aiDailyRequestLimit,
-      windowMs: 24 * 60 * 60 * 1000,
-      namespace: 'ai.global.daily',
-      store: sharedRateLimits,
-      key: () => 'all',
-      message: 'Hệ thống đã đạt giới hạn tạo ảnh trong ngày. Vui lòng thử lại sau.',
-    })
-    app.post('/api/garments/ai-extract', requireAuth, aiDailyBudget)
-    app.post('/api/generations/angles/:angle', requireAuth, aiDailyBudget)
-  }
   app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images, { analyzer: attributeAnalyzer, plans, localAttributes }))
   app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer, localAttributes))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup, photoCheck))
   // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
   const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher({ maxEdge: 1024 }), isEnabled: kocEnabled } : undefined
-  app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, sharedRateLimits, plans, cleanup, remix))
+  app.use('/api/generations', requireAuth, createGenerationRouter(imageProvider, repository, userDataRepository, images, credits, spendingCeiling, plans, cleanup, remix))
   app.use('/api/mock-images', requireAuth, createMockImageRouter())
 
   app.use('/api', (_request, response) => {

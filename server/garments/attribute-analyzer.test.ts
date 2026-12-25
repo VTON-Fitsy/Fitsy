@@ -1,7 +1,7 @@
 // @vitest-environment node
 import sharp from 'sharp'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { ANALYSIS_BATCH, ANALYSIS_IMAGE_SIZE, GarmentAttributeAnalyzer } from './attribute-analyzer.js'
+import { ANALYSIS_BATCH, ANALYSIS_IMAGE_SIZE, DAILY_ANALYSIS_ITEMS, GarmentAttributeAnalyzer } from './attribute-analyzer.js'
 import { sanitizeGarmentAttributes } from './garment-attributes.js'
 import type { GarmentRecord } from './garment.js'
 import type { AttributeAnalysisInput, GarmentExtractorService } from './garment-extractor.js'
@@ -101,6 +101,28 @@ describe('GarmentAttributeAnalyzer', () => {
     // Lượt đầu gọi model một lần, mỗi ảnh khác nhau gửi một lần; phần còn lại dùng lại theo mã băm.
     expect(calls).toHaveLength(1)
     expect(calls[0]).toHaveLength(2)
+    repository.close()
+  })
+
+  it('hết lượt trong ngày thì bỏ qua model, món vẫn chờ và không lặp tiếp', async () => {
+    const repository = new SqliteGarmentRepository(':memory:')
+    repository.create(record('a', 'red', { createdAt: '2026-01-02T00:00:00.000Z' }))
+    repository.create(record('b', 'blue'))
+    const images = { read: async (key: string) => ({ buffer: key === 'red' ? red : blue, contentType: 'image/png' }) } as unknown as ImageStorage
+    const sent: number[] = []
+    const extractor = {
+      analyzeGarments: async (inputs: AttributeAnalysisInput[]) => {
+        sent.push(inputs.length)
+        return inputs.map((input) => sanitizeGarmentAttributes({ styles: ['sport'] }, input.category, 'vision'))
+      },
+    } as unknown as GarmentExtractorService
+    let count = DAILY_ANALYSIS_ITEMS - 1
+    const store = { consume: async () => ({ count: ++count, resetAt: Date.now() + 1_000 }), reset: async () => undefined }
+    const analyzer = new GarmentAttributeAnalyzer(repository, images, () => extractor, undefined, store)
+    expect((await analyzer.analyzePending('user-1')).updated.map((item) => item.id)).toEqual(['a'])
+    expect(await analyzer.analyzePending('user-1')).toEqual({ updated: [], remaining: 0 })
+    expect(sent).toEqual([1])
+    expect(repository.findById('user-1', 'b')?.attributes).toBeNull()
     repository.close()
   })
 

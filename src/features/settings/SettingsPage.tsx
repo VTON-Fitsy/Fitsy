@@ -392,11 +392,12 @@ export function SettingsPage({
                             </select>
                           </label>
                         )}
-                        <label className="mt-4 block text-xs font-bold text-ink/70">{t('Quyền xem outfit mặc định')}<select name="defaultVisibility" defaultValue={social.me.defaultVisibility} className={fieldClass}>
+                        <label className="mt-4 block text-xs font-bold text-ink/70">{t('Quyền xem outfit mặc định')}<select name="defaultVisibility" aria-describedby="default-visibility-hint" defaultValue={social.me.defaultVisibility} className={fieldClass}>
                             <option value="private">{t('Chỉ mình tôi')}</option>
                             <option value="friends">{t('Bạn bè')}</option>
                           </select>
                         </label>
+                        <p id="default-visibility-hint" className="mt-1.5 text-xs text-ink/65">{t('Chỉ áp dụng cho outfit lưu từ bây giờ. Outfit đã lưu giữ nguyên quyền xem.')}</p>
                         <Feedback message={socialMessage} />
                         <button type="submit" disabled={socialBusy} className={`${buttonClass} mt-4`}>{socialBusy && <Loader2 size={13} className="animate-spin" />}{' '}{t('Lưu quyền riêng tư')}</button>
                       </form>

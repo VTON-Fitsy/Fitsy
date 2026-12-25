@@ -11,9 +11,8 @@ export const createAdminRouter=(service:AdminService,social?:SocialService)=>{
   router.get('/audit',async(request,response,next)=>{try{response.json(await service.audit(request.authUser))}catch(error){next(error)}})
   router.get('/moderation/reports',async(request,response,next)=>{
     try{
-      if(request.authUser.role!=='admin'&&request.authUser.role!=='moderator')throw new AuthError(403,'Bạn không có quyền xem báo cáo.')
       if(!social)throw new AuthError(501,'Chưa bật module cộng đồng.')
-      response.json({items:await social.moderationReports()})
+      response.json({items:await service.moderationReports(request.authUser,social)})
     }catch(error){next(error)}
   })
   router.post('/moderation/reports/:id',async(request,response,next)=>{

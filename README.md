@@ -72,6 +72,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `SUPABASE_URL` | trống | Project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | trống | Publishable key cho Supabase Auth phía backend (`SUPABASE_ANON_KEY` cũng được nhận) |
 | `SUPABASE_SERVICE_ROLE_KEY` | trống | Chỉ dùng để xoá tài khoản Auth; không bao giờ đặt vào `VITE_*`/`EXPO_PUBLIC_*` |
+| `ACCOUNT_HASH_SECRET` | trống (suy ra từ khoá service role) | Khoá băm email của tài khoản đã xoá. Đặt riêng một chuỗi ngẫu nhiên để đổi khoá Supabase không làm mất tác dụng các mã băm cũ; không có cả hai khoá thì tắt phần này |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | trống | Bucket R2 private và token chỉ có quyền trên bucket đó |
 | `R2_PREFIX` | `uploads` | Tiền tố object để tách môi trường |
 | `R2_PUBLIC_URL` | trống | Tuỳ chọn: domain HTTPS riêng của bucket, được thêm vào CSP `img-src` |
@@ -136,9 +137,9 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `API_REQUESTS_PER_MINUTE`, `API_RATE_LIMIT_BURST` | `600`, `120` | Token bucket theo phiên (hoặc IP khi chưa đăng nhập) mỗi instance |
 | `API_IP_REQUESTS_PER_MINUTE`, `API_IP_RATE_LIMIT_BURST` | gấp 4 hai giá trị trên | Trần chung theo IP cho mọi phiên |
 | `AI_REQUESTS_PER_15_MIN` | `10` | Lượt AI (tạo ảnh, tách đồ) mỗi user |
-| `AUTH_LOGIN_ACCOUNT_PER_15_MIN`, `AUTH_LOGIN_IP_PER_15_MIN` | `10`, `60` | Thử đăng nhập |
+| `AUTH_LOGIN_ACCOUNT_PER_15_MIN`, `AUTH_LOGIN_IP_PER_15_MIN` | `10`, `60` | Thử đăng nhập: theo cặp email + IP, và theo IP. Mỗi email có thêm trần 100 lần trên mọi IP; đăng nhập đúng thì đếm lại từ đầu |
 | `AUTH_REGISTER_IP_PER_HOUR` | `20` | Đăng ký từ một IP |
-| `AUTH_RESET_ACCOUNT_PER_15_MIN`, `AUTH_RESET_IP_PER_15_MIN` | `5`, `30` | Email khôi phục mật khẩu |
+| `AUTH_RESET_ACCOUNT_PER_15_MIN`, `AUTH_RESET_IP_PER_15_MIN` | `5`, `30` | Email khôi phục mật khẩu: theo cặp email + IP, và theo IP |
 
 ### Thanh toán
 
@@ -152,7 +153,7 @@ Không đặt API key trong biến có tiền tố `VITE_`, vì các biến đó
 
 ## Deploy production: Render + Supabase + Cloudflare R2
 
-1. Trong Supabase SQL Editor, chạy lần lượt toàn bộ file trong [`supabase/migrations/`](supabase/migrations) từ `001_initial_schema.sql` đến `043_function_execute_defaults.sql` (hoặc `npm run db:migrate` sau khi build, với `DATABASE_URL` trỏ tới database đó; `db:status` xem trạng thái, `db:verify` kiểm tra schema). **Chạy migration trước khi deploy code tương ứng**: khi thiếu cột bắt buộc, `/api/health` trả 503 và Render giữ bản cũ. Các file tự tạo bảng, index, RLS và trigger; không tạo bảng thủ công.
+1. Trong Supabase SQL Editor, chạy lần lượt toàn bộ file trong [`supabase/migrations/`](supabase/migrations) từ `001_initial_schema.sql` đến `047_drop_social_state.sql` (hoặc `npm run db:migrate` sau khi build, với `DATABASE_URL` trỏ tới database đó; `db:status` xem trạng thái, `db:verify` kiểm tra schema). **Chạy migration trước khi deploy code tương ứng**: khi thiếu cột bắt buộc, `/api/health` trả 503 và Render giữ bản cũ. Các file tự tạo bảng, index, RLS và trigger; không tạo bảng thủ công.
 2. Trong Supabase **Connect**, lấy URI **Session pooler** (port `5432`) và dùng làm `DATABASE_URL`. Mật khẩu có ký tự đặc biệt phải được percent-encode. Trong **Database Settings → SSL Configuration**, tải certificate, chuyển file sang Base64 và đặt vào `DATABASE_CA_CERT_BASE64` để Render xác minh TLS đầy đủ.
 3. Tạo một bucket R2 **private**. Tạo API token giới hạn Object Read/Write chỉ cho bucket đó; không bật public development URL.
 4. Trên Render, `render.yaml` đã khai báo service: build `npm ci --include=dev && npm run build && npm prune --omit=dev`, start `npm start`, health check `/api/health`. Các biến cố định đã có trong file; điền các biến bí mật (`sync: false`) trong dashboard:
@@ -177,7 +178,7 @@ Không đặt `PORT`; Render tự cấp. `APP_BASE_URL` có thể bỏ qua trên
 
 Rate limiting gồm token bucket trong RAM (trần theo IP + bucket theo phiên) và bộ đếm PostgreSQL atomic cho auth/AI dùng chung giữa nhiều instance. Chi tiết trong [`docs/rate-limiting.md`](docs/rate-limiting.md).
 
-Module social dùng các bảng quan hệ có index (migration 009): mỗi request chỉ đọc vùng dữ liệu của người dùng liên quan, mỗi thao tác ghi chỉ khoá theo user (`pg_advisory_xact_lock`), nên người dùng không xếp hàng chờ nhau. Migration 009 tự backfill từ `social_state` cũ và giữ nguyên bảng đó để rollback; xoá `social_state` sau khi xác nhận ổn định.
+Module social dùng các bảng quan hệ có index (migration 009): mỗi request chỉ đọc vùng dữ liệu của người dùng liên quan, mỗi thao tác ghi chỉ khoá theo user (`pg_advisory_xact_lock`), nên người dùng không xếp hàng chờ nhau. Migration 009 tự backfill từ `social_state` cũ; migration 047 xoá bảng đó khi dữ liệu đã sang bảng mới (hoặc bảng cũ rỗng), nếu không thì giữ lại và báo NOTICE.
 
 Tác vụ nền chạy trong tiến trình web, an toàn khi nhiều instance vì dùng khoá hàng: gửi kết quả bình chọn hết hạn, dọn thông báo cũ, và hàng đợi `storage_cleanup_queue` xoá object R2 (ảnh tạm quá 24 giờ, ảnh của tài khoản đã xoá) có retry. Object còn được tham chiếu ở bất kỳ bảng nào sẽ không bị xoá.
 
@@ -194,7 +195,7 @@ Cách giữ cho máy thức mà không tốn tiền: tạo một cron ping ở <
 - cron-job.org timeout sau 30 giây và tự tắt job khi hỏng quá 25 lần liên tiếp; lần ping đầu lúc máy đang ngủ có thể bị tính là lỗi, các lần sau thì không vì máy đã thức.
 - `/api/health` có kiểm tra kết nối database, nên ping cũng giữ cho Supabase free không bị tạm dừng vì không hoạt động.
 
-Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký người dùng phải mở email rồi đăng nhập; nếu tắt, đăng ký tạo phiên ngay. `SUPABASE_SERVICE_ROLE_KEY` chỉ dùng cho xoá tài khoản, không dùng cho đăng ký/đăng nhập.
+Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký người dùng nhập mã hoặc bấm liên kết trong email, kèm mật khẩu muốn dùng; mật khẩu chỉ được ghi ở bước này, nên người đăng ký trước bằng email của người khác không giữ được mật khẩu. Nếu tắt, đăng ký tạo phiên ngay. `SUPABASE_SERVICE_ROLE_KEY` chỉ dùng cho xoá tài khoản, không dùng cho đăng ký/đăng nhập.
 
 Để tính năng **Quên mật khẩu** hoạt động, vào Supabase **Authentication → URL Configuration**:
 
@@ -204,6 +205,12 @@ Supabase Auth có thể yêu cầu xác minh email. Nếu bật, sau đăng ký 
 - App mobile cần thêm `fitsy://auth-callback` và `fitsy://reset-password`.
 
 Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ phần URL fragment. API trả thông báo chung dù email có tồn tại hay không để tránh dò tài khoản. Email production gửi qua SMTP riêng (Brevo) cấu hình tại Supabase **Authentication → SMTP Settings**, không dùng dịch vụ email mặc định bị giới hạn của Supabase.
+
+Các mục bảo mật phải đặt tay trên Supabase hosted (`supabase/config.jsonc` chỉ áp dụng cho stack local):
+
+- **Authentication → Providers → Email**: **Email OTP length** `8`, **Email OTP expiration** `900` giây (như `otp_length` và `otp_expiry` trong `config.jsonc`). App mobile gọi thẳng Supabase nên giới hạn số lần thử của backend không che được mã ngắn.
+- Bật **Secure email change** và **Require current password when updating**. Để tắt **Secure password change**: app chưa hỗ trợ mã xác thực lại, nên khi bật, phiên đăng nhập quá 24 giờ không đổi được mật khẩu.
+- **Authentication → Multi-Factor**: tắt mọi loại, vì Fitsy không có xác thực hai lớp; người biết mật khẩu có thể tự gắn thiết bị để khoá chủ tài khoản.
 
 **Mẫu email** nằm ở `supabase/templates/` (song ngữ, chọn theo `lang` trong metadata người dùng, thiếu thì dùng tiếng Việt; web và mobile tự cập nhật `lang` khi đăng nhập hoặc đổi ngôn ngữ, qua `PUT /api/auth/mail-language`). Trên Supabase hosted phải dán tay, **sau khi** đã deploy bản web có trang `/verify-email`:
 
@@ -233,9 +240,9 @@ Backend gọi Supabase gửi email và frontend chỉ nhận recovery token từ
   - Cấu hình: Google Cloud Console → OAuth client (Web application), Authorized redirect URI là **`<APP_BASE_URL>/api/auth/oauth/callback`** (không phải domain Supabase); Supabase → Authentication → Providers → Google: bật và dán **cùng** Client ID/Secret để Supabase chấp nhận `id_token`. Không cần thêm Redirect URL nào trong Supabase cho luồng này. Chạy migration 010 để tên Google vào `profiles`.
 - Local (`AUTH_BACKEND=local`): mật khẩu băm `scrypt` với salt riêng, chỉ hash token phiên được lưu trong SQLite. Cookie `HttpOnly`, `SameSite=Lax`.
 - Tủ đồ, ảnh người, kết quả và “Bộ đồ của tôi” đều phân vùng theo `user_id`.
-- **Xoá tài khoản** (Cài đặt → Tài khoản, cả web và mobile): xoá tài khoản Supabase Auth; các bảng dữ liệu xoá theo `ON DELETE CASCADE`; ảnh trên R2 được đưa vào hàng đợi dọn dẹp có retry. Đơn thanh toán được giữ lại nhưng ẩn danh (migration 008).
+- **Xoá tài khoản** (Cài đặt → Tài khoản, cả web và mobile): xoá tài khoản Supabase Auth; các bảng dữ liệu xoá theo `ON DELETE CASCADE`; ảnh trên R2 được đưa vào hàng đợi dọn dẹp có retry. Đơn thanh toán được giữ lại nhưng ẩn danh (migration 008). Server giữ thêm mã băm có khoá của email và số lượt miễn phí còn lại trong 12 tháng (`deleted_account_credits`, migration 046): đăng ký lại cùng email thì nhận đúng số lượt còn lại đó, không có 5 lượt mới. Đổi email cũng ghi mã băm của email cũ với 0 lượt, vì số lượt đi theo tài khoản.
 - **Credit**: tài khoản mới có 5 lượt tạo ảnh trọn đời (gói Free). Tạo ảnh và tách đồ bằng AI (mỗi món tách ra 1 lượt, tối đa 5 món một lần) đều trừ credit; request lỗi được hoàn. Admin không tiêu credit. Mọi thay đổi số dư (dùng, hoàn, mua gói, admin chỉnh, hết hạn gói) đều ghi vào sổ `credit_ledger`.
-- **Gói trả phí** (Plus/Pro/Max) cộng thêm credit vào số dư hiện có và gia hạn 30 ngày; hết hạn thì về Free và số dư về 0. Webhook payOS/MoMo gửi lặp không cộng hai lần.
+- **Gói trả phí** (Plus/Pro/Max) cộng thêm credit vào số dư hiện có và gia hạn 30 ngày; mua gói khác khi gói cũ còn hạn thì thời gian còn lại được quy đổi theo giá (`server/billing/plan-time.ts`); hết hạn thì về Free và số dư về 0. Webhook payOS/MoMo gửi lặp không cộng hai lần.
 - Bản mobile phát hành qua cửa hàng gửi header `X-Client-Channel: store`; backend không trả cổng thanh toán ngoài cho bản này.
 - Dữ liệu local cũ **không** tự chuyển cho người đăng ký đầu tiên. Muốn claim, operator cấu hình `LEGACY_DATA_CLAIM_TOKEN` và gửi token qua header `X-Legacy-Data-Claim-Token` đúng một lần khi đăng ký account đầu tiên.
 
@@ -334,7 +341,7 @@ server/                   Express API
   http/ config/           Security headers/CSP, rate limit, upload ảnh, phân trang; đọc env
   storage/                Hạ tầng lưu trữ: ảnh local/R2, pool PostgreSQL, hàng đợi dọn ảnh
   __tests__/              Helper PGlite cho test PostgreSQL
-supabase/migrations/      Migration 001 đến 043, chạy theo thứ tự
+supabase/migrations/      Migration 001 đến 047, chạy theo thứ tự
 mobile/                   App Expo/React Native dùng chung backend
 ```
 
@@ -419,6 +426,9 @@ Mock tạo từng ảnh theo đúng thao tác của người dùng. Mỗi ảnh 
 - **Chạy `supabase/migrations/030_koc_inspiration.sql` trước khi deploy.** Migration thêm bảng `koc_post_saves` (lưu bài KOC), `wishlist_products` ("Muốn mua"), `koc_item_reports` (báo sản phẩm không đúng), cột `koc_post_items.category`, `koc_posts.report_hidden_at`, cột `koc_items`, `inspiration_post_id`, `inspiration_credit` cho `saved_outfits` (phối lại từ bài KOC, ghi nguồn cảm hứng) và loại thông báo `koc-post-report-hidden`. Dùng cho bảng tin "Cảm hứng" (`/api/koc-feed`) và "Phối lại". Biến mới `KOC_REPORT_HIDE_THRESHOLD` (mặc định `3`): số người khác nhau báo sai sản phẩm thì bài tự tạm ẩn chờ duyệt lại. Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - **Chạy `supabase/migrations/032_koc_post_events.sql` trước khi deploy** (sau 030, 031). Migration thêm bảng `koc_post_events`: số liệu ẩn danh cho bài KOC (lượt xem, lưu món, phối lại, bấm Mua), dùng cho mục Số liệu trong KOC Studio (`/api/koc/stats`). Chi tiết: `docs/koc-review.md`. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
 - **Chạy mọi migration từ `033` đến `043` trước khi deploy** (đều chạy lại được): `033_hidden_posts` và `040_hidden_polls` (ẩn bài/bình chọn cho riêng người dùng), `034_garment_names` (`garments.name_i18n` tên vi/en), `035_wardrobe_analysis_consent` (đồng ý cho AI phân tích tủ đồ), `036_auth_profile_trigger_insert_only` (trigger auth không ghi đè tên hồ sơ), `037_onboarding_states` (`/api/onboarding`), `038_db_hardening` (quyền bảng, cột `credit_ledger.generation_key`), `039_social_feed_indexes` và `041_review_indexes` (index), `042_recommendation_impressions` (đo tỉ lệ chọn gợi ý), `043_function_execute_defaults` (quyền chạy hàm).
+- **Chạy `supabase/migrations/044_extraction_reservations.sql` trước khi deploy** (chạy lại được): bảng `extraction_reservations` để hoàn credit khi lượt tách đồ bị ngắt giữa chừng. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/045_social_privacy.sql` trước khi deploy** (chạy lại được): cột `friend_group_members.joined_at` (bài chia sẻ cho nhóm chỉ hiện với người đã ở trong nhóm lúc đăng) và index dọn link bình chọn công khai hết hạn. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ.
+- **Chạy `supabase/migrations/046_deleted_account_credits.sql` trước khi deploy** (chạy lại được): bảng `deleted_account_credits` và trigger xếp hàng dọn ảnh khi `auth.users` bị xoá. Chưa chạy thì `/api/health` trả 503 và Render giữ bản cũ. `047_drop_social_state.sql` xoá bảng `social_state` cũ, chạy lúc nào cũng được sau 009.
 - `/api/social` không trả danh sách người theo dõi. `followerCount` chỉ gửi cho chính chủ tài khoản (KOC chỉ thấy tổng số, không thấy danh tính); người khác không thấy số này.
 - Tài khoản KOL/KOC (role `koc`) không kết bạn, theo dõi, lập nhóm, tạo hay bỏ phiếu bình chọn, kể cả link bình chọn công khai (`POST /api/shared-polls`); người dùng khác cũng không gửi hay chấp nhận được lời mời kết bạn với KOC. Máy chủ trả 403. Admin không bị giới hạn.
 - `poll-create` nhận `audience` (`public` | `friends` | `friends_except` | `specific`), `excludedIds`, `recipientIds`; `hours` từ 1 đến 24, bỏ trống là 24.

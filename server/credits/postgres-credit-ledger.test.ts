@@ -57,6 +57,29 @@ describe('PostgreSQL credit ledger', () => {
     expect(opening + await ledgerSum(test, USER)).toBe(await balance(test, USER))
   })
 
+  it('settles an extraction hold exactly once and lists only the stale ones', async () => {
+    const credits = new PostgresCreditRepository(test.pool)
+    const opening = await balance(test, USER)
+    const [done, interrupted] = [randomUUID(), randomUUID()]
+    expect(await credits.tryConsume(USER, 2, done, true)).toBe(opening - 2)
+    expect(await credits.tryConsume(USER, 3, interrupted, true)).toBe(opening - 5)
+    expect(await credits.tryConsume(USER, 1_000, randomUUID(), true)).toBeNull()
+
+    expect(await credits.settleHold(USER, done, 1)).toBe(true)
+    expect(await credits.settleHold(USER, done, 2)).toBe(false)
+    expect(await balance(test, USER)).toBe(opening - 4)
+
+    expect(await credits.listStaleHolds(60_000)).toEqual([])
+    await test.db.query("update extraction_reservations set touched_at=now()-interval '1 hour'")
+    expect(await credits.listStaleHolds(60_000)).toEqual([{ userId: USER, key: interrupted, amount: 3 }])
+    await credits.touchHolds([interrupted])
+    expect(await credits.listStaleHolds(60_000)).toEqual([])
+
+    expect(await credits.settleHold(USER, interrupted, 3)).toBe(true)
+    expect(await balance(test, USER)).toBe(opening - 1)
+    expect(opening + await ledgerSum(test, USER)).toBe(await balance(test, USER))
+  })
+
   it('keeps the credit history when the account is deleted', async () => {
     const credits = new PostgresCreditRepository(test.pool)
     await credits.tryConsume(USER, 1, randomUUID())

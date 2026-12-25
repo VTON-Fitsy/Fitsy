@@ -34,7 +34,10 @@ export const createFeatureFlagAdminRouter = (flags: FeatureFlagService, admin?: 
       const enabled = request.body?.enabled
       if (typeof enabled !== 'boolean') { response.status(400).json({ message: 'enabled phải là true hoặc false.' }); return }
       const { before, after } = await flags.set(key, enabled, request.authUser.id)
-      if (before !== after) await admin?.recordAudit(request.authUser, 'feature_flag.changed', key, { from: String(before), to: String(after) })
+      if (before !== after) {
+        // target_id là uuid nên không nhận tên cờ: đối tượng là người đổi, tên cờ nằm trong details.
+        await admin?.recordAudit(request.authUser, 'feature_flag.changed', request.authUser.id, { flag: key, from: `${key}: ${before}`, to: `${key}: ${after}` })
+      }
       response.json({ items: await flags.list() })
     } catch (error) {
       next(error)
