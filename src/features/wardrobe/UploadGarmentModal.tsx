@@ -655,9 +655,9 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
           {error && <p role="alert" className="shrink-0 border-b border-red-100 bg-red-50 px-4 py-2.5 text-xs font-medium leading-5 text-red-700 sm:px-8">{error}</p>}
 
           <div className="grid min-h-0 flex-1 items-stretch gap-4 overflow-y-auto overscroll-contain p-3 pb-6 sm:p-5 lg:grid-cols-[330px_minmax(0,1fr)] lg:gap-6 lg:overflow-hidden">
-            {/* Cột trái cố định, không cuộn */}
+            {/* Cột trái: màn thấp hoặc có thêm thông báo thì phần nhập cuộn, nút Tách nền luôn ở đáy */}
             <div className="flex h-auto shrink-0 flex-col justify-between space-y-3.5 overflow-visible rounded-3xl border border-black/[0.06] bg-[#faf9f6] p-4 shadow-[0_12px_34px_rgba(40,54,47,0.04)] sm:p-4.5 lg:h-full lg:overflow-hidden">
-              <div className="space-y-3">
+              <div className="space-y-3 scrollbar-thin lg:-mx-1.5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:px-1.5 lg:pb-1">
                 <div>
                   <div className="mb-1.5 flex items-center justify-between">
                     <label htmlFor="garment-name" className="text-xs font-bold text-ink/75">{t('Tên món đồ')}
@@ -776,7 +776,7 @@ export function UploadGarmentModal({ open, defaultCategory, userId, onClose, onS
                 </div>
               </div>
 
-              <div className="pt-2">
+              <div className="shrink-0 pt-2">
                 <button
                   type="button"
                   onClick={() => void removeBackgrounds()}
