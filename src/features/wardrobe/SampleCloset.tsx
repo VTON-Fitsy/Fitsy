@@ -11,6 +11,7 @@ import {
   ALL_LOOK_COLLECTIONS, SAMPLE_CLOSET_PACKS, sampleItemImagePath, sampleItemNames, sampleItemsOfPack,
   sampleLookCollectionsOf, sampleLookImagePath, sampleLookName, sampleLooksOf, type SampleClosetItem, type SampleLookGroup,
 } from '../../shared/sample-closet/catalog'
+import { sampleItemThumbnailProps, sampleLookThumbnailProps } from './sample-thumbnail'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
 import { t } from '../../i18n'
 
@@ -148,7 +149,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
                   className="group overflow-hidden rounded-2xl border border-black/[0.08] bg-[#f4f2ec] text-left transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 dark:bg-white/[0.05]"
                   aria-label={t('Xem bộ phối sẵn {0}', name)}
                 >
-                  <img src={sampleLookImagePath(id)} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]" />
+                  <img {...sampleLookThumbnailProps(sampleLookImagePath(id))} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.03]" />
                   <span className="block truncate border-t border-black/[0.05] bg-white px-3 py-2 text-xs font-bold text-ink dark:bg-white/[0.04]">{name}</span>
                 </button>
               )
@@ -166,7 +167,7 @@ export function SampleCloset({ onGoToFitting, isWardrobeFull }: SampleClosetProp
               return (
                 <div key={item.id} className="flex flex-col overflow-hidden rounded-2xl border border-black/[0.08] bg-white dark:bg-white/[0.04]">
                   <div className="bg-[#f4f2ec] p-2 dark:bg-white/[0.05]">
-                    <img src={sampleItemImagePath(item)} alt={sampleItemNames(item)[language]} loading="lazy" decoding="async" className="aspect-square w-full object-contain" />
+                    <img {...sampleItemThumbnailProps(sampleItemImagePath(item))} alt={sampleItemNames(item)[language]} loading="lazy" decoding="async" className="aspect-square w-full object-contain" />
                   </div>
                   <div className="flex flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 px-3 py-2">
                     <span className="truncate text-xs font-semibold text-ink/70">{garmentCategoryLabels[item.category]}</span>

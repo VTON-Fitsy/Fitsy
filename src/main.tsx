@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { appLanguage, prepareAppLanguage } from './i18n'
 import { loadFeatureFlags } from './lib/features'
+import { isPrefetching } from './lib/idle-prefetch'
 import { authApi } from './services/auth-api'
 import { appReturnLink } from './features/plans/app-return'
 import { applyDarkMode, initialDarkMode } from './lib/theme'
@@ -32,13 +33,35 @@ const captureRenderError = (sdk: SentryBrowser, error: Error, componentStack?: s
 const reportRenderError = (error: Error, componentStack?: string) => {
   if (!sentryDsn) return
   if (sentry) captureRenderError(sentry, error, componentStack)
-  else if (pendingRenderErrors.length < 5) pendingRenderErrors.push({ error, componentStack })
+  else {
+    if (pendingRenderErrors.length < 5) pendingRenderErrors.push({ error, componentStack })
+    loadSentry()
+  }
 }
 
 // Query và #hash có thể chứa token (khôi phục mật khẩu, đăng nhập Google): chỉ gửi phần path.
 const withoutQuery = (url: string) => url.split(/[?#]/, 1)[0] ?? ''
 
+// SDK nặng hơn cả phần còn lại của lần mở trang đầu, nên chỉ tải sau vài giây, hoặc ngay khi có lỗi.
+const SENTRY_DELAY_MS = 4_000
+const pendingWindowErrors: unknown[] = []
+let sentryRequested = false
+
+const holdWindowError = (event: ErrorEvent | PromiseRejectionEvent) => {
+  const error: unknown = 'reason' in event ? event.reason : event.error
+  if (error && pendingWindowErrors.length < 5) pendingWindowErrors.push(error)
+  loadSentry()
+}
+
 if (sentryDsn) {
+  window.addEventListener('error', holdWindowError)
+  window.addEventListener('unhandledrejection', holdWindowError)
+  window.setTimeout(loadSentry, SENTRY_DELAY_MS)
+}
+
+function loadSentry() {
+  if (!sentryDsn || sentryRequested) return
+  sentryRequested = true
   import('@sentry/react')
     .then((sdk) => {
       sdk.init({
@@ -88,6 +111,10 @@ if (sentryDsn) {
       for (const { error, componentStack } of pendingRenderErrors.splice(0)) {
         captureRenderError(sdk, error, componentStack)
       }
+      // Từ đây SDK tự bắt lỗi của window.
+      window.removeEventListener('error', holdWindowError)
+      window.removeEventListener('unhandledrejection', holdWindowError)
+      for (const error of pendingWindowErrors.splice(0)) sdk.captureException(error)
     })
     .catch(() => {
       // Không tải được SDK (mạng, trình chặn quảng cáo): ứng dụng vẫn chạy bình thường.
@@ -100,6 +127,8 @@ if (sentryDsn) {
 window.addEventListener('vite:preloadError', (event) => {
   // Offline: reloading would replace a usable page with the browser's error page.
   if (!navigator.onLine) return
+  // Tải trước ở nền bị lỗi: người dùng chưa mở màn đó, không tải lại trang giữa chừng.
+  if (isPrefetching()) return
   const RELOAD_FLAG = 'fitsy.chunk-reload'
   try {
     // At most one automatic reload a minute, so a genuinely missing file cannot loop.

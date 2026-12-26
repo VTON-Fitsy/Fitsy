@@ -66,6 +66,7 @@ import { PayosGateway } from './billing/payos-gateway.js'
 import { MomoGateway } from './billing/momo-gateway.js'
 import type { PaymentGateway } from './billing/types.js'
 import { ExcelPaymentLedger } from './billing/excel-payment-ledger.js'
+import { precompressedAssets } from './http/precompressed-assets.js'
 import { blockSvgDecoding, configureSharp } from './storage/sharp-config.js'
 import { ThumbnailService, withThumbnailWarmup } from './storage/thumbnails.js'
 
@@ -383,11 +384,15 @@ if (isDevelopment) {
   app.use(vite.middlewares)
 } else {
   const frontendDirectory = path.resolve('dist')
+  app.use(precompressedAssets(frontendDirectory))
   app.use(express.static(frontendDirectory, {
     index: false,
     setHeaders: (response, filePath) => {
       if (filePath.includes(`${path.sep}assets${path.sep}`)) {
         response.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      } else if (filePath.includes(`${path.sep}sample-closet${path.sep}`)) {
+        // Tên file không có mã băm nên không để immutable; ảnh mẫu hiếm khi đổi.
+        response.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=2592000')
       } else {
         response.setHeader('Cache-Control', 'no-cache')
       }

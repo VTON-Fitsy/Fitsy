@@ -15,6 +15,7 @@ import { appViewPaths, appViewTitle, defaultAppView, resolveAppView, viewAvailab
 import { authApi } from './services/auth-api'
 import { setCurrentAccount } from './services/current-account'
 import { syncMailLanguage } from './services/mail-language'
+import { prefetchWhenIdle } from './lib/idle-prefetch'
 import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
 import { CurtainPlaceholder } from './features/landing/CurtainPlaceholder'
 import { clearPendingLook, readPendingLook } from './features/landing/pending-look'
@@ -151,6 +152,12 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }, [entitlements.selectedGarments])
 
   useEffect(() => { useGuideStore.getState().load(user.id) }, [user.id])
+  // Tải sẵn code của Tủ đồ và Phòng thử, để lần đầu chuyển màn không phải chờ mạng.
+  useEffect(() => prefetchWhenIdle([
+    () => import('./features/wardrobe/WardrobePanel'),
+    () => import('./features/fitting-room/FittingDock'),
+    () => import('./features/fitting-room/ResultStage'),
+  ]), [])
 
   // Thiết lập ban đầu: cờ cục bộ đã 'complete' thì thôi; chưa có thì hỏi máy chủ (đã hoàn tất/bỏ qua trên
   // thiết bị khác thì không hiện lại). Lỗi mạng thì không hiện, để không chặn ứng dụng.
