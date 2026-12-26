@@ -12,7 +12,6 @@ import { garmentCategoryLabels } from '../../types/fitting-room'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
 import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtractCredits'
 import { readPhotoDraft, writePhotoDraft, type PhotoDraft } from './upload-garment/photo-drafts'
-import { PastePhotoButton } from './upload-garment/PastePhotoButton'
 import { PhotoBox } from './upload-garment/PhotoBox'
 import { GarmentCategoryPicker } from './upload-garment/GarmentCategoryPicker'
 import type { GarmentZoomImage } from './upload-garment/types'
@@ -534,8 +533,6 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
         />
       </div>
 
-      {!frontProcessed && <PastePhotoButton disabled={busy || isFull} onFile={(file) => replacePhoto('front', file)} onError={setError} />}
-
       {duplicateOf.length > 0 && !frontProcessed && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-4 text-amber-900 dark:border-amber-300/25 dark:bg-amber-300/10 dark:text-amber-100">
           {t('Ảnh này giống món “{0}” đã có trong tủ. Bạn vẫn có thể thêm tiếp.', duplicateOf.map((item) => item.name).join('”, “'))}
@@ -565,6 +562,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
       {isRemoving && <p role="status" className="text-xs leading-5 text-ink/75">{t('Đang tách nền, có thể mất nửa phút. Đóng khung thì lượt này vẫn chạy tiếp.')}</p>}
       {!frontProcessed && !isRemoving && <ExtractCreditsLine credits={credits} />}
 
+      <div className="add-garment-submit">
       {frontProcessed ? (
         <button
           key="save"
@@ -589,6 +587,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
           {isFull ? t('Tủ đồ đã đầy') : isRemoving ? t('Đang tách nền…') : t('Thêm')}
         </button>
       )}
+      </div>
 
       {/* Đưa ra body: khung Thêm món nằm dưới header nên lớp phóng to sẽ bị header đè. */}
       {zoomImage && createPortal(

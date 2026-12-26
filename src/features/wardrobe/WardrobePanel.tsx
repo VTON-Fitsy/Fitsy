@@ -392,19 +392,21 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               <button
                 type="button"
                 onClick={() => setIsInsightsOpen(true)}
-                className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] dark:bg-white/[0.06]"
+                aria-label={t('Thống kê')}
+                className="inline-flex size-11 items-center justify-center gap-1.5 rounded-full border border-black/15 bg-white sm:size-auto sm:px-3.5 sm:py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] dark:bg-white/[0.06]"
               >
-                <BarChart3 size={13} aria-hidden="true" />
-                <span>{t('Thống kê')}</span>
+                <BarChart3 size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">{t('Thống kê')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}
                 aria-pressed={bulkMode}
-                className={'inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ' + (bulkMode ? 'border-ink bg-ink text-canvas' : 'border-black/15 bg-white text-ink hover:bg-black/[0.03] dark:bg-white/[0.06]')}
+                aria-label={bulkMode ? t('Xong') : t('Chọn nhiều')}
+                className={'inline-flex size-11 items-center justify-center gap-1.5 rounded-full border sm:size-auto sm:px-3.5 sm:py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ' + (bulkMode ? 'border-ink bg-ink text-canvas' : 'border-black/15 bg-white text-ink hover:bg-black/[0.03] dark:bg-white/[0.06]')}
               >
-                <ListChecks size={13} aria-hidden="true" />
-                <span>{bulkMode ? t('Xong') : t('Chọn nhiều')}</span>
+                <ListChecks size={16} aria-hidden="true" />
+                <span className="hidden sm:inline">{bulkMode ? t('Xong') : t('Chọn nhiều')}</span>
               </button>
             </div>
           )}
@@ -588,7 +590,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       )}
 
       {bulkMode && !showSamples && (
-        <div className="sticky bottom-4 z-30 mx-auto mt-2 flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md dark:bg-panel/95" role="toolbar" aria-label={t('Thao tác với các món đã chọn')}>
+        <div className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-30 mx-auto mt-2 flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-2 rounded-[24px] border border-black/10 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md dark:bg-panel/95 lg:bottom-4 lg:rounded-full" role="toolbar" aria-label={t('Thao tác với các món đã chọn')}>
           <span className="px-2 text-xs font-semibold text-ink">{t('Đã chọn {0} món', bulkIds.size)}</span>
           <button
             type="button"

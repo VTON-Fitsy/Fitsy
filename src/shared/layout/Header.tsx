@@ -31,7 +31,8 @@ export function Header({
           <button
             type="button"
             onClick={onHome}
-            className="btn-mobile-glass group relative inline-flex h-11 items-center gap-3 rounded-full border border-black/15 bg-white/40 p-1.5 pr-5 text-ink shadow-[0_6px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:border-black/25 hover:bg-white/65 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
+            className="btn-mobile-glass group relative inline-flex h-11 items-center gap-3 rounded-full border border-black/15 bg-white/40 p-1.5 text-ink sm:pr-5 shadow-[0_6px_20px_rgba(0,0,0,0.06)] transition-all duration-300 hover:border-black/25 hover:bg-white/65 hover:shadow-[0_8px_24px_rgba(0,0,0,0.10)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8C6239]"
+            aria-label={tx('Trang chủ')}
             title={tx('Quay lại trang chủ Fitsy')}
           >
             <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full">
@@ -56,7 +57,7 @@ export function Header({
               <Home size={14} className="relative z-10 text-ink transition-transform duration-300 group-hover:scale-110" />
             </span>
 
-            <span className="text-xs font-semibold tracking-wide text-ink sm:text-[13px]">{tx('Trang chủ')}</span>
+            <span className="hidden whitespace-nowrap text-[13px] font-semibold tracking-wide text-ink sm:inline">{tx('Trang chủ')}</span>
           </button>
         </div>
 
@@ -78,7 +79,8 @@ export function Header({
             </div>
             <button type="button" onClick={() => onViewChange('plans')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'plans' ? 'bg-amber-100 text-amber-800' : 'text-ink/65 hover:bg-amber-50 hover:text-amber-700'}`} aria-label={tx('Xem gói đăng ký')} title={tx('Gói đăng ký')}><Crown size={13} /></button>
             <button type="button" onClick={() => onViewChange('settings')} className={`grid size-9 shrink-0 place-items-center rounded-full transition sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2] ${activeView === 'settings' ? 'bg-black/10 text-ink' : 'text-ink/65 hover:bg-black/5 hover:text-ink/70'}`} aria-label={tx('Mở cài đặt')} title={tx('Cài đặt')}><Settings size={13} /></button>
-            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="grid size-9 shrink-0 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Đăng xuất')} title={tx('Đăng xuất')}><LogOut size={13} /></button>
+            {/* Màn hẹp không đủ chỗ: đăng xuất nằm trong Cài đặt. */}
+            <button type="button" onClick={onLogout} disabled={isLoggingOut} className="hidden shrink-0 place-items-center rounded-full text-ink/60 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-40 sm:grid sm:size-7 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6E4BF2]" aria-label={tx('Đăng xuất')} title={tx('Đăng xuất')}><LogOut size={13} /></button>
           </div>
         </div>
       </div>

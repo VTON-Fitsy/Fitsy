@@ -610,6 +610,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         onClose={() => setIsQuickActionOpen(false)}
         onUpload={openGarmentUpload}
         onOutfit={() => navigate('fitting')}
+        onOutfits={() => navigate('outfits')}
         onPoll={openPollComposer}
         kocStudio={user.role === 'koc'}
         onKoc={() => navigate('koc')}

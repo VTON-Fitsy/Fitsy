@@ -34,11 +34,13 @@ function NavItem({ label, icon: Icon, active, onClick, guideId }: { guideId?: st
 }
 
 /** kocStudio: tài khoản KOC, nút đăng bài mở KOC Studio (bài có duyệt) thay cho khung đăng bài. */
-export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onPoll, onKoc, onShop, onGoToLanding, kocStudio = false }: { open: boolean; onClose: () => void; onUpload: () => void; onOutfit: () => void; onPoll: () => void; onKoc: () => void; onShop?: () => void; onGoToLanding?: () => void; kocStudio?: boolean }) {
+export function QuickActionSheet({ open, onClose, onUpload, onOutfit, onOutfits, onPoll, onKoc, onShop, onGoToLanding, kocStudio = false }: { open: boolean; onClose: () => void; onUpload: () => void; onOutfit: () => void; onOutfits: () => void; onPoll: () => void; onKoc: () => void; onShop?: () => void; onGoToLanding?: () => void; kocStudio?: boolean }) {
   if (!open) return null
   const actions = [
     { title: t('Thêm món đồ'), description: t('Chụp hoặc chọn ảnh trang phục'), icon: Camera, action: onUpload },
     { title: t('Tạo outfit'), description: t('Phối đồ trong phòng thử'), icon: WandSparkles, action: onOutfit },
+    // Mạng xã hội tắt thì Bộ sưu tập đã nằm ở thanh dưới.
+    ...(featureEnabled('social') ? [{ title: t('Bộ sưu tập'), description: t('Xem lại các bộ đồ đã lưu'), icon: Images, action: onOutfits }] : []),
     ...(kocStudio
       ? [{ title: t('Tạo bài KOC'), description: t('Soạn bài trong KOC Studio, Fitsy duyệt rồi đăng'), icon: MessageSquare, action: onPoll }]
       : featureEnabled('social') ? [{ title: t('Đăng bộ đồ'), description: t('Đăng ảnh hoặc tạo bình chọn'), icon: MessageSquare, action: onPoll }] : []),

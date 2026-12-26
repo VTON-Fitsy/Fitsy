@@ -851,6 +851,17 @@ a,
 .dark .outfit-well, .dark .garment-well { background: radial-gradient(ellipse 80% 70% at 50% 40%, #222825, #191d1b); }
 .outfit-well img, .garment-well img { transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1); }
 
+/* Màn hẹp: nút cuối khung "Thêm món" dính ngay trên thanh điều hướng dưới, không bị thanh đó che. */
+@media (max-width: 1023.98px) {
+  .add-garment-submit {
+    position: sticky;
+    bottom: calc(5.25rem + env(safe-area-inset-bottom));
+    z-index: 10;
+    padding: 0.5rem 0;
+    background: rgb(var(--color-panel));
+  }
+}
+
 /* Thanh tìm + nhóm đồ của Tủ đồ: dính dưới thanh trên cùng khi cuộn, nền mờ để lưới ảnh trôi bên dưới. */
 .wardrobe-toolbar {
   background: linear-gradient(rgb(var(--color-canvas) / 0.92), rgb(var(--color-canvas) / 0.82));
