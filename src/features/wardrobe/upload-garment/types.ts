@@ -17,3 +17,6 @@ export type GarmentZoomImage = {
   url: string
   title: string
 }
+
+/** 'all' = AI tách mọi món có trong một ảnh (OutfitExtractForm). */
+export type AddGarmentCategory = GarmentCategory | 'all'

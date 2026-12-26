@@ -3,7 +3,7 @@ import { BadgeDollarSign, Camera, Home, Images, MessageSquare, Plus, Shirt, Shop
 import type { AppView } from '../../navigation'
 import { t } from '../../i18n'
 
-export function MobileNavigation({ activeView, onNavigate, onQuickAction }: { activeView: AppView; onNavigate: (view: AppView) => void; onQuickAction: () => void }) {
+export function MobileNavigation({ activeView, selectedCount = 0, onNavigate, onQuickAction }: { activeView: AppView; selectedCount?: number; onNavigate: (view: AppView) => void; onQuickAction: () => void }) {
   // Mạng xã hội tắt thì thay Bảng tin / Bạn bè bằng Bộ sưu tập / Hồ sơ để thanh dưới vẫn đủ 4 mục.
   const items: Array<{ view: AppView; label: string; icon: typeof Home }> = featureEnabled('social')
     ? [
@@ -23,14 +23,14 @@ export function MobileNavigation({ activeView, onNavigate, onQuickAction }: { ac
       <div className="mx-auto grid max-w-md grid-cols-5 items-end">
         {items.slice(0, 2).map(item => <NavItem key={item.view} {...item} active={activeView === item.view} onClick={() => onNavigate(item.view)} />)}
         <button onClick={onQuickAction} className="-mt-7 mx-auto grid size-16 touch-manipulation place-items-center rounded-full border-4 border-canvas bg-ink text-white shadow-lg transition active:scale-95" aria-label={t('Tạo mới')}><Plus size={25} /></button>
-        {items.slice(2).map(item => <NavItem key={item.view} {...item} active={activeView === item.view} onClick={() => onNavigate(item.view)} />)}
+        {items.slice(2).map(item => <NavItem key={item.view} {...item} guideId={item.view === 'fitting' && activeView === 'wardrobe' && selectedCount > 0 ? 'try-go' : undefined} active={activeView === item.view} onClick={() => onNavigate(item.view)} />)}
       </div>
     </nav>
   )
 }
 
-function NavItem({ label, icon: Icon, active, onClick }: { label: string; icon: typeof Home; active: boolean; onClick: () => void }) {
-  return <button onClick={onClick} className={`flex min-h-12 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[11px] font-semibold leading-tight transition active:scale-95 ${active ? 'text-sage-700' : 'text-ink/65'}`} aria-current={active ? 'page' : undefined}><Icon size={20} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span></button>
+function NavItem({ label, icon: Icon, active, onClick, guideId }: { guideId?: string; label: string; icon: typeof Home; active: boolean; onClick: () => void }) {
+  return <button onClick={onClick} data-guide={guideId} className={`flex min-h-12 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[11px] font-semibold leading-tight transition active:scale-95 ${active ? 'text-sage-700' : 'text-ink/65'}`} aria-current={active ? 'page' : undefined}><Icon size={20} strokeWidth={active ? 2.5 : 1.8} /><span>{label}</span></button>
 }
 
 /** kocStudio: tài khoản KOC, nút đăng bài mở KOC Studio (bài có duyệt) thay cho khung đăng bài. */

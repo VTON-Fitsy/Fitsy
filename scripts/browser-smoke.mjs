@@ -45,41 +45,24 @@ export async function browserSmoke(base, primary, secondary) {
     await closetSearch.press('Escape')
     assert.equal(await closetSearch.inputValue(), '')
 
-    const openPhotoPicker = async () => {
-      // Nút mở hộp "Thêm 1 món" (thêm từng món theo loại, chọn tối đa 5 ảnh mỗi lượt).
-      await page.getByRole('button', { name: 'Thêm 1 món', exact: true }).click()
-      const picker = page.getByRole('region', { name: 'Thêm nhiều ảnh' })
-      await picker.locator('button:not([disabled])').filter({ hasText: /Chọn tối đa \d+ ảnh/ }).waitFor()
-      return picker
+    const openAddPanel = async () => {
+      // Nút mở khung "Thêm món" ngay trong trang Tủ đồ.
+      await page.getByRole('button', { name: 'Thêm món', exact: true }).click()
+      const panel = page.getByRole('region', { name: 'Thêm món' })
+      await panel.locator('button:not([disabled])[aria-label*="ảnh: Mặt trước"]').waitFor()
+      return panel
     }
-    const closePhotoPicker = () => page.getByRole('button', { name: 'Đóng', exact: true }).click()
-    const picker = await openPhotoPicker()
+    const closeAddPanel = () => page.getByRole('button', { name: 'Đóng khung thêm món' }).click()
+    const panel = await openAddPanel()
     const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADElEQVR42mP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==', 'base64')
-    await picker.getByLabel('Tệp ảnh chờ').setInputFiles(['ao-trang.png', 'ao-den.png'].map(name => ({
-      name, mimeType: 'image/png', buffer: image,
-    })))
-    await picker.getByText('1 ảnh chờ. Tiếp theo là ao-den.png.').waitFor()
-    await closePhotoPicker()
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await openPhotoPicker()
-    await picker.getByText('Đã mở lại ảnh chờ trên thiết bị này.').waitFor()
-    await picker.getByText('1 ảnh chờ. Tiếp theo là ao-den.png.').waitFor()
-    await picker.screenshot({ path: 'test-results/wardrobe-photos-mobile.png' })
-
-    await context.clearCookies()
-    await setSession(secondary.cookie)
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await openPhotoPicker()
-    assert.equal(await picker.getByRole('button', { name: 'Xóa ảnh chờ' }).count(), 0)
-    await context.clearCookies()
-    await setSession(primary.cookie)
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await openPhotoPicker()
-    await picker.getByRole('button', { name: 'Xóa ảnh chờ' }).click()
-    await closePhotoPicker()
-    await openPhotoPicker()
-    assert.equal(await picker.getByRole('button', { name: 'Xóa ảnh chờ' }).count(), 0)
-    await closePhotoPicker()
+    await panel.getByLabel('Tệp ảnh: Mặt trước').setInputFiles({ name: 'ao-trang.png', mimeType: 'image/png', buffer: image })
+    await panel.getByAltText('Mặt trước, ảnh gốc').waitFor()
+    await panel.screenshot({ path: 'test-results/wardrobe-photos-mobile.png' })
+    // Ảnh chưa tách nền không được giữ lại: mở lại là khung trống.
+    await closeAddPanel()
+    await openAddPanel()
+    assert.equal(await panel.getByAltText('Mặt trước, ảnh gốc').count(), 0)
+    await closeAddPanel()
 
     await page.setViewportSize({ width: 1440, height: 1000 })
     await page.goto(base + '/bo-do-cua-toi', { waitUntil: 'domcontentloaded' })

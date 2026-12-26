@@ -1,12 +1,13 @@
 import { featureEnabled } from './lib/features'
 import { applyDarkMode, initialDarkMode, saveDarkMode } from './lib/theme'
-import { Camera, LoaderCircle, Shirt } from 'lucide-react'
+import { Camera, LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
 import { BrandMark } from './shared/components/BrandMark'
+import { SideNavigation, type SideNavigationSubItem } from './shared/layout/SideNavigation'
 import { ServerWakeNotice } from './shared/components/ServerWakeNotice'
 import { MobileNavigation, QuickActionSheet } from './shared/layout/MobileNavigation'
-import type { PersonPanelHandle } from './features/fitting-room/PersonPanel'
+import type { FittingDockHandle } from './features/fitting-room/FittingDock'
 import { useTryOnGeneration } from './features/fitting-room/useTryOnGeneration'
 import { useSelectionPersistence } from './features/fitting-room/useSelectionPersistence'
 import { usePlanStatus } from './features/plans/usePlanStatus'
@@ -26,7 +27,6 @@ import { livePreviewApi } from './services/live-preview-api'
 import { selectedItemCount, useFittingRoomStore } from './store/useFittingRoomStore'
 import type { KocFeedPost } from '../server/koc/types'
 import type { AuthUser } from './types/auth'
-import type { Garment } from './types/fitting-room'
 import { FREE_ENTITLEMENTS, LEGACY_EXTRACT_ITEMS_PER_PHOTO } from './types/plans'
 import { t } from './i18n'
 import { PublishStatus } from './features/social/PublishStatus'
@@ -49,7 +49,7 @@ const PendingLookCard = lazy(() => import('./features/landing/PendingLookCard').
 const OnboardingFlow = lazy(() => import('./features/onboarding/OnboardingFlow').then((module) => ({ default: module.OnboardingFlow })))
 const GuideLayer = lazy(() => import('./features/guide/GuideLayer').then((module) => ({ default: module.GuideLayer })))
 const OutfitHistory = lazy(() => import('./features/outfits/OutfitHistory').then((module) => ({ default: module.OutfitHistory })))
-const PersonPanel = lazy(() => import('./features/fitting-room/PersonPanel').then((module) => ({ default: module.PersonPanel })))
+const FittingDock = lazy(() => import('./features/fitting-room/FittingDock').then((module) => ({ default: module.FittingDock })))
 const ProfilePage = lazy(() => import('./features/profile/ProfilePage').then((module) => ({ default: module.ProfilePage })))
 const PlansPage = lazy(() => import('./features/plans/PlansPage').then((module) => ({ default: module.PlansPage })))
 const LivePreviewModal = lazy(() => import('./features/live-preview/LivePreviewModal').then((module) => ({ default: module.LivePreviewModal })))
@@ -57,7 +57,6 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then(
 const SocialPage = lazy(() => import('./features/social/SocialPage').then((module) => ({ default: module.SocialPage })))
 const UserProfilePage = lazy(() => import('./features/social/UserProfilePage').then((module) => ({ default: module.UserProfilePage })))
 const ResultStage = lazy(() => import('./features/fitting-room/ResultStage').then((module) => ({ default: module.ResultStage })))
-const UploadGarmentModal = lazy(() => import('./features/wardrobe/UploadGarmentModal').then((module) => ({ default: module.UploadGarmentModal })))
 const KocRemixTray = lazy(() => import('./features/fitting-room/KocRemixTray').then((module) => ({ default: module.KocRemixTray })))
 const WardrobePanel = lazy(() => import('./features/wardrobe/WardrobePanel').then((module) => ({ default: module.WardrobePanel })))
 const OutfitRecommendationModal = lazy(() =>
@@ -67,6 +66,7 @@ const OutfitRecommendationModal = lazy(() =>
 )
 
 const enabledGuideTasks = () => visibleTasks({ tryOn: featureEnabled('try_on'), social: featureEnabled('social') })
+
 
 type FittingRoomAppProps = {
   user: AuthUser
@@ -87,10 +87,12 @@ function PageFallback() {
 }
 
 function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: FittingRoomAppProps) {
-  const personPanelRef = useRef<PersonPanelHandle>(null)
-  const [isUploadOpen, setIsUploadOpen] = useState(false)
+  const fittingDockRef = useRef<FittingDockHandle>(null)
+  // Khung "Thêm món" ở trang Tủ đồ.
+  const [addPanelOpen, setAddPanelOpen] = useState(false)
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false)
   const [composeSignal, setComposeSignal] = useState(0)
+  // Hộp thoại của trang khác được mở từ thanh bên: trang đích mở khi đã có dữ liệu rồi báo xong.
   // Không hiện hộp thiết lập ngay: nếu máy này chưa có cờ cục bộ thì hỏi máy chủ (xem useEffect bên dưới).
   const [showOnboarding, setShowOnboarding] = useState(false)
   // Tài khoản mới đang thiết lập lần đầu (không phải mở lại từ Cài đặt): xong thì bật bảng việc.
@@ -111,7 +113,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const workspaceLoadedRef = useRef(false)
   const [workspaceReady, setWorkspaceReady] = useState(false)
   const mountedRef = useRef(true)
-  const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
   const outfit = useFittingRoomStore((state) => state.outfit)
   const kocSelected = useFittingRoomStore((state) => state.kocSelected)
@@ -120,8 +121,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const privacyConsent = useFittingRoomStore((state) => state.privacyConsent)
   const setGarments = useFittingRoomStore((state) => state.setGarments)
   const addGarment = useFittingRoomStore((state) => state.addGarment)
-  const revealAddedGarments = useFittingRoomStore((state) => state.revealAddedGarments)
-  const uploadedRef = useRef<Garment[]>([])
   const setLoading = useFittingRoomStore((state) => state.setLoadingGarments)
   const setError = useFittingRoomStore((state) => state.setWardrobeError)
   const setPersonImage = useFittingRoomStore((state) => state.setPersonImage)
@@ -146,7 +145,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   // Đồ trong tủ cộng món tạm từ bài KOC (khay "Từ bài KOC").
   const sampleLook = useFittingRoomStore((state) => state.sampleLook)
   const selectedCount = selectedItemCount({ outfit, kocSelected, sampleLook })
-  const selectionLimit = useFittingRoomStore((state) => state.selectionLimit)
 
   useEffect(() => {
     useFittingRoomStore.getState().setSelectionLimit(entitlements.selectedGarments)
@@ -266,7 +264,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       return
     }
     setError(null)
-    setIsUploadOpen(true)
+    openTab('wardrobe')
+    setAddPanelOpen(true)
   }
 
   useEffect(() => {
@@ -311,10 +310,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
   const startGuideTask = (id: GuideTaskId, anotherOutfit = false) => {
     setGuideRun((run) => run + 1)
+    setIsRecommendationOpen(false)
     // Nhóm đang mở có thể trống trong khi món nằm ở nhóm khác.
     if (id === 'try') useFittingRoomStore.getState().revealAddedGarments(garments)
     if (anotherOutfit) useFittingRoomStore.getState().loadOutfitGarments([])
     if (id === 'post' && window.location.pathname === appViewPaths.feed) window.history.replaceState(null, '', appViewPaths.feed)
+    // Tab "Tủ đồ mẫu" không có nút thêm món và đồ của mình: về "Tủ của tôi".
+    if (window.location.pathname === appViewPaths.wardrobe) window.history.replaceState(null, '', appViewPaths.wardrobe)
     navigate(id === 'add' ? 'wardrobe' : id === 'try' ? (selectedCount > 0 && !anotherOutfit ? 'fitting' : 'wardrobe') : id === 'post' ? 'feed' : 'outfits')
   }
 
@@ -330,6 +332,43 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
     if (user.role === 'koc') { navigate('koc'); return }
     navigate('feed')
     setComposeSignal(value => value + 1)
+  }
+
+  /** Mở thẳng một tab của trang (?tab=…). Trang đang mở sẵn thì tự đổi tab khi nhận popstate, như nút Back. */
+  const openTab = (view: AppView, tab?: string) => {
+    const nextPath = appViewPaths[view] + (tab ? `?tab=${tab}` : '')
+    if (window.location.pathname + window.location.search !== nextPath) window.history.pushState(null, '', nextPath)
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  }
+
+  const openTabParam = new URLSearchParams(window.location.search).get('tab')
+  const tabItem = (view: AppView, id: string, label: string, tab?: string, others: string[] = []): SideNavigationSubItem => ({
+    id,
+    label,
+    current: activeView === view && (tab ? openTabParam === tab : !others.includes(openTabParam ?? '')),
+    onSelect: () => openTab(view, tab),
+  })
+  const sideSubItems: Partial<Record<AppView, SideNavigationSubItem[]>> = {
+    // Đăng bài đã có nút + trong Bảng tin; chỉ mở khung con khi có thêm mục Cảm hứng để chuyển qua lại.
+    feed: featureEnabled('koc') ? [
+      tabItem('feed', 'posts', t('Bài của bạn bè'), undefined, ['cam-hung']),
+      tabItem('feed', 'inspiration', t('Cảm hứng'), 'cam-hung'),
+    ] : [],
+    wardrobe: [
+      tabItem('wardrobe', 'mine', t('Tủ của tôi'), undefined, ['samples']),
+      tabItem('wardrobe', 'samples', t('Tủ đồ mẫu'), 'samples'),
+    ],
+    // Thử bằng ảnh và Gợi ý là hai tab ngay trong trang; camera thì trên màn rộng chỉ mở được từ đây.
+    fitting: livePreviewEnabled && featureEnabled('live_preview')
+      ? [{ id: 'live', label: t('Thử trực tiếp bằng camera'), onSelect: () => { navigate('fitting'); setIsLivePreviewOpen(true) } }]
+      : [],
+    friends: [
+      tabItem('friends', 'list', t('Danh sách bạn bè'), undefined, ['requests', 'groups']),
+      tabItem('friends', 'requests', t('Lời mời'), 'requests'),
+      tabItem('friends', 'groups', t('Nhóm'), 'groups'),
+    ],
+    profile: ([['profile', t('Trang của tôi')], ['plans', t('Gói đăng ký')], ['settings', t('Cài đặt')]] as const)
+      .map(([view, label]) => ({ id: view, label, current: activeView === view, onSelect: () => navigate(view) })),
   }
 
   useEffect(() => {
@@ -364,8 +403,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       <ServerWakeNotice />
       <Header
         activeView={activeView}
-        historyCount={generation.history.length}
-        selectedCount={selectedCount}
         onViewChange={navigate}
         user={user}
         isLoggingOut={isLoggingOut}
@@ -373,9 +410,16 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
         avatarUrl={avatarUrl}
         onHome={goHome}
       />
+      <SideNavigation
+        activeView={activeView}
+        historyCount={generation.history.length}
+        selectedCount={selectedCount}
+        onViewChange={navigate}
+        subItems={sideSubItems}
+      />
 
       <Suspense fallback={<PageFallback />}>
-      <div key={activeView} className="app-page-transition">
+      <div key={activeView} className="app-page-transition lg:pl-[76px]">
         {(activeView === 'feed' || activeView === 'friends') && <SocialPage key={guideRun} mode={activeView} composeSignal={composeSignal} onCreateOutfit={() => navigate('fitting')} onOpenUserProfile={openUserProfile} onOpenKocStudio={() => navigate('koc')} onRemix={startRemix} koc={user.role === 'koc'} />}
         {activeView === 'wardrobe' && (
           <main className="mx-auto w-full max-w-[1680px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
@@ -383,53 +427,29 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               key={guideRun}
               mode="page"
               onAddGarment={openGarmentUpload}
-              onGoToFitting={() => navigate('fitting')}
-              maxGarments={entitlements.wardrobeItems}
+              addPanelOpen={addPanelOpen}
+              onAddPanelChange={setAddPanelOpen}
               extractLimit={entitlements.extractItemsPerPhoto ?? LEGACY_EXTRACT_ITEMS_PER_PHOTO}
               userId={user.id}
+              onGoToFitting={() => navigate('fitting')}
+              maxGarments={entitlements.wardrobeItems}
             />
           </main>
         )}
 
         {activeView === 'fitting' && (
-          <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-7">
-            <section className="mb-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-              <div>
-                <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Tạo ảnh thử đồ')}</h2>
-                <p className="mt-1 text-xs text-ink/65 sm:text-sm">{t('Hoàn thành lần lượt ba bước dưới đây.')}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-              {livePreviewEnabled && featureEnabled('live_preview') && (
-                <button
-                  type="button"
-                  onClick={() => setIsLivePreviewOpen(true)}
-                  className="group flex items-center gap-2 rounded-full bg-[#16171b] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-all hover:bg-black hover:shadow-md sm:text-sm"
-                >
-                  <Camera size={15} className="transition-transform group-hover:scale-110" />
-                  <span>{t('Thử trực tiếp')}</span>
-                </button>
-              )}
-              {featureEnabled('recommendations') && <button
-                type="button"
-                onClick={() => setIsRecommendationOpen(true)}
-                className="group flex items-center gap-2 self-start rounded-full border border-amber-300/80 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900 shadow-xs transition-all hover:bg-amber-100 hover:border-amber-400 hover:shadow-md dark:border-amber-400/25 dark:bg-amber-400/15 dark:text-amber-200 dark:hover:bg-amber-400/25 sm:self-auto"
-                title={t('Gợi ý outfit tự động theo thời tiết & hoàn cảnh')}
-              >
-                <span>{t('Gợi ý phối đồ')}</span>
-              </button>}
+          <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 lg:px-8 lg:py-5">
+            <h2 className="sr-only">{t('Tạo ảnh thử đồ')}</h2>
+            {/* Từ lg trở lên mở từ thanh bên (SideNavigation). */}
+            {livePreviewEnabled && featureEnabled('live_preview') && (
               <button
                 type="button"
-                onClick={() => navigate('wardrobe')}
-                className="group flex items-center gap-2.5 self-start rounded-full border border-black/[0.08] bg-white/85 px-4 py-2 text-xs sm:text-sm font-semibold text-ink shadow-xs backdrop-blur-md transition-all hover:border-black/20 hover:bg-white hover:shadow-md sm:self-auto"
+                onClick={() => setIsLivePreviewOpen(true)}
+                className="mb-3 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#16171b] px-4 text-xs font-semibold text-white transition hover:bg-black lg:hidden"
               >
-                <Shirt size={15} className="text-ink/60 transition-transform group-hover:scale-110" />
-                <span>{t('Chọn đồ')}</span>
-                <span className="rounded-full bg-black/[0.06] px-2 py-0.5 text-[11px] font-bold text-ink dark:bg-white/10">
-                  {selectedCount}/{selectionLimit}
-                </span>
+                <Camera size={15} aria-hidden="true" />{t('Thử trực tiếp')}
               </button>
-              </div>
-            </section>
+            )}
             {isLivePreviewOpen && (
               <LivePreviewModal
                 open={isLivePreviewOpen}
@@ -438,56 +458,15 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               />
             )}
 
-            <nav className="fitting-steps mb-4 grid grid-cols-3 gap-3" aria-label={t('Các bước tạo ảnh')}>
-              <button
-                type="button"
-                onClick={() => document.getElementById('fitting-setup')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
-              >
-                <span data-done={Boolean(personImage && privacyConsent)} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (personImage && privacyConsent ? 'bg-sage-700 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-400/20 dark:text-amber-200')}>
-                  {personImage && privacyConsent ? '✓' : '1'}
-                </span>
-                <span className="min-w-0">
-                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink sm:text-xs">{t('Ảnh của bạn')}</span>
-                  <span className="hidden truncate text-xs text-ink/65 sm:block">
-                    {!personImage ? t('Chưa tải ảnh') : !privacyConsent ? t('Cần xác nhận') : t('Đã sẵn sàng')}
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => navigate('wardrobe')}
-                className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
-              >
-                <span data-done={selectedCount > 0} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (selectedCount > 0 ? 'bg-sage-700 text-white' : 'bg-black/[0.06] text-ink/70 dark:bg-white/10')}>
-                  {selectedCount > 0 ? '✓' : '2'}
-                </span>
-                <span className="min-w-0">
-                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink sm:text-xs">{t('Chọn đồ')}</span>
-                  <span className="hidden truncate text-xs text-ink/65 sm:block">{selectedCount}/{selectionLimit}{' '}{t('món')}</span>
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => document.getElementById('generate-try-on')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
-                className="fitting-step flex min-w-0 items-center gap-2 rounded-xl px-1 pb-1.5 pt-3 text-left transition hover:opacity-80"
-              >
-                <span data-done={Boolean(personImage && privacyConsent && selectedCount > 0)} className={'grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold ' + (personImage && privacyConsent && selectedCount > 0 ? 'bg-[#16171b] text-white dark:bg-white dark:text-[#16171b]' : 'bg-black/[0.06] text-ink/70 dark:bg-white/10')}>3</span>
-                <span className="min-w-0">
-                  <span className="line-clamp-2 text-[11px] font-bold leading-tight text-ink sm:text-xs">{t('Tạo ảnh')}</span>
-                  <span className="hidden truncate text-xs text-ink/65 sm:block">{personImage && privacyConsent && selectedCount > 0 ? t('Sẵn sàng') : t('Chưa sẵn sàng')}</span>
-                </span>
-              </button>
-            </nav>
-
             {hasKocTray && <KocRemixTray />}
 
-            <div className="grid grid-cols-1 gap-5 lg:h-[calc(100dvh-230px)] lg:min-h-[640px] lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
-              <div id="fitting-result" className="order-2 min-h-0 scroll-mt-20 lg:order-1">
+            {/* Màn rộng: khung điều khiển bên trái, hai ảnh Trước/Sau bên phải, gói trong một màn. */}
+            <div className="flex flex-col gap-4 lg:grid lg:h-[calc(100dvh-109px)] lg:min-h-[520px] lg:grid-cols-[minmax(400px,9fr)_minmax(0,10fr)]">
+              <div id="fitting-result" className="order-2 scroll-mt-20 lg:grid lg:min-h-0">
                 <ResultStage
                   states={generation.states}
                   onRegenerate={generation.regenerate}
-                  onSelectImage={() => personPanelRef.current?.chooseImage()}
+                  onSelectImage={() => fittingDockRef.current?.chooseImage()}
                   onOpenOutfits={() => navigate('outfits')}
                   blockedReason={
                     !personImage ? t('Cần tải ảnh toàn thân trước.')
@@ -498,15 +477,33 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
                   }
                 />
               </div>
-              <div className="order-1 min-h-0 lg:order-2">
-                <PersonPanel
-                  ref={personPanelRef}
+              <div className="order-1 lg:min-h-0">
+                <FittingDock
+                  ref={fittingDockRef}
                   onGenerate={generateAndShowResult}
                   onClearResults={generation.clearResults}
                   onReloadResults={generation.reloadResults}
                   isGenerating={generation.isGenerating}
                   creditStatus={generation.creditStatus}
                   onOpenPlans={() => navigate('plans')}
+                  onChooseGarments={() => navigate('wardrobe')}
+                  showRecommendation={isRecommendationOpen}
+                  onShowRecommendation={setIsRecommendationOpen}
+                  recommendation={featureEnabled('recommendations') ? (
+                    <Suspense fallback={null}>
+                      <OutfitRecommendationModal
+                        open
+                        inline
+                        garments={garments}
+                        userId={user.id}
+                        onClose={() => setIsRecommendationOpen(false)}
+                        onApplyOutfit={(garmentIds) => {
+                          useFittingRoomStore.getState().loadOutfitGarments(garmentIds)
+                        }}
+                        onAddGarment={openGarmentUpload}
+                      />
+                    </Suspense>
+                  ) : undefined}
                 />
               </div>
             </div>
@@ -585,40 +582,6 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       </div>
       </Suspense>
 
-      {isUploadOpen && (
-        <Suspense fallback={null}>
-          <UploadGarmentModal
-            key={user.id + ':' + activeCategory}
-            open
-            defaultCategory={activeCategory}
-            userId={user.id}
-            onClose={() => {
-              setIsUploadOpen(false)
-              // Đổi nhóm khi đóng hộp thoại: key của hộp thoại theo activeCategory, đổi giữa chừng sẽ mất các ảnh đang chờ.
-              revealAddedGarments(uploadedRef.current)
-              uploadedRef.current = []
-            }}
-            onSaved={(garment) => {
-              addGarment(garment)
-              uploadedRef.current.push(garment)
-            }}
-          />
-        </Suspense>
-      )}
-      {isRecommendationOpen && (
-        <Suspense fallback={null}>
-          <OutfitRecommendationModal
-            open={isRecommendationOpen}
-            garments={garments}
-            userId={user.id}
-            onClose={() => setIsRecommendationOpen(false)}
-            onApplyOutfit={(garmentIds) => {
-              useFittingRoomStore.getState().loadOutfitGarments(garmentIds)
-            }}
-            onAddGarment={openGarmentUpload}
-          />
-        </Suspense>
-      )}
       <PublishStatus userId={user.id} onView={activeView === 'feed' ? undefined : () => navigate('feed')} />
       {guideVisible && onboardingResolved && !showOnboarding && pendingLook === null && (
         <Suspense fallback={null}>
@@ -634,7 +597,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
           />
         </Suspense>
       )}
-      <MobileNavigation activeView={activeView} onNavigate={navigate} onQuickAction={() => setIsQuickActionOpen(true)} />
+      <MobileNavigation activeView={activeView} selectedCount={selectedCount} onNavigate={navigate} onQuickAction={() => setIsQuickActionOpen(true)} />
       <QuickActionSheet
         open={isQuickActionOpen}
         onClose={() => setIsQuickActionOpen(false)}

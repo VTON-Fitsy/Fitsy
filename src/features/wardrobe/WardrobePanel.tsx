@@ -1,7 +1,8 @@
 import { featureEnabled } from '../../lib/features'
-import { ArrowRight, BarChart3, Check, ImagePlus, ListChecks, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
+import { BarChart3, Check, ImagePlus, ListChecks, Maximize2, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { matchGarments } from '../../../server/closet-search/match'
+import { RoundTool } from '../../shared/components/RoundTool'
 import { SearchField } from '../../shared/components/SearchField'
 import { garmentApi } from '../../services/garment-api'
 import { selectedItemCount, useFittingRoomStore } from '../../store/useFittingRoomStore'
@@ -13,10 +14,9 @@ import { WardrobePagination } from './WardrobePagination'
 import { clampWardrobePage, parseWardrobePageSize, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../shared/wardrobe/pagination'
 import { readStoredValue, storageKeys, writeStoredValue } from '../../services/local-storage-keys'
 import { thumbnailProps } from '../../services/image-url'
-import { OutfitRecommendationModal } from '../outfits/recommendation/OutfitRecommendationModal'
-import { OutfitExtractModal } from './OutfitExtractModal'
-import { SampleCloset } from './SampleCloset'
+import { AddGarmentCard } from './AddGarmentCard'
 import { LEGACY_EXTRACT_ITEMS_PER_PHOTO } from '../../types/plans'
+import { SampleCloset } from './SampleCloset'
 import { t } from '../../i18n'
 import { WardrobeInsightsModal } from './WardrobeInsightsModal'
 
@@ -197,17 +197,24 @@ function WardrobeGarmentCard({ garment, guideId, isSelected, onSelect, onEdit, o
 }
 
 type WardrobePanelProps = {
+  /** Mở khung "Thêm món". */
   onAddGarment: () => void
+  addPanelOpen?: boolean
+  onAddPanelChange?: (open: boolean) => void
+  /** Số món tối đa AI tách từ một ảnh theo gói; 0 = gói không có "Thêm tất cả". */
+  extractLimit?: number
+  /** Khoá bản nháp của khung "Thêm món". */
+  userId?: string
   onGoToFitting?: () => void
   mode?: 'compact' | 'page'
   maxGarments?: number
-  /** Số món tối đa AI tách từ một ảnh theo gói; 0 = gói không có tính năng thêm nhiều món từ 1 ảnh. */
-  extractLimit?: number
-  /** Khoá bản nháp của hộp "Thêm nhiều món từ 1 ảnh" (giữ trạng thái khi đóng hay tải lại trang). */
-  userId?: string
 }
 
-export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO, userId }: WardrobePanelProps) {
+// Tab "Tủ đồ mẫu" nằm trên URL (?tab=samples) để thanh bên mở thẳng được và nút Back hoạt động.
+const readWardrobeView = (): 'mine' | 'samples' => new URLSearchParams(window.location.search).get('tab') === 'samples' ? 'samples' : 'mine'
+
+/** Nút tròn dưới dấu +; rê chuột hoặc focus thì hiện tên ở bên trái. */
+export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', maxGarments = MAX_WARDROBE_GARMENTS, addPanelOpen = false, onAddPanelChange, extractLimit = LEGACY_EXTRACT_ITEMS_PER_PHOTO, userId }: WardrobePanelProps) {
   const [query, setQuery] = useState('')
   const [searchCategory, setSearchCategory] = useState<SearchCategory>('all')
   const [bulkMode, setBulkMode] = useState(false)
@@ -223,9 +230,16 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState<WardrobePageSize>(() => parseWardrobePageSize(readStoredValue(storageKeys.wardrobePageSize)))
   const gridTopRef = useRef<HTMLDivElement>(null)
-  const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
-  const [isOutfitExtractOpen, setIsOutfitExtractOpen] = useState(false)
-  const [view, setView] = useState<'mine' | 'samples'>('mine')
+  const [view, setView] = useState(readWardrobeView)
+  const showView = (next: 'mine' | 'samples') => {
+    window.history.replaceState(window.history.state, '', window.location.pathname + (next === 'samples' ? '?tab=samples' : ''))
+    setView(next)
+  }
+  useEffect(() => {
+    const onPop = () => setView(readWardrobeView())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
   const showSamples = mode === 'page' && view === 'samples'
   const activeCategory = useFittingRoomStore((state) => state.activeCategory)
   const garments = useFittingRoomStore((state) => state.garments)
@@ -367,13 +381,14 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
     <aside className={'flex min-h-0 flex-col ' + (mode === 'page' ? 'min-h-[520px] sm:min-h-[620px]' : 'overflow-hidden rounded-[24px] border border-black/[0.08] bg-white sm:rounded-[32px] lg:h-full')}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pb-3.5 pt-5 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <h2 className={'font-display font-bold tracking-tight text-ink ' + (mode === 'page' ? 'text-3xl' : 'text-2xl')}>{t('Tủ đồ')}</h2>
-          <span className="rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-semibold text-ink/70">
-            {garments.length}{' '}{t('món')}</span>
+          <h2 className={'font-display font-bold tracking-tight text-ink ' + (mode === 'page' ? 'text-3xl' : 'text-2xl')}>{showSamples ? t('Tủ đồ mẫu') : t('Tủ đồ')}</h2>
+          {!showSamples && <span className="rounded-full border border-black/[0.08] bg-black/[0.03] px-2.5 py-0.5 text-xs font-semibold text-ink/70">
+            {garments.length}{' '}{t('món')}</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {/* Từ lg trở lên hai nút này nằm dọc dưới dấu + (AddGarmentCard). */}
           {mode === 'page' && !showSamples && garments.length > 0 && (
-            <>
+            <div className="flex flex-wrap items-center gap-2 lg:hidden">
               <button
                 type="button"
                 onClick={() => setIsInsightsOpen(true)}
@@ -391,53 +406,24 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 <ListChecks size={13} aria-hidden="true" />
                 <span>{bulkMode ? t('Xong') : t('Chọn nhiều')}</span>
               </button>
-            </>
+            </div>
           )}
-          {featureEnabled('recommendations') && <button
-            type="button"
-            onClick={() => setIsRecommendationOpen(true)}
-            className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            title={t('Gợi ý outfit tự động')}
-          >
-            <span>{t('Gợi ý phối đồ')}</span>
-          </button>}
-          {onGoToFitting && (
-            <button
-              type="button"
-              onClick={onGoToFitting}
-              data-guide={selectedTotal > 0 ? 'try-go' : undefined}
-              className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            >
-              <span>{t('Phòng thử')}</span>
-              <ArrowRight size={13} />
-            </button>
-          )}
-          {featureEnabled('ai_extract') && <button
-            type="button"
-            onClick={() => setIsOutfitExtractOpen(true)}
-            disabled={isWardrobeFull}
-            className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-black/[0.03] disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            title={t('Ảnh bộ đang mặc, đồ trải phẳng hay cả tủ đồ: AI tách từng món vào tủ')}
-          >
-            <ImagePlus size={13} />
-            <span>{t('Thêm nhiều món từ 1 ảnh')}</span>
-          </button>}
-          <button
+          {mode !== 'page' && <button
             type="button"
             onClick={onAddGarment}
-            data-guide="add-open"
             disabled={isWardrobeFull}
             className="inline-flex min-h-[44px] sm:min-h-9 items-center gap-1.5 rounded-full bg-[#111114] px-4 text-xs font-bold text-white transition hover:bg-black dark:bg-white dark:text-black dark:hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-            aria-label={t('Thêm 1 món')}
+            aria-label={t('Thêm món')}
           >
             <Plus size={15} />
-            <span>{isWardrobeFull ? t('Tủ đồ đã đầy') : t('Thêm 1 món')}</span>
-          </button>
+            <span>{isWardrobeFull ? t('Tủ đồ đã đầy') : t('Thêm món')}</span>
+          </button>}
         </div>
       </div>
 
+      {/* Từ lg trở lên đã có hai mục này trên thanh bên (SideNavigation). */}
       {mode === 'page' && (
-        <div className="px-4 pb-3">
+        <div className="px-4 pb-3 lg:hidden">
           <div className="inline-flex rounded-full border border-black/[0.06] bg-black/[0.03] p-1" role="tablist" aria-label={t('Chế độ tủ đồ')}>
             {([['mine', t('Tủ của tôi')], ['samples', t('Tủ đồ mẫu')]] as const).map(([value, label]) => (
               <button
@@ -445,7 +431,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                 type="button"
                 role="tab"
                 aria-selected={view === value}
-                onClick={() => setView(value)}
+                onClick={() => showView(value)}
                 className={'min-h-[40px] rounded-full px-4 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 sm:min-h-8 ' + (
                   view === value ? 'bg-white text-ink shadow-xs dark:bg-white/15' : 'text-ink/70 hover:text-ink'
                 )}
@@ -456,9 +442,27 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           </div>
         </div>
       )}
-      {showSamples ? <SampleCloset onGoToFitting={onGoToFitting} isWardrobeFull={isWardrobeFull} /> : <>
-      <div className={mode === 'page' ? 'wardrobe-toolbar sticky top-[64px] z-20 flex flex-col gap-3 px-4 py-3 lg:flex-row lg:items-center' : 'px-4 pb-3'}>
-        <div className={mode === 'page' ? 'shrink-0 lg:w-[300px]' : 'mb-3'}>
+      {showSamples ? <SampleCloset onGoToFitting={onGoToFitting} isWardrobeFull={isWardrobeFull} /> : (
+      <div className={mode === 'page' ? 'flex flex-1 flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-2' : 'contents'}>
+      {mode === 'page' && (
+        <AddGarmentCard
+          open={addPanelOpen}
+          onOpenChange={(next) => onAddPanelChange?.(next)}
+          activeCategory={activeCategory}
+          remainingSlots={Math.max(0, maxGarments - garments.length)}
+          extractLimit={extractLimit}
+          userId={userId}
+          tools={garments.length > 0 && (
+            <>
+              <RoundTool label={t('Thống kê')} onClick={() => setIsInsightsOpen(true)}><BarChart3 size={18} aria-hidden="true" /></RoundTool>
+              <RoundTool label={bulkMode ? t('Xong') : t('Chọn nhiều')} pressed={bulkMode} onClick={() => (bulkMode ? exitBulk() : setBulkMode(true))}><ListChecks size={18} aria-hidden="true" /></RoundTool>
+            </>
+          )}
+        />
+      )}
+      <div className={mode === 'page' ? 'min-w-0 lg:order-first' : 'contents'}>
+      <div className={mode === 'page' ? 'wardrobe-toolbar sticky top-[64px] z-20 flex flex-col gap-3 px-4 py-3 min-[1400px]:flex-row min-[1400px]:items-center' : 'px-4 pb-3'}>
+        <div className={mode === 'page' ? 'shrink-0 min-[1400px]:w-[240px]' : 'mb-3'}>
           <SearchField label={t('Tìm trong tủ đồ')} placeholder={t('Tìm trang phục hoặc phụ kiện…')} value={query} onChange={value => {
             if (!value.trim()) setSearchCategory('all')
             setQuery(value)
@@ -475,7 +479,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         )}
         <div
           ref={tabListRef}
-          className={'wardrobe-tab-track scrollbar-none flex gap-1 overflow-x-auto rounded-2xl border border-black/[0.04] bg-black/[0.03] p-1 ' + (mode === 'page' ? 'min-w-0 lg:flex-1' : '')}
+          className={'wardrobe-tab-track scrollbar-none flex gap-1 overflow-x-auto rounded-2xl border border-black/[0.04] bg-black/[0.03] p-1 ' + (mode === 'page' ? 'min-w-0 min-[1400px]:flex-1' : '')}
           role="tablist"
           aria-label={t('Nhóm trang phục và phụ kiện')}
         >
@@ -511,7 +515,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
       <div className={'min-h-[260px] flex-1 p-4 ' + (mode === 'page' ? '' : 'overflow-y-auto')}>
         <div key={currentTab} className="wardrobe-tab-panel">
           {isLoading ? (
-            <div className={'grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 ' + (mode === 'page' ? 'lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7' : 'lg:grid-cols-2')} role="status" aria-label={t('Đang tải tủ đồ')}>
+            <div className={'grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 ' + (mode === 'page' ? 'xl:grid-cols-4 min-[1400px]:grid-cols-5' : 'lg:grid-cols-2')} role="status" aria-label={t('Đang tải tủ đồ')}>
               {Array.from({ length: mode === 'page' ? 12 : 6 }, (_, index) => (
                 <div key={index}>
                   <div className="skeleton aspect-[4/5] rounded-[20px]" />
@@ -540,7 +544,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
                   {mode === 'page' && garments.length === 0 && (
                     <button
                       type="button"
-                      onClick={() => setView('samples')}
+                      onClick={() => showView('samples')}
                       className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-1.5 rounded-full border border-black/15 bg-white px-4 py-2 text-xs font-bold text-ink transition hover:bg-black/[0.03] focus-visible:outline-none dark:bg-white/[0.06]"
                     >
                       <span>{t('Xem tủ đồ mẫu')}</span>
@@ -551,7 +555,7 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
               </div>
             </div>
           ) : (
-            <div ref={gridTopRef} className={'grid scroll-mt-40 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 ' + (mode === 'page' ? 'lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7' : 'lg:grid-cols-2')}>
+            <div ref={gridTopRef} className={'grid scroll-mt-40 grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 sm:gap-x-4 ' + (mode === 'page' ? 'xl:grid-cols-4 min-[1400px]:grid-cols-5' : 'lg:grid-cols-2')}>
               {renderedGarments.map((garment, index) => (
                 <WardrobeGarmentCard
                   key={garment.id}
@@ -579,7 +583,9 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
           )}
         </div>
       </div>
-      </>}
+      </div>
+      </div>
+      )}
 
       {bulkMode && !showSamples && (
         <div className="sticky bottom-4 z-30 mx-auto mt-2 flex w-fit max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-2 rounded-full border border-black/10 bg-white/95 px-3 py-2 shadow-lg backdrop-blur-md dark:bg-panel/95" role="toolbar" aria-label={t('Thao tác với các món đã chọn')}>
@@ -645,28 +651,6 @@ export function WardrobePanel({ onAddGarment, onGoToFitting, mode = 'compact', m
         />
       )}
 
-      {isRecommendationOpen && (
-        <OutfitRecommendationModal
-          open={isRecommendationOpen}
-          garments={garments}
-          onClose={() => setIsRecommendationOpen(false)}
-          onApplyOutfit={(garmentIds) => {
-            useFittingRoomStore.getState().loadOutfitGarments(garmentIds)
-            onGoToFitting?.()
-          }}
-          onAddGarment={onAddGarment}
-        />
-      )}
-
-      {isOutfitExtractOpen && (
-        <OutfitExtractModal
-          key={userId}
-          userId={userId}
-          remainingSlots={Math.max(0, maxGarments - garments.length)}
-          planLimit={extractLimit}
-          onClose={() => setIsOutfitExtractOpen(false)}
-        />
-      )}
     </aside>
   )
 }

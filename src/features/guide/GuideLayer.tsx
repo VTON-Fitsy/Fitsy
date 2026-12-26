@@ -137,7 +137,7 @@ export function GuideLayer({ tasks, counts, hasTryOn, isGenerating = false, onSt
 
   return (
     // Dưới hộp thoại thấp nhất của app (z-50). Màn hẹp hơn md thì nhường chỗ cho PublishStatus ở cùng mép dưới.
-    <div className={'fixed inset-x-3 z-[45] sm:left-6 sm:right-auto sm:max-w-[22rem] lg:bottom-6 '
+    <div className={'fixed inset-x-3 z-[45] sm:left-6 sm:right-auto sm:max-w-[22rem] lg:bottom-6 lg:left-[92px] '
       + (entries.length ? 'bottom-[calc(10.75rem+env(safe-area-inset-bottom))] md:bottom-[calc(5.75rem+env(safe-area-inset-bottom))] ' : 'bottom-[calc(5.75rem+env(safe-area-inset-bottom))] ')
       + (finished || status === 'open' ? 'sm:w-[22rem]' : '')}>
       {task ? <GuidePaused title={task.title} onResume={() => onStart(task.id)} onStop={() => stop()} />

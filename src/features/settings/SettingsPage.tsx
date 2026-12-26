@@ -267,7 +267,7 @@ export function SettingsPage({
   return (
     <main className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="mb-6 flex items-center gap-4">
-        <button type="button" onClick={() => onNavigate('profile')} className="grid min-h-[44px] min-w-[44px] sm:min-h-10 sm:min-w-10 sm:size-10 shrink-0 place-items-center rounded-full border border-black/[0.08] bg-white text-ink/60 shadow-xs transition hover:bg-black/5 dark:hover:bg-white/5" aria-label={t('Quay lại hồ sơ')}><ArrowLeft size={17} /></button>
+        <button type="button" onClick={() => onNavigate('profile')} className="grid min-h-[44px] min-w-[44px] sm:min-h-10 sm:min-w-10 sm:size-10 shrink-0 place-items-center rounded-full border border-black/[0.08] bg-white text-ink/60 shadow-xs transition hover:bg-black/5 dark:hover:bg-white/5 lg:hidden" aria-label={t('Quay lại hồ sơ')}><ArrowLeft size={17} /></button>
         <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Cài đặt')}</h1>
       </div>
 

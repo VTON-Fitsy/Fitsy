@@ -1,10 +1,11 @@
 import { featureEnabled } from '../../lib/features'
 import { matchOutfits } from '../../../server/closet-search/match'
+import { RoundTool, ToolRail } from '../../shared/components/RoundTool'
 import { SearchField } from '../../shared/components/SearchField'
 import { tryOnApi } from '../../services/try-on-api'
 import { ShareOutfitPoll } from '../social/ShareOutfitPoll'
-import { ArrowLeft, ImagePlus, Images, LoaderCircle, Maximize2, Pencil, RefreshCw, Shirt, Sparkles, Trash2, Users, X } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { Images, Link2, LoaderCircle, Maximize2, Pencil, Plus, RefreshCw, Shirt, Sparkles, Trash2, Users, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { KocFeedPost } from '../../../server/koc/types'
 import type { SharedOutfit, SocialSnapshot } from '../../../server/social/types'
@@ -243,6 +244,10 @@ export function OutfitHistory({
   }
   useOnPublished(setSocial)
 
+  const uploadInput = useRef<HTMLInputElement>(null)
+  // Khung chia sẻ bằng liên kết: mở từ nút tròn.
+  const [shareOpen, setShareOpen] = useState(false)
+
   const closePoll = useCallback(() => setIsPollOpen(false), [])
 
   const handleDeleteOutfit = async (id: string) => {
@@ -257,82 +262,69 @@ export function OutfitHistory({
 
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-      <section>
-        <div className="flex flex-col gap-4 px-1 pb-6 pt-2 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Bộ đồ của tôi')}</h2>
-            <div className="mt-3 flex flex-wrap gap-3 text-xs font-semibold text-sage-800">
-              <a href="/bang-tin?compose=1" className="underline">{t('Đăng bộ đồ →')}</a>
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
-            {allowSharedPolls && outfits.length > 0 && !social && socialFailed && (
-              <>
-                <p role="alert" className="text-xs font-semibold text-red-700">{t('Chưa tải được danh sách bạn bè.')}</p>
-                <button
-                  type="button"
-                  onClick={() => setSocialAttempt(attempt => attempt + 1)}
-                  className="inline-flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-bold text-ink shadow-2xs transition hover:bg-black/5"
-                >
-                  <RefreshCw size={14} aria-hidden="true" />
-                  <span>{t('Thử lại')}</span>
-                </button>
-              </>
-            )}
-            {allowSharedPolls && outfits.length > 0 && (social || !socialFailed) && (
+      <section className="lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6">
+        <div className="mb-4 flex flex-wrap items-center gap-3 px-1 pt-1">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Bộ đồ của tôi')}</h2>
+          <span className="rounded-full border border-black/[0.07] bg-black/[0.035] px-3 py-1.5 text-xs font-bold text-ink/65">
+            {maxSavedOutfits >= 100_000 ? t('{0} bộ · Không giới hạn', outfits.length) : <>{outfits.length}/{maxSavedOutfits}{' '}{t('bộ')}</>}</span>
+          {allowSharedPolls && !social && socialFailed && (
+            <>
+              <p role="alert" className="text-xs font-semibold text-red-700">{t('Chưa tải được danh sách bạn bè.')}</p>
               <button
                 type="button"
-                onClick={() => setIsPollOpen(true)}
-                data-guide={social?.friends.length ? 'poll-friends' : undefined}
-                disabled={!social}
-                aria-busy={!social}
-                className="inline-flex items-center gap-2 rounded-2xl bg-ink px-4 py-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-black disabled:opacity-50 dark:text-[#16171b]"
+                onClick={() => setSocialAttempt(attempt => attempt + 1)}
+                className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-3.5 py-2 text-xs font-bold text-ink shadow-2xs transition hover:bg-black/5"
               >
-                {social ? <Users size={14} aria-hidden="true" /> : <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />}
-                <span>{t('Xin ý kiến bạn bè')}</span>
+                <RefreshCw size={14} aria-hidden="true" />
+                <span>{t('Thử lại')}</span>
               </button>
-            )}
-            {onUploadPhoto && (
-              <label className={`inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-bold text-ink shadow-2xs transition hover:bg-black/5 ${uploading || outfits.length >= maxSavedOutfits ? 'pointer-events-none opacity-50' : ''}`}>
-                {uploading ? <LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> : <ImagePlus size={14} aria-hidden="true" />}
-                <span>{t('Tải ảnh lên')}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  disabled={uploading || outfits.length >= maxSavedOutfits}
-                  onChange={async (event) => {
-                    const file = event.target.files?.[0]
-                    event.target.value = ''
-                    if (!file) return
-                    setUploading(true)
-                    setUploadError(null)
-                    try {
-                      await onUploadPhoto(file)
-                    } catch (cause) {
-                      setUploadError(cause instanceof Error ? cause.message : t('Chưa tải được ảnh. Vui lòng thử lại.'))
-                    } finally {
-                      setUploading(false)
-                    }
-                  }}
-                />
-              </label>
-            )}
-            <span className="rounded-full border border-black/[0.07] bg-black/[0.035] px-3 py-2 text-xs font-bold text-ink/65">
-              {maxSavedOutfits >= 100_000 ? t('{0} bộ · Không giới hạn', outfits.length) : <>{outfits.length}/{maxSavedOutfits}{' '}{t('bộ')}</>}</span>
-            <button
-              type="button"
-              onClick={onBack}
-              className="inline-flex items-center gap-2 rounded-2xl border border-black/10 bg-white px-4 py-2.5 text-xs font-bold text-ink shadow-2xs transition hover:bg-black/5"
-            >
-              <ArrowLeft size={14} />
-              <span>{t('Phòng thử')}</span>
-            </button>
-          </div>
+            </>
+          )}
         </div>
 
-        <div className="p-6 sm:p-8">
-          {deleteError && (
+        <ToolRail>
+          {onUploadPhoto && (
+            <>
+              <input
+                ref={uploadInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                aria-label={t('Tải ảnh lên')}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (!file) return
+                  setUploading(true)
+                  setUploadError(null)
+                  try {
+                    await onUploadPhoto(file)
+                  } catch (cause) {
+                    setUploadError(cause instanceof Error ? cause.message : t('Chưa tải được ảnh. Vui lòng thử lại.'))
+                  } finally {
+                    setUploading(false)
+                  }
+                }}
+              />
+              <RoundTool primary label={t('Tải ảnh lên')} busy={uploading} disabled={uploading || outfits.length >= maxSavedOutfits} onClick={() => uploadInput.current?.click()}>
+                {uploading ? <LoaderCircle size={20} className="animate-spin" aria-hidden="true" /> : <Plus size={22} aria-hidden="true" />}
+              </RoundTool>
+            </>
+          )}
+          {allowSharedPolls && (social || !socialFailed) && (
+            <RoundTool label={t('Xin ý kiến bạn bè')} guide={social?.friends.length ? 'poll-friends' : undefined} busy={!social} disabled={!social} onClick={() => setIsPollOpen(true)}>
+              {social ? <Users size={18} aria-hidden="true" /> : <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />}
+            </RoundTool>
+          )}
+          {allowSharedPolls && !isLoading && (
+            <RoundTool label={t('Chia sẻ bình chọn A/B')} guide={social?.friends.length === 0 && !shareOpen ? 'poll-link' : undefined} pressed={shareOpen} onClick={() => setShareOpen(value => !value)}>
+              <Link2 size={18} aria-hidden="true" />
+            </RoundTool>
+          )}
+        </ToolRail>
+
+        <div className="min-w-0 px-1">
+                    {deleteError && (
             <div className="mb-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs font-semibold text-red-700">
               {deleteError}
             </div>
@@ -351,12 +343,12 @@ export function OutfitHistory({
 
 
           {outfits.length > 0 && (
-            <div className="mb-5 max-w-xl">
-              <SearchField label={t('Tìm bộ đồ đã lưu')} placeholder={t('Tìm theo tên bộ hoặc món trong bộ…')} value={query} onChange={value => {
+            <div className="mb-5 flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center">
+              <div className="md:w-[300px]"><SearchField label={t('Tìm bộ đồ đã lưu')} placeholder={t('Tìm theo tên bộ hoặc món trong bộ…')} value={query} onChange={value => {
                 setQuery(value)
                 setVisibleLimit(30)
-              }} />
-              <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label={t('Lọc theo góc ảnh')}>
+              }} /></div>
+              <div className="flex flex-wrap gap-2" role="group" aria-label={t('Lọc theo góc ảnh')}>
                 {([['all', t('Tất cả')], ['complete', t('Đủ hai góc')], ['front-only', t('Chỉ góc trước')]] as const).map(([value, label]) => (
                   <button
                     key={value}
@@ -367,14 +359,14 @@ export function OutfitHistory({
                   >{label}</button>
                 ))}
               </div>
-              {filtering && !isLoading && !error && <p role="status" className="mt-2 text-xs text-ink/70">{matchedOutfits.length}{' '}{t('bộ phù hợp')}</p>}
+              {filtering && !isLoading && !error && <p role="status" className="text-xs text-ink/70">{matchedOutfits.length}{' '}{t('bộ phù hợp')}</p>}
             </div>
           )}
-          {allowSharedPolls && !isLoading && (
+          {allowSharedPolls && !isLoading && shareOpen && (
             <ShareOutfitPoll
               outfits={outfits.map((outfit) => ({ id: outfit.id, frontImageUrl: outfit.frontImageUrl, title: titleOf(outfit) }))}
               onSearch={searchOutfits}
-              guided={social?.friends.length === 0}
+              onClose={() => setShareOpen(false)}
             />
           )}
           {isLoading ? (

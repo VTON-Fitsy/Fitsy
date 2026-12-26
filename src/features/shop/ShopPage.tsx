@@ -36,20 +36,19 @@ export function ShopPage({ user }: { user: AuthUser }) {
 
   const matches = products ? rankClosetMatches(products, query, product => product.title) : []
   return (
-    <main className="mx-auto w-full max-w-[1120px] px-3 py-5 sm:px-6 sm:py-8">
-      <header className="mb-6">
-        <p className="text-[11px] font-bold uppercase tracking-[.18em] text-sage-700">Fitsy shop</p>
-        <h1 className="font-display text-2xl font-bold sm:text-3xl">{t('Cửa hàng')}</h1>
-        <p className="mt-1 text-sm text-ink/70">{t('Món đồ được tuyển chọn trên Shopee. Giá chỉ để tham khảo, giá thật xem trên Shopee.')}</p>
+    <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <header className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+        <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t('Cửa hàng')}</h1>
+        {Boolean(products?.length) && (
+          <div className="w-full sm:w-[300px]">
+            <SearchField label={t('Tìm trong cửa hàng')} placeholder={t('Tìm sản phẩm theo tên…')} value={query} onChange={setQuery} />
+          </div>
+        )}
+        {query.trim() && <p role="status" className="text-xs text-ink/70">{matches.length}{' '}{t('sản phẩm phù hợp')}</p>}
+        <p className="text-xs text-ink/65 sm:ml-auto">{t('Giá tham khảo, giá thật xem trên Shopee.')}</p>
       </header>
 
       {isManager && <ShopManager isKoc={user.role === 'koc'} onChanged={() => void reload()} />}
-      {Boolean(products?.length) && (
-        <div className="mb-5 max-w-xl">
-          <SearchField label={t('Tìm trong cửa hàng')} placeholder={t('Tìm sản phẩm theo tên…')} value={query} onChange={setQuery} />
-          {query.trim() && <p role="status" className="mt-2 text-xs text-ink/70">{matches.length}{' '}{t('sản phẩm phù hợp')}</p>}
-        </div>
-      )}
 
       {error && <p role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
@@ -61,7 +60,7 @@ export function ShopPage({ user }: { user: AuthUser }) {
       ) : matches.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-black/15 p-6 text-center text-sm">{t('Chưa tìm thấy sản phẩm phù hợp với từ khóa.')}</p>
       ) : (
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {matches.map(product => <ProductCard key={product.id} product={product} />)}
         </section>
       )}

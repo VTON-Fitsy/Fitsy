@@ -1,6 +1,6 @@
 import { featureEnabled } from '../../lib/features'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { ImageIcon, Loader2, AlertCircle, Shirt, Upload } from 'lucide-react'
+import { ImageIcon, Loader2, AlertCircle, Plus, Shirt, Upload } from 'lucide-react'
 import type { KocFeedPost } from '../../../server/koc/types'
 import type { SocialSnapshot } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
@@ -12,6 +12,7 @@ import { PollCard } from './Voting'
 import { PostComposer } from './PostComposer'
 import { useOnPublished } from './publish-queue'
 import { PostCard } from './PostCard'
+import { RoundTool, ToolRail } from '../../shared/components/RoundTool'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { FEED_PAGE_SIZE, mergeFeed } from '../../shared/social/feed'
 import './social.css'
@@ -26,6 +27,10 @@ const feedTabs = (): Array<{ id: FeedTab; label: string }> => [
   ...(featureEnabled('koc') ? [{ id: 'cam-hung' as const, label: t('Cảm hứng') }] : []),
 ]
 const readFeedTab = (): FeedTab => featureEnabled('koc') && new URLSearchParams(location.search).get('tab') === 'cam-hung' ? 'cam-hung' : 'feed'
+const readFriendsTab = () => {
+  const requested = new URLSearchParams(location.search).get('tab')
+  return requested === 'requests' || requested === 'groups' ? requested : 'friends'
+}
 const readKocParam = () => (featureEnabled('koc') ? new URLSearchParams(location.search).get('koc') : null)
 /** Đường dẫn hiện tại với vài tham số query được đặt lại (null = bỏ). */
 const urlWith = (changes: Record<string, string | null>) => {
@@ -51,10 +56,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
   const [data, setData] = useState<SocialSnapshot | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState(() => {
-    const requested = new URLSearchParams(location.search).get('tab')
-    return requested === 'requests' || requested === 'groups' ? requested : 'friends'
-  })
+  const [tab, setTab] = useState(readFriendsTab)
   const [compose, setCompose] = useState(() => !koc && new URLSearchParams(location.search).get('compose') === '1')
   const pollId = new URLSearchParams(location.search).get('poll')
   const [profileTarget, setProfileTarget] = useState<{ id: string; inviteCode?: string } | null>(null)
@@ -90,6 +92,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
         requestAnimationFrame(() => window.scrollTo({ top }))
       }
       if (mode === 'feed') setFeedTab(readFeedTab())
+      else setTab(readFriendsTab())
       setKocPostId(next)
     }
     window.addEventListener('popstate', onPop)
@@ -261,28 +264,38 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
     { id: 'requests', label: t('Lời mời'), badge: data?.incoming.length ?? 0 },
     { id: 'groups', label: t('Nhóm'), badge: 0 },
   ]
+  const selectFriendsTab = (id: string) => { history.replaceState(historyState(), '', urlWith({ tab: id === 'friends' ? null : id })); setTab(id) }
+  const wideTitle = mode === 'friends'
+    ? friendsTabs.find(item => item.id === tab)?.label ?? t('Bạn bè')
+    : feedTab === 'cam-hung' ? t('Cảm hứng') : t('Bảng tin')
+  const showCompose = mode === 'feed' && !!data && (data.posts.length > 0 || data.polls.length > 0)
 
   return (
-    <main className={`social-page mx-auto px-3 pb-6 pt-4 text-ink sm:px-6 sm:pb-20 sm:pt-8 ${mode === 'feed' ? 'max-w-[1080px]' : 'max-w-[1320px]'}`}>
-      <header className="mb-5 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-            {mode === 'feed' ? t('Bảng tin') : t('Bạn bè')}
-          </h1>
-        </div>
-        {/* Bảng tin trống đã có nút "Tải outfit đầu tiên" ở giữa, không lặp thêm nút trên đầu. */}
-        {mode === 'feed' && !!data && (data.posts.length > 0 || data.polls.length > 0) && (
-          <button
-            onClick={() => openComposer(true)}
-            data-guide={compose ? undefined : 'post-open'}
-            className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#16171b] px-5 py-2.5 text-sm font-bold text-white shadow-md transition hover:bg-black hover:scale-[1.02]"
-          >
-            <Upload size={16} />{t('Đăng bộ đồ')}</button>
+    <main className={`social-page mx-auto px-3 pb-6 pt-4 text-ink sm:px-6 sm:pb-20 sm:pt-8 ${mode === 'feed' ? 'max-w-[1080px]' : 'max-w-[960px]'}`}>
+      <div className={showCompose ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_auto] lg:grid-rows-[auto_1fr] lg:gap-x-6' : undefined}>
+      <header className="mb-4 flex flex-wrap items-center gap-3">
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+          {/* Màn rộng không còn hàng nút đổi mục (đã có ở thanh bên trái) nên tiêu đề nói đang ở mục nào. */}
+          <span className="lg:hidden">{mode === 'feed' ? t('Bảng tin') : t('Bạn bè')}</span>
+          <span className="hidden lg:inline">{wideTitle}</span>
+        </h1>
+        {/* Màn rộng đổi mục ở thanh bên trái, nên lời mời đang chờ cần một chỗ nhìn thấy ngay. */}
+        {mode === 'friends' && tab !== 'requests' && !!data?.incoming.length && (
+          <button type="button" onClick={() => selectFriendsTab('requests')} className="hidden min-h-9 items-center rounded-full bg-ink px-3.5 text-xs font-bold text-canvas lg:inline-flex">{t('{0} lời mời mới', data.incoming.length)}</button>
         )}
       </header>
 
+      {/* Bảng tin trống đã có nút đăng ở giữa, không lặp thêm nút. */}
+      {showCompose && (
+        <ToolRail>
+          <RoundTool primary label={t('Đăng bộ đồ')} guide={compose ? undefined : 'post-open'} onClick={() => openComposer(true)}><Plus size={22} aria-hidden="true" /></RoundTool>
+        </ToolRail>
+      )}
+
+      <div className="min-w-0">
+
       {mode === 'feed' && feedTabs().length > 1 && (
-        <div role="tablist" aria-label={t('Bảng tin')} className="mb-5 inline-flex rounded-full border border-black/[0.08] bg-white/70 p-1 shadow-sm">
+        <div role="tablist" aria-label={t('Bảng tin')} className="mb-5 inline-flex rounded-full border border-black/[0.08] bg-white/70 p-1 shadow-sm lg:hidden">
           {feedTabs().map(item => (
             <button
               key={item.id}
@@ -336,12 +349,12 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
           <div className="min-w-0">
             {mode === 'friends' ? (
               <>
-                <nav className="mb-5 flex flex-wrap gap-2" aria-label={t('Bạn bè')}>
+                <nav className="mb-5 flex flex-wrap gap-2 lg:hidden" aria-label={t('Bạn bè')}>
                   {friendsTabs.map(({ id, label, badge }) => (
                     <button
                       key={id}
                       aria-pressed={tab === id}
-                      onClick={() => setTab(id)}
+                      onClick={() => selectFriendsTab(id)}
                       className={`rounded-full px-4 py-2 text-xs font-semibold transition ${tab === id ? 'bg-[#16171b] text-white shadow-md' : 'bg-white/70 text-ink/70 border border-black/[0.08] hover:bg-white hover:text-ink'}`}
                     >
                       {label}
@@ -360,10 +373,7 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
                     <span className="grid size-14 place-items-center rounded-2xl bg-sage-50 text-sage-600">
                       <ImageIcon size={26} strokeWidth={1.5} />
                     </span>
-                    <div>
-                      <h2 className="font-bold text-ink">{t('Bảng tin còn trống')}</h2>
-                      <p className="mx-auto mt-1 max-w-sm text-sm leading-6 text-ink/70">{t('Phối và thử một bộ trong Phòng thử, rồi đăng lên đây để bạn bè góp ý hoặc bình chọn.')}</p>
-                    </div>
+                    <h2 className="font-bold text-ink">{t('Bảng tin còn trống')}</h2>
                     {/* Người mới chưa có bộ nào để đăng: nút chính dẫn tới Phòng thử, đăng ảnh có sẵn là lựa chọn phụ. */}
                     <div className="flex flex-wrap items-center justify-center gap-2">
                       <button
@@ -414,6 +424,8 @@ export function SocialPage({ mode, composeSignal = 0, onCreateOutfit, onOpenUser
       )}
       </div>
       )}
+      </div>
+      </div>
 
       {profileTarget && data && (
         <UserProfileModal key={profileTarget.id} id={profileTarget.id} inviteCode={profileTarget.inviteCode} data={data} act={act} koc={koc} onClose={() => setProfileTarget(null)} onZoom={setZoom} onOpenKocPost={openKocPost} />
