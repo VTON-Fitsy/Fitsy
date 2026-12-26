@@ -2226,6 +2226,7 @@ export const en: Record<string, string> = {
   "Mở trang quản trị": "Open admin page",
   "Phối đồ trong phòng thử": "Style outfits in the fitting room",
   "Quay lại trang chủ Fitsy": "Back to the Fitsy home page",
+  "Xem lại các bộ đồ đã lưu": "Browse your saved outfits",
   "Quay lại trang giới thiệu & tính năng": "Back to the intro and features page",
   "Soạn bài trong KOC Studio, Fitsy duyệt rồi đăng": "Write posts in KOC Studio; Fitsy reviews them before publishing",
   "Trang chủ": "Home",

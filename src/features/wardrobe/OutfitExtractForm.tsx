@@ -6,7 +6,6 @@ import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
 import { garmentCategoryLabels, type Garment, type GarmentCategory } from '../../types/fitting-room'
 import { t } from '../../i18n'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
-import { PastePhotoButton } from './upload-garment/PastePhotoButton'
 import { PhotoBox } from './upload-garment/PhotoBox'
 import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtractCredits'
 import { outfitExtractDraftKey, readDraft, writeDraft, type DraftExtractedItem } from './upload-garment/photo-drafts'
@@ -339,7 +338,6 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
             disabled={!draftLoaded || isExtracting || maxItems === 0}
             onFiles={(files) => acceptFile(files[0]!)}
           />
-          <PastePhotoButton disabled={!draftLoaded || isExtracting || maxItems === 0} onFile={acceptFile} onError={setError} />
           {file && maxItems > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-[#faf9f6] px-4 py-3">
               <p className="min-w-0 text-sm font-bold text-ink">{t('Số món muốn tách')}</p>
@@ -441,6 +439,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
 
       {error && <p className="rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-700" role="alert">{error}</p>}
 
+      <div className="add-garment-submit">
       {!result ? (
         <button type="button" onClick={() => void extract()} disabled={!draftLoaded || !file || isExtracting || maxItems === 0 || noCredits} className={primaryClass}>
           {isExtracting && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
@@ -457,6 +456,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
           <button type="button" onClick={startOver} disabled={isSaving} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-ink/75 underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 disabled:opacity-40">{t('Bỏ kết quả')}</button>
         </div>
       )}
+      </div>
 
       {zoomCard && createPortal(
         <GarmentPreviewLightbox

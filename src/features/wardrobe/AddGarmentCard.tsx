@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { featureEnabled } from '../../lib/features'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import type { Garment, GarmentCategory } from '../../types/fitting-room'
@@ -28,8 +28,14 @@ type AddGarmentCardProps = {
  */
 export function AddGarmentCard({ open, onOpenChange, tools, ...body }: AddGarmentCardProps) {
   const isFull = body.remainingSlots <= 0
+  const section = useRef<HTMLElement>(null)
+  // Màn hẹp: mở khung thì cuộn tới khung, để thấy từ Loại đồ tới nút Thêm trong một màn.
+  useEffect(() => {
+    if (!open || typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 1024px)').matches) return
+    section.current?.scrollIntoView?.({ block: 'start' })
+  }, [open])
   return (
-    <section aria-label={t('Thêm món')} className="relative px-4 pb-3 lg:sticky lg:top-[88px] lg:z-30 lg:mr-4 lg:mt-3 lg:min-h-14 lg:w-14 lg:self-start lg:p-0">
+    <section ref={section} aria-label={t('Thêm món')} className="relative scroll-mt-[76px] px-4 pb-3 lg:sticky lg:top-[88px] lg:z-30 lg:mr-4 lg:mt-3 lg:min-h-14 lg:w-14 lg:self-start lg:p-0">
       {/* Cùng một nút cho mở và đóng (dấu + xoay thành ×) nên con trỏ bàn phím không bị mất chỗ. */}
       <button
         type="button"
@@ -50,7 +56,7 @@ export function AddGarmentCard({ open, onOpenChange, tools, ...body }: AddGarmen
       {open && (
         <div className="flex flex-col rounded-[24px] border border-black/[0.08] bg-panel lg:absolute lg:right-0 lg:top-0 lg:max-h-[max(480px,calc(100dvh-210px))] lg:w-[340px] lg:shadow-[0_24px_60px_rgba(23,33,29,0.2)]">
           <h3 className="shrink-0 px-5 pb-3 pt-4 font-display text-lg font-bold text-ink">{t('Thêm món')}</h3>
-          <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
+          <div className="scrollbar-thin min-h-0 flex-1 px-5 pb-5 lg:overflow-y-auto lg:overscroll-contain">
             <AddGarmentBody key={body.userId} {...body} />
           </div>
         </div>
