@@ -74,11 +74,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Fitsy dùng vị trí gần đúng (cấp thành phố) để xem thời tiết và gợi ý outfit. Fitsy không lưu vị trí của bạn trên máy chủ.",
-          "isIosReducedAccuracyByDefault": true,
-          "locationAlwaysAndWhenInUsePermission": false,
-          "locationAlwaysPermission": false,
-          "motionUsagePermission": false
+          "locationWhenInUsePermission": "Fitsy dùng vị trí khi ứng dụng đang mở để xem thời tiết và gợi ý outfit. Fitsy không lưu vị trí của bạn trên máy chủ."
         }
       ],
       "@livekit/react-native-expo-plugin",

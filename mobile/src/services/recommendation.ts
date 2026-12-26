@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { analyzeClosetGaps, type ClosetGapInsight } from '@recommendation/closet-gap-analyzer';
-import type { RecommendationWeatherInput } from '@recommendation/types';
+import { analyzeClosetGaps, type ClosetGapInsight } from '../../../src/features/outfits/recommendation/closet-gap-analyzer';
+import type { RecommendationWeatherInput } from '../../../src/features/outfits/recommendation/types';
 
 import { useAuth } from '@/providers/auth-provider';
 import { apiRequest } from '@/services/api-client';

@@ -111,7 +111,7 @@ export async function removeImageBackground(
   const { removeBackground } = await import('@imgly/background-removal')
   const result = await removeBackground(file, {
     model: 'isnet_fp16',
-    output: { format: 'image/webp', quality: 0.92, type: 'foreground' },
+    output: { format: 'image/webp', quality: 0.92 },
   })
   if (options.cropTransparentArea === false) return result
   return cropTransparentArea(result).catch(() => result)

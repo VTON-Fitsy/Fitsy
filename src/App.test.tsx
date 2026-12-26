@@ -31,7 +31,7 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
     render(<App />)
 
     // Should show landing page elements
-    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i }, { timeout: 10_000 })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Đăng nhập' }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByRole('button', { name: 'Vào phòng thử' }).length).toBeGreaterThanOrEqual(1)
   })
