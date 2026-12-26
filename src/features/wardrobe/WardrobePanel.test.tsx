@@ -113,13 +113,13 @@ describe('WardrobePanel - Trước / Sau swap', () => {
       })),
     })
     render(<WardrobePanel onAddGarment={vi.fn()} />)
-    expect(screen.getByRole('button', { name: 'Thêm 1 món' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Thêm món' })).toBeDisabled()
     expect(screen.getByText('Tủ đồ đã đầy')).toBeInTheDocument()
   })
 })
 
 describe('WardrobePanel - mốc hướng dẫn', () => {
-  it('chỉ vào món khi chưa chọn gì, chỉ vào Phòng thử khi đã chọn', () => {
+  it('chỉ vào món khi chưa chọn gì, thôi chỉ khi đã chọn', () => {
     useFittingRoomStore.setState({
       activeCategory: 'tops',
       garments: [{
@@ -134,10 +134,8 @@ describe('WardrobePanel - mốc hướng dẫn', () => {
     })
     const { container } = render(<WardrobePanel mode="page" onAddGarment={vi.fn()} onGoToFitting={vi.fn()} />)
     const mark = (id: string) => container.querySelector(`[data-guide="${id}"]`)
-    expect(mark('add-open')).toBe(screen.getByRole('button', { name: 'Thêm 1 món' }))
-    expect(mark('try-go')).toBeNull()
+    expect(mark('add-open')).toBe(screen.getByRole('button', { name: 'Thêm món' }))
     fireEvent.click(mark('try-pick')!)
     expect(mark('try-pick')).toBeNull()
-    expect(mark('try-go')).toHaveTextContent('Phòng thử')
   })
 })

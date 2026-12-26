@@ -197,7 +197,7 @@ export function ProfilePage({
   ) : null
 
   return (
-    <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+    <main className="mx-auto w-full max-w-[1180px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <input
         ref={fileInputRef}
         type="file"
@@ -206,24 +206,17 @@ export function ProfilePage({
         onChange={(event) => void handleSelectFile(event.target.files?.[0])}
       />
 
-      <section className="overflow-hidden rounded-[28px] border border-black/[0.07] bg-panel/95 shadow-[0_16px_42px_rgba(23,33,29,0.055)] backdrop-blur-md sm:grid sm:grid-cols-[minmax(250px,320px)_1fr]">
-        {/* Ảnh nền: trên điện thoại nằm trên cùng, từ sm chiếm cột phải. */}
-        <div className="relative h-28 w-full overflow-hidden bg-gradient-to-r from-[#17221c] via-[#24352a] to-[#1a261e] sm:order-2 sm:h-full sm:min-h-[320px]">
-          <div className="absolute inset-0 bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:24px_24px] opacity-15" />
-          <div className="pointer-events-none absolute -right-12 -top-16 size-80 rounded-full bg-emerald-400/15 blur-3xl" />
-          <div className="pointer-events-none absolute -left-16 -bottom-16 size-64 rounded-full bg-amber-400/10 blur-3xl" />
-        </div>
-
-        <div className="px-5 pb-5 sm:order-1 sm:flex sm:min-w-0 sm:flex-col sm:items-center sm:justify-center sm:px-5 sm:py-7 sm:text-center">
+      <section className="rounded-[24px] border border-black/[0.07] bg-panel/95 px-4 py-4 shadow-sm sm:px-6">
+        <div>
           <div>
-            <div className="flex flex-col gap-4 sm:items-center">
-              <div className="group relative -mt-14 size-24 shrink-0 rounded-full bg-panel p-1.5 shadow-xl sm:mt-0 sm:size-32">
+            <div className="flex items-center gap-4 sm:gap-6">
+              <div className="group relative size-24 shrink-0 rounded-full">
                 <button
                   type="button"
                   onClick={openAvatarLightbox}
                   disabled={!hasAvatarImage}
                   aria-label={t('Xem ảnh đại diện lớn')}
-                  className="block size-full overflow-hidden rounded-full border-4 border-panel bg-sand-100 shadow-inner enabled:cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
+                  className="block size-full overflow-hidden rounded-full bg-sand-100 enabled:cursor-zoom-in focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
                 >
                   <Avatar
                     name={user.displayName}
@@ -237,7 +230,7 @@ export function ProfilePage({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading}
-                  className="absolute bottom-1 right-1 grid min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 sm:size-9 place-items-center rounded-full border-[3px] border-panel bg-ink text-white shadow-md transition hover:scale-105 hover:bg-black active:scale-95 disabled:opacity-60"
+                  className="absolute -bottom-1 -right-1 grid min-h-[44px] min-w-[44px] sm:min-h-9 sm:min-w-9 sm:size-9 place-items-center rounded-full border-[3px] border-panel bg-ink text-white shadow-md transition hover:scale-105 hover:bg-black active:scale-95 disabled:opacity-60"
                   aria-label={t('Đổi ảnh đại diện')}
                   title={t('Đổi ảnh đại diện (JPG, PNG, WebP)')}
                 >
@@ -245,33 +238,33 @@ export function ProfilePage({
                 </button>
               </div>
 
-              <div className="min-w-0 max-w-full pb-0.5">
-                <div className="flex flex-wrap items-center gap-2 sm:justify-center">
+              <div className="min-w-0 flex-1 sm:flex sm:items-center sm:justify-between sm:gap-6">
+                <div className="min-w-0">
                   <h1 className="truncate py-1 font-display text-2xl font-extrabold leading-normal tracking-tight text-ink sm:text-3xl">
                     {user.displayName}
                   </h1>
                 </div>
 
-                <div className="mt-4 flex w-full max-w-[320px] items-stretch divide-x divide-black/[0.08] sm:mx-auto">
-                  <div className="flex flex-1 flex-col items-center gap-1 px-3 text-ink">
+                <div className="mt-2 flex w-full max-w-[320px] shrink-0 items-stretch divide-x divide-black/[0.08] sm:mt-0">
+                  <div className="flex flex-1 flex-col items-center gap-0.5 px-2 text-ink sm:px-4">
                     <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{polls.length + posts.length}</strong>
                     <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65">{t('bài đăng')}</span>
                   </div>
                   {isSpecialRole ? (featureEnabled('follow') && (
                     // Chỉ tổng số, không có danh sách người theo dõi.
-                    <div className="flex flex-1 flex-col items-center gap-1 px-3 text-ink" title={t('Người theo dõi là người theo dõi bài của bạn, khác với bạn bè (hai bên cùng đồng ý kết bạn).')}>
+                    <div className="flex flex-1 flex-col items-center gap-0.5 px-2 text-ink sm:px-4" title={t('Người theo dõi là người theo dõi bài của bạn, khác với bạn bè (hai bên cùng đồng ý kết bạn).')}>
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{followersCount}</strong>
                       <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65">{t('người theo dõi')}</span>
                     </div>
                   )) : (
-                    <button type="button" onClick={() => onNavigate('friends')} className="group flex flex-1 flex-col items-center gap-1 px-3 text-ink transition hover:opacity-80">
+                    <button type="button" onClick={() => onNavigate('friends')} className="group flex flex-1 flex-col items-center gap-0.5 px-2 text-ink sm:px-4 transition hover:opacity-80">
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{friendsCount}</strong>
                       <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65 group-hover:text-ink">{t('bạn bè')}</span>
                     </button>
                   )}
                   {/* KOL/KOC chỉ thấy khi còn theo dõi ai đó từ trước, để bỏ theo dõi. */}
                   {featureEnabled('follow') && (!isKoc || followingCount > 0) && (
-                    <button type="button" onClick={() => setFollowList(true)} className="group flex flex-1 flex-col items-center gap-1 px-3 text-ink transition hover:opacity-80">
+                    <button type="button" onClick={() => setFollowList(true)} className="group flex flex-1 flex-col items-center gap-0.5 px-2 text-ink sm:px-4 transition hover:opacity-80">
                       <strong className="font-display text-lg font-extrabold text-ink sm:text-xl">{followingCount}</strong>
                       <span className="whitespace-nowrap text-center text-xs font-medium text-ink/65 group-hover:text-ink">{t('đang theo dõi')}</span>
                     </button>
@@ -290,7 +283,7 @@ export function ProfilePage({
           <span className="sr-only">{t('Đang tải dữ liệu hồ sơ')}</span>
         </div>
       ) : (
-        <section className="mt-7">
+        <section className="mt-5">
           <div className="mb-4 flex items-center justify-between gap-3 border-b border-black/[0.08]">
             <nav className="flex" aria-label={t('Nội dung trang cá nhân')}>
               {([['posts', t('Bài đăng')], ['outfits', t('Các bộ phối đồ')]] as const).map(([key, label]) => (

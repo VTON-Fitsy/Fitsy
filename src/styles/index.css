@@ -387,31 +387,92 @@ img { display: block; }
   animation: app-page-enter 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.app-nav-track {
-  background: rgba(235, 235, 238, 0.94);
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.08),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.9),
-    0 6px 22px rgba(0, 0, 0, 0.06);
+/* Thanh điều hướng bên trái (SideNavigation.tsx). Nền thanh và khung con là một đường SVG vẽ bằng JS. */
+.app-side-nav {
+  --side-slot: min(58px, calc((100dvh - 108px) / var(--nav-count, 8)));
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
 }
 
-.dark .app-nav-track {
-  background: rgba(24, 25, 30, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow:
-    inset 0 2px 8px rgba(0, 0, 0, 0.45),
-    inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-    0 10px 30px rgba(0, 0, 0, 0.35);
+.app-side-shape {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 420px;
+  height: 100dvh;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 11px rgba(0, 0, 0, 0.09));
+}
+
+.app-side-shape path {
+  fill: #ebebee;
+  stroke: rgba(0, 0, 0, 0.1);
+  stroke-width: 1;
+}
+
+.dark .app-side-shape {
+  filter: drop-shadow(0 10px 15px rgba(0, 0, 0, 0.35));
+}
+
+.dark .app-side-shape path {
+  fill: #18191e;
+  stroke: rgba(255, 255, 255, 0.13);
+}
+
+.app-side-rail {
+  position: fixed;
+  left: 20px;
+  /* Giữa phần màn hình bên dưới header. */
+  top: calc(50% + 32px);
+  width: 52px;
+  padding: 6px 0;
+  transform: translateY(-50%);
+  touch-action: none;
+  user-select: none;
+}
+
+.app-side-item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  height: var(--side-slot);
+  place-items: center;
+  border-radius: 9999px;
+}
+
+.app-side-panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 270px;
+  padding: 22px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms, visibility 160ms;
+}
+
+.app-side-panel.is-open {
+  opacity: 1;
+  visibility: inherit;
+  transition-delay: 70ms;
+}
+
+.app-side-current {
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.dark .app-side-current {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 .app-nav-slider {
   position: absolute;
-  top: 0.3125rem;
-  bottom: 0.3125rem;
-  left: 0.375rem;
-  /* Một ô của thanh nav header: chia theo số mục đang hiện (Header.tsx đặt --nav-count; mục của tính năng đã tắt bị ẩn). */
-  width: calc((100% - 0.75rem) / var(--nav-count, 8));
+  left: 5px;
+  top: 6px;
+  width: 42px;
+  height: var(--side-slot);
   border-radius: 9999px;
   background: radial-gradient(
     ellipse at 50% 50%,
@@ -781,18 +842,6 @@ a,
 @media (prefers-reduced-motion: reduce) {
   .skeleton, .select-pop { animation: none !important; }
 }
-
-/* Ba bước phòng thử: vạch tiến độ mảnh thay cho thẻ. */
-.fitting-step { position: relative; }
-.fitting-step::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  border-radius: 999px;
-  background: rgb(var(--color-ink) / 0.1);
-}
-.fitting-step:has([data-done='true'])::before { background: rgb(var(--color-ink)); transition: background-color 300ms ease; }
 
 /* Giếng ảnh (tủ đồ, bộ đồ): nền vải lanh, không viền; ảnh là thứ người dùng nhìn. */
 .outfit-well, .garment-well {

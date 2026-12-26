@@ -60,9 +60,8 @@ describe('OutfitHistory', () => {
       ? new Response(JSON.stringify(ok ? { slug: 's', expires: Date.now() } : { message: 'Lỗi' }), { status: ok ? 201 : 500 })
       : new Response(JSON.stringify({ items: [] })))
     const mark = show([])
-    const details = (await screen.findByText('Chia sẻ bình chọn A/B')).closest('details')!
-    details.open = true
-    fireEvent(details, new Event('toggle'))
+    await waitFor(() => expect(mark('poll-link')).toBeInTheDocument())
+    fireEvent.click(mark('poll-link')!)
     await waitFor(() => expect(mark('poll-pick')).toBeInTheDocument())
     screen.getAllByRole('checkbox', { name: /Bộ thử/ }).forEach((box) => fireEvent.click(box))
     fireEvent.click(mark('poll-consent')!.querySelector('input')!)

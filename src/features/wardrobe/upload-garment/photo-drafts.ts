@@ -19,7 +19,7 @@ export type FormDraft = {
   pendingJob?: { id: string; category: GarmentCategory } | null
 }
 
-export type PhotoDraft = { front: File | null; back: File | null; pending: File[]; form?: FormDraft }
+export type PhotoDraft = { front: File | null; back: File | null; form?: FormDraft }
 type StoredDraft = PhotoDraft & { expiresAt: number }
 
 const storeName = 'photos'
@@ -65,14 +65,14 @@ export async function readPhotoDraft(key: string): Promise<PhotoDraft | null> {
 export async function writePhotoDraft(key: string, draft: PhotoDraft): Promise<void> {
   const form = draft.form
   const hasForm = Boolean(form && (form.name.trim() || form.frontProcessed || form.backProcessed || form.extracted.length || form.pendingJob))
-  if (draft.front || draft.back || draft.pending.length || hasForm) {
+  if (draft.front || draft.back || hasForm) {
     await draftTransaction(store => store.put({ ...draft, expiresAt: Date.now() + wardrobePhotoDraftLifetime }, key))
   } else {
     await draftTransaction(store => store.delete(key))
   }
 }
 
-/** Bản nháp tuỳ ý (vd. hộp "Thêm nhiều món từ 1 ảnh") trong cùng kho, cùng thời hạn với bản nháp ảnh. */
+/** Bản nháp tuỳ ý (vd. khung "Thêm tất cả") trong cùng kho, cùng thời hạn với bản nháp ảnh. */
 export async function readDraft<T>(key: string): Promise<T | null> {
   const draft: (T & { expiresAt: number }) | undefined = await draftTransaction(store => store.get(key))
   return draft && draft.expiresAt > Date.now() ? draft : null
@@ -82,6 +82,15 @@ export async function readDraft<T>(key: string): Promise<T | null> {
 export async function writeDraft<T extends object>(key: string, value: T | null): Promise<void> {
   if (value) await draftTransaction(store => store.put({ ...value, expiresAt: Date.now() + wardrobePhotoDraftLifetime }, key))
   else await draftTransaction(store => store.delete(key))
+}
+
+/** Khoá bản nháp "Thêm tất cả" của một người dùng. */
+export const outfitExtractDraftKey = (userId: string) => JSON.stringify([userId, 'outfit-extract'])
+
+/** Còn lượt "Thêm tất cả" đang tách hoặc kết quả chưa thêm vào tủ. */
+export const hasOutfitExtractDraft = async (userId: string): Promise<boolean> => {
+  const draft = await readDraft<{ jobId: string | null; items: unknown[] | null }>(outfitExtractDraftKey(userId))
+  return Boolean(draft && (draft.jobId || draft.items))
 }
 
 /** Xoá bản nháp của một tài khoản; bỏ trống `userId` thì xoá của mọi tài khoản đã dùng trình duyệt này. */

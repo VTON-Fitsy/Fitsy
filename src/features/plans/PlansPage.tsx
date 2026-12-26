@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Crown, LoaderCircle, QrCode, WalletCards } from 'lucide-react'
+import { ArrowLeft, Check, LoaderCircle, QrCode, WalletCards } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AppView } from '../../navigation'
 import type { PlanSnapshot, SubscriptionPlan } from '../../types/plans'
@@ -83,22 +83,18 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
   }
 
   return (
-    <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-7 lg:px-8 lg:py-9">
-      <section className="overflow-hidden rounded-[32px] bg-[radial-gradient(circle_at_top_right,rgba(250,204,21,0.22),transparent_34%),linear-gradient(135deg,#111714,#273a2e)] px-5 py-7 text-white shadow-xl sm:px-9 sm:py-10">
-        <button type="button" onClick={() => onNavigate('settings')} className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-2 text-xs font-bold text-white/75 transition hover:bg-white/15"><ArrowLeft size={14}/>{t('Cài đặt')}</button>
-        <div className="mt-8 max-w-2xl">
-          <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-amber-200"><Crown size={14}/>Fitsy membership</span>
-          <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-5xl">{t('Chọn không gian phù hợp với gu của bạn')}</h1>
-          <p className="mt-4 max-w-xl text-sm leading-6 text-white/60">{t('Mở rộng lượt tạo ảnh, tủ đồ và số outfit có thể lưu. Bạn vẫn có thể dùng gói Free mà không cần nhập thông tin thanh toán.')}</p>
-        </div>
-      </section>
+    <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <header className="flex items-center gap-3">
+        <button type="button" onClick={() => onNavigate('settings')} aria-label={t('Cài đặt')} className="grid size-11 shrink-0 place-items-center rounded-full border border-black/[0.08] bg-white text-ink/60 transition hover:bg-black/5 lg:hidden"><ArrowLeft size={17}/></button>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">{t('Gói đăng ký')}</h1>
+      </header>
 
       {loading && !snapshot ? <div className="grid min-h-72 place-items-center text-ink/50"><LoaderCircle className="animate-spin"/></div> : error && !snapshot ? (
         <div className="mt-6 rounded-3xl border border-red-200 bg-red-50 p-6 text-center text-sm text-red-700"><p>{error}</p><button onClick={onReload} className="mt-4 rounded-full bg-red-600 px-4 py-2 text-xs font-bold text-white">{t('Thử lại')}</button></div>
       ) : snapshot && (
         <>
           {(paymentMessage || paymentError) && <div role="status" className={'mt-6 rounded-2xl border px-4 py-3 text-sm ' + (paymentError ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-800')}>{paymentError ?? paymentMessage}</div>}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-panel px-4 py-3 shadow-sm">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-panel px-4 py-3 shadow-sm">
             <p className="text-sm text-ink/70">{t('Gói hiện tại:')}{' '}<strong className="text-ink">{snapshot.current.planName}</strong>{snapshot.current.unlimited && t(' · Không giới hạn')}</p>
             {credits && !credits.unlimited && (
               <div className="min-w-[220px] flex-1 sm:max-w-xs" data-testid="plan-credit-meter">

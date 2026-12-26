@@ -31,6 +31,8 @@ type OutfitRecommendationModalProps = {
   onClose: () => void
   onApplyOutfit: (garmentIds: string[]) => void
   onAddGarment?: () => void
+  /** Hiện thẳng trong trang (tab "Gợi ý" của Phòng thử) thay vì hộp thoại. */
+  inline?: boolean
 }
 
 
@@ -61,6 +63,7 @@ export function OutfitRecommendationModal({
   onClose,
   onApplyOutfit,
   onAddGarment,
+  inline = false,
 }: OutfitRecommendationModalProps) {
   // Trạng thái hoàn cảnh & thời tiết
   const [vibe, setVibe] = useState<Vibe>(() => defaultVibe(new Date()))
@@ -81,7 +84,7 @@ export function OutfitRecommendationModal({
 
   // Điều khiển bàn phím: phím Escape đóng modal
   useEffect(() => {
-    if (!open) return
+    if (!open || inline) return
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         onClose()
@@ -89,26 +92,26 @@ export function OutfitRecommendationModal({
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [open, onClose])
+  }, [open, inline, onClose])
 
   // Focus khi mở modal
   useEffect(() => {
-    if (open) {
+    if (open && !inline) {
       setTimeout(() => {
         closeBtnRef.current?.focus()
       }, 50)
     }
-  }, [open])
+  }, [open, inline])
 
   // Khóa cuộn trang nền khi mở modal
   useEffect(() => {
-    if (!open) return
+    if (!open || inline) return
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prev
     }
-  }, [open])
+  }, [open, inline])
 
   const resetFilters = () => {
     setVibe(defaultVibe(new Date()))
@@ -284,45 +287,8 @@ export function OutfitRecommendationModal({
 
   if (!open) return null
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-      role="presentation"
-    >
-      <div
-        ref={modalRef}
-        className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl bg-white dark:bg-stone-900 shadow-2xl border border-black/[0.08] dark:border-white/10 text-ink dark:text-stone-100"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="recommendation-modal-title"
-        tabIndex={-1}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/10 px-4 py-3.5 sm:px-6 sm:py-4 bg-[#faf9f6] dark:bg-stone-950">
-          <div className="flex items-center gap-3">
-            <div>
-              <h2 id="recommendation-modal-title" className="text-base font-bold tracking-tight text-ink dark:text-stone-100 sm:text-xl">{tx('Gợi ý phối đồ')}</h2>
-              <p className="text-xs text-ink/65 dark:text-stone-400">{tx('Gợi ý trang phục từ tủ đồ.')}</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              ref={closeBtnRef}
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full p-2 text-ink/65 dark:text-stone-400 transition hover:bg-black/[0.05] dark:hover:bg-white/10 hover:text-ink dark:hover:text-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
-              aria-label={tx('Đóng')}
-            >
-              <X size={20} />
-            </button>
-          </div>
-        </div>
-
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 space-y-4 sm:space-y-5">
+  const body = (
+        <div className={'flex-1 overflow-y-auto space-y-4 sm:space-y-5 ' + (inline ? 'min-h-0 p-4' : 'px-4 py-4 sm:px-6 sm:py-5')}>
           {exportError && (
             <div
               className="rounded-xl bg-red-50 dark:bg-red-950/40 px-3.5 py-2 text-xs text-red-800 dark:text-red-200 border border-red-200/70 dark:border-red-800/50 flex items-center justify-between"
@@ -367,13 +333,13 @@ export function OutfitRecommendationModal({
               )}
 
               {/* Thời tiết và tính chất trên một hàng */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none" role="toolbar" aria-label={tx('Bộ lọc nhanh')}>
+              <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label={tx('Bộ lọc nhanh')}>
                 {/* Weather chip */}
                 <button
                   type="button"
                   onClick={handleDetectWeather}
                   disabled={isLoadingWeather}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 shrink-0 rounded-full border border-black/10 dark:border-white/10 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-ink dark:text-stone-200 hover:border-black/25 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
+                  className="inline-flex min-h-[44px] lg:min-h-9 items-center gap-1.5 shrink-0 rounded-full border border-black/10 dark:border-white/10 bg-white dark:bg-stone-800 px-3 py-1.5 text-xs font-medium text-ink dark:text-stone-200 hover:border-black/25 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
                   title={tx('Cập nhật thời tiết')}
                   aria-label={tx('Thời tiết {0} độ C, bấm để cập nhật', temperatureC)}
                 >
@@ -390,7 +356,7 @@ export function OutfitRecommendationModal({
                       key={occ.id}
                       type="button"
                       onClick={() => setVibe(occ.id)}
-                      className={`inline-flex min-h-[44px] items-center gap-1.5 shrink-0 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ${
+                      className={`inline-flex min-h-[44px] lg:min-h-9 items-center gap-1.5 shrink-0 rounded-full px-3 py-1.5 text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114] ${
                         isSelected
                           ? 'bg-[#111114] dark:bg-white text-white dark:text-black font-bold'
                           : 'border border-black/10 dark:border-white/10 bg-white dark:bg-stone-800 text-ink/70 dark:text-stone-300 hover:border-black/20'
@@ -773,6 +739,48 @@ export function OutfitRecommendationModal({
               )}
           </div>
         </div>
+  )
+
+  if (inline) return body
+
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+      role="presentation"
+    >
+      <div
+        ref={modalRef}
+        className="relative flex flex-col w-full max-w-4xl max-h-[92vh] overflow-hidden rounded-3xl bg-white dark:bg-stone-900 shadow-2xl border border-black/[0.08] dark:border-white/10 text-ink dark:text-stone-100"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="recommendation-modal-title"
+        tabIndex={-1}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-black/[0.06] dark:border-white/10 px-4 py-3.5 sm:px-6 sm:py-4 bg-[#faf9f6] dark:bg-stone-950">
+          <div className="flex items-center gap-3">
+            <div>
+              <h2 id="recommendation-modal-title" className="text-base font-bold tracking-tight text-ink dark:text-stone-100 sm:text-xl">{tx('Gợi ý phối đồ')}</h2>
+              <p className="text-xs text-ink/65 dark:text-stone-400">{tx('Gợi ý trang phục từ tủ đồ.')}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              ref={closeBtnRef}
+              type="button"
+              onClick={onClose}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-full p-2 text-ink/65 dark:text-stone-400 transition hover:bg-black/[0.05] dark:hover:bg-white/10 hover:text-ink dark:hover:text-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111114]"
+              aria-label={tx('Đóng')}
+            >
+              <X size={20} />
+            </button>
+          </div>
+        </div>
+
+        {body}
 
         {/* Footer */}
         <div className="flex items-center justify-end border-t border-black/[0.06] dark:border-white/10 px-4 py-3 sm:px-6 bg-[#faf9f6] dark:bg-stone-950">

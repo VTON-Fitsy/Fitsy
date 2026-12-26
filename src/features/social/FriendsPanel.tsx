@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Search, Users, Link2, QrCode, Loader2, Check, X } from 'lucide-react'
+import { Search, Link2, QrCode, Loader2, Check, X } from 'lucide-react'
 import type { SocialSnapshot, SocialPerson } from '../../../server/social/types'
 import { socialApi } from '../../services/social-api'
 import { Avatar } from '../../shared/components/Avatar'
@@ -120,6 +120,18 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
   const btnGhost = `${btnBase} border border-black/[0.09] bg-white text-ink/70 hover:bg-sage-50 hover:text-ink`
   const btnDanger = `${btnBase} border border-red-200 bg-red-50 text-red-700 hover:bg-red-100`
 
+  const friendList = <>
+            <p className="mb-1 mt-4 text-xs font-medium text-ink/65">{data.friends.length}{' '}{t('người')}</p>
+            {data.friends.length === 0
+              ? <p className="mt-3 text-xs leading-relaxed text-ink/65">{t('Chia sẻ mã mời để bắt đầu vòng kết nối.')}</p>
+              : data.friends.map(p => (
+                  <PersonRow key={p.id} person={p} action={
+                    <button className={btnGhost} onClick={() => onProfile(p.id)}>{t('Xem hồ sơ →')}</button>
+                  } />
+                ))
+            }
+  </>
+
   return (
     <div className="flex flex-col gap-4">
       {koc && <p className="rounded-2xl border border-black/[0.07] bg-sage-50 px-4 py-3 text-xs text-ink/70">{t('Tài khoản KOL/KOC không kết bạn hay tạo nhóm.')}</p>}
@@ -131,10 +143,8 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
         <>
           {/* KOL/KOC không kết bạn nên không có ai để tìm (trừ bạn cũ còn giữ). */}
           {(!koc || data.friends.length > 0) && <Card>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-ink">
-              <Search size={15} className="text-ink/50" />{' '}{t('Tìm bạn bè')}</h2>
-            <form className="flex gap-2" onSubmit={e => { e.preventDefault(); submitSearch() }}>
-              <div className="relative min-w-0 flex-1">
+            <form onSubmit={e => { e.preventDefault(); submitSearch() }}>
+              <div className="relative min-w-0">
                 <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink/50" />
                 <input
                   aria-label={t('Tìm trong bạn bè theo tên hoặc username')}
@@ -143,7 +153,7 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
                   maxLength={50}
                   autoComplete="off"
                   onChange={e => setQuery(e.target.value)}
-                  className="w-full rounded-xl border border-black/[0.09] bg-white py-2 pl-9 pr-9 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/65"
+                  className="w-full rounded-xl border border-black/[0.09] bg-white py-2.5 pl-9 pr-9 text-sm text-ink outline-none focus:ring-2 focus:ring-sage-400 placeholder:text-ink/65"
                 />
                 {query && (
                   <button
@@ -156,10 +166,8 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
                   </button>
                 )}
               </div>
-              <button type="submit" disabled={searching} className={btnPrimary}>
-                {searching ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}{t('Tìm')}</button>
             </form>
-            <div className="mt-3" aria-live="polite" aria-busy={searching}>
+            <div className={searching || searched || results.length > 0 ? 'my-3' : undefined} aria-live="polite" aria-busy={searching}>
               {searching && results.length === 0 && (
                 <div className="flex items-center justify-center gap-2 rounded-xl bg-sage-50 px-4 py-5 text-xs text-ink/65">
                   <Loader2 size={14} className="animate-spin" />{' '}{t('Đang tìm trong bạn bè…')}</div>
@@ -180,21 +188,9 @@ export function FriendsPanel({ data, tab, act, onProfile, koc = false }: { data:
                 </>
               )}
             </div>
+            {friendList}
           </Card>}
-
-          <Card>
-            <h2 className="mb-1 flex items-center gap-2 text-sm font-bold text-ink">
-              <Users size={15} className="text-ink/50" />{' '}{t('Bạn bè')}<span className="ml-auto text-xs font-medium text-ink/65">{data.friends.length}{' '}{t('người')}</span>
-            </h2>
-            {data.friends.length === 0
-              ? <p className="mt-3 text-xs leading-relaxed text-ink/65">{t('Chia sẻ mã mời để bắt đầu vòng kết nối.')}</p>
-              : data.friends.map(p => (
-                  <PersonRow key={p.id} person={p} action={
-                    <button className={btnGhost} onClick={() => onProfile(p.id)}>{t('Xem hồ sơ →')}</button>
-                  } />
-                ))
-            }
-          </Card>
+          {koc && data.friends.length === 0 && <Card>{friendList}</Card>}
         </>
       )}
 
