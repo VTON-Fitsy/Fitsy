@@ -393,7 +393,7 @@ img { display: block; }
   position: fixed;
   left: 0;
   top: 0;
-  z-index: 40;
+  z-index: 46; /* trên nút "Bắt đầu" (45) để khung con không bị đè, dưới hộp thoại (50) */
 }
 
 .app-side-shape {
