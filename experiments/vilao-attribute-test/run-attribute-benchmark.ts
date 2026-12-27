@@ -8,7 +8,7 @@
  *
  *   npx tsx experiments/vilao-attribute-test/run-attribute-benchmark.ts DATA_DIR OUT.json
  *   env: VILAO_API_KEY, VILAO_BASE_URL (mặc định https://api.vilao.ai/v1), MODEL (mặc định ktv/gpt-5.6-terra),
- *        PROVIDER=vilao|openrouter, OPENROUTER_API_KEY, CONCURRENCY (3),
+ *        PROVIDER=vilao|openrouter, OPENROUTER_API_KEY, CONCURRENCY (3), REASONING (none|minimal|low…),
  *        PRICE_IN_PER_M / PRICE_OUT_PER_M (đơn giá / 1M token, mặc định giá vilao: 200 / 1000 VND)
  * DATA_DIR có manifest.json + images/ (tạo bằng build_polyvore_sample.py). Không in khoá API.
  */
@@ -21,8 +21,8 @@ import { ALL_ATTRIBUTE_FIELDS, GARMENT_FITS, GARMENT_LAYERS, GARMENT_LENGTHS, GA
 import type { GarmentCategory } from '../../server/garments/garment.js'
 import type { ImageStorage } from '../../server/storage/image-storage.js'
 
-type ManifestItem = { outfit_id: string; item_id: string; image: string; polyvore_category: string; category: GarmentCategory; url_name: string; title: string; description: string }
-type CallLog = { batch: number; size: number; ms: number; status: number; jsonOk: boolean; promptTokens: number; completionTokens: number; reasoningTokens: number; raw?: string; error?: string }
+type ManifestItem = { outfit_id: string; item_id: string; image: string; polyvore_category: string; category: GarmentCategory; url_name: string; title: string; description: string; label_subtypes?: string[] }
+type CallLog = { batch: number; size: number; ms: number; status: number; jsonOk: boolean; promptTokens: number; completionTokens: number; reasoningTokens: number; billedUsd?: number; raw?: string; error?: string }
 
 const [dataDir, outFile] = process.argv.slice(2)
 if (!dataDir || !outFile) throw new Error('usage: run-attribute-benchmark.ts DATA_DIR OUT.json')
@@ -50,7 +50,8 @@ const loggingFetch = (batch: number): typeof fetch => async (url, init) => {
     log.ms = Math.round(performance.now() - started)
     log.status = res.status
     try {
-      const json = JSON.parse(text) as { choices?: Array<{ message?: { content?: string } }>; usage?: { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } } }
+      const json = JSON.parse(text) as { choices?: Array<{ message?: { content?: string } }>; usage?: { cost?: number; prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number } } }
+      log.billedUsd = json.usage?.cost
       log.promptTokens = json.usage?.prompt_tokens ?? 0
       log.completionTokens = json.usage?.completion_tokens ?? 0
       log.reasoningTokens = json.usage?.completion_tokens_details?.reasoning_tokens ?? 0
@@ -127,7 +128,7 @@ const labelsFor = (item: ManifestItem): Labels => {
   const materials = MATERIAL_KEYWORDS.filter(([, list]) => words(text, list)).map(([value]) => value)
   const patterns = PATTERN_KEYWORDS.filter(([, list]) => words(text, list)).map(([value]) => value)
   if (patterns.includes('print')) patterns.push('floral', 'graphic')
-  return { subTypes: [...new Set(subTypes)], colors, materials: [...new Set(materials.flatMap((m) => [m, ...(MATERIAL_ALSO_OK[m] ?? [])]))], patterns }
+  return { subTypes: item.label_subtypes ?? [...new Set(subTypes)], colors, materials: [...new Set(materials.flatMap((m) => [m, ...(MATERIAL_ALSO_OK[m] ?? [])]))], patterns }
 }
 
 // ---------- Kiểm tra JSON thô có theo đúng schema không (trước khi app làm sạch) ----------
@@ -171,7 +172,7 @@ const main = async () => {
     while (next < batches.length) {
       const b = next++
       currentBatch = b
-      const service = new GarmentExtractorService({} as ImageStorage, { openrouterApiKey: KEY, taggingModel: MODEL, taggingReasoning: '', fetchImpl: loggingFetch(b) })
+      const service = new GarmentExtractorService({} as ImageStorage, { openrouterApiKey: KEY, taggingModel: MODEL, taggingReasoning: process.env.REASONING ?? '', fetchImpl: loggingFetch(b) })
       try {
         const out = await service.analyzeGarments(batches[b].map((index) => inputs[index]))
         out.forEach((value, j) => { results[batches[b][j]] = value })
@@ -244,6 +245,7 @@ const main = async () => {
     latencyMsPerCall: { p50: pct(0.5), p90: pct(0.9), max: latencies.at(-1), mean: Math.round(latencies.reduce((a, b) => a + b, 0) / (latencies.length || 1)) },
     wallClockMs: wallMs, concurrency: CONCURRENCY,
     tokens: { prompt: promptTokens, completion: completionTokens, reasoning: calls.reduce((sum, call) => sum + call.reasoningTokens, 0) },
+    billedUsd: calls.some((call) => call.billedUsd !== undefined) ? calls.reduce((sum, call) => sum + (call.billedUsd ?? 0), 0) : undefined,
     cost: { total: +cost.toFixed(4), perItem: +(cost / manifest.length).toFixed(5), unit: `per 1M: in ${PRICE_IN}, out ${PRICE_OUT}` },
   }
   await writeFile(outFile, JSON.stringify({ summary, calls: calls.map(({ raw: _raw, ...rest }) => rest), rows }, null, 1))
