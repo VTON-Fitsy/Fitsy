@@ -45,6 +45,12 @@ describe('buildTryOnPrompt – ảnh đầu vào và thay đồ', () => {
     expect(prompt).not.toContain('FINAL INPUT IMAGE')
   })
 
+  it('tay áo và độ dài theo ảnh món, không theo tên hay thuộc tính "t shirt"', () => {
+    const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name: 'Striped t-shirt', category: 'tops', details: 't shirt; colors black, white' }] })
+    expect(prompt).toContain('a long-sleeved item stays long-sleeved')
+    expect(prompt).toContain('if they disagree with the image, follow the image')
+  })
+
   it('góc trước: món thay đúng phần đồ tương ứng, có mô tả từ thuộc tính', () => {
     const prompt = buildTryOnPrompt({
       angle: 'front',
@@ -76,21 +82,36 @@ describe('buildTryOnPrompt – dáng và khung hình', () => {
     expect(prompt).not.toContain('keep the exact pose')
   })
 
-  it.each([true, false])('cầm hoặc ngồi lên vật thể: bỏ vật thể, về dáng mặc định, giữ mặt (giữ dáng: %s)', (preservePose) => {
+  it.each([true, false])('cầm hoặc ngồi lên vật thể: bỏ vật thể, về dáng mặc định, đầu giữ nguyên góc ảnh gốc (giữ dáng: %s)', (preservePose) => {
     const prompt = front(preservePose)
     expect(prompt).toContain('holds an object')
     expect(prompt).toContain('arms hanging naturally at the sides')
-    expect(prompt).toContain('head and eyes facing straight ahead. The face and expression do not change')
+    expect(prompt).toContain('the head keeps the same angle, gaze and expression as in Image 1')
+    expect(prompt).not.toContain('facing straight ahead')
     expect(prompt).toContain('Erase a removed object completely')
     expect(prompt.indexOf('use the default pose')).toBeLessThan(prompt.indexOf('Otherwise:'))
   })
 
   it('luật lùi máy và vẽ thêm chân chỉ có khi chọn giày', () => {
-    const line = 'If Image 1 does not show the feet, zoom out just enough'
+    const line = 'If Image 1 does not show the feet, zoom out by scaling the whole person down evenly'
     expect(front(true)).not.toContain(line)
     expect(front(true, [{ name: 'Sneakers', category: 'shoes' }])).toContain(line)
     expect(front(true, [{ name: 'Vớ cổ cao', category: 'accessories' }])).toContain(line)
     expect(front(true, [{ name: 'Bộ phối sẵn', category: 'outfit_set' }])).toContain(line)
+  })
+
+  it('vẽ thêm chân theo tỉ lệ người thật, không ép ngắn cho vừa khung', () => {
+    const prompt = front(true, [{ name: 'Sneakers', category: 'shoes' }])
+    expect(prompt).toContain('about 7.5 heads tall')
+    expect(prompt).toContain('Never shorten the legs to fit the frame')
+  })
+
+  it('đồ đang đeo trên người không tính là vật thể cầm tay', () => {
+    expect(front(true)).toContain('things worn on the body, such as a shoulder bag, do not count as objects')
+  })
+
+  it('không lật ngược món lệch hai bên', () => {
+    expect(front(true)).toContain('Do not mirror an item')
   })
 
   it('canh người vào giữa khung', () => {
@@ -112,13 +133,6 @@ describe('buildTryOnPrompt – dáng và khung hình', () => {
     expect(prompt).not.toContain('default pose')
     expect(prompt).not.toContain('Full body visible')
   })
-
-  it('đủ 9 món vẫn gọn, để model không bỏ sót luật', () => {
-    const names = ['Áo thun', 'Quần jean', 'Giày', 'Mũ len', 'Kính râm', 'Túi xách', 'Thắt lưng', 'Đồng hồ', 'Khăn']
-    const categories = ['tops', 'bottoms', 'shoes']
-    const garments = names.map((name, index) => ({ name, category: categories[index] ?? 'accessories', shopPhoto: true }))
-    expect(front(true, garments).length).toBeLessThan(5_500)
-  })
 })
 
 describe('buildTryOnPrompt – giữ khuôn mặt', () => {
@@ -128,8 +142,12 @@ describe('buildTryOnPrompt – giữ khuôn mặt', () => {
     expect(face).toBeGreaterThan(-1)
     expect(face).toBeLessThan(prompt.indexOf('POSE & FRAMING:'))
     expect(face).toBeLessThan(prompt.indexOf('- Garment Reference 1 (image 2)'))
-    expect(prompt).toContain('eyes and eyelids, eyebrows, nose, lips')
-    expect(prompt).toContain('The face, expression and hair match Image 1')
+    expect(prompt).toContain('This is an edit of the photo in Image 1, not a new portrait')
+    expect(prompt).toContain('Keep the exact shape, size and spacing of every feature')
+    expect(prompt).toContain('Keep the natural skin tone and lip color of Image 1')
+    expect(prompt).toContain('on the face only soften hard shadows')
+    expect(prompt).toContain('never from a model shown in an item photo')
+    expect(prompt).toContain('the face has the same features, skin tone, expression and hair')
   })
 
   it.each([

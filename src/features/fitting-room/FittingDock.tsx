@@ -1,4 +1,4 @@
-import { Coins, LoaderCircle, Plus, TriangleAlert } from 'lucide-react'
+import { Coins, LoaderCircle, PanelLeftClose, PanelLeftOpen, Plus, TriangleAlert } from 'lucide-react'
 import { photoIssueMessage } from '../../shared/photo-issue'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
 import { personApi } from '../../services/person-api'
@@ -25,6 +25,9 @@ type FittingDockProps = {
   recommendation?: ReactNode
   showRecommendation?: boolean
   onShowRecommendation?: (show: boolean) => void
+  /** Thu khung lại để nhường chỗ cho ảnh: màn rộng còn một cột hẹp, màn hẹp còn một hàng. */
+  collapsed: boolean
+  onCollapsedChange: (collapsed: boolean) => void
 }
 
 export type FittingDockHandle = {
@@ -62,7 +65,7 @@ function DockPopover({ label, trigger, triggerClass, panelClass, children }: { l
 }
 
 export const FittingDock = forwardRef<FittingDockHandle, FittingDockProps>(function FittingDock(
-  { onGenerate, onClearResults, onReloadResults, isGenerating, creditStatus, onOpenPlans, onChooseGarments, recommendation, showRecommendation = false, onShowRecommendation },
+  { onGenerate, onClearResults, onReloadResults, isGenerating, creditStatus, onOpenPlans, onChooseGarments, recommendation, showRecommendation = false, onShowRecommendation, collapsed, onCollapsedChange },
   ref,
 ) {
   const [history, setHistory] = useState<PersonImageHistoryItem[]>([])
@@ -96,8 +99,11 @@ export const FittingDock = forwardRef<FittingDockHandle, FittingDockProps>(funct
   const canGenerate = Boolean(personImage && privacyConsent && selectedCount > 0 && hasCredits)
 
   useImperativeHandle(ref, () => ({
-    chooseImage: () => inputRef.current?.click(),
-  }), [])
+    chooseImage: () => {
+      onCollapsedChange(false)
+      inputRef.current?.click()
+    },
+  }), [onCollapsedChange])
 
   const refreshHistory = useCallback(async () => {
     try {
@@ -205,25 +211,52 @@ export const FittingDock = forwardRef<FittingDockHandle, FittingDockProps>(funct
   const personBusy = isProcessing || isDeleting
   const showRecommend = Boolean(recommendation) && showRecommendation
 
+  const collapseButton = (
+    <button
+      type="button"
+      onClick={() => onCollapsedChange(!collapsed)}
+      aria-expanded={!collapsed}
+      aria-controls="fitting-setup"
+      aria-label={collapsed ? t('Mở khung chọn đồ') : t('Thu khung chọn đồ')}
+      title={collapsed ? t('Mở khung chọn đồ') : t('Thu khung chọn đồ')}
+      className="grid size-12 shrink-0 place-items-center rounded-2xl text-ink/60 transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sage-500"
+    >
+      {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
+    </button>
+  )
+
   return (
     <section id="fitting-setup" aria-label={t('Chuẩn bị ảnh thử đồ')} className="flex scroll-mt-24 flex-col rounded-[28px] border border-black/[0.08] bg-panel shadow-[0_16px_40px_rgba(23,33,29,0.1)] dark:border-white/10 lg:h-full lg:min-h-0">
-      {recommendation && (
-        <div role="group" aria-label={t('Phòng thử')} className="grid shrink-0 grid-cols-2 border-b border-black/[0.08] dark:border-white/10">
+      {collapsed && (
+        <div className="flex items-center gap-3 px-3 py-2 lg:flex-col lg:px-0 lg:py-3">
+          {collapseButton}
+          {personImage && <img src={personImage.imageUrl} alt={t('Ảnh của bạn')} className="h-12 w-10 rounded-xl object-cover object-top" />}
+          <span className="text-xs font-semibold text-ink/65" title={t('Đồ đã chọn')}>
+            <span className="lg:sr-only">{t('Đồ đã chọn')}{' '}</span>{selectedCount}/{selectionLimit}
+          </span>
+        </div>
+      )}
+      {!collapsed && !recommendation && <div className="flex shrink-0 justify-end border-b border-black/[0.08] px-1 dark:border-white/10">{collapseButton}</div>}
+      {!collapsed && recommendation && (
+        <div className="flex shrink-0 border-b border-black/[0.08] pr-1 dark:border-white/10">
+        <div role="group" aria-label={t('Phòng thử')} className="grid min-w-0 flex-1 grid-cols-2">
           {([[false, t('Thử đồ')], [true, t('Gợi ý')]] as const).map(([value, label]) => (
             <button
               key={label}
               type="button"
               aria-pressed={showRecommend === value}
               onClick={() => onShowRecommendation?.(value)}
-              className={'relative min-h-[48px] text-sm font-bold transition first:rounded-tl-[28px] last:rounded-tr-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sage-500 ' + (showRecommend === value ? 'text-ink after:absolute after:inset-x-6 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink' : 'text-ink/60 hover:text-ink')}
+              className={'relative min-h-[48px] text-sm font-bold transition first:rounded-tl-[28px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sage-500 ' + (showRecommend === value ? 'text-ink after:absolute after:inset-x-6 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink' : 'text-ink/60 hover:text-ink')}
             >{label}</button>
           ))}
         </div>
+        {collapseButton}
+        </div>
       )}
-      {showRecommend && recommendation}
+      {!collapsed && showRecommend && recommendation}
       <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(event) => void uploadPersonImage(event)} />
 
-      {(error || notice || photoIssue || !hasCredits) && (
+      {!collapsed && (error || notice || photoIssue || !hasCredits) && (
         <div className="shrink-0 space-y-1.5 px-4 pt-3 text-xs leading-5">
           {error && <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-red-700">{error}</p>}
           {photoIssue && (
@@ -242,7 +275,7 @@ export const FittingDock = forwardRef<FittingDockHandle, FittingDockProps>(funct
         </div>
       )}
 
-      {!showRecommend && (
+      {!collapsed && !showRecommend && (
       <>
       <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.08] px-4 py-3 dark:border-white/10">
         <button

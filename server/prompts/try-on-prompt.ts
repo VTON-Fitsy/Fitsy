@@ -274,8 +274,11 @@ type ItemTraits = ReturnType<typeof itemTraits>
 function buildFaceSection(traits: ItemTraits): string {
   return lines(
     'FACE & IDENTITY (most important):',
-    '- Copy the face from Image 1 exactly, so it is recognizably the same person and not a look-alike: face shape, jaw, eyes and eyelids, eyebrows, nose, lips, ears, skin tone and marks, age and expression.',
+    '- This is an edit of the photo in Image 1, not a new portrait: carry the head over as it is and change only the clothes, the body where needed, and the background. The result must be the same person, not a look-alike.',
+    '- Keep the exact shape, size and spacing of every feature: face outline and jaw, eyes and eyelids and how open they are, eyebrows, nose length and width, lip shape and mouth width, ears, marks, age and expression.',
+    '- Keep the natural skin tone and lip color of Image 1: not paler, pinker, redder, sharper or with added makeup.',
     '- Keep the same hair color, length, texture, parting and fringe, and the same body shape and proportions. Do not beautify, slim or smooth the person.',
+    '- Take the face only from Image 1, never from a model shown in an item photo.',
     traits.accessory && '- Items worn on the head or neck may cover part of the face or hair; everything they do not cover stays identical to Image 1.',
     // Ảnh mũ thường chụp chính diện, không có đầu: model hay xoay đầu và vẽ lại mặt cho khớp với mũ.
     traits.headwear && `- Headwear: rotate, tilt and scale it to fit the person's head, sitting above the eyebrows; never turn or reshape the head to match the reference. A chin strap passes under the chin without hiding the jaw, and attached goggles or a visor stay up on the headwear.`,
@@ -283,7 +286,8 @@ function buildFaceSection(traits: ItemTraits): string {
 }
 
 /**
- * Có vật thể trong ảnh gốc thì luôn về dáng mặc định, kể cả khi bật giữ dáng.
+ * Có vật thể trong ảnh gốc thì luôn về dáng mặc định, kể cả khi bật giữ dáng. Đầu vẫn giữ góc của ảnh gốc:
+ * bắt nhìn thẳng thì model phải bịa phần mặt không thấy và vẽ ra người khác.
  * Giữ dáng thì giữ cả cỡ người và chỗ cắt của ảnh gốc: bắt "toàn thân" với ảnh chỉ chụp tới đùi buộc
  * model vẽ lại cả người, làm đầu to, chân ngắn.
  */
@@ -297,13 +301,15 @@ function buildPoseSection(angle: TryOnAngle, preservePose: boolean, traits: Item
   return lines(
     'POSE & FRAMING:',
     `- View: ${front && preservePose ? 'the same camera angle as Image 1' : angleDescriptions[angle]}.`,
-    `- If the person in Image 1 holds an object (bag, phone, flowers, sword, umbrella...) or sits, leans or rides on one (chair, stairs, motorbike...): use the default pose, standing upright with feet flat on the ground, arms hanging naturally at the sides, hands relaxed, ${front ? 'head and eyes facing straight ahead. The face and expression do not change' : 'seen directly from behind'}.`,
-    `- Otherwise: ${otherwise}. Background scenery does not count as an object.`,
+    `- If the person in Image 1 holds an object (bag, phone, flowers, sword, umbrella...) or sits, leans or rides on one (chair, stairs, motorbike...): use the default pose, standing upright with feet flat on the ground, arms hanging naturally at the sides, hands relaxed, ${front ? 'body facing the camera. Only the body changes: the head keeps the same angle, gaze and expression as in Image 1, even if it looks down or to the side' : 'seen directly from behind'}.`,
+    `- Otherwise: ${otherwise}. Background scenery and things worn on the body, such as a shoulder bag, do not count as objects.`,
     '- Erase a removed object completely, including any part between the legs or visible through an open coat, and redraw what was behind it.',
     preservePose
       ? `- Keep the person the same size and cut off at the same body height as in Image 1; do not zoom out to show more${front && traits.footwear ? ', except for footwear (next line)' : ''}.`
       : '- Full body visible from head to feet.',
-    preservePose && front && traits.footwear && '- If Image 1 does not show the feet, zoom out just enough to show them. Continue the legs naturally in the same stance, balanced under the hips, about half of the body height.',
+    preservePose && front && traits.footwear && '- If Image 1 does not show the feet, zoom out by scaling the whole person down evenly until the feet fit with a small margin below. Continue the legs in the same stance, balanced under the hips.',
+    // Thiếu câu này model ép ngắn chân cho vừa khung thay vì thu nhỏ cả người.
+    front && '- When legs or body must be drawn anew, use natural proportions: an adult is about 7.5 heads tall, and hip to sole is at least half of the height. Never shorten the legs to fit the frame.',
     '- Center the person horizontally, even if Image 1 places them to one side.',
   )
 }
@@ -331,10 +337,11 @@ function buildItemsSection(garments: GarmentPromptInfo[], angle: TryOnAngle, tra
       g.shopPhoto && '  Source: shop product photo',
       `  Placement hint: ${getPlacementHint(g.name, g.category)}`,
     )),
-    '- The reference image decides how an item looks: shape, color, pattern, logo, material, length and closures. The name and details only help identify it, and the placement hint only says where it is worn.',
+    '- The reference image decides how an item looks: shape, color, pattern, logo, material, closures, and sleeve and hem length (a long-sleeved item stays long-sleeved). The name and details only help identify it; if they disagree with the image, follow the image. The placement hint only says where it is worn.',
     '- Show each item once and unchanged. Do not merge items, turn one type into another, or invent logos, text or decoration.',
     traits.accessory && '- Accessories are worn in their natural place, never held in a hand or floating; only a bag may be carried in a hand.',
     traits.shopPhoto && `- From a shop product photo take only the named item; never copy the model's face, hair, body or pose, other items, text or background.`,
+    angle === 'front' && '- Do not mirror an item: details on the left or right of the reference stay on that side.',
     angle === 'back' && '- Back details: copy them if a reference shows them; otherwise keep the back plain and plausible.',
   )
 }
@@ -350,7 +357,7 @@ function buildOutfitSection(traits: ItemTraits): string {
 }
 
 const SCENE = `SCENE:
-- Plain light-gray studio background with nothing from the original surroundings. Even, soft studio lighting; relight the person to match.`
+- Plain light-gray studio background with nothing from the original surroundings. Even, soft studio lighting on the body and clothes to match; on the face only soften hard shadows, without changing its colors or features.`
 
 export function buildTryOnPrompt({
   angle,
@@ -391,7 +398,7 @@ Return exactly one image and no text.`
     items,
     buildOutfitSection(traits),
     SCENE,
-    ending(angle === 'front' ? 'The face, expression and hair match Image 1.' : 'Same person as Image 1, seen from behind.'),
+    ending(angle === 'front' ? 'Compared side by side with Image 1, the face has the same features, skin tone, expression and hair.' : 'Same person as Image 1, seen from behind.'),
   ].join('\n\n')
 }
 
