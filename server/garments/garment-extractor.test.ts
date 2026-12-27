@@ -651,6 +651,13 @@ describe('buildFlatlayPrompt', () => {
     expect(prompt).not.toContain('Áo thun')
   })
 
+  it('không ép món cố ý lệch hai bên thành đối xứng', async () => {
+    const { buildFlatlayPrompt } = await import('./garment-extractor.js')
+    const prompt = buildFlatlayPrompt({ category: 'outerwear', name: 'Two-tone blazer', description: 'blazer with a light blue left half and a yellow right half' })
+    expect(prompt).toContain('keep any asymmetric design as it is')
+    expect(prompt).not.toMatch(/\bsymmetrical\b/)
+  })
+
   it('đồ theo đôi vẽ đủ một đôi; không ảnh tham chiếu thì không nhắc tới ảnh tham chiếu', async () => {
     const { buildFlatlayPrompt } = await import('./garment-extractor.js')
     const prompt = buildFlatlayPrompt({ category: 'shoes', name: 'Giày trắng', description: 'white leather sneakers' }, true)
