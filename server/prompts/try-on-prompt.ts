@@ -232,255 +232,167 @@ export function describeGarmentAttributes(attributes: GarmentAttributes | null |
   return parts.length ? parts.join('; ') : undefined
 }
 
+const lines = (...parts: Array<string | false | undefined>): string => parts.filter(Boolean).join('\n')
+
 /** Danh sách ảnh đầu vào theo đúng thứ tự provider gửi, để model biết ảnh nào là gì. */
-function buildImageMap(angle: TryOnAngle, garmentCount: number, hasReferenceImage: boolean, hasOriginalPersonImage: boolean): string {
-  const itemsLine = garmentCount === 1
+function buildImageMap(garmentCount: number, backWithFront: boolean, hasReferenceImage: boolean, hasOriginalPersonImage: boolean): string {
+  const items = garmentCount === 1
     ? '- Image 2: Garment Reference 1.'
-    : `- Images 2 to ${garmentCount + 1}: Garment References 1 to ${garmentCount}, in the order listed under ITEM REFERENCES.`
-  if (angle === 'back' && hasReferenceImage) {
-    return `INPUT IMAGES (in order):
-- Image 1: the previously generated FRONT view of this same person already wearing the supplied items.
-${itemsLine}${hasOriginalPersonImage ? `\n- Image ${garmentCount + 2} (last): the original photo of the person. Use it only for identity (face, hair, skin tone, body); ignore its clothes, pose and background.` : ''}`
+    : `- Images 2 to ${garmentCount + 1}: Garment References 1 to ${garmentCount}, in the order listed under ITEMS.`
+  const last = `- Image ${garmentCount + 2} (last):`
+  if (backWithFront) {
+    return lines(
+      'INPUT IMAGES (in order):',
+      '- Image 1: the previously generated FRONT view of this person already wearing the items.',
+      items,
+      hasOriginalPersonImage && `${last} the original photo of the person, for identity only; ignore its clothes, pose and background.`,
+    )
   }
-  return `INPUT IMAGES (in order):
-- Image 1: the person (IMAGE 1).
-${itemsLine}${hasReferenceImage ? `\n- Image ${garmentCount + 2} (last): a previously generated front view, for continuity only.` : ''}`
+  return lines(
+    'INPUT IMAGES (in order):',
+    '- Image 1: the person.',
+    items,
+    hasReferenceImage && `${last} a previously generated front view, for continuity of pose, fit and lighting only.`,
+  )
 }
 
-/** Món được chọn thay đúng phần đồ tương ứng của người trong ảnh, không để sót đồ cũ. */
-const OUTFIT_REPLACEMENT_RULE = `OUTFIT REPLACEMENT:
-- Each supplied item replaces what the person in IMAGE 1 wears in the same place: a supplied top replaces their top (and any jacket over it, unless outerwear is also supplied); supplied outerwear goes over the top; supplied bottoms replace their pants, shorts or skirt; a supplied one-piece replaces their top, jacket and bottoms; supplied footwear replaces their footwear; a supplied hat, bag, belt, scarf, glasses, jewelry or hair accessory replaces the one in that place (a supplied hair clip or hair bow replaces the person's own hair clip, bow or headband).
-- Small worn accessories (hair clips, hair bows, barrettes, brooches, pins, earrings, rings) are always worn on the body in their natural place (hair, ears, chest, fingers), never held in a hand or floating.
-- Nothing of a replaced item stays visible: no old collar, sleeve, cuff, hem, waistband, print or shoe peeking out at the edges.
-- Body areas that no supplied item covers keep the person's own clothing and footwear from IMAGE 1, unchanged, so the person is always fully dressed (for example their own pants when only a top is supplied).
-- Remove the person's own bags, hats and anything held in the hands; the result shows only the supplied items plus the kept basic clothing. A hand that held something stays exactly where it was, in the same gesture, now relaxed and empty (or holding a supplied bag); never move the arm because an object was removed, and never put any other supplied item into that hand.
-- Each item fits this person's body naturally at its own length: a cropped top ends above the waist, a long coat reaches the knees or below, trousers reach the ankles.`
+const CLOTHING_CATEGORIES = new Set(['tops', 'outerwear', 'onepiece', 'bottoms', 'shoes'])
+
+/** Chỉ gửi luật của loại món đang có: prompt càng dài và lặp thì model càng dễ bỏ sót luật. */
+function itemTraits(garments: GarmentPromptInfo[]) {
+  return {
+    footwear: garments.some((g) => g.category === 'outfit_set' || getPlacementHint(g.name, g.category).startsWith('both feet')),
+    accessory: garments.some((g) => !CLOTHING_CATEGORIES.has(g.category)),
+    headwear: garments.some(isHeadwear),
+    shopPhoto: garments.some((g) => g.shopPhoto),
+  }
+}
+
+type ItemTraits = ReturnType<typeof itemTraits>
+
+/** Đặt ngay sau danh sách ảnh: nằm giữa prompt dài thì model hay bỏ qua và vẽ ra khuôn mặt na ná. */
+function buildFaceSection(traits: ItemTraits): string {
+  return lines(
+    'FACE & IDENTITY (most important):',
+    '- Copy the face from Image 1 exactly, so it is recognizably the same person and not a look-alike: face shape, jaw, eyes and eyelids, eyebrows, nose, lips, ears, skin tone and marks, age and expression.',
+    '- Keep the same hair color, length, texture, parting and fringe, and the same body shape and proportions. Do not beautify, slim or smooth the person.',
+    traits.accessory && '- Items worn on the head or neck may cover part of the face or hair; everything they do not cover stays identical to Image 1.',
+    // Ảnh mũ thường chụp chính diện, không có đầu: model hay xoay đầu và vẽ lại mặt cho khớp với mũ.
+    traits.headwear && `- Headwear: rotate, tilt and scale it to fit the person's head, sitting above the eyebrows; never turn or reshape the head to match the reference. A chin strap passes under the chin without hiding the jaw, and attached goggles or a visor stay up on the headwear.`,
+  )
+}
 
 /**
- * Chỉ khi người trong ảnh gốc ngồi/tựa/cưỡi lên đồ vật (ghế, xe máy, bậc thang...) mới bỏ dáng đó và đứng
- * mặc định. Đồ cầm tay (túi, điện thoại) và cảnh nền (cây, tường, cửa) không tính: trước đây quy tắc ghi
- * "posed with any object" nên ảnh cầm túi đứng cạnh chậu cây cũng bị đổi sang dáng đứng thẳng buông tay.
+ * Có vật thể trong ảnh gốc thì luôn về dáng mặc định, kể cả khi bật giữ dáng.
+ * Giữ dáng thì giữ cả cỡ người và chỗ cắt của ảnh gốc: bắt "toàn thân" với ảnh chỉ chụp tới đùi buộc
+ * model vẽ lại cả người, làm đầu to, chân ngắn.
  */
-const NON_APPAREL_OBJECT_RULE = `SUPPORTING OBJECTS:
-- Only if the person in IMAGE 1 is sitting on, leaning on, riding, or standing on a raised object (a chair, stool, sofa, bench, stairs, railing, table, motorbike, bicycle, car, or similar), remove that object and use the DEFAULT POSE instead of the pose that depends on it: standing upright, relaxed, facing the camera, feet on the ground, arms naturally at the sides.
-- This does NOT apply to things held in the hands (bag, phone, cup, flowers, sword, cane, umbrella), even when the object's tip rests on the ground, or to scenery behind or beside the person (plants, walls, doors, windows): remove them, but keep the person's own pose exactly.
-- Remove a held object COMPLETELY, from the part in the hand to its far end, including every part in front of the body, between the legs, or showing through an open coat. Redraw the clothing, legs or background that was behind it. Never leave a fragment such as a handle, blade, shaft or strap.
-- Never draw the chair, vehicle, or any such prop in the result.`
-
-/** Ảnh mũ thường chụp chính diện, không có đầu: model hay xoay đầu và vẽ lại mặt cho khớp với mũ. */
-const HEADWEAR_RULE = `HEADWEAR (THE FACE MUST NOT CHANGE):
-- Keep the head and face exactly as in IMAGE 1, then put the supplied headwear on top. The headwear is the only thing that changes on the head.
-- The reference shows the headwear empty and from its own angle. Rotate, tilt and scale the HEADWEAR to follow the head in IMAGE 1; never turn, level, enlarge or reshape the head to follow the reference.
-- It sits on the skull above the eyebrows. Eyebrows, eyes, nose, cheeks, mouth and jaw stay fully visible and identical to IMAGE 1, unless the item itself is built to cover them (a full-face helmet or balaclava).
-- Hair under it is simply hidden; hair visible below its edge keeps the same color, length and fringe.
-- A chin strap runs along the cheeks and under the chin without hiding or narrowing the jaw. Goggles or a visor attached to the headwear stay where the reference shows them, not over the eyes.
-- Keep the face as evenly lit as in IMAGE 1; the headwear casts at most a soft shadow on the forehead.`
-
-function buildGarmentDetails(garments?: GarmentPromptInfo[]): string {
-  if (!garments || garments.length === 0) {
-    return ''
-  }
-
-  return `ITEM REFERENCES:
-${garments
-  .map(
-    (g, idx) =>
-      `- Garment Reference ${idx + 1} (image ${idx + 2})
-  Name: "${g.name}"${g.details ? `\n  Details: ${g.details}` : ''}${g.shopPhoto ? '\n  Source: shop product photo' : ''}
-  Placement hint: ${getPlacementHint(g.name, g.category)}`,
+function buildPoseSection(angle: TryOnAngle, preservePose: boolean, traits: ItemTraits): string {
+  const front = angle === 'front'
+  const otherwise = !preservePose
+    ? `a natural, stylish fashion pose${front ? '' : ' seen from behind'}`
+    : front
+      ? 'keep the exact pose of Image 1, including head tilt, gaze, legs, arms and fingers'
+      : 'keep the pose of Image 1, seen from behind and not mirrored'
+  return lines(
+    'POSE & FRAMING:',
+    `- View: ${front && preservePose ? 'the same camera angle as Image 1' : angleDescriptions[angle]}.`,
+    `- If the person in Image 1 holds an object (bag, phone, flowers, sword, umbrella...) or sits, leans or rides on one (chair, stairs, motorbike...): use the default pose, standing upright with feet flat on the ground, arms hanging naturally at the sides, hands relaxed, ${front ? 'head and eyes facing straight ahead. The face and expression do not change' : 'seen directly from behind'}.`,
+    `- Otherwise: ${otherwise}. Background scenery does not count as an object.`,
+    '- Erase a removed object completely, including any part between the legs or visible through an open coat, and redraw what was behind it.',
+    preservePose
+      ? `- Keep the person the same size and cut off at the same body height as in Image 1; do not zoom out to show more${front && traits.footwear ? ', except for footwear (next line)' : ''}.`
+      : '- Full body visible from head to feet.',
+    preservePose && front && traits.footwear && '- If Image 1 does not show the feet, zoom out just enough to show them. Continue the legs naturally in the same stance, balanced under the hips, about half of the body height.',
+    '- Center the person horizontally, even if Image 1 places them to one side.',
   )
-  .join('\n')}
-
-HOW TO INTERPRET EACH ITEM:
-- The REFERENCE IMAGE is the visual source of truth for the item's appearance.
-- The ITEM NAME and DETAILS are semantic hints for understanding what the item is; when they disagree with the image, the image wins.
-- The PLACEMENT HINT only indicates where the item belongs on the body. It must NOT redefine the item type or override visible details.
-- If a broad internal category conflicts with the reference image or item name, follow the reference image + item name.
-- If the item name and image differ slightly, preserve the actual visible design from the image rather than redesigning it to fit the wording.
-- Keep every supplied item separate, recognizable, and physically plausible.
-- Do not merge, duplicate, replace, or invent items.
-- Footwear and socks are always worn as one matching pair: one on the left foot and one on the right foot, mirrored versions of the same design. Never show a single shoe or a bare foot because the reference shows only one shoe.${
-  garments.some((g) => g.shopPhoto)
-    ? '\n- A "shop product photo" may also show a model, a background, text overlays, or a collage of color variants. Take only the named item from it; never copy the model\'s face, hair, body, pose, or any other item, text, or background from that photo.'
-    : ''
-}`
 }
+
+function buildRearPoseSection(preservePose: boolean): string {
+  return lines(
+    'POSE & FRAMING:',
+    '- True rear view: turn the person 180 degrees, facing away from the camera. Do not mirror; left and right stay on the correct side of the body.',
+    preservePose
+      ? '- Same stance, hips, shoulders, head tilt and arm positions as Image 1. Hands or a bag in front of the body may be hidden; do not move them to the back.'
+      : '- A natural fashion pose seen from behind.',
+    preservePose
+      ? '- Same camera distance, framing and crop as Image 1, the person centered horizontally.'
+      : '- Full body visible from head to feet, the person centered horizontally.',
+    '- Same hair, skin tone, body shape and proportions as Image 1.',
+  )
+}
+
+function buildItemsSection(garments: GarmentPromptInfo[], angle: TryOnAngle, traits: ItemTraits): string {
+  return lines(
+    'ITEMS:',
+    ...garments.map((g, index) => lines(
+      `- Garment Reference ${index + 1} (image ${index + 2}): "${g.name}"`,
+      g.details && `  Details: ${g.details}`,
+      g.shopPhoto && '  Source: shop product photo',
+      `  Placement hint: ${getPlacementHint(g.name, g.category)}`,
+    )),
+    '- The reference image decides how an item looks: shape, color, pattern, logo, material, length and closures. The name and details only help identify it, and the placement hint only says where it is worn.',
+    '- Show each item once and unchanged. Do not merge items, turn one type into another, or invent logos, text or decoration.',
+    traits.accessory && '- Accessories are worn in their natural place, never held in a hand or floating; only a bag may be carried in a hand.',
+    traits.shopPhoto && `- From a shop product photo take only the named item; never copy the model's face, hair, body or pose, other items, text or background.`,
+    angle === 'back' && '- Back details: copy them if a reference shows them; otherwise keep the back plain and plausible.',
+  )
+}
+
+function buildOutfitSection(traits: ItemTraits): string {
+  return lines(
+    'OUTFIT:',
+    '- Each item replaces what the person wears in the same place, with no trace of the old piece. A top also replaces their jacket unless outerwear is supplied; a one-piece replaces top, jacket and bottoms.',
+    traits.accessory && "- A hair accessory replaces the person's own hair clip, bow or headband.",
+    '- Where no item is supplied, keep their own clothing and footwear from Image 1. Remove their own bag and hat.',
+    '- Layer naturally, inner pieces under outer ones. Each item keeps its own length and its open or closed state from the reference.',
+  )
+}
+
+const SCENE = `SCENE:
+- Plain light-gray studio background with nothing from the original surroundings. Even, soft studio lighting; relight the person to match.`
 
 export function buildTryOnPrompt({
   angle,
   garmentCount,
   hasReferenceImage,
-  garments,
+  garments = [],
   preservePose = true,
   hasOriginalPersonImage = false,
 }: TryOnPromptInput): string {
-  const garmentDetails = buildGarmentDetails(garments)
-  const imageMap = buildImageMap(angle, garmentCount, hasReferenceImage, hasOriginalPersonImage)
   const backWithFront = angle === 'back' && hasReferenceImage
+  const traits = itemTraits(garments)
+  const imageMap = buildImageMap(garmentCount, backWithFront, hasReferenceImage, hasOriginalPersonImage)
+  const items = buildItemsSection(garments, angle, traits)
+  const ending = (match: string) => `FINAL CHECK:
+- ${match}
+- Correct anatomy, no duplicated or floating items, no leftover piece of a removed object.
 
-  const sourcePriority = `${imageMap}
+Return exactly one image and no text.`
 
-SOURCE PRIORITY:
-1. ${backWithFront
-    ? `IMAGE 1 = PERSON, OUTFIT AND POSE SOURCE OF TRUTH.
-   It is the generated front view: keep the same identity, hair, skin tone, body shape, height, proportions, and the same outfit and fit.${hasOriginalPersonImage ? ' The last image (original photo) only confirms identity.' : ''}`
-    : `IMAGE 1 = PERSON SOURCE OF TRUTH.
-   Use it for identity, face, hair, skin tone, body shape, height, and body proportions.`}
-2. EACH GARMENT REFERENCE IMAGE = ITEM VISUAL SOURCE OF TRUTH.
-   Use it for shape, silhouette, color, material, texture, pattern, logos, straps, closures, sole, seams, and visible construction.
-3. EACH ITEM NAME = SEMANTIC HINT.
-   Use it to understand what the pictured object is, especially when its shape is ambiguous.
-4. PLACEMENT HINT = LOCATION ONLY.
-   Use it only to determine where the item belongs anatomically. Never let it transform the item into another clothing/accessory type.
-5. ${
-    backWithFront
-      ? 'If the front view conflicts with a garment reference about an item\'s appearance, the garment reference wins.'
-      : hasReferenceImage
-        ? 'The LAST image is a previously generated front view. Use it only for continuity of pose, outfit fit and lighting. If it conflicts with a garment reference, the garment reference wins for item appearance.'
-        : 'There is no previously generated front-view image.'
-  }`
-
-  const layeringInstruction = `LAYERING & WEARING LOGIC:
-- Infer the intended wearing method from each reference image + item name.
-- Apply normal physical layering: inner garments underneath outer garments, bottoms on the lower body, footwear on the feet, and accessories in their natural anatomical position.
-- Keep separate items as separate physical objects.
-- Preserve visible closure/opening state when the reference clearly shows it.
-- Do not force an outer garment open or closed unless the reference or physical plausibility requires it.
-- Respect realistic occlusion: an outer layer may cover part of an inner layer naturally.`
-
-  if (angle === 'back' && hasReferenceImage) {
-    const rearPoseInstruction = preservePose
-      ? `POSE CONSISTENCY:
-- Use IMAGE 1 (the generated front view) as the pose-continuity reference.
-- Preserve the same body configuration: stance, leg positions, hip angle, shoulder angle, head tilt, and arm positions.
-- Rotate the viewpoint/person relationship by 180 degrees into a true rear view. Do NOT horizontally mirror the person.
-- Preserve left/right anatomical sides correctly.
-- If the hands or a held object are in front of the torso, they may become partially or fully occluded from the rear camera. Do not relocate them behind the head, neck, or back.`
-      : `POSE:
-- Generate a natural fashion pose seen directly from behind.
-- Keep the same person's identity, body proportions, and outfit.`
-
-    return `TASK:
-Generate exactly one photorealistic BACK VIEW of the same person wearing the supplied items.
-
-${sourcePriority}
-
-BACK-VIEW REQUIREMENTS:
-- Show a direct 180-degree rear view, facing away from the camera.
-- Keep the same person: identity, hair, skin tone, body shape, height, and proportions.
-- Keep exactly the same ${garmentCount} supplied item(s).
-- Do not add, remove, merge, duplicate, substitute, recolor, or redesign any item.
-- For rear details visible in an item reference, reproduce those details faithfully.
-- If a rear detail is not visible in any reference, infer only physically necessary construction. Do not invent new logos, text, graphics, pockets, straps, or decorative elements.
-- Preserve asymmetrical item placement on the correct anatomical side.
-- Keep hair and accessories in physically natural positions; do not move them merely to expose clothing.
-- Plain light-gray studio background, even studio lighting, realistic shadows, ${preservePose
-    ? 'with the same camera distance, framing and crop as IMAGE 1 (show exactly the body parts IMAGE 1 shows).'
-    : 'full body visible from head to feet.'}
-
-${rearPoseInstruction}
-
-${NON_APPAREL_OBJECT_RULE}
-
-${layeringInstruction}
-
-${garmentDetails}
-
-QUALITY / FAILURE AVOIDANCE:
-- No extra limbs, duplicated hands, duplicated items, floating accessories, or fused clothing layers.
-- No leftover piece of any object from the person's photo: nothing hanging in the air, standing on the ground, or crossing the clothing that is not a supplied item or the person's kept clothing.
-- No unintended text, logos, patterns, hats, bags, or accessories.
-- Do not convert sandals into shoes, shoes into sandals, a thigh garter into a waist belt, or one accessory type into another merely because of a broad category hint.
-- Keep anatomy, fit, occlusion, perspective, and item placement physically coherent.
-
-Return exactly one image and no explanatory text.`
+  if (backWithFront) {
+    return [
+      `TASK:\nGenerate exactly one photorealistic BACK VIEW of the person in Image 1 wearing the same ${garmentCount} supplied item(s), with the same outfit and fit.`,
+      imageMap,
+      buildRearPoseSection(preservePose),
+      items,
+      SCENE,
+      ending('Same person and same outfit as Image 1. If Image 1 and a garment reference differ, the reference wins.'),
+    ].join('\n\n')
   }
 
-  // Giữ dáng: giữ cả khung hình/góc máy của ảnh gốc. Bắt "toàn thân từ đầu tới chân" với ảnh chỉ chụp tới
-  // đùi buộc model lùi máy và vẽ lại cả người, làm lệch tỉ lệ (đầu to, chân ngắn) và mất dáng.
-  const poseInstruction = preservePose
-    ? angle === 'front'
-      ? `POSE & FRAMING (KEEP FROM IMAGE 1, ONLY THE CLOTHES AND BACKGROUND CHANGE):
-- Keep the exact pose from IMAGE 1: stance, weight shift, torso and shoulder angle, head turn and tilt, gaze direction, leg positions, and the position and gesture of each arm, hand and finger. Do not straighten the person into a generic front-facing standing pose.
-- Keep IMAGE 1's camera angle, camera distance, framing and crop: the person fills the same part of the frame and is cut off at the same place. Never zoom out or redraw the body to fit more of it in, except in the footwear case below.
-- FOOTWEAR EXCEPTION: if the supplied items include footwear (shoes, boots, sandals, socks, including footwear shown in a full-outfit reference) and IMAGE 1 does not show the feet, zoom out only as much as needed to show the whole body down to the feet with a small margin, so the footwear is visible. Keep the same camera angle and the same upper-body pose; draw the hidden legs as a natural continuation of the visible thighs in the same stance.
-- Keep the body's real proportions from IMAGE 1: head size relative to the body, shoulder width, torso length and leg length. When legs must be drawn, use natural adult proportions (about 7 to 7.5 head-heights tall, legs from hip to sole about half the body height). Do not enlarge the head or shorten the legs.`
-      : `POSE & FRAMING:
-- Preserve the same body configuration from IMAGE 1 while showing the person from behind.
-- Rotate the viewpoint/person relationship by 180 degrees; do not horizontally mirror the person.
-- Keep left/right anatomical sides correct.
-- Keep IMAGE 1's camera distance and framing; do not add body parts IMAGE 1 does not show.`
-    : `POSE:
-- Use a natural, stylish fashion pose that showcases the outfit while preserving the person's identity and body proportions.`
-
-  // Đặt ngay sau TASK: nằm giữa prompt dài thì model hay bỏ qua và vẽ ra khuôn mặt na ná.
-  const identityInstruction = angle === 'front'
-    ? `FACE & IDENTITY (HIGHEST PRIORITY, COPY FROM IMAGE 1):
-- The face in the result is the face in IMAGE 1, copied and not redrawn: someone who knows this person must recognize them at once. Never replace it with a similar-looking or more generic face.
-- Keep unchanged: face shape, jawline, chin, cheekbones, forehead; eye shape, size, spacing and eyelids; eyebrows; nose shape and width; lip shape and fullness; ears; skin tone, moles, facial hair and other marks; apparent age and expression.
-- Keep the same hair: color, length, texture, parting and fringe.${preservePose ? '\n- Keep the same head tilt, head turn and gaze direction as IMAGE 1, unless the DEFAULT POSE applies. Do not level a tilted head.' : ''}
-- Supplied headwear, glasses, scarves and jewelry are placed onto this same head. They may cover part of the hair or face, but every part they do not cover stays identical to IMAGE 1. Fit the item to the head; never reshape the face, change the hairstyle or turn the head to fit the item.
-- Take the face only from IMAGE 1, never from a person shown in a garment reference.
-- Keep body shape, height and proportions. Do not beautify, slim, smooth, enlarge, age or rejuvenate the person.`
-    : `IDENTITY & BODY:
-- Preserve the person's hair, skin tone, body shape, height, and proportions.
-- Do not beautify, reshape, slim, enlarge, age, or otherwise alter the person's identity or body.`
-
-  const rearSpecificInstruction =
-    angle === 'back'
-      ? `BACK-SPECIFIC RULES:
-- If an item reference shows the back of an item, use it as the authority for rear colors, logos, patterns, seams, pockets, straps, and cut.
-- If an unseen rear detail is necessary, infer conservatively and do not invent decorative details.`
-      : ''
-
-  const framing = preservePose
-    ? '- Keep the same framing and crop as IMAGE 1 (see POSE & FRAMING); extend the view toward the feet only in the footwear case.'
-    : '- Full body visible from head to feet.'
-
-  return `TASK:
-Virtual try-on. Using the person in IMAGE 1, generate exactly one photorealistic image of the SAME person wearing exactly the ${garmentCount} supplied item(s).
-
-${identityInstruction}
-${angle === 'front' && garments?.some(isHeadwear) ? `\n${HEADWEAR_RULE}\n` : ''}
-${poseInstruction}
-
-VIEW:
-- ${preservePose && angle === 'front' ? 'the same view and camera angle as IMAGE 1' : angleDescriptions[angle]}.
-
-${sourcePriority}
-
-ITEM FIDELITY:
-- Reproduce each supplied item from its own reference image.
-- Use the item name to understand its identity, not to redesign its visible appearance.
-- Preserve the visible shape, silhouette, color, material, texture, pattern, logo, cut, length, straps, closures, sole, seams, and recognizable construction.
-- Do not add, remove, merge, duplicate, substitute, recolor, or redesign any supplied item.
-- Do not invent text, logos, prints, straps, pockets, or accessories that are absent from the references.
-- A broad category/placement hint must never convert one item type into another.
-
-${OUTFIT_REPLACEMENT_RULE}
-
-${NON_APPAREL_OBJECT_RULE}
-
-${layeringInstruction}
-
-${garmentDetails}
-
-${rearSpecificInstruction}
-
-SCENE:
-- Plain light-gray studio background. Do not keep the original background or any object from IMAGE 1's surroundings.
-- Even studio lighting and realistic shadows.
-${framing}
-- Natural fit, realistic folds, correct occlusion, and coherent anatomy.
-
-QUALITY / FAILURE AVOIDANCE:
-- No extra limbs, duplicated hands, duplicated items, floating accessories, or fused clothing layers.
-- No leftover piece of any object from the person's photo: nothing hanging in the air, standing on the ground, or crossing the clothing that is not a supplied item or the person's kept clothing.
-- Keep every accessory attached to its natural anatomical location.
-- Keep left/right anatomical placement consistent.
-- Do not convert sandals into shoes, shoes into sandals, a thigh garter into a waist belt, or one accessory type into another because of a broad category hint.${angle === 'front' ? '\n- Final check: the face, expression and hair match IMAGE 1 (see FACE & IDENTITY).' : ''}
-
-Return exactly one image and no explanatory text.`
+  return [
+    `TASK:\nVirtual try-on. Generate exactly one photorealistic image of the same person from Image 1 wearing exactly the ${garmentCount} supplied item(s).`,
+    imageMap,
+    angle === 'front'
+      ? buildFaceSection(traits)
+      : 'IDENTITY:\n- Keep the same hair, skin tone, body shape and proportions as Image 1.',
+    buildPoseSection(angle, preservePose, traits),
+    items,
+    buildOutfitSection(traits),
+    SCENE,
+    ending(angle === 'front' ? 'The face, expression and hair match Image 1.' : 'Same person as Image 1, seen from behind.'),
+  ].join('\n\n')
 }
 
 export { angleDescriptions }
