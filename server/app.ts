@@ -282,7 +282,7 @@ export function createApp(
   })
   app.use('/api/auth', createAuthRouter(authService, secureCookies, runtimeConfig.authSessionDays, decorateUser, sharedRateLimits, deleteAccountData, googleOAuth, oauthStateStore))
   // Cờ tính năng: web/app đọc công khai để ẩn giao diện; admin bật/tắt không cần build lại.
-  app.use('/api/config', createFeatureConfigRouter(featureFlags))
+  app.use('/api/config', createFeatureConfigRouter(featureFlags, { livePreview: livePreview.enabled }))
   app.use('/api/admin/feature-flags', requireAuth, createFeatureFlagAdminRouter(featureFlags, admin))
 
   const getOwnImageKeys = (userId: string) => {
@@ -325,6 +325,15 @@ export function createApp(
     : (await getOwnImageKeys(user.id)).has(key)) || Boolean(await kocService?.canReadImage(user, key))
     // Admin/moderator duyệt báo cáo: xem được ảnh nội dung của người đang bị báo cáo, kể cả bài đã ẩn, bình chọn đã kết thúc.
     || ((user.role === 'admin' || user.role === 'moderator') && Boolean(await social?.isReportedImage?.(key)))
+  const rememberImageGrant = (userId: string, key: string) => {
+    if (imageGrantTtlMs <= 0) return
+    if (imageGrants.size >= 20_000) imageGrants.delete(imageGrants.keys().next().value as string)
+    imageGrants.set(`${userId}\n${key}`, Date.now() + imageGrantTtlMs)
+  }
+  app.use('/api', (request, response, next) => {
+    response.locals.grantOwnImages = (keys: string[]) => { for (const key of keys) rememberImageGrant(request.authUser.id, key) }
+    next()
+  })
   const canReadImage = async (user: Express.Request['authUser'], key: string): Promise<boolean> => {
     const cacheKey = `${user.id}\n${key}`
     const now = Date.now()
@@ -334,10 +343,7 @@ export function createApp(
       imageGrants.delete(cacheKey)
     }
     const allowed = await canReadImageUncached(user, key)
-    if (allowed && imageGrantTtlMs > 0) {
-      if (imageGrants.size >= 20_000) imageGrants.delete(imageGrants.keys().next().value as string)
-      imageGrants.set(cacheKey, now + imageGrantTtlMs)
-    }
+    if (allowed) rememberImageGrant(user.id, key)
     return allowed
   }
 

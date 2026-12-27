@@ -75,6 +75,7 @@ describe('feature routes', () => {
     const { base } = await start(person('user'))
     const body = await (await fetch(`${base}/api/config`)).json() as { features: Record<string, boolean> }
     expect(body.features).toMatchObject({ koc: false, try_on: true })
+    expect(body.features).not.toHaveProperty('vilao')
   })
 
   it('chỉ admin đổi được cờ; đổi thì ghi nhật ký và route bị chặn 503', async () => {
@@ -85,6 +86,8 @@ describe('feature routes', () => {
     const admin = await start(person('admin'), { recordAudit })
     expect((await admin.put('unknown', { enabled: false })).status).toBe(404)
     expect((await admin.put('try_on', { enabled: 'no' })).status).toBe(400)
+    // Máy chủ test chưa cấu hình AI thật nên không cho gạt nút Vilao.
+    expect((await admin.put('vilao', { enabled: true })).status).toBe(409)
     expect((await fetch(`${admin.base}/api/try`, { method: 'POST' })).status).toBe(200)
     expect((await admin.put('try_on', { enabled: false })).status).toBe(200)
     expect(recordAudit).toHaveBeenCalledWith(expect.objectContaining({ role: 'admin' }), 'feature_flag.changed', 'admin-1', { flag: 'try_on', from: 'try_on: true', to: 'try_on: false' })

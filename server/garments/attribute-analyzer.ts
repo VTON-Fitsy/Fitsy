@@ -53,7 +53,7 @@ export class GarmentAttributeAnalyzer {
     return (await this.rateLimits.consume(buildRateLimitKey('ai.tag.items', userId), DAY_MS)).count <= DAILY_ANALYSIS_ITEMS
   }
 
-  async analyzePending(userId: string, withinRecent?: number): Promise<AnalyzeResult> {
+  async analyzePending(userId: string, withinRecent?: number, paidPlan = false): Promise<AnalyzeResult> {
     // Chưa cho phép thì không gửi ảnh món đồ cho AI.
     if (this.isAllowed && !(await this.isAllowed(userId))) return { updated: [], remaining: 0 }
     const pending = await this.repository.listMissingAttributes(userId, ANALYSIS_BATCH + 1, withinRecent)
@@ -116,7 +116,7 @@ export class GarmentAttributeAnalyzer {
       const unique = toModel.filter((item) => !item.duplicate)
       let results: Awaited<ReturnType<GarmentExtractorService['analyzeGarments']>>
       try {
-        results = await this.extractor().analyzeGarments(unique.map((item) => item.input))
+        results = await this.extractor().analyzeGarments(unique.map((item) => item.input), paidPlan)
       } catch (error) {
         // Hết hạn mức OpenRouter: dừng cả lượt, các món sau cũng sẽ lỗi.
         if (error instanceof ImageProviderError) throw error
@@ -144,7 +144,7 @@ export class GarmentAttributeAnalyzer {
    * Chạy nền cho tới khi hết món chờ; mỗi người dùng chỉ một lần chạy cùng lúc (tránh chấm trùng,
    * tốn tiền hai lần). Promise trả về xong khi lượt đầu xong, để gợi ý lần này đã có thuộc tính mới.
    */
-  schedule(userId: string, withinRecent?: number): Promise<void> {
+  schedule(userId: string, withinRecent?: number, paidPlan = false): Promise<void> {
     const existing = this.running.get(userId)
     if (existing) return existing
     let firstDone!: () => void
@@ -153,7 +153,7 @@ export class GarmentAttributeAnalyzer {
     void (async () => {
       try {
         for (let round = 0; round < MAX_BACKGROUND_ROUNDS; round++) {
-          const { remaining } = await this.analyzePending(userId, withinRecent)
+          const { remaining } = await this.analyzePending(userId, withinRecent, paidPlan)
           firstDone()
           if (remaining === 0) break
         }

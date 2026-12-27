@@ -1,4 +1,4 @@
-import { featureEnabled } from './lib/features'
+import { featureEnabled, livePreviewConfigured } from './lib/features'
 import { applyDarkMode, initialDarkMode, saveDarkMode } from './lib/theme'
 import { Camera, LoaderCircle } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
@@ -16,7 +16,7 @@ import { authApi } from './services/auth-api'
 import { setCurrentAccount } from './services/current-account'
 import { syncMailLanguage } from './services/mail-language'
 import { prefetchWhenIdle } from './lib/idle-prefetch'
-import { readStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
+import { readStoredValue, removeStoredValue, storageKeys, writeStoredValue } from './services/local-storage-keys'
 import { CurtainPlaceholder } from './features/landing/CurtainPlaceholder'
 import { clearPendingLook, readPendingLook } from './features/landing/pending-look'
 import { garmentApi } from './services/garment-api'
@@ -130,7 +130,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const [isLivePreviewOpen, setIsLivePreviewOpen] = useState(false)
   const [isRecommendationOpen, setIsRecommendationOpen] = useState(false)
   // Hidden until the server confirms the feature is configured (DECART_API_KEY).
-  const [livePreviewEnabled, setLivePreviewEnabled] = useState(false)
+  const [livePreviewEnabled, setLivePreviewEnabled] = useState(() => livePreviewConfigured() === true)
   const entitlements = plan.snapshot?.current.entitlements ?? FREE_ENTITLEMENTS
   // KOC chưa có bảng việc riêng.
   const guidedFirstRun = isFirstRun && user.role !== 'koc' && garments.length === 0
@@ -187,7 +187,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }, [user.id])
 
   // Mở Tủ đồ / Phòng thử thì tải lại gói: gói có thể vừa đổi ở trang khác (admin, nâng cấp) trong cùng tab.
-  const reloadPlan = plan.reload
+  const reloadPlan = plan.reloadIfStale
   // Lúc mở trang usePlanStatus đã tải gói; chỉ tải lại khi chuyển sang Tủ đồ / Phòng thử sau đó.
   const planMounted = useRef(false)
   useEffect(() => {
@@ -221,7 +221,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }, [user.id])
 
   useEffect(() => {
-    if (!featureEnabled('live_preview')) return
+    // /api/config đã cho biết thì thôi; chỉ hỏi riêng khi lượt tải cấu hình bị lỗi hoặc quá thời gian (máy chủ vừa ngủ dậy).
+    if (!featureEnabled('live_preview') || livePreviewConfigured() !== null) return
     let current = true
     livePreviewApi.status()
       .then((status) => { if (current) setLivePreviewEnabled(status.enabled) })
@@ -705,6 +706,11 @@ function AccountApp() {
 
   useEffect(() => {
     void purgeExpiredDrafts()
+    // Tải code Phòng thử song song với lúc chờ kiểm tra phiên.
+    if (window.location.pathname === '/' && readStoredValue(storageKeys.signedInBefore) === '1') {
+      void import('./features/fitting-room/ResultStage').catch(() => undefined)
+      void import('./features/fitting-room/FittingDock').catch(() => undefined)
+    }
     authApi.me()
       .then((account) => {
         // Hết phiên hoặc vừa xoá tài khoản: không để ảnh của người trước nằm lại. Lỗi mạng rơi vào catch nên vẫn giữ.
@@ -738,6 +744,12 @@ function AccountApp() {
     // Token của link email không được nằm lại trên thanh địa chỉ và lịch sử trình duyệt.
     if (linkNotice && window.location.hash) window.history.replaceState(null, '', window.location.pathname + window.location.search)
   }, [linkNotice])
+
+  // Nhớ máy này đang có phiên đăng nhập để lần mở sau không hiện rèm của trang giới thiệu. Lỗi mạng thì giữ nguyên.
+  useEffect(() => {
+    if (user) writeStoredValue(storageKeys.signedInBefore, '1')
+    else if (user === null && !startupError) removeStoredValue(storageKeys.signedInBefore)
+  }, [user, startupError])
 
   const userId = user?.id
   useEffect(() => { setCurrentAccount(userId ?? null) }, [userId])
@@ -779,7 +791,9 @@ function AccountApp() {
 
   const landingEnabled = featureEnabled('landing')
   const showsLanding = landingEnabled && isLandingView && guestRoute.view === 'landing'
-  if (user === undefined && showsLanding) return <CurtainPlaceholder />
+  // Đã đăng nhập từ trước thì trang chủ sẽ chuyển vào phòng thử, trừ khi đang xem lại landing từ nút "Trang chủ".
+  const opensApp = readStoredValue(storageKeys.signedInBefore) === '1' && !window.history.state?.fitsyLanding
+  if (user === undefined && showsLanding && !opensApp) return <CurtainPlaceholder />
   if (user === undefined) {
     return <div className="grid min-h-[100dvh] place-items-center bg-canvas"><div className="text-center text-ink/65"><BrandMark className="mx-auto mb-3 size-12" label="Fitsy" /><LoaderCircle size={20} className="mx-auto animate-spin" /><p className="mt-3 text-xs font-semibold">{t('Đang mở phòng thử…')}</p></div></div>
   }

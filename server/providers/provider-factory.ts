@@ -6,6 +6,7 @@ import { MockImageProvider } from './mock-image-provider.js'
 import { OpenRouterImageProvider } from './openrouter-image-provider.js'
 import { VilaoImageProvider } from './vilao-image-provider.js'
 import { PlanRoutedImageProvider } from './plan-routed-image-provider.js'
+import { aiProviderSwitch, checkVilaoConfig } from './ai-provider-switch.js'
 import { MATCH_PERSON_ASPECT } from './aspect-ratio.js'
 
 type ProviderFactoryOptions = {
@@ -16,23 +17,27 @@ export function createImageProvider(
   images: ImageStorage,
   { port }: ProviderFactoryOptions,
 ): ImageProvider {
-  const provider = process.env.IMAGE_PROVIDER ?? 'mock'
+  const chosen = aiProviderSwitch()
+  // Có công tắc thì gói trả phí luôn thử đồ bằng OpenRouter, công tắc chỉ đổi phần của gói Free và admin.
+  // Mock luôn thắng công tắc: chạy thử không được tốn tiền.
+  const provider = chosen && process.env.IMAGE_PROVIDER !== 'mock' ? 'openrouter' : process.env.IMAGE_PROVIDER ?? 'mock'
   // `||`: APP_BASE_URL rỗng cũng rơi về RENDER_EXTERNAL_URL (giống runtime-config).
   const baseUrl = process.env.APP_BASE_URL?.trim()
     || process.env.RENDER_EXTERNAL_URL?.trim()
     || `http://127.0.0.1:${port}`
+  if (chosen && provider !== 'mock') console.info(`[AI] AI_PROVIDER=${chosen}`)
+  if (chosen === 'vilao' && provider !== 'mock') checkVilaoConfig()
   const main = createMainProvider(provider, images, baseUrl)
-  const vilaoModel = process.env.VILAO_TRYON_MODEL?.trim()
   // Mock dùng để chạy không tốn tiền nên không được gọi Vilao.
-  if (!vilaoModel || provider === 'mock') return main
+  if (provider === 'mock') return main
+  const vilaoModel = process.env.VILAO_TRYON_MODEL?.trim()
   const apiKey = process.env.VILAO_API_KEY?.trim()
-  if (!apiKey) throw new Error('VILAO_TRYON_MODEL cần VILAO_API_KEY. Vui lòng cấu hình VILAO_API_KEY hoặc bỏ trống VILAO_TRYON_MODEL.')
-  return new PlanRoutedImageProvider(main, new VilaoImageProvider({
-    apiKey,
-    model: vilaoModel,
-    baseUrl,
-    outputStorage: images,
-  }))
+  if (vilaoModel && !apiKey && !chosen) throw new Error('VILAO_TRYON_MODEL cần VILAO_API_KEY. Vui lòng cấu hình VILAO_API_KEY hoặc bỏ trống VILAO_TRYON_MODEL.')
+  const vilao = vilaoModel && apiKey
+    ? new VilaoImageProvider({ apiKey, model: vilaoModel, baseUrl, outputStorage: images })
+    : undefined
+  let openrouter = provider === 'openrouter' ? main : undefined
+  return new PlanRoutedImageProvider(main, vilao, () => openrouter ??= createMainProvider('openrouter', images, baseUrl))
 }
 
 function createMainProvider(provider: string, images: ImageStorage, baseUrl: string): ImageProvider {

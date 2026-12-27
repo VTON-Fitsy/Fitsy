@@ -6,6 +6,8 @@ import { t } from '../../i18n'
 /** Phát khi máy chủ cho biết gói đã khác thông tin trang đang giữ (vd. giới hạn số món). */
 export const PLAN_CHANGED_EVENT = 'fitsy:plan-changed'
 
+const FRESH_MS = 30_000
+
 export const usePlanStatus = () => {
   const [snapshot, setSnapshot] = useState<PlanSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
@@ -13,17 +15,23 @@ export const usePlanStatus = () => {
 
   // Chỉ nhận kết quả của lượt tải mới nhất: phản hồi cũ đến sau không ghi đè gói mới hơn.
   const latest = useRef(0)
+  const loadedAt = useRef(0)
   const reload = useCallback(async () => {
     const run = ++latest.current
     setLoading(true)
     setError(null)
     try {
       const next = await planApi.get()
-      if (run === latest.current) setSnapshot(next)
+      if (run === latest.current) { setSnapshot(next); loadedAt.current = Date.now() }
     }
     catch (cause) { if (run === latest.current) setError(cause instanceof Error ? cause.message : t('Không thể tải gói đăng ký.')) }
     finally { if (run === latest.current) setLoading(false) }
   }, [])
+
+  /** Chuyển màn qua lại liên tục thì không hỏi lại gói vừa tải xong. */
+  const reloadIfStale = useCallback(async () => {
+    if (Date.now() - loadedAt.current >= FRESH_MS) await reload()
+  }, [reload])
 
   useEffect(() => { void reload() }, [reload])
   // Gói có thể đổi khi trang đang mở (nâng cấp, hết hạn, admin đổi): tải lại khi quay lại tab hoặc khi được báo.
@@ -40,5 +48,5 @@ export const usePlanStatus = () => {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-  return { snapshot, loading, error, reload }
+  return { snapshot, loading, error, reload, reloadIfStale }
 }

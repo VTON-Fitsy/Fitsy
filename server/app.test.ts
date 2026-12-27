@@ -76,6 +76,19 @@ describe('HTTP API', () => {
     return form
   }
 
+  it('ảnh của mình mở được ngay sau khi tải danh sách; tài khoản khác vẫn bị chặn', async () => {
+    const saved = await fetch(`${baseUrl}/api/person-image`, { method: 'POST', headers: { ...MUTATION, Cookie: cookie }, body: await photo('#336699') })
+    expect(saved.status).toBeLessThan(300)
+    const { item } = await (await fetch(`${baseUrl}/api/person-image`, { headers: { Cookie: cookie } })).json() as { item: { imageUrl: string } }
+    expect((await fetch(baseUrl + item.imageUrl, { headers: { Cookie: cookie } })).status).toBe(200)
+    const other = await fetch(`${baseUrl}/api/auth/register`, {
+      method: 'POST', headers: { ...MUTATION, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'other@example.com', displayName: 'Other', password: 'password-123' }),
+    })
+    const otherCookie = other.headers.getSetCookie().map(value => value.split(';')[0]).join('; ')
+    expect((await fetch(baseUrl + item.imageUrl, { headers: { Cookie: otherCookie } })).status).toBe(404)
+  })
+
   it('does not give 5 more free credits to an address freed by an email change', async () => {
     const databasePath = path.join(directory, 'test.sqlite')
     const authStore = new AuthStore(databasePath)

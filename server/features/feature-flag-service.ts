@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express'
+import { setAdminAiProvider, vilaoOnByEnv } from '../providers/ai-provider-switch.js'
 import type { FeatureFlagStore } from './feature-flag-store.js'
 import { FEATURE_INFO, FEATURE_KEYS, OFF_BY_DEFAULT, type FeatureFlags, type FeatureFlagView, type FeatureKey } from './types.js'
 
@@ -12,6 +13,7 @@ export const defaultFeatureFlags = (kocEnabled: boolean): FeatureFlags => ({
   live_preview: true,
   recommendations: true,
   billing: true,
+  vilao: vilaoOnByEnv(),
   ...OFF_BY_DEFAULT,
 })
 
@@ -69,6 +71,8 @@ export class FeatureFlagService {
       const rows = await this.store.list()
       const flags = { ...this.defaults }
       for (const row of rows) flags[row.key] = row.enabled
+      const vilao = rows.find(row => row.key === 'vilao')
+      setAdminAiProvider(vilao && (vilao.enabled ? 'vilao' : 'openrouter'))
       this.cache = { flags, rows, expiresAt: this.now() + this.ttlMs }
       this.warned = false
       return flags

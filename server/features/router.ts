@@ -1,16 +1,19 @@
 import { Router } from 'express'
 import { AuthError } from '../auth/auth-service.js'
 import type { AdminService } from '../admin/admin-service.js'
+import { adminSwitchProblem } from '../providers/ai-provider-switch.js'
 import type { FeatureFlagService } from './feature-flag-service.js'
 import { isFeatureKey } from './types.js'
 
 /** Cờ tính năng cho web/app (công khai: màn đăng nhập cũng cần biết). Không lộ ai đổi, đổi lúc nào. */
-export const createFeatureConfigRouter = (flags: FeatureFlagService) => {
+export const createFeatureConfigRouter = (flags: FeatureFlagService, available: { livePreview?: boolean } = {}) => {
   const router = Router()
   router.get('/', async (_request, response, next) => {
     try {
       response.setHeader('Cache-Control', 'no-store')
-      response.json({ features: await flags.snapshot() })
+      // Nhà cung cấp AI là chuyện nội bộ, không gửi ra ngoài.
+      const { vilao: _vilao, ...features } = await flags.snapshot()
+      response.json({ features, livePreview: available.livePreview === true })
     } catch (error) {
       next(error)
     }
@@ -33,6 +36,8 @@ export const createFeatureFlagAdminRouter = (flags: FeatureFlagService, admin?: 
       if (!isFeatureKey(key)) { response.status(404).json({ message: 'Không có cờ tính năng này.' }); return }
       const enabled = request.body?.enabled
       if (typeof enabled !== 'boolean') { response.status(400).json({ message: 'enabled phải là true hoặc false.' }); return }
+      const problem = key === 'vilao' ? adminSwitchProblem(enabled) : null
+      if (problem) { response.status(409).json({ message: problem }); return }
       const { before, after } = await flags.set(key, enabled, request.authUser.id)
       if (before !== after) {
         // target_id là uuid nên không nhận tên cờ: đối tượng là người đổi, tên cờ nằm trong details.

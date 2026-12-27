@@ -2,7 +2,7 @@
  * Cờ tính năng bật/tắt từ trang admin, không cần sửa code hay build lại.
  * File chỉ chứa kiểu và hằng (web import được, không kéo theo thư viện Node).
  */
-export const FEATURE_KEYS = ['koc', 'shop', 'social', 'ai_extract', 'try_on', 'live_preview', 'recommendations', 'billing', 'lookbook', 'follow', 'landing'] as const
+export const FEATURE_KEYS = ['koc', 'shop', 'social', 'ai_extract', 'try_on', 'live_preview', 'recommendations', 'billing', 'lookbook', 'follow', 'landing', 'vilao'] as const
 export type FeatureKey = typeof FEATURE_KEYS[number]
 export type FeatureFlags = Record<FeatureKey, boolean>
 
@@ -21,6 +21,7 @@ export const FEATURE_INFO: Record<FeatureKey, { label: string; description: stri
   lookbook: { label: 'Lookbook', description: 'Nút "Lưu ảnh" tải bộ gợi ý thành ảnh Lookbook (mới có trên web).' },
   follow: { label: 'Theo dõi KOL/KOC', description: 'Nút Theo dõi, số người theo dõi, lọc "Đang theo dõi". Tắt thì chỉ còn kết bạn, dữ liệu cũ vẫn giữ.' },
   landing: { label: 'Trang giới thiệu', description: 'Trang đầu tiên khách thấy khi mở web. Tắt thì khách vào thẳng trang đăng nhập.' },
+  vilao: { label: 'Dùng Vilao cho gói Free và admin', description: 'Bật thì AI của gói Free và admin chạy bằng Vilao, tắt thì chạy bằng OpenRouter. Gói trả phí luôn dùng OpenRouter.' },
 }
 
 /** Một cờ như trang admin thấy: giá trị hiện tại, giá trị mặc định khi chưa ai đổi, ai đổi gần nhất. */

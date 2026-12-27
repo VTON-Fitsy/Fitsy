@@ -35,8 +35,7 @@ export const createPostgresPool = (connectionString: string): PostgresPool => {
   if (sessionPooler) {
     console.warn('[postgres] DATABASE_URL đang dùng pooler chế độ session (cổng 5432). Nên đổi sang chế độ transaction (cổng 6543) để tránh lỗi EMAXCONNSESSION.')
   }
-  // P3: một lần tải mạng xã hội chạy song song tới 7 truy vấn, nên 5 kết nối bị một request chiếm hết.
-  // Chế độ transaction (6543) hoặc kết nối thẳng: mặc định 10. Chế độ session (5432) giữ 5 để hai bản chạy
+  // P3: chế độ transaction (6543) hoặc kết nối thẳng: mặc định 10. Chế độ session (5432) giữ 5 để hai bản chạy
   // chồng nhau lúc deploy không vượt pool_size 15. DATABASE_POOL_MAX (1–20) luôn được ưu tiên.
   const defaultPoolMax = sessionPooler ? 5 : 10
   const configuredPoolMax = Number(process.env.DATABASE_POOL_MAX ?? defaultPoolMax)

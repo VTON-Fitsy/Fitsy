@@ -12,6 +12,7 @@ import {
 import type { ImageStorage } from '../storage/image-storage.js'
 import { ONBOARDING_STATUSES, type OnboardingStatus, type UserDataRepository } from './user-data-repository.js'
 import { createImageUpload, validateImageContent } from '../http/image-upload.js'
+import { grantOwnImages } from '../http/own-image-grants.js'
 import { requireUploadAccount } from '../http/upload-account.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
 import { MAX_LOOK_ITEMS, MAX_SAVED_LOOKS, MIN_LOOK_ITEMS, utcDate, WORN_LOG_DAYS } from './saved-look.js'
@@ -148,6 +149,7 @@ export function createUserDataRouter(
   router.get('/person-image', async (request, response, next) => {
     try {
       const personImage = await repository.getPersonImage(request.authUser.id)
+      grantOwnImages(response, [personImage?.imageKey])
       response.json({ item: personImage ? toResponse(personImage, images) : null })
     } catch (error) {
       next(error)
@@ -223,6 +225,7 @@ export function createUserDataRouter(
   router.get('/person-images', async (request, response, next) => {
     try {
       const items = await repository.listPersonImageHistory(request.authUser.id)
+      grantOwnImages(response, items.map((item) => item.imageKey))
       response.json({ items: items.map((item) => toHistoryResponse(item, images)), max: MAX_PERSON_IMAGE_HISTORY })
     } catch (error) {
       next(error)

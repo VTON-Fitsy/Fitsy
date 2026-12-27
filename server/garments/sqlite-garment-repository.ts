@@ -129,6 +129,10 @@ export class SqliteGarmentRepository implements GarmentRepository {
     return row ? fromRow(row) : null
   }
 
+  findByIds(userId: string, ids: string[]): GarmentRecord[] {
+    return ids.flatMap(id => this.findById(userId, id) ?? [])
+  }
+
   create(garment: GarmentRecord): GarmentRecord {
     this.database
       .prepare(`

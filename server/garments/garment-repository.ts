@@ -6,6 +6,8 @@ export interface GarmentRepository {
   list(userId: string, options?: ListOptions): MaybePromise<GarmentRecord[]>
   count(userId: string): MaybePromise<number>
   findById(userId: string, id: string): MaybePromise<GarmentRecord | null>
+  /** Nhiều món trong một truy vấn; món không còn thì vắng mặt, thứ tự không theo `ids`. */
+  findByIds(userId: string, ids: string[]): MaybePromise<GarmentRecord[]>
   create(garment: GarmentRecord): MaybePromise<GarmentRecord>
   createIfBelowLimit(garment: GarmentRecord, maxItems: number): MaybePromise<GarmentRecord | null>
   update(userId: string, id: string, input: UpdateGarmentInput): MaybePromise<GarmentRecord | null>
