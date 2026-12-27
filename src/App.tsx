@@ -89,6 +89,7 @@ function PageFallback() {
 
 function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: FittingRoomAppProps) {
   const fittingDockRef = useRef<FittingDockHandle>(null)
+  const [isDockCollapsed, setIsDockCollapsed] = useState(false)
   // Khung "Thêm món" ở trang Tủ đồ.
   const [addPanelOpen, setAddPanelOpen] = useState(false)
   const [isQuickActionOpen, setIsQuickActionOpen] = useState(false)
@@ -139,6 +140,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   const guideVisible = user.role !== 'koc' && (guideStatus === 'open' || guideStatus === 'minimized')
   // Bảng việc chỉ cần tải danh sách bộ đã lưu một lần. Bật mãi thì vào Phòng thử sẽ không hỏi lại số lượt vừa bị trừ ở Tủ đồ.
   const [historyReady, setHistoryReady] = useState(false)
+  // Hướng dẫn trỏ vào các nút trong khung chọn đồ nên khung phải mở.
+  useEffect(() => { if (guideStatus === 'open') setIsDockCollapsed(false) }, [guideStatus])
   const generation = useTryOnGeneration(activeView === 'fitting' || activeView === 'outfits' || ((guideVisible || isFirstRun || guidePending) && !historyReady), entitlements.savedOutfits, user.id)
   useEffect(() => { if (!generation.isHistoryLoading) setHistoryReady(true) }, [generation.isHistoryLoading])
   useAutoOpenGuide(guidePending, workspaceReady && historyReady, garments.length + generation.history.length, () => setGuidePending(false))
@@ -468,9 +471,9 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 
             {hasKocTray && <KocRemixTray />}
 
-            {/* Màn rộng: khung điều khiển bên trái, hai ảnh Trước/Sau bên phải, gói trong một màn. */}
-            <div className="flex flex-col gap-4 lg:grid lg:h-[calc(100dvh-109px)] lg:min-h-[520px] lg:grid-cols-[minmax(400px,9fr)_minmax(0,10fr)]">
-              <div id="fitting-result" className="order-2 scroll-mt-20 lg:grid lg:min-h-0">
+            {/* Màn rộng: khung điều khiển bên trái (thu vào được), khung ảnh bên phải, gói trong một màn. */}
+            <div className={'flex flex-col gap-4 lg:grid lg:h-[calc(100dvh-109px)] lg:min-h-[520px] ' + (isDockCollapsed ? 'lg:grid-cols-[72px_minmax(0,1fr)]' : 'lg:grid-cols-[minmax(400px,9fr)_minmax(0,10fr)]')}>
+              <div id="fitting-result" className="order-2 scroll-mt-20 lg:min-h-0">
                 <ResultStage
                   states={generation.states}
                   onRegenerate={generation.regenerate}
@@ -488,6 +491,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
               <div className="order-1 lg:min-h-0">
                 <FittingDock
                   ref={fittingDockRef}
+                  collapsed={isDockCollapsed}
+                  onCollapsedChange={setIsDockCollapsed}
                   onGenerate={generateAndShowResult}
                   onClearResults={generation.clearResults}
                   onReloadResults={generation.reloadResults}

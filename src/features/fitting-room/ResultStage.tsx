@@ -1,5 +1,5 @@
 import { Camera, Download, Eye, Maximize2, RefreshCw } from 'lucide-react'
-import { useState, type CSSProperties } from 'react'
+import { useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { type AngleGenerationState, type TryOnAngle } from '../../types/fitting-room'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
@@ -34,29 +34,24 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
   // So sánh trước/sau: góc nào đang bật thì hiện ảnh gốc thay cho kết quả.
   const [showOriginal, setShowOriginal] = useState<TryOnAngle | null>(null)
   const personImage = useFittingRoomStore((state) => state.personImage)
-  // Hai ô luôn cùng một tỉ lệ, lấy theo ảnh vừa tạo (AI trả 4:5 hoặc theo ảnh toàn thân); chưa có ảnh thì 4:5.
-  const [ratio, setRatio] = useState(0.8)
+  const showBack = states.front.status === 'success' || states.back.status !== 'idle'
   const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string } | null>(null)
 
   return (
     <section
       aria-label={t('Kết quả thử đồ')}
-      style={{ '--stage-ratio': ratio } as CSSProperties}
-      // Màn rộng: ô không cao quá khung trái (chiều cao này đi theo lưới Phòng thử trong App.tsx).
-      className="grid grid-cols-1 content-start gap-4 sm:grid-cols-2 lg:grid-cols-[repeat(2,minmax(0,calc(max(100dvh-109px,520px)*var(--stage-ratio))))] lg:justify-center"
+      // Khung không đổi cỡ theo ảnh; ảnh nằm trọn bên trong, đúng tỉ lệ của nó.
+      className={'grid grid-cols-1 gap-4 lg:h-full ' + (showBack ? 'sm:grid-cols-2' : '')}
     >
-      {angles.map((angle) => {
-        // Góc sau chỉ hiện kết quả/lỗi của chính nó khi góc trước đã xong; trước đó chỉ "Chờ tạo góc trước".
-        const waitingForFront = angle.key === 'back' && states.front.status !== 'success'
-        const state: AngleGenerationState = waitingForFront && states.back.status !== 'success'
-          ? { status: 'idle', result: null, error: null }
-          : states[angle.key]
+      {angles.filter((angle) => angle.key === 'front' || showBack).map((angle) => {
+        const state = states[angle.key]
+        const showUpload = angle.key === 'front' && state.status === 'idle' && Boolean(personImage)
         return (
           <div
             key={angle.key}
-            className="group relative grid aspect-[var(--stage-ratio)] place-items-center overflow-hidden rounded-[28px] border border-black/[0.07] bg-gradient-to-b from-white to-[#f3f0ea] dark:border-white/10 dark:from-[#1d2220] dark:to-[#161a18]"
+            className="group relative grid aspect-[4/5] max-h-[80dvh] w-full place-items-center overflow-hidden rounded-[28px] border border-black/[0.07] bg-gradient-to-b from-white to-[#f3f0ea] dark:border-white/10 dark:from-[#1d2220] dark:to-[#161a18] lg:aspect-auto lg:h-full lg:max-h-none"
           >
-            <span className="absolute left-4 top-4 z-10 rounded-full border border-black/[0.07] bg-white/90 px-3.5 py-1.5 text-xs font-bold text-ink dark:border-white/10 dark:bg-[#232826]/90">{angle.label}</span>
+            <span className="absolute left-4 top-4 z-10 rounded-full border border-black/[0.07] bg-white/90 px-3.5 py-1.5 text-xs font-bold text-ink dark:border-white/10 dark:bg-[#232826]/90">{showUpload ? t('Ảnh của bạn') : angle.label}</span>
 
             {state.status === 'success' && state.result ? (
               <>
@@ -64,12 +59,8 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                   <img
                     src={showOriginal === angle.key && personImage ? personImage.imageUrl : state.result.imageUrl}
                     alt={showOriginal === angle.key ? t('Ảnh gốc của bạn') : t('Kết quả {0}', angle.label.toLowerCase())}
-                    onLoad={(event) => {
-                      const { naturalWidth, naturalHeight } = event.currentTarget
-                      if (showOriginal !== angle.key && angle.key === 'front' && naturalHeight > 0) setRatio(Math.min(1, Math.max(0.5, naturalWidth / naturalHeight)))
-                    }}
                     onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}
-                    className={'h-full w-full cursor-zoom-in transition-[transform,opacity] duration-500 group-hover:scale-[1.015] ' + (showOriginal === angle.key ? 'object-contain opacity-90' : 'object-cover')}
+                    className={'h-full w-full cursor-zoom-in object-contain transition-opacity duration-500 ' + (showOriginal === angle.key ? 'opacity-90' : '')}
                   />
                 </div>
 
@@ -139,6 +130,13 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                   <RefreshCw size={12} />{' '}{t('Thử lại')}</button>
                 )}
               </div>
+            ) : showUpload && personImage ? (
+              <img
+                src={personImage.imageUrl}
+                alt={t('Ảnh gốc của bạn')}
+                onClick={() => setLightboxImage({ src: personImage.imageUrl, alt: t('Ảnh gốc của bạn') })}
+                className="absolute inset-0 h-full w-full cursor-zoom-in object-contain"
+              />
             ) : (
               <div className="text-center px-6">
                 <button
@@ -150,7 +148,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                 >
                   <Camera size={24} strokeWidth={1.5} />
                 </button>
-                {angle.key === 'back' && states.front.status === 'success' ? (
+                {angle.key === 'back' ? (
                   <div className="space-y-2">
                     <p className="text-xs font-bold text-ink/70">{t('Ảnh góc sau chưa tạo')}</p>
                     <p className="text-xs leading-4 text-ink/65 max-w-[200px] mx-auto">{t('Tạo góc sau để xem bộ đồ từ cả hai phía')}</p>
@@ -163,7 +161,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
                     <p className="text-xs text-ink/65">{blockedReason ?? t('Trừ 1 lượt tạo ảnh')}</p>
                   </div>
                 ) : (
-                  <p className="text-sm font-bold text-ink/75">{angle.key === 'back' ? t('Tạo góc trước rồi tới góc sau') : t('Ảnh sẽ hiện ở đây')}</p>
+                  <p className="text-sm font-bold text-ink/75">{t('Ảnh sẽ hiện ở đây')}</p>
                 )}
               </div>
             )}
