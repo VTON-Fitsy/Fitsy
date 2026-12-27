@@ -106,6 +106,29 @@ describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
   })
 })
 
+describe('buildTryOnPrompt – giữ khuôn mặt', () => {
+  it('góc trước: luật giữ mặt đứng ngay sau TASK, trước dáng và món đồ', () => {
+    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false })
+    const face = prompt.indexOf('FACE & IDENTITY (HIGHEST PRIORITY')
+    expect(face).toBeGreaterThan(prompt.indexOf('TASK:'))
+    expect(face).toBeLessThan(prompt.indexOf('POSE & FRAMING (KEEP'))
+    expect(face).toBeLessThan(prompt.indexOf('ITEM REFERENCES'))
+    expect(prompt).toContain('eye shape, size, spacing and eyelids')
+    expect(prompt).toContain('every part they do not cover stays identical to IMAGE 1')
+    expect(prompt).toContain('Final check: the face, expression and hair match IMAGE 1')
+  })
+
+  it('chỉ khoá độ nghiêng đầu và hướng nhìn khi giữ dáng', () => {
+    const line = 'Keep the same head tilt, head turn and gaze direction'
+    expect(buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })).toContain(line)
+    expect(buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: false })).not.toContain(line)
+  })
+
+  it.each([true, false])('góc sau không đòi giữ mặt (có ảnh góc trước: %s)', (hasReferenceImage) => {
+    expect(buildTryOnPrompt({ ...base, angle: 'back', hasReferenceImage })).not.toContain('FACE & IDENTITY')
+  })
+})
+
 describe('buildTryOnPrompt – placement hint khớp nguyên từ', () => {
   it.each([
     ['String top', 'tops', 'upper body / torso'],
