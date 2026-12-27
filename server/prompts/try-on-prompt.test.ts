@@ -20,7 +20,7 @@ describe('buildTryOnPrompt – footwear', () => {
   it('asks for a matching pair of shoes on both feet', () => {
     const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name: 'Sandal quai mảnh', category: 'shoes' }] })
     expect(prompt).toContain('both feet, worn as one matching left-and-right pair')
-    expect(prompt).toContain('Never show a single shoe')
+    expect(prompt).toContain('even if the reference shows only one shoe')
   })
 
   it('chỉ thêm dòng ảnh shop khi có món từ bài KOC', () => {
@@ -53,75 +53,83 @@ describe('buildTryOnPrompt – ảnh đầu vào và thay đồ', () => {
       garments: [{ name: 'Striped shirt', category: 'tops', details: 'shirt; colors navy, white' }, { name: 'Jeans', category: 'bottoms' }],
     })
     expect(prompt).toContain('Images 2 to 3: Garment References 1 to 2')
-    expect(prompt).toContain('OUTFIT REPLACEMENT')
+    expect(prompt).toContain('Each item replaces what the person wears in the same place')
     expect(prompt).toContain('Details: shirt; colors navy, white')
   })
 })
 
-describe('buildTryOnPrompt – giữ dáng và khung hình', () => {
-  it('giữ dáng: giữ khung hình ảnh gốc, không bắt toàn thân, phần dáng đứng ngay sau TASK', () => {
-    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
+describe('buildTryOnPrompt – dáng và khung hình', () => {
+  const front = (preservePose: boolean, garments = base.garments) =>
+    buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: garments.length, garments, preservePose })
+
+  it('giữ dáng: giữ dáng và cỡ người của ảnh gốc, không bắt toàn thân', () => {
+    const prompt = front(true)
+    expect(prompt).toContain('Otherwise: keep the exact pose of Image 1')
+    expect(prompt).toContain('do not zoom out to show more')
     expect(prompt).not.toContain('Full body visible from head to feet')
-    expect(prompt).toContain('Never zoom out or redraw the body to fit more of it in, except in the footwear case')
-    expect(prompt.indexOf('POSE & FRAMING')).toBeLessThan(prompt.indexOf('SOURCE PRIORITY'))
   })
 
-  it('tắt giữ dáng: vẫn yêu cầu toàn thân', () => {
-    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: false })
+  it('tắt giữ dáng: dáng thời trang, thấy toàn thân', () => {
+    const prompt = front(false)
+    expect(prompt).toContain('Otherwise: a natural, stylish fashion pose')
     expect(prompt).toContain('Full body visible from head to feet')
+    expect(prompt).not.toContain('keep the exact pose')
   })
 
-  it('đồ cầm tay và cảnh nền không làm đổi sang dáng mặc định; tay giữ nguyên chỗ khi bỏ đồ', () => {
-    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
-    expect(prompt).not.toContain('posed on or with any object')
-    expect(prompt).toContain('does NOT apply to things held in the hands')
-    expect(prompt).toContain('never move the arm because an object was removed')
+  it.each([true, false])('cầm hoặc ngồi lên vật thể: bỏ vật thể, về dáng mặc định, giữ mặt (giữ dáng: %s)', (preservePose) => {
+    const prompt = front(preservePose)
+    expect(prompt).toContain('holds an object')
+    expect(prompt).toContain('arms hanging naturally at the sides')
+    expect(prompt).toContain('head and eyes facing straight ahead. The face and expression do not change')
+    expect(prompt).toContain('Erase a removed object completely')
+    expect(prompt.indexOf('use the default pose')).toBeLessThan(prompt.indexOf('Otherwise:'))
   })
 
-  it.each([['front', false], ['back', true]] as const)('góc %s: xoá trọn đạo cụ cầm tay chống xuống đất, không để sót mảnh', (angle, hasReferenceImage) => {
-    const prompt = buildTryOnPrompt({ ...base, angle, hasReferenceImage, preservePose: true })
-    expect(prompt).toContain("even when the object's tip rests on the ground")
-    expect(prompt).toContain('Remove a held object COMPLETELY')
-    expect(prompt).toContain("No leftover piece of any object from the person's photo")
+  it('luật lùi máy và vẽ thêm chân chỉ có khi chọn giày', () => {
+    const line = 'If Image 1 does not show the feet, zoom out just enough'
+    expect(front(true)).not.toContain(line)
+    expect(front(true, [{ name: 'Sneakers', category: 'shoes' }])).toContain(line)
+    expect(front(true, [{ name: 'Vớ cổ cao', category: 'accessories' }])).toContain(line)
+    expect(front(true, [{ name: 'Bộ phối sẵn', category: 'outfit_set' }])).toContain(line)
   })
 
-  it('có giày mà ảnh gốc không thấy chân: chỉ lùi máy vừa đủ, chân theo tỉ lệ người thật', () => {
-    const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })
-    expect(prompt).toContain('FOOTWEAR EXCEPTION')
-    expect(prompt).toContain('zoom out only as much as needed')
-    expect(prompt).toContain('7 to 7.5 head-heights')
+  it('canh người vào giữa khung', () => {
+    expect(front(true)).toContain('Center the person horizontally')
   })
 
   it('phụ kiện nhỏ đeo trên người, không cầm tay; kẹp tóc thay kẹp tóc cũ', () => {
-    const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name: 'Kẹp tóc nơ vàng', category: 'accessories' }] })
+    const prompt = front(true, [{ name: 'Kẹp tóc nơ vàng', category: 'accessories' }])
     expect(prompt).toContain('Placement hint: hair, worn in the hair (never held in a hand)')
     expect(prompt).toContain('never held in a hand or floating')
     expect(prompt).toContain("replaces the person's own hair clip, bow or headband")
+    expect(front(true)).not.toContain('never held in a hand or floating')
   })
 
-  it('góc sau giữ dáng: cùng khung với ảnh góc trước', () => {
+  it('góc sau: theo dáng và khung của ảnh góc trước, không tự về dáng mặc định', () => {
     const prompt = buildTryOnPrompt({ ...base, angle: 'back', hasReferenceImage: true, preservePose: true })
-    expect(prompt).toContain('same camera distance, framing and crop as IMAGE 1')
-    expect(prompt).not.toContain('full body visible from head to feet')
+    expect(prompt).toContain('Same stance, hips, shoulders, head tilt and arm positions as Image 1')
+    expect(prompt).toContain('Same camera distance, framing and crop as Image 1, the person centered horizontally')
+    expect(prompt).not.toContain('default pose')
+    expect(prompt).not.toContain('Full body visible')
+  })
+
+  it('đủ 9 món vẫn gọn, để model không bỏ sót luật', () => {
+    const names = ['Áo thun', 'Quần jean', 'Giày', 'Mũ len', 'Kính râm', 'Túi xách', 'Thắt lưng', 'Đồng hồ', 'Khăn']
+    const categories = ['tops', 'bottoms', 'shoes']
+    const garments = names.map((name, index) => ({ name, category: categories[index] ?? 'accessories', shopPhoto: true }))
+    expect(front(true, garments).length).toBeLessThan(5_500)
   })
 })
 
 describe('buildTryOnPrompt – giữ khuôn mặt', () => {
-  it('góc trước: luật giữ mặt đứng ngay sau TASK, trước dáng và món đồ', () => {
+  it('góc trước: luật giữ mặt đứng trước dáng và món đồ', () => {
     const prompt = buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false })
-    const face = prompt.indexOf('FACE & IDENTITY (HIGHEST PRIORITY')
-    expect(face).toBeGreaterThan(prompt.indexOf('TASK:'))
-    expect(face).toBeLessThan(prompt.indexOf('POSE & FRAMING (KEEP'))
-    expect(face).toBeLessThan(prompt.indexOf('ITEM REFERENCES'))
-    expect(prompt).toContain('eye shape, size, spacing and eyelids')
-    expect(prompt).toContain('every part they do not cover stays identical to IMAGE 1')
-    expect(prompt).toContain('Final check: the face, expression and hair match IMAGE 1')
-  })
-
-  it('chỉ khoá độ nghiêng đầu và hướng nhìn khi giữ dáng', () => {
-    const line = 'Keep the same head tilt, head turn and gaze direction'
-    expect(buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: true })).toContain(line)
-    expect(buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: false })).not.toContain(line)
+    const face = prompt.indexOf('FACE & IDENTITY')
+    expect(face).toBeGreaterThan(-1)
+    expect(face).toBeLessThan(prompt.indexOf('POSE & FRAMING:'))
+    expect(face).toBeLessThan(prompt.indexOf('- Garment Reference 1 (image 2)'))
+    expect(prompt).toContain('eyes and eyelids, eyebrows, nose, lips')
+    expect(prompt).toContain('The face, expression and hair match Image 1')
   })
 
   it.each([
@@ -132,9 +140,9 @@ describe('buildTryOnPrompt – giữ khuôn mặt', () => {
   ])('luật đội mũ chỉ có khi chọn đồ đội đầu: %s', (name, category, details, expected) => {
     const garments = [{ name, category, ...(details ? { details } : {}) }]
     const front = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments })
-    expect(front.includes('HEADWEAR (THE FACE MUST NOT CHANGE)')).toBe(expected)
+    expect(front.includes('- Headwear:')).toBe(expected)
     const back = buildTryOnPrompt({ angle: 'back', hasReferenceImage: true, garmentCount: 1, garments })
-    expect(back).not.toContain('HEADWEAR (THE FACE')
+    expect(back).not.toContain('- Headwear:')
   })
 
   it.each([true, false])('góc sau không đòi giữ mặt (có ảnh góc trước: %s)', (hasReferenceImage) => {
