@@ -400,6 +400,19 @@ Return exactly one image and no explanatory text.`
     : `POSE:
 - Use a natural, stylish fashion pose that showcases the outfit while preserving the person's identity and body proportions.`
 
+  // Đặt ngay sau TASK: nằm giữa prompt dài thì model hay bỏ qua và vẽ ra khuôn mặt na ná.
+  const identityInstruction = angle === 'front'
+    ? `FACE & IDENTITY (HIGHEST PRIORITY, COPY FROM IMAGE 1):
+- The face in the result is the face in IMAGE 1, copied and not redrawn: someone who knows this person must recognize them at once. Never replace it with a similar-looking or more generic face.
+- Keep unchanged: face shape, jawline, chin, cheekbones, forehead; eye shape, size, spacing and eyelids; eyebrows; nose shape and width; lip shape and fullness; ears; skin tone, moles, facial hair and other marks; apparent age and expression.
+- Keep the same hair: color, length, texture, parting and fringe.${preservePose ? '\n- Keep the same head tilt, head turn and gaze direction as IMAGE 1, unless the DEFAULT POSE applies. Do not level a tilted head.' : ''}
+- Supplied headwear, glasses, scarves and jewelry are placed onto this same head. They may cover part of the hair or face, but every part they do not cover stays identical to IMAGE 1. Fit the item to the head; never reshape the face, change the hairstyle or turn the head to fit the item.
+- Take the face only from IMAGE 1, never from a person shown in a garment reference.
+- Keep body shape, height and proportions. Do not beautify, slim, smooth, enlarge, age or rejuvenate the person.`
+    : `IDENTITY & BODY:
+- Preserve the person's hair, skin tone, body shape, height, and proportions.
+- Do not beautify, reshape, slim, enlarge, age, or otherwise alter the person's identity or body.`
+
   const rearSpecificInstruction =
     angle === 'back'
       ? `BACK-SPECIFIC RULES:
@@ -414,16 +427,14 @@ Return exactly one image and no explanatory text.`
   return `TASK:
 Virtual try-on. Using the person in IMAGE 1, generate exactly one photorealistic image of the SAME person wearing exactly the ${garmentCount} supplied item(s).
 
+${identityInstruction}
+
 ${poseInstruction}
 
 VIEW:
 - ${preservePose && angle === 'front' ? 'the same view and camera angle as IMAGE 1' : angleDescriptions[angle]}.
 
 ${sourcePriority}
-
-IDENTITY & BODY:
-- Preserve the person's face, hair, skin tone, body shape, height, and proportions.
-- Do not beautify, reshape, slim, enlarge, age, or otherwise alter the person's identity or body.
 
 ITEM FIDELITY:
 - Reproduce each supplied item from its own reference image.
@@ -454,7 +465,7 @@ QUALITY / FAILURE AVOIDANCE:
 - No leftover piece of any object from the person's photo: nothing hanging in the air, standing on the ground, or crossing the clothing that is not a supplied item or the person's kept clothing.
 - Keep every accessory attached to its natural anatomical location.
 - Keep left/right anatomical placement consistent.
-- Do not convert sandals into shoes, shoes into sandals, a thigh garter into a waist belt, or one accessory type into another because of a broad category hint.
+- Do not convert sandals into shoes, shoes into sandals, a thigh garter into a waist belt, or one accessory type into another because of a broad category hint.${angle === 'front' ? '\n- Final check: the face, expression and hair match IMAGE 1 (see FACE & IDENTITY).' : ''}
 
 Return exactly one image and no explanatory text.`
 }
