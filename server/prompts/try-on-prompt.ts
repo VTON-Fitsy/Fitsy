@@ -11,6 +11,15 @@ function hasWholeWord(text: string, word: string): boolean {
   return new RegExp(`(?<![\\p{L}\\p{N}-])${word}(?:e?s)?(?![\\p{L}\\p{N}-])`, 'u').test(text)
 }
 
+const HEADWEAR_WORDS = ['mũ', 'nón', 'hat', 'cap', 'beanie', 'beret', 'helmet', 'fedora']
+const NON_HEADWEAR_CATEGORIES = new Set(['tops', 'outerwear', 'onepiece', 'bottoms', 'shoes', 'outfit_set'])
+
+function isHeadwear({ name, category, details }: GarmentPromptInfo): boolean {
+  if (NON_HEADWEAR_CATEGORIES.has(category)) return false
+  const lower = name.normalize('NFC').toLowerCase()
+  return HEADWEAR_WORDS.some((word) => hasWholeWord(lower, word)) || /^hat(;|$)/.test(details ?? '')
+}
+
 /**
  * Category is intentionally used ONLY as a coarse anatomical placement hint.
  * The reference image + item name remain the source of truth for what the item is
@@ -57,15 +66,6 @@ function getPlacementHint(name: string, category: string): string {
   }
 
   if (
-    has('kính') ||
-    has('glasses') ||
-    has('eyeglasses') ||
-    has('sunglasses')
-  ) {
-    return 'face / eyes'
-  }
-
-  if (
     has('kẹp tóc') ||
     has('cài tóc') ||
     has('nơ tóc') ||
@@ -88,15 +88,19 @@ function getPlacementHint(name: string, category: string): string {
     return 'chest / lapel, pinned on the clothing'
   }
 
-  if (
-    has('mũ') ||
-    has('nón') ||
-    has('hat') ||
-    has('cap') ||
-    has('beanie') ||
-    has('beret')
-  ) {
+  // Xét mũ trước kính: "mũ bảo hiểm có kính" là đồ đội đầu.
+  if (HEADWEAR_WORDS.some(has)) {
     return 'head'
+  }
+
+  if (
+    has('kính') ||
+    has('glasses') ||
+    has('eyeglasses') ||
+    has('sunglasses') ||
+    has('goggle')
+  ) {
+    return 'face / eyes'
   }
 
   if (
@@ -263,6 +267,15 @@ const NON_APPAREL_OBJECT_RULE = `SUPPORTING OBJECTS:
 - Remove a held object COMPLETELY, from the part in the hand to its far end, including every part in front of the body, between the legs, or showing through an open coat. Redraw the clothing, legs or background that was behind it. Never leave a fragment such as a handle, blade, shaft or strap.
 - Never draw the chair, vehicle, or any such prop in the result.`
 
+/** Ảnh mũ thường chụp chính diện, không có đầu: model hay xoay đầu và vẽ lại mặt cho khớp với mũ. */
+const HEADWEAR_RULE = `HEADWEAR (THE FACE MUST NOT CHANGE):
+- Keep the head and face exactly as in IMAGE 1, then put the supplied headwear on top. The headwear is the only thing that changes on the head.
+- The reference shows the headwear empty and from its own angle. Rotate, tilt and scale the HEADWEAR to follow the head in IMAGE 1; never turn, level, enlarge or reshape the head to follow the reference.
+- It sits on the skull above the eyebrows. Eyebrows, eyes, nose, cheeks, mouth and jaw stay fully visible and identical to IMAGE 1, unless the item itself is built to cover them (a full-face helmet or balaclava).
+- Hair under it is simply hidden; hair visible below its edge keeps the same color, length and fringe.
+- A chin strap runs along the cheeks and under the chin without hiding or narrowing the jaw. Goggles or a visor attached to the headwear stay where the reference shows them, not over the eyes.
+- Keep the face as evenly lit as in IMAGE 1; the headwear casts at most a soft shadow on the forehead.`
+
 function buildGarmentDetails(garments?: GarmentPromptInfo[]): string {
   if (!garments || garments.length === 0) {
     return ''
@@ -428,7 +441,7 @@ Return exactly one image and no explanatory text.`
 Virtual try-on. Using the person in IMAGE 1, generate exactly one photorealistic image of the SAME person wearing exactly the ${garmentCount} supplied item(s).
 
 ${identityInstruction}
-
+${angle === 'front' && garments?.some(isHeadwear) ? `\n${HEADWEAR_RULE}\n` : ''}
 ${poseInstruction}
 
 VIEW:

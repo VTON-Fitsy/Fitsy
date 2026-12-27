@@ -124,6 +124,19 @@ describe('buildTryOnPrompt – giữ khuôn mặt', () => {
     expect(buildTryOnPrompt({ ...base, angle: 'front', hasReferenceImage: false, preservePose: false })).not.toContain(line)
   })
 
+  it.each([
+    ['Black helmet with goggles', 'accessories', undefined, true],
+    ['Panama', 'accessories', 'hat; colors white', true],
+    ['Kính râm', 'accessories', undefined, false],
+    ['Áo hoodie có mũ', 'tops', undefined, false],
+  ])('luật đội mũ chỉ có khi chọn đồ đội đầu: %s', (name, category, details, expected) => {
+    const garments = [{ name, category, ...(details ? { details } : {}) }]
+    const front = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments })
+    expect(front.includes('HEADWEAR (THE FACE MUST NOT CHANGE)')).toBe(expected)
+    const back = buildTryOnPrompt({ angle: 'back', hasReferenceImage: true, garmentCount: 1, garments })
+    expect(back).not.toContain('HEADWEAR (THE FACE')
+  })
+
   it.each([true, false])('góc sau không đòi giữ mặt (có ảnh góc trước: %s)', (hasReferenceImage) => {
     expect(buildTryOnPrompt({ ...base, angle: 'back', hasReferenceImage })).not.toContain('FACE & IDENTITY')
   })
@@ -139,6 +152,9 @@ describe('buildTryOnPrompt – placement hint khớp nguyên từ', () => {
     ['Silk tie', 'accessories', 'neck / collar area'],
     ['Leather handbag', 'accessories', 'hand, forearm, shoulder, or torso'],
     ['Mũ len', 'accessories', 'head'],
+    ['Black helmet with goggles', 'accessories', 'head'],
+    ['Mũ bảo hiểm có kính', 'accessories', 'head'],
+    ['Kính râm', 'accessories', 'face / eyes'],
     ['Vớ cổ cao', 'accessories', 'both feet / ankles'],
   ])('%s → %s', (name, category, hint) => {
     const prompt = buildTryOnPrompt({ angle: 'front', hasReferenceImage: false, garmentCount: 1, garments: [{ name, category }] })
