@@ -61,11 +61,13 @@ describe('generation router', () => {
     const wardrobe = new Map(['g1', 'g2', 'g3'].map(id => [id, garment(id)]))
     const garments = {
       findById: vi.fn(async (_userId: string, id: string) => wardrobe.get(id) ?? null),
+      findByIds: vi.fn(async (_userId: string, ids: string[]) => ids.flatMap(id => wardrobe.get(id) ?? [])),
       list: vi.fn(async () => [...wardrobe.values()]),
     } as unknown as GarmentRepository
     const images = { publicUrl: (key: string) => `/uploads/${key}`, delete: vi.fn(async () => undefined), save: vi.fn(async () => 'photo.webp') }
     const cleanup = { enqueue: vi.fn(async () => undefined) } as unknown as StorageCleanup
-    const plans = new PlanService({ getPlan: () => setup.plan ?? 'pro', close: () => undefined })
+    const getPlan = vi.fn(() => setup.plan ?? 'pro')
+    const plans = new PlanService({ getPlan, close: () => undefined })
     const credits = new CreditService(new MemoryCreditRepository(), plans)
     const calls: GenerateImageInput[] = []
     let generated = 0
@@ -106,7 +108,7 @@ describe('generation router', () => {
     const generate = (angle: string, body: Record<string, unknown>, key?: string) =>
       request('POST', `/angles/${angle}`, { privacyConfirmed: true, ...body }, key ? { 'Idempotency-Key': key } : {})
     const remaining = async () => (await credits.status(user)).remaining
-    return { repository, provider, calls, resolveRemixItems, recordRemix, fetchImage, request, generate, remaining, requests, images, base }
+    return { repository, provider, calls, resolveRemixItems, recordRemix, fetchImage, request, generate, remaining, requests, images, base, getPlan }
   }
 
   it('làm sạch tên món KOC trước khi đưa vào prompt', () => {
@@ -283,6 +285,13 @@ describe('generation router', () => {
     const blocked = await app.generate('front', { garmentIds: ['g1'] })
     expect(blocked.status).toBe(429)
     expect(app.provider.generate).toHaveBeenCalledTimes(1)
+    expect(await app.remaining()).toBe(4)
+  })
+
+  it('đọc gói hai lần mỗi lượt tạo ảnh: lúc kiểm tra và sau khi AI chạy xong', async () => {
+    const app = await start()
+    expect((await app.generate('front', { garmentIds: ['g1'] })).status).toBe(200)
+    expect(app.getPlan).toHaveBeenCalledTimes(2)
     expect(await app.remaining()).toBe(4)
   })
 

@@ -84,6 +84,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
+| `AI_PROVIDER` | trống (theo `IMAGE_PROVIDER` và từng biến `VILAO_*_MODEL`) | Công tắc cho gói Free và admin ở mọi tính năng AI; gói trả phí luôn dùng OpenRouter. `vilao` (cần `VILAO_API_KEY`, `VILAO_TRYON_MODEL`; tính năng nào thiếu model Vilao thì vẫn dùng OpenRouter) hoặc `openrouter` (bỏ qua mọi biến `VILAO_*`). Admin gạt nút Vilao ở trang admin → Tính năng thì lựa chọn đó thắng biến này và đổi ngay, không cần khởi động lại. `IMAGE_PROVIDER=mock` luôn thắng |
 | `IMAGE_PROVIDER` | `mock` khi không đặt (`.env.example` và `render.yaml` đặt `openrouter`) | `openrouter`, `gemini`, `bfl` hoặc `mock` |
 | `OPENROUTER_API_KEY` | trống | Chỉ đặt ở backend |
 | `OPENROUTER_IMAGE_MODEL` | `black-forest-labs/flux-3-image-klein` | Model tạo/chỉnh ảnh |

@@ -61,6 +61,12 @@ export class PostgresGarmentRepository implements GarmentRepository {
     return result.rows[0] ? fromRow(result.rows[0]) : null
   }
 
+  async findByIds(userId: string, ids: string[]): Promise<GarmentRecord[]> {
+    if (!ids.length) return []
+    const result = await this.pool.query<GarmentRow>('SELECT * FROM garments WHERE user_id = $1 AND id::text = ANY($2::text[])', [userId, ids])
+    return result.rows.map(fromRow)
+  }
+
   async create(garment: GarmentRecord): Promise<GarmentRecord> {
     await this.pool.query(`
       INSERT INTO garments (

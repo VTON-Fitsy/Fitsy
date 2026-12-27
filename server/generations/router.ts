@@ -8,6 +8,7 @@ import { TRY_ON_ANGLES, type ImageProvider, type TryOnAngle } from '../providers
 import { runtimeConfig } from '../config/runtime-config.js'
 import { createFixedWindowRateLimit, type RateLimitStore } from '../http/rate-limit.js'
 import { claimGeneration } from '../http/generation-idempotency.js'
+import { grantOwnImages } from '../http/own-image-grants.js'
 import { requireUploadAccount } from '../http/upload-account.js'
 import type { CreditService } from '../credits/credit-service.js'
 import type { PlanService } from '../plans/plan-service.js'
@@ -129,8 +130,10 @@ export function createGenerationRouter(
 
   router.get('/results', async (request, response, next) => {
     try {
+      const results = await userData.listTryOnResults(request.authUser.id)
+      grantOwnImages(response, results.map((item) => item.imageKey))
       response.json({
-        items: (await userData.listTryOnResults(request.authUser.id))
+        items: results
         .filter((item) => TRY_ON_ANGLES.includes(item.angle))
         .map(toResponse),
       })
@@ -160,6 +163,7 @@ export function createGenerationRouter(
       } else if (page) {
         total = await userData.countSavedOutfits(userId)
       }
+      grantOwnImages(response, outfits.flatMap((outfit) => [outfit.frontImageKey, outfit.backImageKey]))
       // Nguồn cảm hứng đọc lúc trả về: tên KOC mới nhất và bài còn đăng hay không.
       const inspirationIds = [...new Set(outfits.flatMap((outfit) => outfit.inspirationPostId ? [outfit.inspirationPostId] : []))]
       const sources = inspirationIds.length ? await userData.inspirationSources(inspirationIds) : {}
@@ -362,12 +366,17 @@ export function createGenerationRouter(
         response.status(400).json({ message: `Chỉ được chọn tối đa ${maxGarments} món đồ.`, code: 'selection_limit', limit: maxGarments })
         return
       }
-      const person = await userData.getPersonImage(userId)
+      const [person, ownedGarments, previousResults] = await Promise.all([
+        userData.getPersonImage(userId),
+        garments.findByIds(userId, garmentIds),
+        userData.listTryOnResults(userId),
+      ])
       if (!person) {
         response.status(400).json({ message: 'Cần tải ảnh người dùng trước.' })
         return
       }
-      const selectedGarments = await Promise.all(garmentIds.map((id) => garments.findById(userId, id)))
+      const garmentsById = new Map(ownedGarments.map((garment) => [garment.id, garment]))
+      const selectedGarments = garmentIds.map((id) => garmentsById.get(id))
       if (selectedGarments.some((garment) => !garment)) {
         response.status(400).json({ message: 'Có món đồ không còn tồn tại.' })
         return
@@ -379,7 +388,6 @@ export function createGenerationRouter(
           : garment!.frontProcessedKey
         return images.publicUrl(key)
       })
-      const previousResults = await userData.listTryOnResults(userId)
       const frontReference = angle === 'front'
         ? undefined
         : previousResults.find((item) => item.angle === 'front')?.imageUrl
@@ -458,6 +466,7 @@ export function createGenerationRouter(
         request.authUser,
         1,
         typeof requestKey === 'string' ? generationCreditKey(userId, requestKey) : undefined,
+        planStatus !== null,
       )
       let generated
       try {

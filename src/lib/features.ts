@@ -13,6 +13,11 @@ const envDefaults = (): FeatureFlags => ({
 
 let current: FeatureFlags = envDefaults()
 
+/** Máy chủ có cấu hình thử trực tiếp bằng camera hay không (gửi kèm /api/config, khỏi hỏi riêng lúc mở trang). */
+let livePreview: boolean | null = null
+/** null: chưa tải được cấu hình, phải hỏi riêng. */
+export const livePreviewConfigured = (): boolean | null => livePreview
+
 export const featureEnabled = (key: FeatureKey): boolean => current[key]
 
 /** Chỉ dùng trong test hoặc sau khi tải cấu hình. */
@@ -30,13 +35,14 @@ export async function loadFeatureFlags(timeoutMs = 2500): Promise<void> {
   try {
     const response = await fetch('/api/config', { cache: 'no-store', signal: controller.signal })
     if (!response.ok) return
-    const body = await response.json() as { features?: Partial<Record<string, unknown>> }
+    const body = await response.json() as { features?: Partial<Record<string, unknown>>; livePreview?: unknown }
     const next: Partial<FeatureFlags> = {}
     for (const key of FEATURE_KEYS) {
       const value = body.features?.[key]
       if (typeof value === 'boolean') next[key] = value
     }
     setFeatureFlags(next)
+    if (typeof body.livePreview === 'boolean') livePreview = body.livePreview
   } catch {
     // Mạng lỗi hoặc quá thời gian: giữ mặc định, máy chủ vẫn chặn tính năng đang tắt.
   } finally {

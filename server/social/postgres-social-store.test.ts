@@ -294,6 +294,29 @@ it('requires invite codes for unknown ages and protects private profile data', a
     expect(await social.notifications(U.bob)).toEqual([])
   })
 
+  it('notifications() chỉ có thông báo duyệt bài thì vẫn trả giống snapshot', async () => {
+    expect(await social.notifications(U.alice)).toEqual([])
+    for (const [index, kind] of ['koc-post-approved', 'product-rejected'].entries()) {
+      await test.db.query(`insert into social_notifications(id, user_id, actor_id, kind, target_id, created_at)
+        values (gen_random_uuid(), $1, $1, $2, gen_random_uuid(), now() + $3 * interval '1 second')`, [U.alice, kind, index])
+    }
+    const items = await social.notifications(U.alice)
+    expect(items.map(item => item.kind)).toEqual(['product-rejected', 'koc-post-approved'])
+    expect(items).toEqual((await social.snapshot(U.alice)).notifications)
+  })
+
+  it('tải snapshot có bạn bè, bình chọn và nội dung đã ẩn trong tối đa 4 lượt truy vấn', async () => {
+    await poll()
+    const post = (await social.act(U.alice, 'post-create', { visibility: 'friends', caption: 'ẩn', imageUrls: ['/uploads/x.png'] })).posts[0]!
+    await social.act(U.bob, 'post-hide', { id: post.id })
+    const query = vi.spyOn(test.pool, 'query')
+    const snapshot = await social.snapshot(U.bob)
+    expect(query.mock.calls.length).toBeLessThanOrEqual(4)
+    query.mockRestore()
+    expect(snapshot.polls.map(item => item.title)).toEqual(['Chọn giúp mình'])
+    expect(snapshot.posts).toEqual([])
+  })
+
   it('blocks requests and removes notifications without notifying blocked user', async () => {
     await poll(); await social.act(U.alice, 'block', { targetId: U.bob })
     expect((await social.snapshot(U.bob)).notifications).toHaveLength(0)

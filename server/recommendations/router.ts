@@ -12,6 +12,7 @@ import type { UserDataRepository } from '../user-data/user-data-repository.js'
 import { backfillPalettes } from '../garments/garment-enrichment.js'
 import type { LocalAttributeModel } from '../garments/local-attribute-model.js'
 import { createTokenBucketRateLimit } from '../http/rate-limit.js'
+import { isPaidUser } from '../providers/ai-provider-switch.js'
 import { UserQueue } from '../social/user-queue.js'
 import { recommendOutfits, swapOutfitSlot, TIME_BUDGET_MS } from './engine.js'
 import { SAMPLE_GARMENT_RECORDS, sampleGarmentResponse } from './sample-wardrobe.js'
@@ -131,10 +132,11 @@ export function createRecommendationRouter(
   const analyzeIfNeeded = async (user: PublicUser) => {
     if (!options.analyzer) return
     try {
-      const withinRecent = options.plans ? (await options.plans.status(user)).entitlements.wardrobeItems : undefined
+      const planStatus = options.plans ? await options.plans.status(user) : undefined
+      const withinRecent = planStatus?.entitlements.wardrobeItems
       let timer: NodeJS.Timeout | undefined
       const timeout = new Promise<void>((resolve) => { timer = setTimeout(resolve, ANALYSIS_WAIT_MS) })
-      await Promise.race([options.analyzer.schedule(user.id, withinRecent), timeout])
+      await Promise.race([options.analyzer.schedule(user.id, withinRecent, isPaidUser(planStatus?.planId, user.role)), timeout])
       clearTimeout(timer)
     } catch {
       // Không chấm được: gợi ý vẫn chạy bằng thuộc tính mặc định theo loại.

@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { PoolClient } from 'pg'
 import { AuthError } from '../auth/auth-service.js'
 import { withTransaction, type PostgresPool } from '../storage/postgres.js'
+import { QueryBundle } from '../storage/query-bundle.js'
 import type { SavedOutfitRecord } from '../user-data/saved-outfit.js'
 import type { CreatorPostPublication, ModerationReport, ReportedContent, ReportTakeDown, SocialRelations, SocialService } from './social-service.js'
 import { parseReportSubject } from './report-subject.js'
@@ -84,12 +85,16 @@ export class PostgresSocialStore implements SocialService {
 
   constructor(private readonly pool: PostgresPool) {}
 
-  /** Chạy song song trên pool; tuần tự trên một PoolClient (giao dịch) vì pg không cho query chồng nhau trên cùng client. */
-  private async all<T extends (() => Promise<unknown>)[]>(db: Db, tasks: [...T]): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
-    if (db === this.pool) return Promise.all(tasks.map(task => task())) as never
-    const results: unknown[] = []
-    for (const task of tasks) results.push(await task())
-    return results as never
+  /**
+   * Gửi mọi truy vấn của các việc này trong một lượt (cả trên pool lẫn trong giao dịch). Mỗi việc phải gọi
+   * `query` ngay, không await trước đó; việc lồng nhau nhận lại chính bundle và gửi chung lượt.
+   */
+  private async all<T extends ((db: QueryBundle) => Promise<unknown>)[]>(db: Db | QueryBundle, tasks: [...T]): Promise<{ [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+    if (db instanceof QueryBundle) return Promise.all(tasks.map(task => task(db))) as never
+    const bundle = new QueryBundle()
+    const results = Promise.all(tasks.map(task => task(bundle)))
+    const [loaded] = await Promise.all([results, bundle.send(db)])
+    return loaded as never
   }
 
   /** Giao dịch ghi: chờ khoá hoặc chạy quá lâu thì tự huỷ thay vì giữ kết nối của pool. */
@@ -202,26 +207,26 @@ export class PostgresSocialStore implements SocialService {
     await this.ensureProfiles(db, focus, cache)
 
     const [friendRows, requestRows, groupRows, blockRows, followRows, pollIdRows, noticeRows] = await this.all(db, [
-      () => db.query<{ user_a: string; user_b: string; a_since: Date | null; b_since: Date | null }>('SELECT user_a, user_b, a_since, b_since FROM friendships WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])', [focus]),
-      () => media ? noRows<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>() : db.query<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>('SELECT id, from_id, to_id, created_at, share_past_15d FROM friend_requests WHERE from_id = ANY($1::uuid[]) OR to_id = ANY($1::uuid[])', [focus]),
-      () => db.query<{ id: string; owner_id: string; name: string; members: string[]; joined: string[] }>(
+      db => db.query<{ user_a: string; user_b: string; a_since: Date | null; b_since: Date | null }>('SELECT user_a, user_b, a_since, b_since FROM friendships WHERE user_a = ANY($1::uuid[]) OR user_b = ANY($1::uuid[])', [focus]),
+      db => media ? noRows<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>() : db.query<{ id: string; from_id: string; to_id: string; created_at: Date; share_past_15d: boolean }>('SELECT id, from_id, to_id, created_at, share_past_15d FROM friend_requests WHERE from_id = ANY($1::uuid[]) OR to_id = ANY($1::uuid[])', [focus]),
+      db => db.query<{ id: string; owner_id: string; name: string; members: string[]; joined: string[] }>(
         `SELECT g.id, g.owner_id, g.name, array_agg(m.user_id::text ORDER BY m.position, m.user_id) AS members,
                 array_agg(floor(extract(epoch FROM m.joined_at) * 1000)::bigint::text ORDER BY m.position, m.user_id) AS joined
          FROM friend_groups g JOIN friend_group_members m ON m.group_id = g.id
          WHERE g.id IN (SELECT group_id FROM friend_group_members WHERE user_id = ANY($1::uuid[]))
          GROUP BY g.id
          ORDER BY g.owner_id = ANY($1::uuid[]) DESC, g.created_at, g.id LIMIT ${GROUP_LOAD_LIMIT * focus.length}`, [focus]),
-      () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) OR blocked_id = ANY($1::uuid[])', [focus]),
+      db => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) OR blocked_id = ANY($1::uuid[])', [focus]),
       // Follows made by focus users; a creator's full follower list is loaded only when asked for
       // (addressing a public poll), since it can run to thousands of rows.
-      () => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) OR creator_id = ANY($2::uuid[])', [focus, (extra.followersOf ?? []).filter(isUuid)]),
-      () => media ? noRows<{ id: string }>() : db.query<{ id: string }>(
+      db => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) OR creator_id = ANY($2::uuid[])', [focus, (extra.followersOf ?? []).filter(isUuid)]),
+      db => media ? noRows<{ id: string }>() : db.query<{ id: string }>(
         `SELECT id FROM (
            SELECT id, created_at FROM social_polls WHERE owner_id = ANY($1::uuid[])
            UNION
            SELECT p.id, p.created_at FROM social_polls p JOIN social_poll_recipients r ON r.poll_id = p.id WHERE r.user_id = ANY($1::uuid[])
          ) visible ORDER BY created_at DESC LIMIT ${POLL_LOAD_LIMIT}`, [focus]),
-      () => media ? noRows<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>() : db.query<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>(
+      db => media ? noRows<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>() : db.query<{ id: string; user_id: string; actor_id: string; kind: Notice['kind']; target_id: string; read: boolean; created_at: Date }>(
         // Thứ tự cũ trước, xác định: created_at có độ chính xác micro giây nhưng ms() chỉ giữ mili giây, nên
         // hai thông báo cùng một mili giây vẫn giữ đúng thứ tự ghi nhờ sort ổn định bên dưới; trùng hẳn thì theo id.
         `SELECT * FROM (
@@ -254,8 +259,8 @@ export class PostgresSocialStore implements SocialService {
     const pollIds = uniq([...pollIdRows.rows.map(row => row.id), ...(extra.pollIds ?? []).filter(isUuid)])
 
     const [polls, postRows, creatorRows] = await this.all(db, [
-      () => this.loadPolls(db, pollIds),
-      () => media ? db.query<PostRow>('SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM social_posts WHERE id = ANY($1::uuid[])', [(extra.postIds ?? []).filter(isUuid)])
+      db => this.loadPolls(db, pollIds),
+      db => media ? db.query<PostRow>('SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM social_posts WHERE id = ANY($1::uuid[])', [(extra.postIds ?? []).filter(isUuid)])
         : lite ? noRows<PostRow>()
         : profile ? db.query<PostRow>(`SELECT id, owner_id, caption, image_urls, visibility, group_ids::text[] AS group_ids, hidden_at, created_at FROM social_posts WHERE owner_id = $1 ORDER BY created_at DESC LIMIT ${POST_LOAD_LIMIT}`, [extra.postOwner])
         : db.query<PostRow>(
@@ -275,7 +280,7 @@ export class PostgresSocialStore implements SocialService {
            (SELECT * FROM social_posts WHERE id = ANY($5::uuid[]))
          ) posts`,
         [focus, friendIds, followedCreators, myGroupIds, (extra.postIds ?? []).filter(isUuid)]),
-      () => lite || profile ? noRows<{ id: string }>() : db.query<{ id: string }>(`SELECT id FROM profiles WHERE role IN ('koc','admin') ORDER BY created_at LIMIT ${CREATOR_LIMIT}`),
+      db => lite || profile ? noRows<{ id: string }>() : db.query<{ id: string }>(`SELECT id FROM profiles WHERE role IN ('koc','admin') ORDER BY created_at LIMIT ${CREATOR_LIMIT}`),
     ])
     state.polls = polls
     state.posts = postRows.rows.map(row => ({
@@ -302,19 +307,19 @@ export class PostgresSocialStore implements SocialService {
     const ownOutfits = mode !== 'media' && mode !== 'notifications'
 
     const [profileRows, pairRows, blockPairRows, followPairRows, outfitRows, policyRows, followerRows] = await this.all(db, [
-      () => db.query<{ id: string; name: string; role: string; status: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
+      db => db.query<{ id: string; name: string; role: string; status: string; username: string; avatar: string; birth_date: string | null; invite_code: string; invite_policy: Profile['invitePolicy']; default_visibility: Profile['defaultVisibility']; profile_visibility: Profile['profileVisibility'] }>(
         `SELECT p.id, p.display_name AS name, p.role, p.status, s.username, s.avatar, to_char(s.birth_date, 'YYYY-MM-DD') AS birth_date,
                 s.invite_code, s.invite_policy, s.default_visibility, s.profile_visibility
          FROM profiles p JOIN social_profiles s ON s.user_id = p.id WHERE p.id = ANY($1::uuid[])`, [related]),
-      () => db.query<{ user_a: string; user_b: string }>('SELECT user_a, user_b FROM friendships WHERE user_a = ANY($1::uuid[]) AND user_b = ANY($1::uuid[])', [related]),
-      () => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])', [related]),
-      () => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) AND creator_id = ANY($1::uuid[])', [related]),
-      () => db.query<{ id: string; user_id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null; back_image_key: string | null; garment_ids: string[]; created_at: Date; inspiration_post_id: string | null; inspiration_credit: boolean | null }>(
+      db => db.query<{ user_a: string; user_b: string }>('SELECT user_a, user_b FROM friendships WHERE user_a = ANY($1::uuid[]) AND user_b = ANY($1::uuid[])', [related]),
+      db => db.query<{ blocker_id: string; blocked_id: string }>('SELECT blocker_id, blocked_id FROM user_blocks WHERE blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($1::uuid[])', [related]),
+      db => db.query<{ follower_id: string; creator_id: string }>('SELECT follower_id, creator_id FROM creator_follows WHERE follower_id = ANY($1::uuid[]) AND creator_id = ANY($1::uuid[])', [related]),
+      db => db.query<{ id: string; user_id: string; front_image_url: string; front_image_key: string | null; back_image_url: string | null; back_image_key: string | null; garment_ids: string[]; created_at: Date; inspiration_post_id: string | null; inspiration_credit: boolean | null }>(
         'SELECT id, user_id, front_image_url, front_image_key, back_image_url, back_image_key, garment_ids::text[] AS garment_ids, created_at, inspiration_post_id, inspiration_credit FROM saved_outfits WHERE user_id = ANY($1::uuid[]) OR id = ANY($2::uuid[]) ORDER BY created_at', [ownOutfits ? focus : [], pollOutfitIds]),
-      () => db.query<{ outfit_id: string; owner_id: string; visibility: OutfitPolicy['visibility']; group_ids: string[]; official: boolean }>(
+      db => db.query<{ outfit_id: string; owner_id: string; visibility: OutfitPolicy['visibility']; group_ids: string[]; official: boolean }>(
         'SELECT outfit_id, owner_id, visibility, group_ids::text[] AS group_ids, official FROM outfit_policies WHERE owner_id = ANY($1::uuid[]) OR outfit_id = ANY($2::uuid[])', [focus, pollOutfitIds]),
       // Số người theo dõi chỉ trả cho chính chủ, nên chỉ cần đếm cho focus users.
-      () => lite ? noRows<{ creator_id: string; count: string }>() : db.query<{ creator_id: string; count: string }>('SELECT creator_id, count(*)::text AS count FROM creator_follows WHERE creator_id = ANY($1::uuid[]) GROUP BY creator_id', [focus]),
+      db => lite ? noRows<{ creator_id: string; count: string }>() : db.query<{ creator_id: string; count: string }>('SELECT creator_id, count(*)::text AS count FROM creator_follows WHERE creator_id = ANY($1::uuid[]) GROUP BY creator_id', [focus]),
     ])
 
     state.profiles = profileRows.rows.map(row => ({
@@ -370,14 +375,14 @@ export class PostgresSocialStore implements SocialService {
     return { posts, blocks }
   }
 
-  private async loadPolls(db: Db, pollIds: string[]): Promise<Poll[]> {
+  private async loadPolls(db: QueryBundle, pollIds: string[]): Promise<Poll[]> {
     if (!pollIds.length) return []
     const [pollRows, recipientRows, voteRows, optionRows] = await this.all(db, [
-      () => db.query<{ id: string; owner_id: string; title: string; outfit_ids: string[]; visibility: SocialVisibility | null; audience: PollAudience | null; group_ids: string[]; created_at: Date; expires_at: Date; closed: boolean; winner_id: string | null; notified: boolean }>(
+      db => db.query<{ id: string; owner_id: string; title: string; outfit_ids: string[]; visibility: SocialVisibility | null; audience: PollAudience | null; group_ids: string[]; created_at: Date; expires_at: Date; closed: boolean; winner_id: string | null; notified: boolean }>(
         'SELECT id, owner_id, title, outfit_ids::text[] AS outfit_ids, visibility, audience, group_ids::text[] AS group_ids, created_at, expires_at, closed, winner_id, notified FROM social_polls WHERE id = ANY($1::uuid[])', [pollIds]),
-      () => db.query<{ poll_id: string; user_id: string }>('SELECT poll_id, user_id FROM social_poll_recipients WHERE poll_id = ANY($1::uuid[])', [pollIds]),
-      () => db.query<{ poll_id: string; user_id: string; option_id: string }>('SELECT poll_id, user_id, option_id FROM social_poll_votes WHERE poll_id = ANY($1::uuid[]) ORDER BY voted_at', [pollIds]),
-      () => db.query<{ id: string; poll_id: string; image_url: string }>('SELECT id, poll_id, image_url FROM social_poll_options WHERE poll_id = ANY($1::uuid[]) ORDER BY position', [pollIds]),
+      db => db.query<{ poll_id: string; user_id: string }>('SELECT poll_id, user_id FROM social_poll_recipients WHERE poll_id = ANY($1::uuid[])', [pollIds]),
+      db => db.query<{ poll_id: string; user_id: string; option_id: string }>('SELECT poll_id, user_id, option_id FROM social_poll_votes WHERE poll_id = ANY($1::uuid[]) ORDER BY voted_at', [pollIds]),
+      db => db.query<{ id: string; poll_id: string; image_url: string }>('SELECT id, poll_id, image_url FROM social_poll_options WHERE poll_id = ANY($1::uuid[]) ORDER BY position', [pollIds]),
     ])
     return pollRows.rows.map(row => {
       const options = optionRows.rows.filter(option => option.poll_id === row.id).map(option => ({ id: option.id, imageUrl: option.image_url }))
@@ -488,18 +493,50 @@ export class PostgresSocialStore implements SocialService {
 
   async snapshot(user: string): Promise<SocialSnapshot> {
     if (!isUuid(user)) return fail('Không tìm thấy người dùng.', 404)
-    let { state, context } = await this.load(this.pool, [user])
+    const [loaded, hidden] = await Promise.all([this.load(this.pool, [user]), this.hiddenFor(user)])
+    let { state, context } = loaded
     const pending = state.polls.filter(poll => this.pollNeedsResult(poll) && this.visiblePoll(state, context, poll, user)).map(poll => poll.id)
     if (pending.length) {
       await this.processExpiredPolls(pending);
       ({ state, context } = await this.load(this.pool, [user]))
     }
-    return this.withoutHidden(this.buildSnapshot(state, context, user), user)
+    return this.withoutHidden(this.buildSnapshot(state, context, user), hidden)
+  }
+
+  /**
+   * Chuông hỏi lại mỗi phút ở mọi trang. Chưa có lời mời, bình chọn nào cần xét quyền xem và không có bình chọn
+   * hết hạn chờ báo kết quả thì một truy vấn là đủ; còn lại trả null để đi đường đầy đủ.
+   */
+  private async reviewOnlyNotifications(user: string): Promise<SocialNotification[] | null> {
+    await this.ensureProfiles(this.pool, [user])
+    const { rows } = await this.pool.query<{ id: string | null; kind: Notice['kind'] | null; target_id: string; read: boolean; created_at: Date }>(
+      `SELECT n.id, n.kind, n.target_id, n.read, n.created_at
+       FROM profiles me
+       LEFT JOIN LATERAL (
+         SELECT id, kind, target_id, read, created_at FROM social_notifications
+         WHERE user_id = me.id ORDER BY created_at DESC, id DESC LIMIT ${NOTICE_LOAD_LIMIT}
+       ) n ON true
+       WHERE me.id = $1 AND NOT EXISTS (
+         SELECT 1 FROM social_polls p
+         WHERE NOT p.notified AND (p.closed OR p.expires_at <= now())
+           AND (p.owner_id = $1 OR EXISTS (SELECT 1 FROM social_poll_recipients r WHERE r.poll_id = p.id AND r.user_id = $1))
+       )
+       ORDER BY n.created_at DESC, n.id DESC`, [user])
+    if (!rows.length) return null
+    const items: SocialNotification[] = []
+    for (const row of rows) {
+      if (!row.id || !row.kind) continue
+      if (!isReviewNotification(row.kind)) return null
+      items.push({ id: row.id, kind: row.kind, targetId: row.target_id, read: row.read, createdAt: ms(row.created_at), text: reviewNotificationText[row.kind] })
+    }
+    return items.slice(0, 100)
   }
 
   /** Chỉ danh sách thông báo (chuông tải lại định kỳ): cùng quy tắc như snapshot nhưng không tải bảng tin. */
   async notifications(user: string): Promise<SocialNotification[]> {
     if (!isUuid(user)) return fail('Không tìm thấy người dùng.', 404)
+    const simple = await this.reviewOnlyNotifications(user)
+    if (simple) return simple
     let { state, context } = await this.load(this.pool, [user], { mode: 'notifications' })
     const pending = state.polls.filter(poll => this.pollNeedsResult(poll) && this.visiblePoll(state, context, poll, user)).map(poll => poll.id)
     if (pending.length) {
@@ -535,16 +572,26 @@ export class PostgresSocialStore implements SocialService {
 
   /** Bài và bình chọn người xem đã ẩn (tự ẩn trên bảng tin, hoặc đã báo cáo). */
   private async hiddenFor(user: string): Promise<{ posts: Set<string>; polls: Set<string> }> {
-    const [posts, polls] = await Promise.all([
-      this.hiddenIds('SELECT post_id AS id FROM social_hidden_posts WHERE user_id = $1', user),
-      this.hiddenPollIds(user),
-    ])
-    return { posts, polls }
+    try {
+      const { rows } = await this.pool.query<{ id: string; poll: boolean }>(
+        `SELECT post_id AS id, false AS poll FROM social_hidden_posts WHERE user_id = $1
+         UNION ALL
+         SELECT poll_id AS id, true AS poll FROM social_hidden_polls WHERE user_id = $1`, [user])
+      const idsOf = (poll: boolean) => new Set(rows.filter(row => row.poll === poll).map(row => row.id))
+      return { posts: idsOf(false), polls: idsOf(true) }
+    } catch (error) {
+      if ((error as { code?: string }).code !== '42P01') throw error
+      // Mới chạy một trong hai migration: đọc riêng để bảng đã có vẫn được tôn trọng.
+      const [posts, polls] = await Promise.all([
+        this.hiddenIds('SELECT post_id AS id FROM social_hidden_posts WHERE user_id = $1', user),
+        this.hiddenPollIds(user),
+      ])
+      return { posts, polls }
+    }
   }
 
   /** Bỏ bài và bình chọn người xem đã ẩn khỏi bảng tin, kể cả thông báo trỏ tới bình chọn đã ẩn. */
-  private async withoutHidden(snapshot: SocialSnapshot, user: string): Promise<SocialSnapshot> {
-    const hidden = await this.hiddenFor(user)
+  private withoutHidden(snapshot: SocialSnapshot, hidden: { posts: Set<string>; polls: Set<string> }): SocialSnapshot {
     if (!hidden.posts.size && !hidden.polls.size) return snapshot
     return {
       ...snapshot,

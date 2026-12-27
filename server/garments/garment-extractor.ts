@@ -6,6 +6,7 @@ import type { ImageStorage } from '../storage/image-storage.js'
 import { AiQueueBusyError, outfitItemsSemaphore, singleItemSemaphore } from '../providers/ai-concurrency.js'
 import type { SpendingCeiling } from '../providers/spending-ceiling.js'
 import { ImageProviderError } from '../providers/image-provider-error.js'
+import { activeVilaoKey } from '../providers/ai-provider-switch.js'
 import { sendWithVilaoSize, vilaoSizes } from '../providers/vilao-size.js'
 
 export type ExtractedGarment = {
@@ -77,6 +78,8 @@ export type ExtractTargetsOptions = {
   maxItems?: number
   /** Ngôn ngữ giao diện của người dùng: tên món được đặt bằng ngôn ngữ này (mặc định tiếng Việt). */
   language?: NameLanguage
+  /** Người dùng gói trả phí: khi AI_PROVIDER=vilao vẫn gọi OpenRouter. */
+  paidPlan?: boolean
   /** Nhận các món đã lưu ảnh nhưng cả lượt tách bị huỷ, để nơi gọi xoá ảnh. */
   onAbandoned?: (items: ExtractedGarment[]) => void
 }
@@ -491,7 +494,7 @@ export class GarmentExtractorService {
     if (extractOptions?.single) {
       // Thêm đúng 1 món theo loại người dùng chọn: ảnh có lộ món khác (quần, giày…) cũng bỏ qua.
       // Vẫn nhận diện cả ảnh để lấy tên, mô tả và khung đúng của món thuộc loại đó.
-      const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, MAX_DETECTED_TARGETS, language)
+      const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, MAX_DETECTED_TARGETS, language, extractOptions?.paidPlan)
       const seen = detected.filter((target) => !target.isFallback)
       // Model đã xem ảnh: chỉ nhận món đúng loại (hoặc loại gần, vd. áo ↔ áo khoác), giữ loại người dùng chọn.
       // Không thấy món nào phù hợp thì báo lại, không lấy cả ảnh để model tự vẽ ra một món không có thật.
@@ -507,7 +510,7 @@ export class GarmentExtractorService {
     } else if (extractOptions && (extractOptions.extractOutfit !== undefined || extractOptions.extractAccessories !== undefined)) {
       targets = this.getTargetGarments(defaultCategory, extractOptions)
     } else {
-      targets = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, targetLimit, language)
+      targets = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, targetLimit, language, extractOptions?.paidPlan)
       // Tách cả bộ mà AI không nhận ra món nào: đừng bịa một "Áo trong" từ cả ảnh (model vẽ gần như
       // chắc chắn hỏng hoặc bị chặn vì ảnh có người). Báo lại để người dùng thử ảnh khác.
       if (targets.every((target) => target.isFallback)) {
@@ -532,13 +535,13 @@ export class GarmentExtractorService {
       try {
         let generated: ExtractedGarment
         try {
-          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, false, single))
+          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, false, single, extractOptions?.paidPlan))
         } catch (err) {
           // Ảnh cắt (thường lẫn cả người) bị kiểm duyệt chặn: vẽ lại flat-lay chỉ từ mô tả của
           // model vision (màu, chất liệu, dáng). Giống món gốc kém hơn nhưng vẫn đúng món.
           if (!(err instanceof FluxRequestError && err.moderated)) throw err
           console.warn(`[AI Extract] Reference for "${item.name}" was moderated; regenerating from description only.`)
-          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true, single))
+          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true, single, extractOptions?.paidPlan))
         }
         return { generated }
       } catch (err) {
@@ -606,12 +609,12 @@ export class GarmentExtractorService {
    * Dùng model riêng cho việc chấm (OPENROUTER_TAGGING_MODEL, mặc định = model vision): việc này
    * đơn giản hơn tách đồ nhiều, model rẻ là đủ.
    */
-  async analyzeGarments(inputs: AttributeAnalysisInput[]): Promise<Array<GarmentAttributes | null>> {
+  async analyzeGarments(inputs: AttributeAnalysisInput[], paidPlan = false): Promise<Array<GarmentAttributes | null>> {
     if (!inputs.length) return []
     // Mock đánh dấu 'vision' như kết quả thật, để bộ chấm không chọn lại món này mãi (món 'inferred' là món chờ chấm).
     if (this.options.isMock) return inputs.map((input) => sanitizeGarmentAttributes(null, input.category, 'vision'))
     // Đặt đủ VILAO_API_KEY + VILAO_TAGGING_MODEL thì chấm qua Vilao (API kiểu OpenAI, rẻ hơn); không thì OpenRouter.
-    const vilaoKey = this.options.vilaoApiKey || process.env.VILAO_API_KEY
+    const vilaoKey = activeVilaoKey(this.options.vilaoApiKey, paidPlan)
     const vilaoModel = this.options.vilaoTaggingModel || process.env.VILAO_TAGGING_MODEL
     const useVilao = Boolean(vilaoKey && vilaoModel)
     const apiKey = useVilao ? vilaoKey : this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
@@ -699,10 +702,11 @@ Return strictly one JSON object and nothing else, with exactly one entry per ima
     defaultCategory: GarmentCategory,
     maxItems: number = MAX_DETECTED_TARGETS,
     language: NameLanguage = 'vi',
+    paidPlan = false,
   ): Promise<GarmentTarget[]> {
     const limit = Math.max(1, Math.min(MAX_DETECTED_TARGETS, maxItems))
     // Đặt đủ VILAO_API_KEY + VILAO_VISION_MODEL thì nhận diện qua Vilao; không thì OpenRouter như cũ.
-    const vilaoKey = this.options.vilaoApiKey || process.env.VILAO_API_KEY
+    const vilaoKey = activeVilaoKey(this.options.vilaoApiKey, paidPlan)
     const vilaoModel = this.options.vilaoVisionModel || process.env.VILAO_VISION_MODEL
     const useVilao = Boolean(vilaoKey && vilaoModel)
     const apiKey = useVilao ? vilaoKey : this.options.openrouterApiKey || process.env.OPENROUTER_API_KEY
@@ -947,9 +951,10 @@ Return strictly one JSON object and nothing else:
     textOnly = false,
     /** Luồng "Thêm 1 món" (true) hay tách món từ ảnh outfit (false): mỗi luồng chọn model Vilao riêng. */
     single = false,
+    paidPlan = false,
   ): Promise<ExtractedGarment> {
     // Đặt VILAO_API_KEY + model Vilao của luồng này thì vẽ ảnh sản phẩm qua Vilao; không thì FLUX trên OpenRouter.
-    const vilaoKey = this.options.vilaoApiKey || process.env.VILAO_API_KEY
+    const vilaoKey = activeVilaoKey(this.options.vilaoApiKey, paidPlan)
     const vilaoModel = single
       ? this.options.vilaoSingleItemImageModel || process.env.VILAO_SINGLE_ITEM_IMAGE_MODEL
       : this.options.vilaoOutfitItemImageModel || process.env.VILAO_OUTFIT_ITEM_IMAGE_MODEL

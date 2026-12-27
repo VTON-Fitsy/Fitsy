@@ -27,7 +27,9 @@ import { withPalette } from './garment-enrichment.js'
 import type { LocalAttributeModel } from './local-attribute-model.js'
 import { attributesAfterCategoryChange, sanitizeGarmentAttributes } from './garment-attributes.js'
 import { GarmentAttributeAnalyzer } from './attribute-analyzer.js'
+import { grantOwnImages } from '../http/own-image-grants.js'
 import { ExtractJobRegistry } from './extract-jobs.js'
+import { isPaidUser } from '../providers/ai-provider-switch.js'
 
 const upload = createImageUpload(4)
 const MAX_GARMENTS_PER_USER = 20
@@ -157,6 +159,7 @@ export function createGarmentRouter(
         return
       }
       const items = await repository.list(userId, page)
+      grantOwnImages(response, items.flatMap(item => [item.frontProcessedKey, item.backProcessedKey]))
       const total = page ? await repository.count(userId) : items.length
       response.json({ items: items.map((item) => toResponse(item, images, nameLanguage(request))), ...pageMetadata(page?.offset ?? 0, items.length, total) })
     } catch (error) {
@@ -317,7 +320,13 @@ export function createGarmentRouter(
             'image/webp',
             defaultCategory,
             // Tên món theo ngôn ngữ giao diện người dùng đang dùng (bản app cũ không gửi: tiếng Việt).
-            { ...extractOptions, maxItems: maxGeneratedItems, language: parseNameLanguage(request.body.language), onAbandoned: track },
+            {
+              ...extractOptions,
+              maxItems: maxGeneratedItems,
+              language: parseNameLanguage(request.body.language),
+              paidPlan: isPaidUser(planStatus?.planId, user.role),
+              onAbandoned: track,
+            },
           )
 
           track(items)
@@ -400,8 +409,12 @@ export function createGarmentRouter(
    */
   router.post('/attributes/backfill', tagRateLimit, async (request, response, next) => {
     try {
-      const withinRecent = plans ? (await plans.status(request.authUser)).entitlements.wardrobeItems : undefined
-      const { updated, remaining } = await attributeAnalyzer.analyzePending(request.authUser.id, withinRecent)
+      const planStatus = plans ? await plans.status(request.authUser) : undefined
+      const { updated, remaining } = await attributeAnalyzer.analyzePending(
+        request.authUser.id,
+        planStatus?.entitlements.wardrobeItems,
+        isPaidUser(planStatus?.planId, request.authUser.role),
+      )
       response.json({ items: updated.map((garment) => toResponse(garment, images, nameLanguage(request))), remaining })
     } catch (error) {
       next(error)

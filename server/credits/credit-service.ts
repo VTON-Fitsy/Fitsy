@@ -18,33 +18,38 @@ export class CreditService {
     if (user.role === 'admin') {
       return { remaining: null, limit: DEFAULT_IMAGE_CREDITS, unlimited: true }
     }
-    const remaining = await this.repository.getBalance(user.id)
-    if (remaining === null) throw new Error('Không tìm thấy hồ sơ credit của người dùng.')
+    const remaining = await this.balance(user)
     const limit = this.plans ? (await this.plans.status(user)).entitlements.imageCredits : DEFAULT_IMAGE_CREDITS
     return { remaining, limit, unlimited: false }
+  }
+
+  private async balance(user: PublicUser): Promise<number> {
+    const remaining = await this.repository.getBalance(user.id)
+    if (remaining === null) throw new Error('Không tìm thấy hồ sơ credit của người dùng.')
+    return remaining
   }
 
   /**
    * `key`: khoá cố định của lượt trừ (vd. gắn với Idempotency-Key của lượt tạo ảnh), để việc dọn
    * yêu cầu bị ngắt giữa chừng hoàn đúng lượt này. Không truyền thì dùng khoá ngẫu nhiên.
+   * `planChecked`: nơi gọi vừa đọc gói trong cùng yêu cầu (gói hết hạn đã được hạ về free), không đọc lại.
    */
-  async reserve(user: PublicUser, amount: number, key: string = randomUUID()): Promise<CreditReservation> {
-    return this.consume(user, amount, key, false)
+  async reserve(user: PublicUser, amount: number, key: string = randomUUID(), planChecked = false): Promise<CreditReservation> {
+    return this.consume(user, amount, key, false, planChecked)
   }
 
-  private async consume(user: PublicUser, amount: number, key: string, hold: boolean): Promise<CreditReservation> {
+  private async consume(user: PublicUser, amount: number, key: string, hold: boolean, planChecked = false): Promise<CreditReservation> {
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error('Số credit cần trừ không hợp lệ.')
     if (user.role === 'admin') return { amount, charged: false }
-    if (this.plans) await this.plans.status(user)
+    if (this.plans && !planChecked) await this.plans.status(user)
     const remaining = await this.repository.tryConsume(user.id, amount, key, hold)
     if (remaining === null) throw outOfCredits()
     return { amount, charged: true, key }
   }
 
-  /** Báo hết lượt (402) mà không trừ gì. */
+  /** Báo hết lượt (402) mà không trừ gì. Chỉ đọc số dư: nơi gọi phải đọc gói trước đó. */
   async assertAvailable(user: PublicUser): Promise<void> {
-    const { unlimited, remaining } = await this.status(user)
-    if (!unlimited && (remaining ?? 0) <= 0) throw outOfCredits()
+    if (user.role !== 'admin' && await this.balance(user) <= 0) throw outOfCredits()
   }
 
   /**
