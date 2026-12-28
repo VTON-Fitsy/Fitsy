@@ -49,7 +49,7 @@ import { PlanService } from './plans/plan-service.js'
 import { MemoryPlanRepository } from './plans/memory-plan-repository.js'
 import { createPlanRouter } from './plans/router.js'
 import { createFeedbackRouter } from './feedback/router.js'
-import { createSmtpMailer } from './feedback/mailer.js'
+import { createFeedbackMailer } from './feedback/mailer.js'
 import type { BillingService } from './billing/billing-service.js'
 import { createBillingRouter, createBillingWebhookRouter } from './billing/router.js'
 import { generationIdempotency, generationReceipt } from './http/generation-idempotency.js'
@@ -456,7 +456,7 @@ export function createApp(
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits, admin ? user => admin.recordAudit(user, 'billing.ledger_exported', user.id, {}) : undefined))
   app.use('/api/plans', requireAuth, createPlanRouter(plans))
   // Một router, hai cổng: trong app (đã đăng nhập) và ở trang chủ (khách, phải nhập email liên hệ).
-  const feedbackRouter = createFeedbackRouter(createSmtpMailer(), { to: process.env.FEEDBACK_TO_EMAIL, rateLimits: sharedRateLimits })
+  const feedbackRouter = createFeedbackRouter(createFeedbackMailer(), { to: process.env.FEEDBACK_TO_EMAIL, rateLimits: sharedRateLimits })
   app.use('/api/feedback', requireAuth, feedbackRouter)
   app.use('/api/support', feedbackRouter)
   // Retry receipts bypass both AI rate limits and the daily spend ceiling.
