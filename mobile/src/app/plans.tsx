@@ -13,7 +13,10 @@ import { ScreenError, ScreenLoading } from '@/components/screen-state';
 import { ApiError, apiRequest } from '@/services/api-client';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { Plan, PlanSnapshot } from '@/types/api';
-import { appLocale, t } from '@/i18n';
+import { appLanguage, appLocale, t } from '@/i18n';
+import { useFeature } from '@/hooks/use-feature-flags';
+import { paymentCopy } from '../../../src/shared/account/payment-copy';
+import type { BankTransferOrder, PaymentProvider } from '../../../src/types/billing';
 
 type CheckoutProvider = 'payos' | 'momo';
 /** Phần đơn thanh toán cần đọc (khớp PaymentOrder ở server/billing/types.ts). */
@@ -30,6 +33,41 @@ export default function PlansRoute() {
   const brand = useBrandColors();
   const externalBilling = process.env.EXPO_PUBLIC_BILLING_MODE === 'external';
   const queryClient = useQueryClient();
+  const billingEnabled = useFeature('billing');
+  const canPay = externalBilling && billingEnabled;
+  const copy = paymentCopy[appLanguage()];
+  const methods = useQuery({
+    queryKey: ['billing', 'providers'], enabled: canPay,
+    queryFn: async () => {
+      const { providers } = await apiRequest<{ providers: { id: PaymentProvider; available: boolean }[] }>('/api/billing/providers');
+      return providers.filter(provider => provider.available).map(provider => provider.id);
+    },
+  });
+  const direct = canPay && methods.data?.includes('bank_transfer');
+  const pending = useQuery({
+    queryKey: ['billing', 'mine'], enabled: Boolean(direct), staleTime: 0,
+    queryFn: () => apiRequest<{ orders: BankTransferOrder[] }>('/api/billing/bank-transfers/mine'),
+  });
+  const transfer = useMutation({
+    mutationFn: (planId: Plan['id']) => apiRequest<BankTransferOrder>('/api/billing/bank-transfers', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId }),
+    }),
+    onSuccess: order => {
+      queryClient.setQueryData(['billing', 'mine'], (previous?: { orders: BankTransferOrder[] }) => ({
+        orders: [...(previous?.orders ?? []).filter(item => item.planId !== order.planId), order],
+      }));
+    },
+  });
+  const checkTransfer = useMutation({
+    mutationFn: (id: string) => apiRequest<PaymentOrderStatus>('/api/billing/orders/' + encodeURIComponent(id)),
+    onSuccess: order => {
+      void pending.refetch();
+      if (order.status === 'paid') {
+        void queryClient.invalidateQueries({ queryKey: ['plans'] });
+        void queryClient.invalidateQueries({ queryKey: ['credits'] });
+      }
+    },
+  });
   const plans = useQuery({ queryKey: ['plans'], queryFn: () => apiRequest<PlanSnapshot>('/api/plans') });
   // Đơn vừa mở trang thanh toán (cổng chưa đưa người dùng tự quay lại app: họ tự chuyển về Fitsy).
   const [payment, setPayment] = useState<{ orderId: string; phase: PaymentPhase } | null>(null);
@@ -139,6 +177,8 @@ export default function PlansRoute() {
   });
   const refresh = () => {
     void plans.refetch();
+    if (canPay) void methods.refetch();
+    if (direct) void pending.refetch();
     // Đơn còn đang chờ: kéo tải lại thì kiểm tra lại đơn.
     if (payment && (payment.phase === 'waiting' || payment.phase === 'slow')) checkOrder(payment.orderId);
   };
@@ -162,14 +202,22 @@ export default function PlansRoute() {
     contentContainerStyle={{ padding: spacing.md, paddingBottom: spacing.xxl, gap: spacing.md, backgroundColor: colors.background }}>
     <View style={{ gap: spacing.xs }}>
       <AppText variant="title">{t('Chọn gói phù hợp')}</AppText>
-      <AppText variant="subhead">{externalBilling ? t('Thanh toán qua VietQR hoặc MoMo. Gói được kích hoạt khi hệ thống nhận webhook thành công.') : t('Xem quyền lợi và gói hiện đang sử dụng trên tài khoản của bạn.')}</AppText>
+      <AppText variant="subhead">{t('Xem quyền lợi và gói hiện đang sử dụng trên tài khoản của bạn.')}</AppText>
     </View>
+    {canPay && methods.isError && <Notice tone="error" text={copy.loadingError}/>}
+    {canPay && methods.data?.length === 0 && <Notice tone="info" text={copy.noMethods}/>}
+    {direct && pending.isError && <Notice tone="error" text={copy.loadError}/>}
+    {direct && transfer.isError && <Notice tone="error" text={copy.createError}/>}
+    {direct && checkTransfer.isError && <Notice tone="error" text={copy.checkError}/>}
+    {direct && checkTransfer.data?.status === 'paid' && <Notice tone="success" text={copy.paid}/>}
     {checkout.error && <Notice tone="error" text={checkout.error instanceof Error ? checkout.error.message : t('Không thể tạo giao dịch.')}/>}
     {paymentError && <Notice tone="error" text={paymentError}/>}
     {paymentCancelled && <Notice tone="info" text={t('Bạn đã hủy thanh toán. Gói hiện tại không thay đổi.')}/>}
     {paymentNotice && <Notice key={paymentNotice.text} tone={paymentNotice.tone} text={paymentNotice.text}/>}
     {plans.data.plans.map((plan, index) => {
       const current = plans.data.current.planId === plan.id && !plans.data.current.unlimited;
+      const order = pending.data?.orders.find(item => item.planId === plan.id);
+      const bank = order?.bankTransfer;
       const busy = checkout.isPending && checkout.variables?.planId === plan.id;
       return <Animated.View key={plan.id} entering={FadeIn.duration(240).delay(index * 50)} style={{ gap: spacing.md, padding: spacing.lg, borderWidth: plan.recommended ? 2 : 1, borderColor: plan.recommended ? colors.success : colors.separator, borderRadius: radius.xl, backgroundColor: plan.recommended ? brand.secondary : colors.surface }}>
         <View style={{ gap: spacing.xs }}>
@@ -184,9 +232,23 @@ export default function PlansRoute() {
             <AppText variant="subhead" style={{ flex: 1 }}>{t(highlight)}</AppText>
           </View>)}
         </View>
-        {externalBilling && plan.id !== 'free' && !current && <>
-          <AppButton title={t('Thanh toán VietQR')} loading={busy && checkout.variables?.provider === 'payos'} disabled={checkout.isPending} onPress={() => checkout.mutate({ planId: plan.id, provider: 'payos' })}/>
-          <AppButton title={t('Thanh toán MoMo')} variant="secondary" loading={busy && checkout.variables?.provider === 'momo'} disabled={checkout.isPending} onPress={() => checkout.mutate({ planId: plan.id, provider: 'momo' })}/>
+        {canPay && plan.id !== 'free' && <>
+          {methods.data?.includes('payos') && <AppButton title={t('Thanh toán VietQR')} loading={busy && checkout.variables?.provider === 'payos'} disabled={checkout.isPending || transfer.isPending} onPress={() => checkout.mutate({ planId: plan.id, provider: 'payos' })}/>}
+          {methods.data?.includes('momo') && <AppButton title={t('Thanh toán MoMo')} variant="secondary" loading={busy && checkout.variables?.provider === 'momo'} disabled={checkout.isPending || transfer.isPending} onPress={() => checkout.mutate({ planId: plan.id, provider: 'momo' })}/>}
+          {direct && pending.data && (order ? <View style={{ gap: spacing.sm }}>
+            <AppText variant="headline">{copy.awaiting}</AppText>
+            <AppText variant="subhead">{bank ? copy.instructions : copy.changed}</AppText>
+            {bank && <>
+              <AppText>{copy.bank} · {bank.bankName}</AppText>
+              <AppText>{copy.holder} · {bank.accountName}</AppText>
+              <AppText selectable>{copy.number} · {bank.accountNumber}</AppText>
+            </>}
+            <AppText>{copy.amount} · {order.amountVnd.toLocaleString(appLocale())} ₫</AppText>
+            <AppText selectable>{copy.reference} · {order.reference}</AppText>
+            <AppButton title={copy.refresh} variant="secondary" loading={checkTransfer.isPending && checkTransfer.variables === order.id}
+              disabled={checkTransfer.isPending} onPress={() => checkTransfer.mutate(order.id)}/>
+          </View> : <AppButton title={copy.direct} variant="secondary" loading={transfer.isPending && transfer.variables === plan.id}
+            disabled={checkout.isPending || transfer.isPending || pending.isFetching} onPress={() => { checkTransfer.reset(); transfer.mutate(plan.id); }}/>)}
         </>}
         {current && <View style={{ padding: spacing.sm, alignItems: 'center', borderRadius: radius.md, backgroundColor: colors.successBackground }}><AppText variant="subhead" style={{ color: colors.success, fontWeight: '700' }}>{t('Gói hiện tại')}</AppText></View>}
       </Animated.View>;

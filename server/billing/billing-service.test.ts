@@ -1,3 +1,7 @@
+import express from 'express'
+import { once } from 'node:events'
+import type { AddressInfo } from 'node:net'
+import { createBillingRouter } from './router.js'
 import { describe, expect, it } from 'vitest'
 import type { PublicUser } from '../auth/auth-store.js'
 import type { BillingRepository } from './billing-repository.js'
@@ -6,7 +10,7 @@ import type { CreatePaymentOrder, PaymentGateway, PaymentOrder } from './types.j
 
 const user: PublicUser = { id: 'user-1', email: 'u@example.com', displayName: 'User', createdAt: new Date().toISOString(), role: 'user', status: 'active' }
 
-const setup = () => {
+const setup = (direct = false) => {
   const orders = new Map<string, PaymentOrder>()
   const repository: BillingRepository = {
     create: (input: CreatePaymentOrder) => {
@@ -19,6 +23,7 @@ const setup = () => {
     getOwned: (id, userId) => { const order = orders.get(id); return order?.userId === userId ? order : null },
     getByProviderOrder: () => null,
     listAll: () => [...orders.values()],
+    listPendingBankTransfers: () => [],
     complete: () => null,
     setStatus: () => undefined,
     close: () => undefined,
@@ -29,10 +34,37 @@ const setup = () => {
     createCheckout: async (_order, returnUrl, cancelUrl) => { calls.push({ returnUrl, cancelUrl }); return { checkoutUrl: 'https://pay.example.com/c' } },
     verifyWebhook: () => true,
   }
-  return { service: new BillingService(repository, [gateway], 'https://fitsy.example.com'), calls }
+  return { service: new BillingService(repository, [gateway], 'https://fitsy.example.com', undefined, direct
+    ? { accountNumber: '0000000001', accountName: 'Test', bankName: 'Test bank' } : undefined), calls }
 }
 
 describe('BillingService.createCheckout', () => {
+  it('keeps bank details and checkout unavailable to app store builds', async () => {
+    const { service } = setup(true)
+    const order = await service.createBankTransfer(user, 'pro')
+    const app = express()
+    app.use((request, _response, next) => { request.authUser = user; next() })
+    app.use(createBillingRouter(service))
+    const server = app.listen(0, '127.0.0.1')
+    try {
+      await once(server, 'listening')
+      const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port
+      const headers = { 'X-Client-Channel': 'store' }
+      const providers = await fetch(url + '/providers', { headers })
+      expect(await providers.json()).toEqual({ providers: [] })
+      expect((await fetch(url + '/bank-transfers', { method: 'POST', headers })).status).toBe(403)
+      expect((await fetch(url + '/bank-transfers/mine', { headers })).status).toBe(403)
+      const response = await fetch(url + '/orders/' + order.id, { headers })
+      expect(response.status).toBe(200)
+      expect(await response.json()).not.toHaveProperty('bankTransfer')
+      const direct = await fetch(url + '/orders/' + order.id)
+      expect(await direct.json()).toHaveProperty('bankTransfer.bankName', 'Test bank')
+    } finally {
+      server.close()
+      server.closeAllConnections()
+    }
+  })
+
   it('web: quay về /goi-dang-ky như cũ, không có app=1', async () => {
     const { service, calls } = setup()
     const { orderId } = await service.createCheckout(user, { planId: 'plus', provider: 'momo' })

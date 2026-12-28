@@ -39,6 +39,7 @@ import { loadWardrobePhotos, pasteWardrobePhoto, removeWardrobePhoto, stageWardr
 import { useChromeScroll } from '@/providers/chrome-provider';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
 import type { CreditStatus, Garment, GarmentCategory, OutfitPolicy, OutfitVisibility, PageResponse, PlanSnapshot, SavedOutfit, SocialSnapshot } from '@/types/api';
+import { catalogLabel, garmentCatalogCopy, garmentTagGroups, garmentTagLimit, garmentTypes, type GarmentTagId, type GarmentTypeId } from '../../../../src/shared/wardrobe/garment-catalog';
 import { extractPhotoCopy, intakeCopy } from '../../../../src/shared/wardrobe/intake-copy';
 import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../../../src/shared/wardrobe/photo-intake';
 import { clampWardrobePage, DEFAULT_WARDROBE_PAGE_SIZE, WARDROBE_PAGE_SIZES, wardrobePageSlice, type WardrobePageSize } from '../../../../src/shared/wardrobe/pagination';
@@ -224,12 +225,22 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
     refetchInterval: (query) => query.state.data ? 15_000 : false,
   });
   const awaitingServer = !extractRunning && Boolean(pendingExtract.data);
+  const pendingPhotoId = pendingExtract.data?.draftId;
+  const receipt = useQuery({
+    queryKey: ['extract-receipt', userId, pendingPhotoId, pendingExtract.data?.startedAt],
+    enabled: mode === 'garments' && awaitingServer && Boolean(userId && pendingPhotoId) && photoQueueReady,
+    queryFn: ({ signal }) => apiRequest<{ status: 'pending' | 'saved' | 'missing' | 'failed' }>('/api/garments/ai-extract/receipt', {
+      signal, expectedUserId: userId, headers: { 'Idempotency-Key': pendingPhotoId! },
+    }),
+    refetchInterval: awaitingServer ? 8_000 : false,
+    gcTime: 0,
+  });
 
   const garments = useGarmentCatalog();
-  // Chờ máy chủ tách xong: chỉ hỏi tổng số món (1 dòng) mỗi 8 giây, đổi thì mới tải lại cả danh sách.
+  // Bản cũ chưa có mã ảnh riêng nên chỉ có thể đối chiếu tổng số món.
   const garmentProbe = useQuery({
     queryKey: ['garments', 'probe', userId],
-    enabled: awaitingServer && Boolean(userId),
+    enabled: awaitingServer && !pendingPhotoId && Boolean(userId),
     queryFn: ({ signal }) => apiRequest<PageResponse<Garment>>('/api/garments?limit=1&offset=0', { signal }),
     refetchInterval: awaitingServer ? 8_000 : false,
     gcTime: 0,
@@ -315,7 +326,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
   const localTitles = useLegacyOutfitTitles(mode === 'outfits' ? session?.user.id : undefined, outfitItems);
 
   // Món đồ của lần tách đang chờ đã về: dọn trạng thái chờ và báo cho người dùng.
-  const pendingBase = pendingExtract.data?.baseTotal;
+  const pendingBase = pendingPhotoId ? undefined : pendingExtract.data?.baseTotal;
   useEffect(() => {
     if (!userId || extractRunning || pendingBase === undefined || garmentTotal <= pendingBase) return;
     void clearPendingExtract(userId).then(() => {
@@ -325,18 +336,39 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
     });
   }, [extractRunning, garmentTotal, pendingBase, queryClient, userId]);
 
-  const removePhoto = (draft: WardrobePhotoDraft) => {
+  const removePhoto = useCallback((draft: WardrobePhotoDraft) => {
     try {
       if (userId) removeWardrobePhoto(userId, draft);
     } catch {
       setPhotoNotice(photoCopy.cacheFailed);
     }
     setPhotoQueue(current => current.filter(photo => photo.id !== draft.id));
-  };
+  }, [photoCopy.cacheFailed, userId]);
+
+  // Giữ ảnh khi mất mạng. Chỉ gỡ đúng bản nháp đã được máy chủ xác nhận.
+  const receiptStatus = receipt.data?.status;
+  useEffect(() => {
+    if (mode !== 'garments' || !photoQueueReady || !userId || !pendingPhotoId || !awaitingServer || !receiptStatus || receiptStatus === 'pending') return;
+    let active = true;
+    // Đối chiếu lại bản nháp trước khi xoá để phản hồi muộn không dọn nhầm ảnh mới.
+    void readPendingExtract(userId).then(async current => {
+      if (!active || current?.draftId !== pendingPhotoId) return;
+      if (receiptStatus === 'saved') {
+        const draft = photoQueue.find(photo => photo.id === pendingPhotoId);
+        if (draft) removePhoto(draft);
+        setMessage(t('Món đồ vừa tách đã có trong tủ.'));
+        void queryClient.invalidateQueries({ queryKey: ['garments'] });
+      }
+      await clearPendingExtract(userId);
+      void queryClient.invalidateQueries({ queryKey: ['pending-extract', userId] });
+      void queryClient.invalidateQueries({ queryKey: ['credits'] });
+    });
+    return () => { active = false; };
+  }, [awaitingServer, mode, pendingPhotoId, photoQueue, photoQueueReady, queryClient, receiptStatus, removePhoto, userId]);
 
   const extract = useMutation({
     mutationKey: [...EXTRACT_KEY, userId],
-    mutationFn: async ({ draft, baseTotal, category: singleCategory, count }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null; count: number }) => {
+    mutationFn: async ({ draft, baseTotal, category: singleCategory, count, crop }: { draft: WardrobePhotoDraft; baseTotal: number; category: GarmentCategory | null; count: number; crop: boolean }) => {
       if (!userId) throw new ApiError(t('Bạn cần đăng nhập lại.'), 401);
       const form = new FormData();
       form.append('file', imageUploadFile(await shrinkForUpload(draft.asset, EXTRACT_UPLOAD_EDGE), 'garment.jpg'));
@@ -346,13 +378,17 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
       // Thêm 1 món: chỉ tách đúng món thuộc loại đã chọn, kể cả khi ảnh lộ các món khác.
       if (singleCategory) form.append('mode', 'single');
       // Tách cả bộ: số món người dùng chọn; AI chỉ nhận diện và tạo chừng ấy món nổi bật nhất.
-      else form.append('maxItems', String(count));
+      else {
+        form.append('maxItems', String(count));
+        if (crop) form.append('output', 'crop');
+      }
       form.append('persist', 'true');
-      await markPendingExtract(userId, baseTotal, draft.kind);
+      await markPendingExtract(userId, baseTotal, draft.kind, draft.id);
       void queryClient.invalidateQueries({ queryKey: pendingExtractKey });
       const result = await apiRequest<{ items: AiExtractedGarment[]; garments: Garment[]; failed?: FailedExtraction[] }>('/api/garments/ai-extract', {
         method: 'POST',
         body: form,
+        headers: { 'Idempotency-Key': draft.id },
         timeoutMs: EXTRACT_TIMEOUT_MS,
         expectedUserId: userId,
       });
@@ -360,7 +396,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
     },
     onSuccess: async ({ garments: items, failed }, { draft }) => {
       if (userId) await clearPendingExtract(userId);
-      removePhoto(draft);
+      if (items.length) removePhoto(draft);
       setRecentExtracted(items);
       if (items.length === 0 && failed.some((item) => item.reason === 'not_detected')) {
         setMessage(draft.kind === 'single'
@@ -382,11 +418,9 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
         : '';
       setMessage(added + blockedText + skipped);
     },
-    onError: async (error, { draft }) => {
-      if (error instanceof ApiError && error.status === 0) {
-        // Ảnh đã gửi có thể được máy chủ xử lý tiếp. Không xếp nó lại vào lượt chờ.
-        removePhoto(draft);
-      } else if (userId) await clearPendingExtract(userId);
+    onError: async (error) => {
+      const checkReceipt = error instanceof ApiError && (error.status === 0 || error.code === 'photo_import_in_progress' || error.code === 'idempotency_conflict');
+      if (!checkReceipt && userId) await clearPendingExtract(userId);
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['garments'] });
@@ -396,8 +430,8 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
     },
   });
 
-  /** `maxPick`: số ảnh tối đa chọn một lần từ thư viện (tách nhiều món: 1 ảnh; một món mỗi ảnh: tối đa 5). */
-  const pickImage = async (source: 'camera' | 'library' | 'clipboard', kind: ExtractPhotoKind, maxPick = wardrobePhotoBatchLimit) => {
+  /** Mỗi ảnh chờ được xác nhận riêng trước khi gửi lên máy chủ. */
+  const pickImage = async (source: 'camera' | 'library' | 'clipboard', kind: ExtractPhotoKind) => {
     if (!userId || !photoQueueReady || extractRunning || awaitingServer || pickingGuard.current) return;
     const available = wardrobePhotoBatchLimit - photoQueue.length;
     if (available <= 0) {
@@ -424,11 +458,15 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
         const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.9 };
         const selection = source === 'camera' ? await ImagePicker.launchCameraAsync(options)
           : await ImagePicker.launchImageLibraryAsync({
-            ...options, allowsMultipleSelection: Math.min(available, maxPick) > 1, selectionLimit: Math.min(available, maxPick),
+            ...options, allowsMultipleSelection: available > 1, selectionLimit: available,
           });
         if (selection.canceled) return;
         // Thu nhỏ trước rồi mới kiểm tra: ảnh gốc trên 10 MB vẫn dùng được sau khi thu nhỏ.
-        const prepared = await Promise.all(selection.assets.map(asset => shrinkForUpload(asset).catch(() => asset)));
+        // Một số thiết bị bỏ qua selectionLimit. Chỉ giải mã tối đa số ảnh còn chỗ, lần lượt để tránh hết bộ nhớ.
+        const prepared: ImagePicker.ImagePickerAsset[] = [];
+        for (const asset of selection.assets.slice(0, available)) {
+          prepared.push(await shrinkForUpload(asset, EXTRACT_UPLOAD_EDGE).catch(() => asset));
+        }
         const { accepted, rejected, overflow } = collectWardrobePhotos(prepared, photoQueue.length, asset => {
           try { imageUploadFile(asset, 'photo.jpg'); return true; } catch { return false; }
         });
@@ -436,7 +474,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
         for (const asset of accepted) staged.push(await stageWardrobePhoto(userId, kind, asset));
         setPhotoNotice([
           rejected ? photoCopy.rejected(rejected) : '',
-          overflow ? photoCopy.limit(wardrobePhotoBatchLimit) : '',
+          overflow || selection.assets.length > available ? photoCopy.limit(wardrobePhotoBatchLimit) : '',
           Platform.OS !== 'web' && staged.some(draft => !draft.persisted) ? photoCopy.cacheFailed : '',
         ].filter(Boolean).join(' '));
       }
@@ -719,8 +757,9 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
             sourceBusy={extracting || !photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
             full={remainingSlots === 0}
             maxItems={Math.min(extractLimit, Math.max(remainingSlots, 0))}
+            maxPhotos={Math.max(0, wardrobePhotoBatchLimit - photoQueue.length)}
             onCapture={() => void pickImage('camera', 'outfit')}
-            onPick={() => void pickImage('library', 'outfit', 1)}
+            onPick={() => void pickImage('library', 'outfit')}
             onPaste={() => void pickImage('clipboard', 'outfit')}
             language={language}
           />}
@@ -731,7 +770,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
             extracting={extracting && extractingKind === 'single'}
             sourceBusy={extracting || !photoQueueReady || pickingPhotos || Boolean(extractSheet.item)}
             onCapture={() => void pickImage('camera', 'single')}
-            onPick={() => void pickImage('library', 'single', wardrobePhotoBatchLimit)}
+            onPick={() => void pickImage('library', 'single')}
             onPaste={() => void pickImage('clipboard', 'single')}
           />}
           {!listFocused && mode === 'garments' && aiExtractEnabled && <RecentExtractedStrip
@@ -877,7 +916,7 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
         asset={extractSheet.item?.asset ?? null}
         visible={extractSheet.visible}
         credits={credits.data}
-        maxItems={Math.min(extractLimit, remainingSlots)}
+        maxItems={Math.min(extractSheet.item?.kind === 'single' ? 1 : extractLimit, remainingSlots)}
         onClose={extractSheet.hide}
         onClosed={extractSheet.clear}
         onSkip={extractSheet.item ? () => {
@@ -886,13 +925,13 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
           extractSheet.hide();
         } : undefined}
         language={language}
-        onConfirm={(singleCategory, count) => {
+        onConfirm={(singleCategory, count, crop) => {
           const draft = extractSheet.item;
           if (!draft || confirmGuard.current || extracting) return;
           confirmGuard.current = true;
           extractSheet.hide();
           setMessage(null);
-          extract.mutate({ draft, baseTotal: garmentTotal, category: singleCategory, count });
+          extract.mutate({ draft, baseTotal: garmentTotal, category: singleCategory, count, crop });
         }}
       />
       {garmentSheet.item && <GarmentEditor
@@ -925,15 +964,16 @@ function WardrobeCatalog({ fixedMode, pickRequest, onPickRequestConsumed }: Ward
   );
 }
 
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+function Chip({ label, active, onPress, disabled = false }: { label: string; active: boolean; onPress: () => void; disabled?: boolean }) {
   const colors = useColors();
   const brand = useBrandColors();
   return <PressableScale
     accessibilityRole="button"
-    accessibilityState={{ selected: active }}
+    accessibilityState={{ selected: active, disabled }}
+    disabled={disabled}
     onPress={onPress}
     scaleTo={0.94}
-    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.primary : colors.surface }}>
+    style={{ minHeight: 44, opacity: disabled ? 0.45 : 1, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.full, borderWidth: 1, borderColor: active ? brand.primary : colors.separator, backgroundColor: active ? brand.primary : colors.surface }}>
     {/* Độ đậm giữ nguyên khi đổi trạng thái để chip không đổi bề rộng (Android). */}
     <AppText selectable={false} variant="caption" style={{ color: active ? colors.onBrand : colors.label, fontWeight: '700' }}>{label}</AppText>
   </PressableScale>;
@@ -947,13 +987,15 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
   maxItems: number;
   onClose: () => void;
   onClosed: () => void;
-  onConfirm: (singleCategory: GarmentCategory | null, count: number) => void;
+  onConfirm: (singleCategory: GarmentCategory | null, count: number, crop: boolean) => void;
   onSkip?: () => void;
   language: WardrobeLanguage;
 }) {
   const colors = useColors();
   const copy = extractPhotoCopy[language];
   const single = kind === 'single';
+  const { session } = useAuth();
+  const expectedUserId = session?.user.id;
   // Loại đồ của món cần thêm (chỉ ở chế độ thêm 1 món).
   const [singleCategory, setSingleCategory] = useState<GarmentCategory>('tops');
   // Số món muốn tách (chế độ cả bộ); null = mặc định lấy hết hạn mức.
@@ -966,20 +1008,21 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
   const count = Math.max(1, Math.min(chosenCount ?? limit, limit));
   // Báo trước khi tách (bước tốn lượt) nếu ảnh này đã từng được thêm vào tủ. Lỗi mạng thì im lặng bỏ qua.
   const duplicate = useQuery({
-    queryKey: ['duplicate-check', asset?.uri],
-    enabled: single && visible && Boolean(asset),
+    queryKey: ['duplicate-check', expectedUserId, asset?.uri, language],
+    enabled: single && visible && Boolean(expectedUserId && asset),
     staleTime: 5 * 60_000,
     retry: false,
     queryFn: async ({ signal }) => {
       const form = new FormData();
       form.append('file', imageUploadFile(await shrinkForUpload(asset!, DUPLICATE_CHECK_EDGE), 'garment.jpg'));
-      const result = await apiRequest<{ matches: { id: string; name: string }[] }>('/api/garments/duplicate-check', { method: 'POST', body: form, signal });
+      const result = await apiRequest<{ matches: { id: string; name: string }[] }>('/api/garments/duplicate-check', { method: 'POST', body: form, signal, expectedUserId });
       return result.matches;
     },
   });
   const duplicates = duplicate.data ?? [];
   const canConfirm = Boolean(asset) && !noCredits && credits !== undefined && limit > 0;
-  const confirm = () => onConfirm(single ? singleCategory : null, single ? 1 : count);
+  const [crop, setCrop] = useState(false);
+  const confirm = () => onConfirm(single ? singleCategory : null, single ? 1 : count, !single && crop);
   return <BottomSheet visible={visible} title={single ? copy.reviewSingle : copy.reviewOutfit} onClose={onClose} onClosed={onClosed}>
     {asset && <Image source={{ uri: asset.uri }} style={{ width: '100%', height: 260, borderRadius: radius.lg, backgroundColor: colors.surface }} contentFit="contain"/>}
     {duplicates.length > 0 && <Notice tone="info" text={t('Ảnh này giống món “{0}” đã có trong tủ. Bạn vẫn có thể thêm tiếp.', duplicates.map((item) => item.name).join('”, “'))}/>}
@@ -1013,6 +1056,10 @@ function ExtractConfirmSheet({ kind, asset, visible, credits, maxItems, onClose,
           />
           <CountStepButton icon="plus" label={copy.increase} disabled={count >= limit} onPress={() => { setCountDraft(null); setChosenCount(count + 1); }}/>
         </View>
+      </View>}
+      {!single && !notInPlan && <View style={{ gap: spacing.xs }}>
+        <Chip label={copy.crop} active={crop} onPress={() => setCrop(value => !value)}/>
+        {crop && <AppText variant="caption">{copy.cropHint}</AppText>}
       </View>}
       {notInPlan && <AppText variant="body">{copy.notInPlan}</AppText>}
       <AppText variant="subhead" style={{ fontWeight: '700', color: colors.label }}>
@@ -1061,12 +1108,19 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
   const [category, setCategory] = useState<GarmentCategory>(garment.category);
   const [viewing, setViewing] = useState<string | null>(null);
   const trimmed = name.trim();
-  const changed = trimmed !== garment.name || category !== garment.category;
+  const language = appLanguage();
+  const catalog = garmentCatalogCopy[language];
+  const [showLabels, setShowLabels] = useState(false);
+  const [itemType, setItemType] = useState<GarmentTypeId | null>(garment.attributes?.itemType ?? null);
+  const [tags, setTags] = useState<GarmentTagId[]>(garment.attributes?.tags ?? []);
+  const changed = trimmed !== garment.name || category !== garment.category
+    || itemType !== (garment.attributes?.itemType ?? null) || tags.join() !== (garment.attributes?.tags ?? []).join();
   const save = useMutation({
     mutationFn: () => apiRequest<Garment>('/api/garments/' + encodeURIComponent(garment.id), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: trimmed, category }),
+      expectedUserId: session?.user.id,
+      body: JSON.stringify({ name: trimmed, category, itemType, tags }),
     }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['garments'] });
@@ -1075,7 +1129,7 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
     },
   });
   const remove = useMutation({
-    mutationFn: () => apiRequest<void>('/api/garments/' + encodeURIComponent(garment.id), { method: 'DELETE' }),
+    mutationFn: () => apiRequest<void>('/api/garments/' + encodeURIComponent(garment.id), { method: 'DELETE', expectedUserId: session?.user.id }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['garments'] });
       onDone(t('Đã xoá món đồ.'));
@@ -1105,9 +1159,31 @@ function GarmentEditor({ garment, setItems, visible, onClose, onClosed, onDone, 
     <View style={{ gap: spacing.xs }}>
       <AppText variant="caption">{t('Loại đồ')}</AppText>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-        {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={category === value} onPress={() => setCategory(value)}/>)}
+        {categoryValues.map((value) => <Chip key={value} label={categoryNames[value]} active={category === value} disabled={busy} onPress={() => { if (value !== category) setItemType(null); setCategory(value); }}/>)}
       </View>
     </View>
+    <AppButton title={catalog.type + ' · ' + catalog.tags + (tags.length ? ' (' + tags.length + ')' : '')}
+      variant="secondary" onPress={() => setShowLabels(!showLabels)}/>
+    {showLabels && <View style={{ gap: spacing.sm }}>
+      <AppText variant="caption">{catalog.type}</AppText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        <Chip label={catalog.general} active={itemType === null} disabled={busy} onPress={() => setItemType(null)}/>
+        {garmentTypes[category].map(choice => <Chip key={choice.id} label={catalogLabel(choice, language)}
+          active={itemType === choice.id} disabled={busy} onPress={() => setItemType(choice.id)}/>)}
+      </View>
+      <AppText variant="caption">{catalog.tagLimit}</AppText>
+      {(Object.keys(garmentTagGroups) as (keyof typeof garmentTagGroups)[]).map(group => <View key={group} style={{ gap: spacing.xs }}>
+        <AppText variant="caption">{catalog[group]}</AppText>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+          {garmentTagGroups[group].map(choice => {
+            const active = tags.includes(choice.id);
+            return <Chip key={choice.id} label={catalogLabel(choice, language)} active={active}
+              disabled={busy || (!active && tags.length >= garmentTagLimit)}
+              onPress={() => setTags(active ? tags.filter(tag => tag !== choice.id) : [...tags, choice.id])}/>;
+          })}
+        </View>
+      </View>)}
+    </View>}
     {setItems.length > 0 && <View style={{ gap: spacing.xs }}>
       <AppText variant="caption">{t('Cùng bộ gốc ({0} món)', setItems.length + 1)}</AppText>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>

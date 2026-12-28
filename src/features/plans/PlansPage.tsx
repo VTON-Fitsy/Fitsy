@@ -2,11 +2,13 @@ import { ArrowLeft, Check, LoaderCircle, QrCode, WalletCards } from 'lucide-reac
 import { useEffect, useState } from 'react'
 import type { AppView } from '../../navigation'
 import type { PlanSnapshot, SubscriptionPlan } from '../../types/plans'
-import type { PaymentProvider } from '../../types/billing'
+import type { BankTransferOrder, ExternalGateway, PaymentProvider } from '../../types/billing'
 import { billingApi } from '../../services/billing-api'
 import { tryOnApi } from '../../services/try-on-api'
 import type { CreditStatus } from '../../types/fitting-room'
-import { appLocale, t } from '../../i18n'
+import { appLanguage, appLocale, t } from '../../i18n'
+import { paymentCopy } from '../../shared/account/payment-copy'
+import { BankTransferPanel } from './BankTransferPanel'
 
 type PlansPageProps = {
   snapshot: PlanSnapshot | null
@@ -19,6 +21,23 @@ type PlansPageProps = {
 const money = new Intl.NumberFormat(appLocale())
 
 export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: PlansPageProps) {
+  const [providers, setProviders] = useState<PaymentProvider[] | null>(null)
+  const [transfers, setTransfers] = useState<BankTransferOrder[]>([])
+  const [attempt, setAttempt] = useState(0)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const copy = paymentCopy[appLanguage()]
+  useEffect(() => {
+    let active = true
+    void billingApi.providers().then(async ({ providers }) => {
+      const available = providers.filter(provider => provider.available).map(provider => provider.id)
+      const pending = available.includes('bank_transfer') ? await billingApi.pendingBankTransfers('mine') : null
+      if (!active) return
+      if (pending) setTransfers(pending.orders)
+      setProviders(available)
+    }).catch(() => { if (active) setLoadFailed(true) })
+    return () => { active = false }
+  }, [attempt])
+
   const [checkoutKey, setCheckoutKey] = useState<string | null>(null)
   const [paymentMessage, setPaymentMessage] = useState<string | null>(null)
   const [paymentError, setPaymentError] = useState<string | null>(null)
@@ -68,7 +87,7 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
     return () => { active = false }
   }, [onReload])
 
-  const checkout = async (planId: SubscriptionPlan['id'], provider: PaymentProvider) => {
+  const checkout = async (planId: SubscriptionPlan['id'], provider: ExternalGateway) => {
     setPaymentError(null)
     setPaymentMessage(null)
     const key = planId + ':' + provider
@@ -108,8 +127,17 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
               </div>
             )}
           </div>
+          {loadFailed && <div className="mt-4 text-sm text-ink" role="alert">
+            {copy.loadingError} <button type="button" className="min-h-11 px-2 font-bold underline" onClick={() => {
+              setLoadFailed(false)
+              setAttempt(previous => previous + 1)
+            }}>{t('Thử lại')}</button>
+          </div>}
+          {providers?.length === 0 && <p role="status" className="mt-4 text-sm text-ink/70">{copy.noMethods}</p>}
           <section className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-4" aria-label={t('Các gói đăng ký')}>
-            {snapshot.plans.map((plan) => <PlanCard key={plan.id} plan={plan} current={snapshot.current.planId === plan.id && !snapshot.current.unlimited} checkoutKey={checkoutKey} onCheckout={checkout}/>) }
+            {snapshot.plans.map((plan) => <PlanCard key={plan.id} plan={plan} current={snapshot.current.planId === plan.id && !snapshot.current.unlimited}
+              providers={providers ?? []} checkoutKey={checkoutKey} onCheckout={checkout}
+              transfer={transfers.find(item => item.planId === plan.id)} onReload={onReload}/>) }
           </section>
         </>
       )}
@@ -117,7 +145,17 @@ export function PlansPage({ snapshot, loading, error, onNavigate, onReload }: Pl
   )
 }
 
-function PlanCard({ plan, current, checkoutKey, onCheckout }: { plan: SubscriptionPlan; current: boolean; checkoutKey: string | null; onCheckout: (planId: SubscriptionPlan['id'], provider: PaymentProvider) => void }) {
+type PlanCardProps = {
+  plan: SubscriptionPlan
+  current: boolean
+  providers: PaymentProvider[]
+  checkoutKey: string | null
+  onCheckout: (planId: SubscriptionPlan['id'], provider: ExternalGateway) => void
+  transfer?: BankTransferOrder
+  onReload: () => void
+}
+
+function PlanCard({ plan, current, providers, checkoutKey, onCheckout, transfer, onReload }: PlanCardProps) {
   return <article className={`relative flex min-h-[420px] flex-col rounded-[28px] border p-5 transition sm:p-6 ${plan.recommended ? 'border-sage-600 bg-[#17211d] text-white shadow-xl' : 'border-black/[0.07] bg-panel text-ink shadow-sm'}`}>
     {plan.recommended && <span className="absolute right-4 top-4 rounded-full bg-amber-300 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-[#17211d]">{t('Đề xuất')}</span>}
     <p className={`text-[11px] font-bold uppercase tracking-[0.18em] ${plan.recommended ? 'text-emerald-200' : 'text-sage-700'}`}>Fitsy {plan.name}</p>
@@ -133,12 +171,13 @@ function PlanCard({ plan, current, checkoutKey, onCheckout }: { plan: Subscripti
     ) : (
       <div className="mt-auto space-y-2 pt-5">
         {current && <p className={'text-center text-[11px] font-bold uppercase tracking-wider ' + (plan.recommended ? 'text-emerald-200' : 'text-sage-700')}>{t('Gói hiện tại · có thể gia hạn')}</p>}
-        <button type="button" disabled={checkoutKey !== null} onClick={() => onCheckout(plan.id, 'payos')} className={'flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold transition disabled:opacity-50 ' + (plan.recommended ? 'bg-white text-[#17211d] hover:bg-emerald-50' : 'bg-[#17211d] text-white hover:bg-[#24342c]')}>
+        {providers.includes('payos') && <button type="button" disabled={checkoutKey !== null} onClick={() => onCheckout(plan.id, 'payos')} className={'flex w-full items-center justify-center gap-2 rounded-2xl px-4 py-3 text-xs font-bold transition disabled:opacity-50 ' + (plan.recommended ? 'bg-white text-[#17211d] hover:bg-emerald-50' : 'bg-[#17211d] text-white hover:bg-[#24342c]')}>
           {checkoutKey === plan.id + ':payos' ? <LoaderCircle size={15} className="animate-spin"/> : <QrCode size={15}/>} VietQR
-        </button>
-        <button type="button" disabled={checkoutKey !== null} onClick={() => onCheckout(plan.id, 'momo')} className={'flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-bold transition disabled:opacity-50 ' + (plan.recommended ? 'border-white/20 bg-[#a50064] text-white hover:bg-[#b3006d]' : 'border-[#a50064]/20 bg-[#a50064] text-white hover:bg-[#b3006d]')}>
+        </button>}
+        {providers.includes('momo') && <button type="button" disabled={checkoutKey !== null} onClick={() => onCheckout(plan.id, 'momo')} className={'flex w-full items-center justify-center gap-2 rounded-2xl border px-4 py-3 text-xs font-bold transition disabled:opacity-50 ' + (plan.recommended ? 'border-white/20 bg-[#a50064] text-white hover:bg-[#b3006d]' : 'border-[#a50064]/20 bg-[#a50064] text-white hover:bg-[#b3006d]')}>
           {checkoutKey === plan.id + ':momo' ? <LoaderCircle size={15} className="animate-spin"/> : <WalletCards size={15}/>} MoMo
-        </button>
+        </button>}
+        {providers.includes('bank_transfer') && <BankTransferPanel planId={plan.id} initial={transfer} disabled={checkoutKey !== null} onReload={onReload} />}
       </div>
     )}
   </article>

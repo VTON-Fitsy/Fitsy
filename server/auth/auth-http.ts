@@ -587,6 +587,9 @@ export function createAuthRouter(
       if (request.body?.confirmation !== 'DELETE') {
         throw new AuthError(400, 'Vui lòng xác nhận xóa tài khoản.')
       }
+      if (request.body.expectedUserId !== undefined && request.body.expectedUserId !== user.id) {
+        throw new AuthError(409, 'Tài khoản đã thay đổi. Tải lại trang để tiếp tục.')
+      }
       if (!auth.deleteAccount) throw new AuthError(501, 'Xóa tài khoản chưa được hỗ trợ.')
       const token = readAccessToken(request)
       // T4: xác thực lại (mật khẩu, hoặc vừa đăng nhập lại Google) trước khi xoá.

@@ -23,7 +23,7 @@ export async function removeOutfitTitle(id: string) {
 }
 
 /** `kind`: luồng đang tách (tách nhiều món / một món mỗi ảnh), để hiện tiến trình đúng thẻ khi mở lại app. */
-export type PendingExtract = { startedAt: number; baseTotal: number; kind?: 'outfit' | 'single' };
+export type PendingExtract = { startedAt: number; baseTotal: number; draftId?: string; kind?: 'outfit' | 'single' };
 
 export async function readPendingExtract(userId: string): Promise<PendingExtract | null> {
   const key = pendingExtractKey(userId);
@@ -42,8 +42,8 @@ export async function readPendingExtract(userId: string): Promise<PendingExtract
   }
 }
 
-export async function markPendingExtract(userId: string, baseTotal: number, kind: 'outfit' | 'single' = 'outfit') {
-  await authStorage.setItem(pendingExtractKey(userId), JSON.stringify({ startedAt: Date.now(), baseTotal, kind } satisfies PendingExtract))
+export async function markPendingExtract(userId: string, baseTotal: number, kind: 'outfit' | 'single' = 'outfit', draftId?: string) {
+  await authStorage.setItem(pendingExtractKey(userId), JSON.stringify({ startedAt: Date.now(), baseTotal, kind, draftId } satisfies PendingExtract))
     .catch(() => undefined);
 }
 

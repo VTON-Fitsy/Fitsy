@@ -1,3 +1,5 @@
+import { cleanGarmentTags, garmentTypeFor, type GarmentTagId, type GarmentTypeId } from './catalog/garment-catalog.js'
+
 /**
  * Thuộc tính "thật" của một món đồ, do model vision đọc từ ảnh lúc tách đồ (hoặc suy ra từ loại
  * cho đồ cũ). Bộ máy gợi ý dùng các trường này thay cho việc đoán qua tên món.
@@ -65,6 +67,9 @@ export type PatternScale = (typeof PATTERN_SCALES)[number]
 export const CURRENT_ATTRIBUTES_VERSION = 2
 
 export type GarmentAttributes = {
+  /** Nhãn riêng của người dùng, độc lập với thuộc tính gợi ý từ AI. */
+  itemType?: GarmentTypeId
+  tags?: GarmentTagId[]
   styles: GarmentStyle[]
   /** 1 = rất thoải mái (đồ tập), 5 = rất trang trọng (vest, dạ hội). */
   formality: 1 | 2 | 3 | 4 | 5
@@ -240,9 +245,9 @@ export const sanitizeGarmentAttributes = (
  */
 export const attributesAfterCategoryChange = (previous: GarmentAttributes, category: string): GarmentAttributes => {
   const fallback = defaultAttributesFor(category)
-  const { imageHash, localChecked: _localChecked, ...rest } = previous
+  const { imageHash, localChecked: _localChecked, itemType: _itemType, ...rest } = previous
   if (previous.source === 'user') return { ...rest, coverage: fallback.coverage, layer: fallback.layer }
-  if (previous.source === 'inferred' && !imageHash) return { ...fallback, setId: previous.setId, ...(previous.palette ? { palette: previous.palette } : {}) }
+  if (previous.source === 'inferred' && !imageHash) return { ...fallback, ...(previous.tags ? { tags: previous.tags } : {}), setId: previous.setId, ...(previous.palette ? { palette: previous.palette } : {}) }
   const { subType: _subType, fit: _fit, length: _length, ...fromImage } = rest
   return {
     ...fromImage,
@@ -252,6 +257,22 @@ export const attributesAfterCategoryChange = (previous: GarmentAttributes, categ
     source: 'inferred',
     version: CURRENT_ATTRIBUTES_VERSION,
   }
+}
+
+/** Chỉ nhận kiểu đồ thuộc nhóm hiện tại và các mã nhãn trong danh mục. */
+export function withCatalog(attributes: GarmentAttributes, category: string, input: { itemType?: unknown; tags?: unknown }): GarmentAttributes {
+  const next = { ...attributes }
+  if (input.itemType !== undefined) {
+    const type = garmentTypeFor(category, input.itemType)
+    if (type) next.itemType = type.id
+    else delete next.itemType
+  }
+  if (input.tags !== undefined) {
+    const tags = cleanGarmentTags(input.tags)
+    if (tags.length) next.tags = tags
+    else delete next.tags
+  }
+  return next
 }
 
 /** Đọc lại từ cột JSON trong DB; dữ liệu hỏng thì coi như chưa có. */
@@ -278,7 +299,7 @@ export const parseStoredAttributes = (raw: unknown, category: string): GarmentAt
   const version = typeof record.version === 'number' && Number.isInteger(record.version) && record.version >= 1 && record.version <= CURRENT_ATTRIBUTES_VERSION
     ? record.version as GarmentAttributes['version']
     : 1
-  return { ...parsed, version }
+  return withCatalog({ ...parsed, version }, category, record)
 }
 
 /**
@@ -313,6 +334,11 @@ export function mergeAnalyzedAttributes(
       if (fresh[field] !== undefined) (merged as unknown as Record<string, unknown>)[field] = fresh[field]
     }
   }
+  // Ảnh trùng có thể thuộc tài khoản khác. Chỉ giữ nhãn của chính món đang sửa.
+  delete merged.tags
+  delete merged.itemType
+  if (previous?.tags) merged.tags = previous.tags
+  if (previous?.itemType) merged.itemType = previous.itemType
   merged.version = CURRENT_ATTRIBUTES_VERSION
   // Chỉ kết quả trọn vẹn từ model mới được dùng lại cho món khác.
   if (imageHash && merged.source === 'vision') merged.imageHash = imageHash

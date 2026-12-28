@@ -2,6 +2,8 @@ import type { SavedOutfit } from '../types/fitting-room'
 
 export type OutfitCustomization = {
   title?: string | null
+  showBackAsFront?: true
+  /** Older clients stored the URL when keeping only the back photo. */
   frontImageUrl?: string
   backImageUrl?: string | null
 }
@@ -65,13 +67,16 @@ export function removeOutfitCustomization(id: string) {
 
 export function applyOutfitCustomizations(outfits: SavedOutfit[]): SavedOutfit[] {
   const custom = getOutfitCustomizations()
-  return outfits.map((outfit) => {
-    const override = custom[outfit.id]
-    if (!override) return outfit
-    return {
-      ...outfit,
-      frontImageUrl: override.frontImageUrl ?? outfit.frontImageUrl,
-      backImageUrl: override.backImageUrl !== undefined ? override.backImageUrl : outfit.backImageUrl,
-    }
-  })
+  return outfits.map(outfit => applyOutfitCustomization(outfit, custom[outfit.id]))
+}
+
+export function applyOutfitCustomization(outfit: SavedOutfit, override?: OutfitCustomization): SavedOutfit {
+  // Các bản cũ lưu URL tạm khi bỏ mặt trước. Chỉ dùng nó để nhận biết lựa chọn,
+  // luôn lấy URL mới từ dữ liệu hiện tại của tài khoản.
+  const keptBack = Boolean(override?.showBackAsFront || (override?.frontImageUrl && override.backImageUrl === null))
+  if ((keptBack || !outfit.frontImageUrl) && outfit.backImageUrl) {
+    return { ...outfit, frontImageUrl: outfit.backImageUrl, backImageUrl: null }
+  }
+  if (override?.backImageUrl === null && outfit.backImageUrl) return { ...outfit, backImageUrl: null }
+  return outfit
 }

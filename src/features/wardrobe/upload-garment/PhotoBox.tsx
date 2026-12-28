@@ -6,15 +6,17 @@ import { t } from '../../../i18n'
 const iconClass = 'absolute bottom-2 left-2 grid size-8 place-items-center rounded-full bg-white/90 text-ink shadow-sm transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 disabled:opacity-45 dark:bg-black/60'
 
 /** Ô ảnh trong khung "Thêm món": chưa có ảnh thì chọn hoặc thả vào, tách xong thì ảnh kết quả hiện ngay trong ô. */
-export function PhotoBox({ label, hint, url, processed = false, busy = false, disabled = false, wide = false, guideId, onFiles, onZoom, onRedo }: {
+export function PhotoBox({ label, hint, url, processed = false, original = false, busy = false, disabled = false, wide = false, multiple = false, guideId, onFiles, onZoom, onRedo }: {
   label: string
   hint?: string
   url: string | null
   processed?: boolean
+  original?: boolean
   busy?: boolean
   disabled?: boolean
   /** Một ô chiếm hết bề ngang khung (Thêm tất cả). */
   wide?: boolean
+  multiple?: boolean
   guideId?: string
   onFiles: (files: File[]) => void
   onZoom?: () => void
@@ -47,6 +49,7 @@ export function PhotoBox({ label, hint, url, processed = false, busy = false, di
       <input
         ref={input}
         type="file"
+        multiple={multiple}
         hidden
         accept={wardrobePhotoTypes.join(',')}
         disabled={disabled}
@@ -62,14 +65,14 @@ export function PhotoBox({ label, hint, url, processed = false, busy = false, di
         disabled={disabled}
         data-guide={guideId}
         onClick={zoomOnClick ?? pick}
-        aria-label={zoomOnClick ? t('Phóng to: {0}', label) : url ? t('Đổi ảnh: {0}', label) : t('Chọn ảnh: {0}', label)}
+        aria-label={zoomOnClick ? t('Phóng to: {0}', label) : url && !multiple ? t('Đổi ảnh: {0}', label) : t('Chọn ảnh: {0}', label)}
         className={'relative flex w-full flex-col items-center justify-center gap-1 overflow-hidden rounded-2xl border-2 text-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 disabled:cursor-not-allowed '
           + (wide ? 'min-h-[180px] ' : 'aspect-square ')
           + (over ? 'border-dashed border-sage-600 bg-sage-50 ' : url ? 'border-solid border-black/10 bg-white dark:bg-white/[0.06] ' : 'border-dashed border-black/15 bg-black/[0.015] hover:border-black/30 ')
           + (disabled && !busy ? 'opacity-45' : '')}
       >
         {url
-          ? <img src={url} alt={processed ? t('{0}, đã tách nền', label) : t('{0}, ảnh gốc', label)} className={'w-full object-contain ' + (wide ? 'max-h-[280px]' : 'absolute inset-0 h-full p-1.5')} />
+          ? <img src={url} alt={processed && !original ? t('{0}, đã tách nền', label) : t('{0}, ảnh gốc', label)} className={'w-full object-contain ' + (wide ? 'max-h-[280px]' : 'absolute inset-0 h-full p-1.5')} />
           : (
             <>
               <ImagePlus size={22} className="text-ink/55" aria-hidden="true" />

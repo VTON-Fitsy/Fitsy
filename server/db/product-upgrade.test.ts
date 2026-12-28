@@ -42,13 +42,20 @@ it('upgrades a product database in place, preserves an existing account and refu
       '045_social_privacy.sql',
       '046_deleted_account_credits.sql',
       '047_drop_social_state.sql',
+      '048_direct_bank_transfer.sql',
+      '049_shop_product_details.sql',
     ])
     for (const migration of migrations.filter(m => m.name < '016')) await db.pool.query(migration.sql)
     const id = '22442244-2244-4244-8244-224422442244'
     await db.createUser(id, 'upgrade@example.test', 'Existing Fitsy user')
     await expect(verifyReleaseSchema(db.pool)).rejects.toThrow('Missing Fitsy schema')
     await expect(applyMigrations(db.pool, migrations)).rejects.toThrow('Existing Fitsy database')
-    for (const migration of appended) await db.pool.query(migration.sql)
+    for (const migration of appended.filter(m => m.name < '048')) await db.pool.query(migration.sql)
+    await db.pool.query("INSERT INTO shop_products(id,owner_id,title,affiliate_url) VALUES ($1,$1,'Áo mẫu','https://s.shopee.vn/old')", [id])
+    await db.pool.query("INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd) VALUES ($1,$1,'legacy@example.test','Legacy','plus','payos','1234',99000)", [id])
+    for (const migration of appended.filter(m => m.name >= '048')) await db.pool.query(migration.sql)
+    expect((await db.pool.query('SELECT provider,bank_transfer_details FROM payment_orders WHERE id=$1', [id])).rows[0]).toEqual({ provider: 'payos', bank_transfer_details: null })
+    expect((await db.pool.query('SELECT title,shopping_details FROM shop_products WHERE id=$1', [id])).rows[0]).toEqual({ title: 'Áo mẫu', shopping_details: null })
     await verifyReleaseSchema(db.pool)
     expect((await db.pool.query('SELECT display_name FROM public.profiles WHERE id=$1', [id])).rows[0]?.display_name).toBe('Existing Fitsy user')
 

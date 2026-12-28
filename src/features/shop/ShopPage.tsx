@@ -5,10 +5,24 @@ import { SearchField } from '../../shared/components/SearchField'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { formatVnd, shopApi, type ManagedShopProduct, type ManagedShopProductStatus, type ShopImportResult, type ShopProduct } from '../../services/shop-api'
 import type { AuthUser } from '../../types/auth'
-import { t } from '../../i18n'
+import { appLanguage, t } from '../../i18n'
+import { shopCollections, type ShopCollection, type ShopProductDetails } from '../../../server/shop/types'
+import { policyCopy } from '../../shared/account/policy-catalog'
+import { partnerPath } from '../../shared/account/public-paths'
+import { BuyerDetails, ShopDetailsFields } from './ShopProductDetails'
+import { shopDetailsCopy } from './shop-details-copy'
 import { safeExternalHref } from '../../lib/safe-url'
 
 const emptyForm = { affiliateUrl: '', title: '', priceVnd: '', imageUrl: '', subId: '' }
+
+const collectionButton = 'min-h-11 rounded-full border border-ink/20 px-3 text-sm font-medium aria-pressed:border-sage-700 aria-pressed:bg-sage-500/15'
+
+function productTerms({ details }: ShopProduct) {
+  if (!details) return []
+  const { maker, origin, material, collection } = details
+  const collectionTerms = collection ? Object.values(shopDetailsCopy).map(copy => copy.collections[collection]) : []
+  return [maker ?? '', origin ?? '', material ?? '', ...collectionTerms]
+}
 
 const statusMeta: Record<ManagedShopProductStatus, { label: string; className: string }> = {
   active: { label: t('Đang bán'), className: 'bg-emerald-50 text-emerald-700' },
@@ -18,6 +32,9 @@ const statusMeta: Record<ManagedShopProductStatus, { label: string; className: s
 }
 
 export function ShopPage({ user }: { user: AuthUser }) {
+  const language = appLanguage()
+  const copy = shopDetailsCopy[language]
+  const [selectedCollection, setSelectedCollection] = useState<ShopCollection | null>(null)
   const isManager = user.role === 'admin' || user.role === 'koc'
   const [products, setProducts] = useState<ShopProduct[] | null>(null)
   const [error, setError] = useState('')
@@ -34,18 +51,28 @@ export function ShopPage({ user }: { user: AuthUser }) {
 
   useEffect(() => { void reload() }, [reload])
 
-  const matches = products ? rankClosetMatches(products, query, product => product.title) : []
+  const collections = shopCollections.filter(collection => products?.some(product => product.details?.collection === collection))
+  const activeCollection = selectedCollection && collections.includes(selectedCollection) ? selectedCollection : null
+  const matches = rankClosetMatches(
+    (products ?? []).filter(product => !activeCollection || product.details?.collection === activeCollection),
+    query, product => product.title, productTerms,
+  )
   return (
     <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <header className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-3">
         <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">{t('Cửa hàng')}</h1>
         {Boolean(products?.length) && (
-          <div className="w-full sm:w-[300px]">
-            <SearchField label={t('Tìm trong cửa hàng')} placeholder={t('Tìm sản phẩm theo tên…')} value={query} onChange={setQuery} />
+          <div className="w-full sm:w-[420px]">
+            <SearchField label={t('Tìm trong cửa hàng')} placeholder={copy.browse} value={query} onChange={setQuery} />
           </div>
         )}
-        {query.trim() && <p role="status" className="text-xs text-ink/70">{matches.length}{' '}{t('sản phẩm phù hợp')}</p>}
+        {(query.trim() || activeCollection) && <p role="status" className="text-xs text-ink/70">{copy.found(matches.length)}</p>}
         <p className="text-xs text-ink/65 sm:ml-auto">{t('Giá tham khảo, giá thật xem trên Shopee.')}</p>
+        {collections.length > 0 && <div role="group" aria-label={copy.collection} className="flex w-full flex-wrap gap-2">
+          <button type="button" aria-pressed={!activeCollection} className={collectionButton} onClick={() => setSelectedCollection(null)}>{copy.all}</button>
+          {collections.map(collection => <button key={collection} type="button" className={collectionButton}
+            aria-pressed={activeCollection === collection} onClick={() => setSelectedCollection(collection)}>{copy.collections[collection]}</button>)}
+        </div>}
       </header>
 
       {isManager && <ShopManager isKoc={user.role === 'koc'} onChanged={() => void reload()} />}
@@ -60,7 +87,7 @@ export function ShopPage({ user }: { user: AuthUser }) {
       ) : matches.length === 0 ? (
         <p className="rounded-3xl border border-dashed border-black/15 p-6 text-center text-sm">{t('Chưa tìm thấy sản phẩm phù hợp với từ khóa.')}</p>
       ) : (
-        <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <section className="grid items-start gap-3 min-[410px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {matches.map(product => <ProductCard key={product.id} product={product} />)}
         </section>
       )}
@@ -77,22 +104,30 @@ function ProductImage({ src, alt }: { src: string | null; alt: string }) {
 }
 
 function ProductCard({ product }: { product: ShopProduct }) {
+  const language = appLanguage()
+  const copy = shopDetailsCopy[language]
+  const [expanded, setExpanded] = useState(false)
   const price = formatVnd(product.priceVnd)
   return (
-    <article className="flex flex-col overflow-hidden rounded-[22px] border border-black/[0.08] bg-white shadow-xs transition hover:border-black/15 hover:shadow-md">
-      <ProductImage src={product.imageUrl} alt={product.title} />
-      <div className="flex flex-1 flex-col p-3">
+    <article className="flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-black/[0.08] bg-white shadow-xs transition hover:border-black/15 hover:shadow-md">
+      <ProductImage key={product.imageUrl ?? ''} src={product.imageUrl} alt={product.title} />
+      <div className="flex min-w-0 flex-1 flex-col p-3">
         <h2 className="line-clamp-2 text-sm font-semibold leading-snug text-ink">{product.title}</h2>
         {price && <p className="mt-1.5 text-base font-bold text-[#ee4d2d]">{price}</p>}
+        {product.details?.collection && <p className="mt-1 text-xs text-ink/75">{copy.collections[product.details.collection]}</p>}
+        <details onToggle={event => setExpanded(event.currentTarget.open)} className="mt-2 border-y border-ink/10">
+          <summary className="cursor-pointer py-3 text-sm font-medium">{copy.buyerDetails}</summary>
+          {expanded && <BuyerDetails product={product} language={language} />}
+        </details>
         <div className="mt-auto pt-3">
           <a
             href={safeExternalHref(product.buyUrl)}
             target="_blank"
             rel="noopener noreferrer sponsored"
-            className="flex w-full items-center justify-center gap-1.5 rounded-full bg-[#ee4d2d] py-2 text-xs font-bold text-white transition hover:bg-[#d73211] active:scale-95"
+            className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full bg-[#b5361c] px-2 py-2 text-center text-xs font-bold text-white transition hover:bg-[#982a17] active:scale-95"
           >
-            <ShoppingBag size={14} />{' '}{t('Mua trên Shopee')}</a>
-          <p className="mt-1.5 text-center text-xs text-ink/65">{t('Liên kết tiếp thị')}</p>
+            <ShoppingBag size={14} aria-hidden="true" className="shrink-0" />{' '}{t('Mua trên Shopee')}</a>
+          <p className="mt-1.5 text-center text-xs text-ink/65">{copy.affiliate}</p>
         </div>
       </div>
     </article>
@@ -101,12 +136,14 @@ function ProductCard({ product }: { product: ShopProduct }) {
 
 function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => void }) {
   const [items, setItems] = useState<ManagedShopProduct[] | null>(null)
+  const language = appLanguage()
   const [form, setForm] = useState(emptyForm)
+  const [details, setDetails] = useState<ShopProductDetails>({})
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [importResult, setImportResult] = useState<ShopImportResult | null>(null)
   const [pendingDelete, setPendingDelete] = useState<ManagedShopProduct | null>(null)
-  const [editing, setEditing] = useState<{ id: string; title: string; priceVnd: string; imageUrl: string } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; title: string; priceVnd: string; imageUrl: string; details: ShopProductDetails; originalDetails: ShopProductDetails } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const reload = useCallback(async () => {
@@ -134,10 +171,18 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
     }
   }
 
+  const validDetails = (value: ShopProductDetails) => {
+    if (value.collection !== 'local-workshop' || (value.maker?.trim() && value.origin?.trim())) return true
+    setMessage({ tone: 'error', text: shopDetailsCopy[language].requiredLocal })
+    return false
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (!validDetails(details)) return
     void run('create', async () => {
-      await shopApi.create(form)
+      await shopApi.create({ ...form, details })
+      setDetails({})
       setForm(emptyForm)
       return isKoc ? t('Đã gửi sản phẩm. Sản phẩm sẽ hiện trong cửa hàng sau khi được duyệt.') : t('Đã thêm sản phẩm.')
     })
@@ -151,24 +196,24 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
     })
   }
 
-  const startEdit = (item: ManagedShopProduct) => setEditing({
-    id: item.id,
-    title: item.title,
-    priceVnd: item.priceVnd === null ? '' : String(item.priceVnd),
-    imageUrl: item.imageUrl ?? '',
-  })
+  const startEdit = (item: ManagedShopProduct) => {
+    const saved = item.details ?? {}
+    setEditing({
+      id: item.id, title: item.title, priceVnd: item.priceVnd === null ? '' : String(item.priceVnd),
+      imageUrl: item.imageUrl ?? '', details: saved, originalDetails: saved,
+    })
+  }
 
   const saveEdit = (event: FormEvent) => {
     event.preventDefault()
-    if (!editing) return
-    const { id, ...input } = editing
+    if (!editing || !validDetails(editing.details)) return
+    const { id, details: editedDetails, originalDetails, ...input } = editing
     const original = items?.find(item => item.id === id)
-    // KOC đổi ảnh thì máy chủ đưa sản phẩm về chờ duyệt lại.
-    const needsReview = isKoc && original !== undefined && original.status !== 'pending' && (original.imageUrl ?? '') !== input.imageUrl.trim()
     void run(id, async () => {
-      await shopApi.update(id, input)
+      const updated = await shopApi.update(id, editedDetails === originalDetails ? input : { ...input, details: editedDetails })
       setEditing(null)
-      return needsReview ? t('Đã lưu. Vì đổi ảnh nên sản phẩm cần được duyệt lại.') : t('Đã lưu thay đổi.')
+      return isKoc && original?.status !== 'pending' && updated.status === 'pending'
+        ? shopDetailsCopy[language].waiting : t('Đã lưu thay đổi.')
     })
   }
 
@@ -191,6 +236,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
         <div>
           <h2 className="font-display text-lg font-bold">{t('Quản lý sản phẩm')}</h2>
           <p className="text-xs text-ink/65">{t('Lấy link trong Shopee Affiliate (Hoa hồng Sản phẩm → Lấy link, hoặc Custom Link). Đặt Sub_id để đối soát đơn trong Báo cáo chuyển đổi.')}</p>
+          <a href={partnerPath} className="inline-flex min-h-11 items-center text-sm font-semibold underline">{policyCopy[language].partners}</a>
           {isKoc && <p className="mt-1 text-xs font-semibold text-amber-800">{t('Sản phẩm mới cần được duyệt trước khi hiện trong cửa hàng.')}</p>}
         </div>
         <input
@@ -220,6 +266,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
         {field('priceVnd', t('Giá (VNĐ)'), '194000')}
         <div className="sm:col-span-2">{field('imageUrl', t('Link ảnh'), 'https://down-vn.img.susercontent.com/file/...')}</div>
         {field('subId', 'Sub_id', 'fitsy')}
+        <ShopDetailsFields value={details} onChange={setDetails} language={language} />
         <button
           type="submit"
           disabled={busy === 'create'}
@@ -259,8 +306,9 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink/70">{t('Giá (VNĐ)')}<input value={editing.priceVnd} placeholder="194000" onChange={event => setEditing({ ...editing, priceVnd: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
                   </label>
                   <label className="flex flex-col gap-1 text-xs font-semibold text-ink/70">{t('Link ảnh (down-vn.img.susercontent.com)')}<input value={editing.imageUrl} placeholder="https://down-vn.img.susercontent.com/file/..." onChange={event => setEditing({ ...editing, imageUrl: event.target.value })} className="rounded-xl border border-black/10 bg-white px-3 py-2 text-sm font-normal text-ink outline-none transition focus:border-sage-500" />
-                    {isKoc && <span className="font-normal text-ink/65">{t('Đổi ảnh thì sản phẩm cần được duyệt lại.')}</span>}
+                    {isKoc && <span className="font-normal text-ink/65">{shopDetailsCopy[language].reviewHint}</span>}
                   </label>
+                  <ShopDetailsFields value={editing.details} onChange={details => setEditing({ ...editing, details })} language={language} />
                   <div className="flex justify-end gap-2 sm:col-span-2">
                     <button type="button" onClick={() => setEditing(null)} className="rounded-full border border-black/10 bg-white px-4 py-2 text-xs font-bold text-ink/70 transition hover:bg-black/5 active:scale-95">{t('Huỷ')}</button>
                     <button type="submit" disabled={busy === item.id} className="flex items-center gap-1.5 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white transition hover:bg-black active:scale-95 disabled:opacity-50">
@@ -270,7 +318,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
               </li>
             ) : (
               <li key={item.id} className="flex items-center gap-3 py-2.5">
-                <div className={`size-12 shrink-0 overflow-hidden rounded-xl ${item.status === 'hidden' || item.status === 'rejected' ? 'opacity-55' : ''}`}><ProductImage src={item.imageUrl} alt={item.title} /></div>
+                <div className={`size-12 shrink-0 overflow-hidden rounded-xl ${item.status === 'hidden' || item.status === 'rejected' ? 'opacity-55' : ''}`}><ProductImage key={item.imageUrl ?? ''} src={item.imageUrl} alt={item.title} /></div>
                 <div className="min-w-0 flex-1">
                   <p className={`truncate text-sm font-semibold ${item.status === 'hidden' || item.status === 'rejected' ? 'text-ink/70' : 'text-ink'}`}>{item.title}</p>
                   {item.status === 'rejected' && (item.reviewNote || isKoc) && <p className="mt-0.5 text-xs text-red-700">{item.reviewNote ? t('Lý do: {0}', item.reviewNote) : ''}{item.reviewNote && isKoc ? ' · ' : ''}{isKoc ? t('Đổi ảnh để gửi duyệt lại.') : ''}</p>}
@@ -288,7 +336,7 @@ function ShopManager({ isKoc, onChanged }: { isKoc: boolean; onChanged: () => vo
                   onClick={() => startEdit(item)}
                   className="grid size-8 place-items-center rounded-full text-ink/60 transition hover:bg-black/5 hover:text-ink"
                   aria-label={t('Sửa sản phẩm')}
-                  title={t('Sửa tên, giá, ảnh')}
+                  title={t('Sửa sản phẩm')}
                 >
                   <Pencil size={16} />
                 </button>

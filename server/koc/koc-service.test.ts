@@ -271,6 +271,17 @@ describe('KocService', () => {
     expect(social.notifications).toHaveLength(before)
   })
 
+  it('requires matching shopping details before publishing a KOC product', async () => {
+    const product = products.add(KOC.id, 'pending')
+    const details = { maker: 'Xưởng Mẫu', origin: 'Huế' }
+    products.products.get(product.id)!.details = details
+    const expected = { title: product.title, imageUrl: product.imageUrl }
+    await expectStatus(service.reviewProduct(ADMIN, product.id, { decision: 'approve', expected }), 409)
+    await expectStatus(service.reviewProduct(ADMIN, product.id, { decision: 'approve', expected: { ...expected, details: { origin: 'Hà Nội' } } }), 409)
+    await expectStatus(service.reviewProduct(ADMIN, product.id, { decision: 'approve', expected: { ...expected, details: { origin: false } } }), 400)
+    expect(await service.reviewProduct(ADMIN, product.id, { decision: 'approve', expected: { ...expected, details } })).toMatchObject({ status: 'active' })
+  })
+
   it('does not approve a product twice or one that changed after the reviewer looked at it', async () => {
     const product = products.add(KOC.id, 'pending')
     const seen = { title: product.title, imageUrl: product.imageUrl }

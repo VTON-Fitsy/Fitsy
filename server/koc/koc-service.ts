@@ -347,7 +347,7 @@ export class KocService {
     if (product.status !== 'pending') throw new AuthError(409, 'Sản phẩm này đã được xử lý.')
     const note = review.decision === 'reject' ? parseReason(review.note) : null
     const decision = review.decision === 'approve' ? 'active' : 'rejected'
-    // Câu UPDATE chỉ ghi khi sản phẩm còn 'pending' (và còn đúng tên/ảnh người duyệt đã xem), nên hai người
+    // Câu UPDATE chỉ ghi khi sản phẩm còn 'pending' (và còn đúng tên, ảnh và chi tiết người duyệt đã xem), nên hai người
     // duyệt cùng lúc hay KOC vừa đổi ảnh thì lần sau bị từ chối, không gửi thông báo hay ghi nhật ký trùng.
     const updated = await this.products.review(id, decision, actor.id, note, review.expected)
     if (!updated) {
@@ -1067,6 +1067,7 @@ export class KocService {
       status: product.status,
       ownerId: product.ownerId,
       ownedByAdmin: roles[product.ownerId] === 'admin',
+      ...(product.details ? { details: product.details } : {}),
       buyUrl: `/go/${product.id}`,
     }
   }

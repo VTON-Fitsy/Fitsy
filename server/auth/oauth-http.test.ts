@@ -248,6 +248,20 @@ describe('androidIntentUrl', () => {
 })
 
 describe('password re-checks', () => {
+  it('rejects account deletion when the signed-in user changed after confirmation', async () => {
+    let deleted = false
+    const { server, baseUrl } = listen({ ...backend(false), authenticate: async () => result.user,
+      deleteAccount: async () => { deleted = true } }, null)
+    try {
+      const response = await fetch(baseUrl + '/api/auth/account', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer access-token' },
+        body: JSON.stringify({ confirmation: 'DELETE', expectedUserId: 'another-user' }),
+      })
+      expect(response.status).toBe(409)
+      expect(deleted).toBe(false)
+    } finally { await new Promise<void>(resolve => server.close(() => resolve())) }
+  })
+
   it('share one limit per account across changing password, email and deleting the account', async () => {
     const wrong = async (): Promise<never> => { throw new AuthError(401, 'Mật khẩu không đúng.') }
     const { server, baseUrl } = listen({

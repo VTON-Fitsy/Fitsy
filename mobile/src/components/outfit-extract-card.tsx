@@ -21,6 +21,7 @@ type OutfitExtractCardProps = {
   /** Tủ đầy theo gói: không cho tách thêm. */
   full: boolean;
   maxItems: number;
+  maxPhotos: number;
   onCapture: () => void;
   onPick: () => void;
   /** Dán ảnh từ bộ nhớ tạm vào đúng luồng của thẻ này. */
@@ -30,15 +31,15 @@ type OutfitExtractCardProps = {
 };
 
 /**
- * Mục riêng trong Tủ đồ: chụp hoặc chọn 1 ảnh (bộ đang mặc, đồ trải phẳng, cả tủ đồ), AI nhận ra từng món
+ * Mục riêng trong Tủ đồ: chụp hoặc chọn nhiều ảnh (bộ đang mặc, đồ trải phẳng, cả tủ đồ), AI nhận ra từng món
  * (áo, quần, giày, phụ kiện…) rồi tạo ảnh sản phẩm và thêm thẳng vào tủ.
  */
-export function OutfitExtractCard({ extracting, full, maxItems, onCapture, onPick, onPaste, language, sourceBusy }: OutfitExtractCardProps) {
+export function OutfitExtractCard({ extracting, full, maxItems, maxPhotos, onCapture, onPick, onPaste, language, sourceBusy }: OutfitExtractCardProps) {
   const colors = useColors();
   const copy = extractPhotoCopy[language];
   // Gói không có tách cả bộ (Free): vẫn cho "Thêm một món mỗi ảnh".
   const locked = !full && maxItems <= 0;
-  const disabled = full || locked || sourceBusy;
+  const disabled = full || locked || sourceBusy || maxPhotos <= 0;
   return <CollapsibleAddCard title={copy.heading} busy={extracting} note={full
     ? <AppText variant="caption" style={{ color: colors.destructive }}>{copy.full}</AppText>
     : locked ? <AppText variant="caption">{copy.notInPlan}</AppText> : null}>
@@ -46,7 +47,7 @@ export function OutfitExtractCard({ extracting, full, maxItems, onCapture, onPic
       ? <ExtractProgress language={language}/>
       : <>
           <AppButton title={copy.camera} icon="camera" disabled={disabled} onPress={onCapture}/>
-          <AppButton title={copy.choosePhoto} icon="photo" variant="secondary" disabled={disabled} onPress={onPick}/>
+          <AppButton title={copy.chooseUpTo(Math.max(maxPhotos, 1))} icon="photo" variant="secondary" disabled={disabled} onPress={onPick}/>
           <AppButton title={intakeCopy[language].paste} variant="secondary" disabled={disabled} onPress={onPaste}/>
         </>}
   </CollapsibleAddCard>;

@@ -3,6 +3,7 @@ import { BlindsToggle } from '../../../shared/components/BlindsToggle'
 import { privacyUrl, supportEmail, termsUrl } from '../../../lib/support-links'
 import { landingLanguages, type LandingCopy, type LandingLanguage } from '../landing-copy'
 import { Wordmark } from './parts'
+import { partnerPath, policyPath } from '../../../shared/account/public-paths'
 
 type LandingFooterProps = {
   copy: LandingCopy['footer']
@@ -22,6 +23,8 @@ export function LandingFooter({ copy, language, night, onLanguage, onNight, onCo
         <Wordmark />
         <div className="fx-footer-links">
           {onLogin && <button type="button" className="fx-link" onClick={onLogin}>{copy.login}</button>}
+          <a className="fx-link" href={policyPath}>{copy.policies}</a>
+          <a className="fx-link" href={partnerPath}>{copy.partners}</a>
           {privacyUrl && <ExternalLink href={privacyUrl}>{copy.privacy}</ExternalLink>}
           {termsUrl && <ExternalLink href={termsUrl}>{copy.terms}</ExternalLink>}
           <button type="button" className="fx-link" onClick={onContact}>{copy.contact}</button>

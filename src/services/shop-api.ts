@@ -1,3 +1,4 @@
+import type { ShopProductDetails } from '../../server/shop/types'
 import { apiFetch } from './api-client'
 import { appLocale, t, tServer } from '../i18n'
 
@@ -10,6 +11,7 @@ export type ShopProduct = {
   imageUrl: string | null
   /** Luôn là /go/:id: máy chủ đếm click rồi chuyển sang link affiliate. */
   buyUrl: string
+  details?: ShopProductDetails
 }
 
 /**
@@ -32,6 +34,7 @@ export type ManagedShopProduct = {
   reviewedAt: string | null
   clickCount: number
   createdAt: string
+  details?: ShopProductDetails | null
 }
 
 export type NewShopProductInput = {
@@ -40,6 +43,7 @@ export type NewShopProductInput = {
   priceVnd?: string
   imageUrl?: string
   subId?: string
+  details?: ShopProductDetails
 }
 
 export type ShopImportResult = { created: number; duplicates: number; errors: Array<{ row: number; message: string }> }
@@ -76,9 +80,9 @@ export const shopApi = {
       body: JSON.stringify({ status }),
     }), t('Không cập nhật được sản phẩm.'))
   },
-  /** Sửa tên/giá/ảnh. Giá hoặc ảnh để trống thì xoá giá hoặc ảnh. */
-  async update(id: string, input: { title: string; priceVnd: string; imageUrl: string }): Promise<void> {
-    await readJson(await apiFetch(`/api/shop/products/${encodeURIComponent(id)}`, {
+  /** Giá hoặc ảnh để trống sẽ bị xóa. Bỏ qua details để giữ thông tin hiện tại. */
+  async update(id: string, input: { title: string; priceVnd: string; imageUrl: string; details?: ShopProductDetails | null }): Promise<Pick<ManagedShopProduct, 'status'>> {
+    return readJson(await apiFetch(`/api/shop/products/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),

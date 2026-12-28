@@ -1,10 +1,12 @@
+import { GarmentCatalogFields } from './GarmentCatalogFields'
+import { garmentTypeFor, type GarmentTypeId, type GarmentTagId } from '../../shared/wardrobe/garment-catalog'
 import { LoaderCircle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { normalizeBlob, type Category } from '../../lib/garment-normalizer'
 import { createPortal } from 'react-dom'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
 import { removeImageBackground, validateGarmentImage } from '../../services/background-removal'
-import { garmentApi, type AiExtractResponse } from '../../services/garment-api'
+import { ExtractReadInterrupted, garmentApi, type AiExtractResponse } from '../../services/garment-api'
 import { extractPhotoCopy, intakeCopy } from '../../shared/wardrobe/intake-copy'
 import { readWebWardrobeLanguage } from '../../shared/wardrobe/ui-language'
 import type { Garment, GarmentAttributes, GarmentCategory } from '../../types/fitting-room'
@@ -89,6 +91,8 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
   const [isSaving, setIsSaving] = useState(false)
   const [isFluxRegenerated, setIsFluxRegenerated] = useState(false)
   // Thuộc tính AI của món vừa tách (gửi kèm khi lưu để bộ máy gợi ý dùng).
+  const [itemType, setItemType] = useState<GarmentTypeId | null>(null)
+  const [tags, setTags] = useState<GarmentTagId[]>([])
   const [aiAttributes, setAiAttributes] = useState<GarmentAttributes | null>(null)
   // Cặp tên AI đặt (vi/en): máy chủ chỉ giữ khi tên lúc lưu vẫn là một trong hai.
   const [aiNames, setAiNames] = useState<{ vi: string; en: string } | null>(null)
@@ -118,6 +122,8 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
         setBackProcessed(form.backProcessed)
         setIsFluxRegenerated(form.isFluxRegenerated)
         setAiAttributes(form.aiAttributes)
+        setItemType(form.itemType ?? null)
+        setTags(form.tags ?? [])
         setAiNames(form.aiNames)
         setPendingJob(form.pendingJob ?? null)
       }
@@ -147,6 +153,8 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
       backProcessed,
       isFluxRegenerated,
       aiAttributes,
+      itemType,
+      tags,
       aiNames,
       extracted: [],
       pendingJob,
@@ -177,7 +185,15 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     if (!draftLoaded || !pendingJob || waitingJobId.current === pendingJob.id) return
     void awaitJobRef.current?.(pendingJob)
   }, [draftLoaded, pendingJob])
-  useEffect(() => () => waitAbort.current?.abort(), [])
+  const mounted = useRef(false)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      waitingJobId.current = null
+      waitAbort.current?.abort()
+    }
+  }, [])
 
   const requestHandled = useRef(false)
   const takePhotoRef = useRef<((file: File) => void) | null>(null)
@@ -204,7 +220,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
       saveTimer.current = null
       void persistPhotos(latestDraft.current)
     }, 300)
-  }, [draftLoaded, draftKey, persistPhotos, name, category])
+  }, [draftLoaded, draftKey, persistPhotos, name, category, itemType, tags])
 
   const flushDraftRef = useRef(flushDraft)
   flushDraftRef.current = flushDraft
@@ -217,9 +233,11 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     setDuplicateOf([])
     if (!frontFile) return
     const controller = new AbortController()
-    garmentApi.checkDuplicate(frontFile, controller.signal).then(setDuplicateOf).catch(() => undefined)
+    garmentApi.checkDuplicate(frontFile, controller.signal, userId).then(matches => {
+      if (!controller.signal.aborted) setDuplicateOf(matches)
+    }).catch(() => undefined)
     return () => controller.abort()
-  }, [frontFile])
+  }, [frontFile, userId])
   const backOriginalUrl = useObjectUrl(backFile)
   const frontProcessedUrl = useObjectUrl(frontProcessed)
   const backProcessedUrl = useObjectUrl(backProcessed)
@@ -232,6 +250,8 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     setBackProcessed(null)
     setIsFluxRegenerated(false)
     setAiAttributes(null)
+    setItemType(null)
+    setTags([])
     setAiNames(null)
     setZoomImage(null)
     setError(null)
@@ -279,7 +299,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
 
   /** Đổi ảnh của một mặt. Mặt sau thêm sau khi đã tách mặt trước thì tách ngay trên trình duyệt, không trừ lượt. */
   const replacePhoto = (side: Side, file: File) => {
-    if (!draftLoaded || isRemoving || isSaving) return
+    if (!draftLoaded || isRemoving || isSaving || pendingJob) return
     const validationError = validateGarmentImage(file)
     if (validationError) {
       setError(validationError)
@@ -292,6 +312,8 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
       setFrontProcessed(null)
       setIsFluxRegenerated(false)
       setAiAttributes(null)
+      setItemType(null)
+      setTags([])
       setAiNames(null)
     } else {
       setBackFile(file)
@@ -338,6 +360,13 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
       return
     }
     const job = { id: jobId, category }
+    // Giữ mã lượt cả khi máy chủ phản hồi sau lúc đóng khung.
+    const draft = latestDraft.current
+    if (draft.form) {
+      latestDraft.current = { ...draft, form: { ...draft.form, pendingJob: job } }
+      void persistPhotos(latestDraft.current)
+    }
+    if (!mounted.current) return
     waitingJobId.current = jobId
     setPendingJob(job)
     await awaitJob(job)
@@ -355,13 +384,18 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     } catch (aiErr) {
       // Đóng form: chỉ dừng chờ, giữ mã lượt trong bản nháp để mở lại thì chờ tiếp.
       if (controller.signal.aborted) return
+      if (aiErr instanceof ExtractReadInterrupted) {
+        setIsRemoving(false)
+        return
+      }
       console.warn('AI FLUX extraction failed:', aiErr)
       // Thông báo máy chủ đã viết cho người dùng (vd. "Chưa nhận diện được ảnh lúc này…"), không gắn tên kỹ thuật.
       setError(aiErr instanceof Error && aiErr.message ? aiErr.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
     }
-    setPendingJob(null)
+    if (controller.signal.aborted) return
     refreshCredits()
     await finishExtraction(aiResponse, job.category)
+    setPendingJob(null)
   }
   awaitJobRef.current = awaitJob
 
@@ -396,6 +430,10 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
       // Luồng từng món chỉ xin 1 món; lỡ có nhiều thì lấy món đúng loại đã chọn.
       const single = aiItems.find((item) => item.category === category) ?? aiItems[0]
       if (single) {
+        if (!frontProcessed) {
+          setItemType(single.attributes?.itemType ?? null)
+          setTags(single.attributes?.tags ?? [])
+        }
         setAiAttributes(single.attributes ?? null)
         setAiNames(single.names ?? null)
         try {
@@ -454,6 +492,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
 
   const saveGarment = async (event: FormEvent) => {
     event.preventDefault()
+    if (!draftLoaded || isSaving || isRemoving || pendingJob || isFull) return
     if (!name.trim()) {
       setError(t('Vui lòng đặt tên cho món đồ.'))
       nameInput.current?.focus()
@@ -473,7 +512,9 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     try {
       const garment = await garmentApi.create({
         name: name.trim(),
-        category: category,
+        category,
+        itemType: garmentTypeFor(category, itemType)?.id ?? null,
+        tags,
         frontOriginal: frontFile,
         frontProcessed,
         backOriginal: backFile,
@@ -494,7 +535,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
   }
 
   const categoryLabel = garmentCategoryLabels[category]
-  const busy = !draftLoaded || isRemoving || isSaving
+  const busy = !draftLoaded || isRemoving || isSaving || Boolean(pendingJob)
   const status = [notice, storageFailed ? photoCopy.cacheFailed : ''].filter(Boolean).join(' ')
   const primaryClass = 'inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full bg-[#111114] px-4 text-sm font-bold text-white transition hover:bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-white dark:text-black dark:hover:bg-neutral-200'
   const zoom = (url: string | null, title: string) => (url ? () => setZoomImage({ url, title }) : undefined)
@@ -514,6 +555,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
           label={t('Mặt trước')}
           url={frontProcessedUrl ?? frontOriginalUrl}
           processed={Boolean(frontProcessed)}
+          original={frontProcessed === frontFile}
           busy={isRemoving && Boolean(frontFile) && !(frontProcessed && backFile && !backProcessed)}
           disabled={busy || isFull}
           guideId={frontFile ? undefined : 'add-photo'}
@@ -526,6 +568,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
           hint={t('Không bắt buộc')}
           url={backProcessedUrl ?? backOriginalUrl}
           processed={Boolean(backProcessed)}
+          original={backProcessed === backFile}
           busy={isRemoving && Boolean(backFile) && !backProcessed}
           disabled={busy || isFull}
           onFiles={(files) => replacePhoto('back', files[0]!)}
@@ -557,13 +600,32 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
         </label>
       )}
 
+      {frontProcessed && <GarmentCatalogFields category={category} itemType={garmentTypeFor(category, itemType)?.id ?? null}
+        tags={tags} language={language} onType={setItemType} onTags={setTags} />}
+
       {error && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-medium leading-5 text-red-700">{error}</p>}
       {status && <p role="status" className="text-xs leading-5 text-ink/75">{status}</p>}
       {isRemoving && <p role="status" className="text-xs leading-5 text-ink/75">{t('Đang tách nền, có thể mất nửa phút. Đóng khung thì lượt này vẫn chạy tiếp.')}</p>}
-      {!frontProcessed && !isRemoving && <ExtractCreditsLine credits={credits} />}
+      {!frontProcessed && !busy && <ExtractCreditsLine credits={credits} />}
+      {frontFile && !frontProcessed && !busy && !isFull && (
+        <button type="button" className="min-h-11 text-sm font-semibold text-ink underline" onClick={() => {
+          setError(null)
+          setFrontProcessed(frontFile)
+          setBackProcessed(backFile)
+          setIsFluxRegenerated(false)
+          setAiAttributes(null)
+          setAiNames(null)
+        }}>{photoCopy.original}</button>
+      )}
 
       <div className="add-garment-submit">
-      {frontProcessed ? (
+      {pendingJob && !isRemoving ? (
+        <div className="space-y-2 text-sm">
+          <p role="alert">{photoCopy.interrupted}</p>
+          <button type="button" className={primaryClass} onClick={() => void awaitJob(pendingJob)}>{photoCopy.resume}</button>
+          <button type="button" className="min-h-11 underline" onClick={() => setPendingJob(null)}>{t('Bỏ kết quả')}</button>
+        </div>
+      ) : frontProcessed ? (
         <button
           key="save"
           type="submit"

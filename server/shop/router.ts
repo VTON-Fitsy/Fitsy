@@ -25,6 +25,7 @@ const toPublic = (product: ShopProduct) => ({
   priceVnd: product.priceVnd,
   imageUrl: product.imageUrl,
   buyUrl: `/go/${product.id}`,
+  ...(product.details ? { details: product.details } : {}),
 })
 
 const importUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_IMPORT_BYTES, files: 1 } })
@@ -116,7 +117,7 @@ export const createShopRouter = (repository: ShopProductRepository) => {
       }
       const edit = parseShopProductEdit(body)
       const product = await loadOwned(request)
-      // KOC đổi ảnh thì sản phẩm phải được duyệt lại; sửa tên/giá hoặc admin sửa thì giữ trạng thái.
+      // KOC đổi ảnh hoặc chi tiết thì sản phẩm phải được duyệt lại; sửa tên/giá hoặc admin sửa thì giữ trạng thái.
       // Việc so ảnh cũ/mới nằm trong câu UPDATE để không lệch với lần duyệt hay ẩn/hiện chạy cùng lúc.
       const updated = await repository.update(product.id, edit, { requireReviewOnImageChange: request.authUser.role !== 'admin' })
       if (!updated) throw new AuthError(404, 'Không tìm thấy sản phẩm.')

@@ -1,3 +1,4 @@
+import { parseShopProductDetails } from './product-input.js'
 import Database from 'better-sqlite3'
 import type { ShopProductRepository, ShopProductReviewExpectation } from './product-repository.js'
 import type { ManagedShopProduct, NewShopProduct, ShopProduct, ShopProductEdit, ShopProductStatus } from './types.js'
@@ -17,7 +18,13 @@ type Row = {
   reviewed_at: string | null
   created_at: string
   updated_at: string
+  shopping_details: string | null
   click_count?: number
+}
+
+function readDetails(value: string | null) {
+  if (!value) return null
+  try { return parseShopProductDetails(JSON.parse(value)) } catch { return null }
 }
 
 const fromRow = (row: Row): ShopProduct => ({
@@ -35,6 +42,7 @@ const fromRow = (row: Row): ShopProduct => ({
   reviewedAt: row.reviewed_at ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
+  ...(row.shopping_details ? { details: readDetails(row.shopping_details) } : {}),
 })
 
 export class SqliteShopProductRepository implements ShopProductRepository {
@@ -67,9 +75,9 @@ export class SqliteShopProductRepository implements ShopProductRepository {
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS shop_product_events_product_created_idx ON shop_product_events(product_id, created_at);`)
-    // Cột duyệt sản phẩm (tương đương migration 029 bên Postgres).
+    // Cột duyệt sản phẩm và thông tin mua hàng (migration 029 và 049).
     const existing = new Set((this.database.pragma('table_info(shop_products)') as Array<{ name: string }>).map(column => column.name))
-    for (const [name, definition] of [['review_note', 'TEXT'], ['reviewed_by', 'TEXT'], ['reviewed_at', 'TEXT']] as const) {
+    for (const [name, definition] of [['review_note', 'TEXT'], ['reviewed_by', 'TEXT'], ['reviewed_at', 'TEXT'], ['shopping_details', 'TEXT']] as const) {
       if (!existing.has(name)) this.database.exec(`ALTER TABLE shop_products ADD COLUMN ${name} ${definition}`)
     }
   }
@@ -99,9 +107,10 @@ export class SqliteShopProductRepository implements ShopProductRepository {
 
   create(product: NewShopProduct): ShopProduct | null {
     const now = new Date().toISOString()
-    const result = this.database.prepare(`INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id, affiliate_url) DO NOTHING`)
-      .run(product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, product.status ?? 'active', now, now)
+    const result = this.database.prepare(`INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,created_at,updated_at,shopping_details)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(owner_id, affiliate_url) DO NOTHING`)
+      .run(product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, product.status ?? 'active', now, now,
+        product.details ? JSON.stringify(parseShopProductDetails(product.details)) : null)
     return result.changes === 1 ? this.findById(product.id) : null
   }
 
@@ -112,15 +121,17 @@ export class SqliteShopProductRepository implements ShopProductRepository {
   }
 
   update(id: string, edit: ShopProductEdit, options: { requireReviewOnImageChange?: boolean } = {}): ShopProduct | null {
-    // Biểu thức trong SET đọc giá trị cũ của dòng, nên "ảnh có đổi không" được so ngay lúc ghi.
-    const reset = "@review = 1 AND image_url IS NOT @imageUrl"
+    // Dùng cùng thứ tự trường khi lưu và đối chiếu JSON.
+    const reset = '@review = 1 AND (image_url IS NOT @imageUrl OR (@setDetails = 1 AND shopping_details IS NOT @details))'
     this.database.prepare(`UPDATE shop_products SET title=@title, price_vnd=@priceVnd, image_url=@imageUrl, updated_at=@now,
+        shopping_details=CASE WHEN @setDetails = 1 THEN @details ELSE shopping_details END,
         status=CASE WHEN ${reset} THEN 'pending' ELSE status END,
         review_note=CASE WHEN ${reset} THEN NULL ELSE review_note END,
         reviewed_by=CASE WHEN ${reset} THEN NULL ELSE reviewed_by END,
         reviewed_at=CASE WHEN ${reset} THEN NULL ELSE reviewed_at END
       WHERE id=@id`)
-      .run({ id, title: edit.title, priceVnd: edit.priceVnd, imageUrl: edit.imageUrl, now: new Date().toISOString(), review: options.requireReviewOnImageChange ? 1 : 0 })
+      .run({ id, title: edit.title, priceVnd: edit.priceVnd, imageUrl: edit.imageUrl, now: new Date().toISOString(), review: options.requireReviewOnImageChange ? 1 : 0,
+        setDetails: Number(edit.details !== undefined), details: edit.details ? JSON.stringify(parseShopProductDetails(edit.details)) : null })
     return this.findById(id)
   }
 
@@ -136,8 +147,9 @@ export class SqliteShopProductRepository implements ShopProductRepository {
   review(id: string, decision: 'active' | 'rejected', reviewerId: string, note: string | null, expected?: ShopProductReviewExpectation): ShopProduct | null {
     const now = new Date().toISOString()
     const result = this.database.prepare(`UPDATE shop_products SET status=@decision, review_note=@note, reviewed_by=@reviewerId, reviewed_at=@now, updated_at=@now
-      WHERE id=@id AND status='pending' AND (@check = 0 OR (title=@title AND image_url IS @imageUrl))`)
-      .run({ id, decision, note, reviewerId, now, check: expected ? 1 : 0, title: expected?.title ?? null, imageUrl: expected?.imageUrl ?? null })
+      WHERE id=@id AND status='pending' AND (@check = 0 OR (title=@title AND image_url IS @imageUrl)) AND shopping_details IS @details`)
+      .run({ id, decision, note, reviewerId, now, check: expected ? 1 : 0, title: expected?.title ?? null, imageUrl: expected?.imageUrl ?? null,
+        details: expected?.details ? JSON.stringify(parseShopProductDetails(expected.details)) : null })
     return result.changes === 1 ? this.findById(id) : null
   }
 

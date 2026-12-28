@@ -1,3 +1,5 @@
+import { policyPath, partnerPath } from '../../shared/account/public-paths'
+import { policyCopy } from '../../shared/account/policy-catalog'
 import { AlertCircle, Bell, CheckCircle2, Download, ExternalLink, Info, LifeBuoy, Loader2, MessageSquare, type LucideIcon } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { FeedbackFields } from '../support/FeedbackFields'
@@ -6,7 +8,7 @@ import { planApi } from '../../services/plan-api'
 import { socialApi } from '../../services/social-api'
 import { tryOnApi } from '../../services/try-on-api'
 import { notificationGroupsFor, useNotificationPrefs } from '../../shared/notification-prefs'
-import { appLocale, t } from '../../i18n'
+import { appLanguage, appLocale, t } from '../../i18n'
 import { privacyUrl, supportEmail, termsUrl } from '../../lib/support-links'
 
 export const buttonClass = 'inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#111114] dark:bg-white dark:text-black dark:hover:bg-neutral-200 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-black disabled:cursor-not-allowed disabled:opacity-40'
@@ -149,7 +151,10 @@ export function FeedbackForm({ className = '' }: { className?: string }) {
 
 /** Cài đặt → Giới thiệu: phiên bản và liên kết hỗ trợ/pháp lý (lấy từ biến môi trường). */
 export function AboutSection() {
+  const copy = policyCopy[appLanguage()]
   const links = [
+    { key: 'policies', label: copy.title, href: policyPath, external: false },
+    { key: 'partners', label: copy.partners, href: partnerPath, external: false },
     privacyUrl ? { key: 'privacy', label: t('Chính sách quyền riêng tư'), href: privacyUrl, external: true } : null,
     termsUrl ? { key: 'terms', label: t('Điều khoản sử dụng'), href: termsUrl, external: true } : null,
     supportEmail ? {

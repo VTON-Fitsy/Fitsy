@@ -34,8 +34,8 @@ import { usernameHandle } from '../../shared/social/username'
 import { passwordHint, passwordProblem } from '../../shared/password-rules'
 import { StylePreferencesSection } from './StylePreferencesSection'
 import { AboutSection, buttonClass, DataSection, Feedback, NotificationsSection, SettingsCard, type Message } from './SettingsExtras'
-import { appLanguage, setAppLanguage, t } from '../../i18n'
-import { wardrobeLanguages, type WardrobeLanguage } from '../../shared/wardrobe/ui-language'
+import { t } from '../../i18n'
+import { LanguageFooter } from './LanguageFooter'
 
 type SettingsPageProps = {
   user: AuthUser
@@ -246,7 +246,7 @@ export function SettingsPage({
     setDeletingAccount(true)
     setDeleteMessage(null)
     try {
-      await authApi.deleteAccount(deletePassword)
+      await authApi.deleteAccount(deletePassword, user.id)
       window.location.assign('/')
     } catch (cause) {
       setDeleteMessage({ type: 'error', text: cause instanceof Error ? cause.message : t('Không thể xóa tài khoản.') })
@@ -344,27 +344,30 @@ export function SettingsPage({
               </SettingsCard>
               </>}
 
-              <section className="flex flex-col gap-4 rounded-[26px] border border-red-100 bg-red-50/70 p-5 sm:flex-row sm:items-center sm:justify-between lg:col-span-2">
-                <div>
-                  <h2 className="text-sm font-bold text-red-900">{t('Tài khoản')}</h2>
-                  {user.hasPassword === false ? (
-                    <p className="mt-1 text-xs text-red-900/80">
-                      {t('Để xoá tài khoản, hãy đăng nhập lại bằng Google rồi xoá trong vòng 10 phút.')}{' '}
-                      <a href="/api/auth/oauth/google?next=%2Fcai-dat" className="font-bold underline">{t('Đăng nhập lại bằng Google')}</a>
-                    </p>
-                  ) : (
-                    <label className="mt-2 block text-xs font-bold text-red-900/80">{t('Mật khẩu để xoá tài khoản')}
-                      <input type="password" value={deletePassword} onChange={event => setDeletePassword(event.target.value)} autoComplete="current-password" className={`${fieldClass} max-w-xs`} />
-                    </label>
-                  )}
-                  <Feedback message={deleteMessage} />
-                </div>
+              <section className="space-y-4 rounded-[26px] border border-ink/10 bg-panel p-5 lg:col-span-2">
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => onLogout()} disabled={isLoggingOut || deletingAccount} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50">{isLoggingOut ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}{' '}{t('Đăng xuất')}</button>
                   {/* L23: thu hồi mọi phiên; thiết bị khác bị đăng xuất khi phiên hiện tại của chúng hết hạn (tối đa khoảng 1 giờ). */}
                   <button type="button" onClick={() => onLogout(true)} disabled={isLoggingOut || deletingAccount} title={t('Các thiết bị khác sẽ bị đăng xuất trong vòng khoảng 1 giờ.')} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-4 py-2.5 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50"><LogOut size={13} />{' '}{t('Đăng xuất mọi thiết bị')}</button>
-                  <button type="button" onClick={() => setDeleteDialogOpen(true)} disabled={deletingAccount || (user.hasPassword !== false && !deletePassword)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-50"><Trash2 size={13} />{' '}{t('Xóa tài khoản')}</button>
                 </div>
+                <details className="group rounded-2xl border border-red-300/40 p-4 text-red-800 dark:text-red-200" onToggle={event => { if (!event.currentTarget.open) setDeletePassword('') }}>
+                  <summary className="cursor-pointer text-sm font-bold">{t('Xóa vĩnh viễn tài khoản')}</summary>
+                  <p className="mt-2 text-sm">{t('Xóa hồ sơ, ảnh, tủ đồ, outfit và nội dung đã đăng. Hành động này không thể hoàn tác. Bạn nên tải dữ liệu về trước.')}</p>
+                  {user.hasPassword === false ? (
+                    <p className="mt-1 text-xs text-red-900/80 dark:text-red-200">
+                      {t('Để xoá tài khoản, hãy đăng nhập lại bằng Google rồi xoá trong vòng 10 phút.')}{' '}
+                      <a href="/api/auth/oauth/google?next=%2Fcai-dat" className="font-bold underline">{t('Đăng nhập lại bằng Google')}</a>
+                    </p>
+                  ) : (
+                    <label className="mt-2 block text-xs font-bold text-red-900/80 dark:text-red-200">{t('Mật khẩu để xoá tài khoản')}
+                      <input type="password" value={deletePassword} onChange={event => setDeletePassword(event.target.value)} autoComplete="current-password" className={`${fieldClass} max-w-xs`} />
+                    </label>
+                  )}
+                  <div className="mt-4">
+                    <button type="button" onClick={() => setDeleteDialogOpen(true)} disabled={deletingAccount || (user.hasPassword !== false && !deletePassword)} className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-50"><Trash2 size={13} />{' '}{t('Xóa tài khoản')}</button>
+                  </div>
+                </details>
+                <Feedback message={deleteMessage} />
               </section>
             </section>
           )}
@@ -433,18 +436,6 @@ export function SettingsPage({
                     <p className="text-sm font-bold text-ink">{t('Chế độ tối')}</p>
                     <BlindsToggle night={darkMode} onToggle={() => onDarkModeChange(!darkMode)} />
                   </div>
-                  <label className="flex items-center justify-between gap-4 py-4">
-                    <span>
-                      <span className="block text-sm font-bold text-ink">{t('Ngôn ngữ')}</span>
-                    </span>
-                    <select
-                      value={appLanguage()}
-                      onChange={(event) => setAppLanguage(event.target.value as WardrobeLanguage)}
-                      className="min-h-[44px] rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-bold text-ink dark:bg-black/15"
-                    >
-                      {Object.entries(wardrobeLanguages).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                    </select>
-                  </label>
                   <div className="flex items-center justify-between gap-4 py-4">
                     <p className="text-sm font-bold text-ink">{t('Hướng dẫn ban đầu')}</p>
                     <button type="button" onClick={onReplayOnboarding} className="inline-flex min-h-[44px] sm:min-h-0 items-center gap-2 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2 text-xs font-bold text-ink transition hover:bg-black/5 dark:hover:bg-white/5"><RotateCcw size={13} />{' '}{t('Mở lại')}</button>
@@ -471,10 +462,11 @@ export function SettingsPage({
           {section === 'about' && <AboutSection />}
         </div>
       </div>
+      <LanguageFooter />
       <ConfirmDialog
         open={deleteDialogOpen}
         title={t('Xóa vĩnh viễn tài khoản?')}
-        description={t('Toàn bộ dữ liệu cá nhân sẽ bị xoá vĩnh viễn.')}
+        description={user.email + ' · ' + t('Dữ liệu cá nhân và nội dung đã đăng sẽ bị xóa. Giao dịch bắt buộc lưu sẽ được ẩn danh.')}
         confirmLabel={t('Xóa tài khoản')}
         isBusy={deletingAccount}
         onCancel={() => setDeleteDialogOpen(false)}

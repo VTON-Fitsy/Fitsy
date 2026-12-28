@@ -21,6 +21,23 @@ describe('SingleGarmentForm', () => {
   })
   afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
+  it('cho phép giữ cả hai mặt ảnh gốc mà không yêu cầu tách đồ', async () => {
+    const start = vi.spyOn(garmentApi, 'startAiExtract')
+    const create = vi.spyOn(garmentApi, 'create').mockResolvedValue({ id: 'original' } as Garment)
+    const front = png('front.png')
+    const back = png('back.png')
+    render(<SingleGarmentForm defaultCategory="tops" onSaved={vi.fn()} onAddAll={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Tệp ảnh: Mặt trước'), { target: { files: [front] } })
+    fireEvent.change(screen.getByLabelText('Tệp ảnh: Mặt sau'), { target: { files: [back] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Dùng ảnh gốc, không tốn lượt' }))
+    fireEvent.change(screen.getByLabelText('Tên món đồ'), { target: { value: 'Áo polo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm vào tủ' }))
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1))
+    expect(create.mock.calls[0]![0].frontProcessed).toBe(front)
+    expect(create.mock.calls[0]![0].backProcessed).toBe(back)
+    expect(start).not.toHaveBeenCalled()
+  })
+
   it('mở ra có Loại đồ theo nhóm đang xem, hai ô Trước/Sau và nút Thêm; đổi nhóm thì loại đổi theo', () => {
     const props = { onAddAll: vi.fn(), onSaved: vi.fn() }
     const { container, rerender } = render(<SingleGarmentForm defaultCategory="bottoms" {...props} />)

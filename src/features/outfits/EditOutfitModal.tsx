@@ -1,3 +1,4 @@
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
 import { Check, LoaderCircle, Maximize2, Pencil, Trash2, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -217,7 +218,7 @@ export function EditOutfitModal({
 
             <div className={'grid gap-3 ' + (hasBack ? 'grid-cols-2' : 'max-w-[240px] mx-auto')}>
               <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
-                <img
+                <ProtectedImage
                   src={currentOutfit.frontImageUrl}
                   alt={t('Góc trước')}
                   className="size-full object-contain transition-transform duration-200 group-hover:scale-105"
@@ -250,7 +251,7 @@ export function EditOutfitModal({
 
               {hasBack && currentOutfit.backImageUrl && (
                 <div className="group relative h-44 w-full overflow-hidden rounded-2xl bg-[#eeece6] transition sm:h-56">
-                  <img
+                  <ProtectedImage
                     src={currentOutfit.backImageUrl}
                     alt={t('Góc sau')}
                     className="size-full object-contain transition-transform duration-200 group-hover:scale-105"

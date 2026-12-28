@@ -1,3 +1,4 @@
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
 import { featureEnabled } from '../../lib/features'
 import { matchOutfits } from '../../../server/closet-search/match'
 import { RoundTool, ToolRail } from '../../shared/components/RoundTool'
@@ -12,13 +13,12 @@ import type { SharedOutfit, SocialSnapshot } from '../../../server/social/types'
 import type { Act } from '../social/SocialPage'
 import { OutfitPollDialog } from './OutfitPollDialog'
 import { startPublishing, useOnPublished } from '../social/publish-queue'
-import { getOutfitCustomizations, removeOutfitCustomization, saveOutfitCustomization, type OutfitCustomization } from '../../services/outfit-customizations'
+import { applyOutfitCustomization, getOutfitCustomizations, removeOutfitCustomization, saveOutfitCustomization, type OutfitCustomization } from '../../services/outfit-customizations'
 import { socialApi } from '../../services/social-api'
 import { MAX_SAVED_OUTFITS, type SavedOutfit, type Garment } from '../../types/fitting-room'
 import { ConfirmDialog } from '../../shared/components/ConfirmDialog'
 import { EditOutfitModal } from './EditOutfitModal'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
-import { thumbnailProps } from '../../services/image-url'
 import { appLocale, t } from '../../i18n'
 
 type OutfitHistoryProps = {
@@ -112,7 +112,7 @@ export function OutfitHistory({
   const [angleFilter, setAngleFilter] = useState<'all' | 'complete' | 'front-only'>('all')
   const backImageOf = (outfit: SavedOutfit) => {
     const custom = customizations[outfit.id]
-    return custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl
+    return applyOutfitCustomization(outfit, custom).backImageUrl
   }
   const angleFiltered = angleFilter === 'all' ? outfits
     : outfits.filter((outfit) => (angleFilter === 'complete') === Boolean(backImageOf(outfit)))
@@ -168,8 +168,7 @@ export function OutfitHistory({
   const handleRemoveAngle = (id: string, angle: 'front' | 'back') => {
     const target = outfits.find((o) => o.id === id)
     if (!target) return
-    const custom = customizations[id]
-    const currentBack = custom?.backImageUrl !== undefined ? custom.backImageUrl : target.backImageUrl
+    const currentBack = backImageOf(target)
 
     if (angle === 'back') {
       saveOutfitCustomization(id, { backImageUrl: null })
@@ -177,7 +176,7 @@ export function OutfitHistory({
       setCustomizations(getOutfitCustomizations())
     } else if (angle === 'front') {
       if (currentBack) {
-        saveOutfitCustomization(id, { frontImageUrl: currentBack, backImageUrl: null })
+        saveOutfitCustomization(id, { showBackAsFront: true, backImageUrl: null })
         if (onUpdateOutfit) onUpdateOutfit(id, { frontImageUrl: currentBack, backImageUrl: null })
         setCustomizations(getOutfitCustomizations())
       }
@@ -226,8 +225,8 @@ export function OutfitHistory({
     return {
       id: outfit.id,
       title: titleOf(outfit),
-      frontImageUrl: custom?.frontImageUrl || outfit.frontImageUrl,
-      backImageUrl: custom?.backImageUrl !== undefined ? custom.backImageUrl : outfit.backImageUrl,
+      frontImageUrl: applyOutfitCustomization(outfit, custom).frontImageUrl,
+      backImageUrl: backImageOf(outfit),
       official: officialIds.includes(outfit.id),
       // Chủ bộ đồ chỉ biết tên KOC; id/username để trống vì thẻ chỉ dẫn tới bài (postId).
       ...(inspiration?.credit && inspiration.published && inspiration.kocName
@@ -403,8 +402,7 @@ export function OutfitHistory({
               {renderedOutfits.map((outfit) => {
                 const custom = customizations[outfit.id]
                 const displayTitle = titleOf(outfit)
-                const frontImageUrl = custom?.frontImageUrl || outfit.frontImageUrl
-                const backImageUrl = backImageOf(outfit)
+                const { frontImageUrl, backImageUrl } = applyOutfitCustomization(outfit, custom)
 
                 return (
                   <article
@@ -430,8 +428,8 @@ export function OutfitHistory({
                             }}
                             aria-label={t('Phóng to {0} mặt trước', displayTitle)}
                           >
-                            <img
-                              {...thumbnailProps(frontImageUrl)}
+                            <ProtectedImage
+                              thumbnail src={frontImageUrl}
                               alt={t('Ảnh mặt trước')}
                               loading="lazy"
                               decoding="async"
@@ -452,8 +450,8 @@ export function OutfitHistory({
                             }}
                             aria-label={t('Phóng to {0} mặt sau', displayTitle)}
                           >
-                            <img
-                              {...thumbnailProps(backImageUrl)}
+                            <ProtectedImage
+                              thumbnail src={backImageUrl}
                               alt={t('Ảnh mặt sau')}
                               loading="lazy"
                               decoding="async"
@@ -477,8 +475,8 @@ export function OutfitHistory({
                           }}
                           aria-label={t('Phóng to {0} mặt trước', displayTitle)}
                         >
-                          <img
-                            {...thumbnailProps(frontImageUrl)}
+                          <ProtectedImage
+                            thumbnail src={frontImageUrl}
                             alt={t('Ảnh mặt trước')}
                             loading="lazy"
                             decoding="async"
@@ -650,11 +648,7 @@ export function OutfitHistory({
 
       {editingOutfit && (() => {
         const custom = customizations[editingOutfit.id]
-        const resolvedEditingOutfit: SavedOutfit = {
-          ...editingOutfit,
-          frontImageUrl: custom?.frontImageUrl || editingOutfit.frontImageUrl,
-          backImageUrl: custom?.backImageUrl !== undefined ? custom.backImageUrl : editingOutfit.backImageUrl,
-        }
+        const resolvedEditingOutfit = applyOutfitCustomization(editingOutfit, custom)
         const outfitIndex = outfits.findIndex((o) => o.id === editingOutfit.id)
         const defaultTitle = t('Bộ thử {0}', outfitIndex !== -1 ? outfits.length - outfitIndex : '')
         const policy = social?.policies.find((item) => item.outfitId === editingOutfit.id)
@@ -681,8 +675,7 @@ export function OutfitHistory({
       {preview && (() => {
         const custom = customizations[preview.id]
         const previewTitle = (preview.title ?? custom?.title) || formatDate(preview.createdAt)
-        const previewFront = custom?.frontImageUrl || preview.frontImageUrl
-        const previewBack = custom?.backImageUrl !== undefined ? custom.backImageUrl : preview.backImageUrl
+        const { frontImageUrl: previewFront, backImageUrl: previewBack } = applyOutfitCustomization(preview, custom)
 
         return createPortal(
           <div
@@ -731,7 +724,7 @@ export function OutfitHistory({
                   className="group/p relative aspect-[4/5] cursor-zoom-in bg-[#111215]"
                   onClick={() => setLightbox({ src: previewFront, alt: t('{0} - Góc trước', previewTitle) })}
                 >
-                  <img src={previewFront} alt={t('Ảnh mặt trước phóng to')} className="h-full w-full object-contain" />
+                  <ProtectedImage src={previewFront} alt={t('Ảnh mặt trước phóng to')} className="h-full w-full object-contain" />
                   {previewBack && (
                     <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">{t('GÓC TRƯỚC')}</span>
                   )}
@@ -744,7 +737,7 @@ export function OutfitHistory({
                     className="group/p relative grid aspect-[4/5] cursor-zoom-in place-items-center bg-[#111215]"
                     onClick={() => setLightbox({ src: previewBack, alt: t('{0} - Góc sau', previewTitle) })}
                   >
-                    <img src={previewBack} alt={t('Ảnh mặt sau phóng to')} className="h-full w-full object-contain" />
+                    <ProtectedImage src={previewBack} alt={t('Ảnh mặt sau phóng to')} className="h-full w-full object-contain" />
                     <span className="absolute left-4 top-4 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-md">{t('GÓC SAU')}</span>
                     <span className="absolute bottom-3 right-3 grid size-8 place-items-center rounded-xl bg-white/90 text-ink opacity-0 transition group-hover/p:opacity-100">
                       <Maximize2 size={13} />

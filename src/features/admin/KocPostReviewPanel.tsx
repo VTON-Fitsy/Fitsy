@@ -4,6 +4,7 @@ import {
   KOC_OCCASION_TAGS,
   KOC_REPORT_REASONS,
   KOC_STYLE_TAGS,
+  type KocItemProduct,
   type KocPostReview,
   type KocProductReview,
   type KocQueuePost,
@@ -15,7 +16,8 @@ import { formatVnd } from '../../services/shop-api'
 import { ImageLightbox } from '../../shared/components/ImageLightbox'
 import { kocCategoryLabel } from '../koc/koc-post-utils'
 import { formatDateTime, ProductStatusBadge, QueueState, ReasonForm, ReviewImage } from './review-ui'
-import { t } from '../../i18n'
+import { appLanguage, t } from '../../i18n'
+import { ProductFacts } from '../shop/ProductFacts'
 
 const checklistItems: Array<{ key: keyof KocReviewChecklist; label: string }> = [
   { key: 'color', label: t('Màu sắc') },
@@ -128,12 +130,12 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
     }
   }
 
-  const approveProduct = async (product: { id: string; title: string; imageUrl: string | null }) => {
+  const approveProduct = async (product: KocItemProduct) => {
     setProductBusy(product.id)
     setError('')
     try {
-      // Gửi kèm tên/ảnh đang thấy: nếu KOC vừa sửa sản phẩm, máy chủ không duyệt bản mình chưa xem.
-      await onReviewProduct(product.id, { decision: 'approve', expected: { title: product.title, imageUrl: product.imageUrl } })
+      // Gửi kèm tên, ảnh và chi tiết đang thấy: nếu KOC vừa sửa sản phẩm, máy chủ không duyệt bản mình chưa xem.
+      await onReviewProduct(product.id, { decision: 'approve', expected: { title: product.title, imageUrl: product.imageUrl, ...(product.details ? { details: product.details } : {}) } })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Không thể duyệt sản phẩm.'))
     } finally {
@@ -238,6 +240,7 @@ function KocPostCard({ post, mode, onReview, onReviewProduct }: {
                       <figcaption className="mt-1 text-center text-xs text-ink/65">{t('Ảnh sản phẩm')}</figcaption>
                     </figure>
                   </div>
+                  {product?.details && <ProductFacts details={product.details} language={appLanguage()} />}
                   {product ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       <p className="min-w-0 flex-1 truncate text-xs text-ink/70" title={product.title}>{product.title}</p>

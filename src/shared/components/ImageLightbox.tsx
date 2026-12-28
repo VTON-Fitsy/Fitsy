@@ -1,3 +1,4 @@
+import { ProtectedImage } from './ProtectedImage'
 import { X } from 'lucide-react'
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -40,7 +41,7 @@ export function ImageLightbox({ open, src, alt, onClose }: ImageLightboxProps) {
         <button autoFocus type="button" onClick={onClose} className="absolute right-2.5 top-2.5 z-10 grid size-9 place-items-center rounded-full bg-black/55 text-white shadow-md backdrop-blur-md transition hover:bg-black/75" aria-label={t('Đóng')}>
           <X size={18} />
         </button>
-        <img src={src} alt={alt} className="block max-h-[90dvh] max-w-[92vw] select-none object-contain" />
+        <ProtectedImage src={src} alt={alt} className="block max-h-[90dvh] max-w-[92vw] select-none object-contain" />
       </section>
     </div>,
     document.body,

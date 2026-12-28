@@ -30,10 +30,28 @@ describe('App Navigation and LandingPage / AuthPage Integration', () => {
   it('renders LandingPage by default when user is not authenticated', async () => {
     render(<App />)
 
-    // Should show landing page elements
-    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i })).toBeInTheDocument()
+    // The landing module loads on demand, including on a cold CI worker.
+    expect(await screen.findByRole('heading', { level: 1, name: /phòng thử đồ ảo/i }, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Chính sách' })).toHaveAttribute('href', '/chinh-sach')
+    expect(screen.getByRole('link', { name: 'Đối tác' })).toHaveAttribute('href', '/doi-tac')
     expect(screen.getAllByRole('button', { name: 'Đăng nhập' }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getAllByRole('button', { name: 'Vào phòng thử' }).length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('opens the partner policy section from a direct link without a session', async () => {
+    window.history.replaceState(null, '', '/chinh-sach/?muc=partners')
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Chính sách Fitsy' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByText('Đối tác và nội dung tài trợ').closest('details')).toHaveAttribute('open')
+    expect(screen.getByRole('link', { name: 'Dành cho đối tác' })).toHaveAttribute('href', '/doi-tac')
+  })
+
+  it('keeps the partner tools accessible when already signed in', async () => {
+    vi.mocked(authApi.me).mockResolvedValue({ id: 'u1', email: 'a@example.com', displayName: 'An' } as never)
+    window.history.replaceState(null, '', '/doi-tac')
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Công cụ cho đối tác Fitsy' }, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Đọc chính sách' })).toHaveAttribute('href', '/chinh-sach?muc=partners')
   })
 
   it('switches to AuthPage with login mode when "Đăng nhập" is clicked and returns when "← Quay lại trang giới thiệu" is clicked', async () => {

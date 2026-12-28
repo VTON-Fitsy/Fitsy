@@ -49,7 +49,41 @@ export const createBillingRouter = (
     key: (request) => 'user:' + request.authUser.id,
     message: 'Bạn đã tạo quá nhiều giao dịch. Vui lòng thử lại sau.',
   })
-  router.get('/providers', (request, response) => { response.json({ providers: isStoreBuild(request) ? [] : billing.providers() }) })
+  router.get('/providers', (request, response) => {
+    response.setHeader('Cache-Control', 'private, no-store')
+    response.json({ providers: isStoreBuild(request) ? [] : billing.providers() })
+  })
+  router.use('/bank-transfers', (request, response, next) => {
+    if (isStoreBuild(request)) {
+      response.status(403).json({ message: 'Bản ứng dụng trên cửa hàng chưa hỗ trợ mua gói.', code: 'store_billing_required' })
+      return
+    }
+    next()
+  })
+  router.post('/bank-transfers', checkoutLimit, async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.status(201).json(await billing.createBankTransfer(request.authUser, request.body?.planId))
+    } catch (error) { next(error) }
+  })
+  router.get('/bank-transfers/mine', async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json({ orders: await billing.myBankTransfers(request.authUser) })
+    } catch (error) { next(error) }
+  })
+  router.get('/bank-transfers/pending', async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json({ orders: await billing.pendingBankTransfers(request.authUser) })
+    } catch (error) { next(error) }
+  })
+  router.post('/bank-transfers/:reference/confirm', async (request, response, next) => {
+    try {
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json(await billing.confirmBankTransfer(request.authUser, String(request.params.reference), request.body))
+    } catch (error) { next(error) }
+  })
   router.get('/ledger.xlsx', async (request, response, next) => {
     try {
       const workbook = await billing.exportLedger(request.authUser)
@@ -71,7 +105,9 @@ export const createBillingRouter = (
   })
   router.get('/orders/:id', async (request, response, next) => {
     try {
-      response.json(await billing.getOrder(request.authUser, String(request.params.id)))
+      const { bankTransfer, ...order } = await billing.getOrder(request.authUser, String(request.params.id))
+      response.setHeader('Cache-Control', 'private, no-store')
+      response.json(isStoreBuild(request) ? order : { ...order, bankTransfer })
     } catch (error) { next(error) }
   })
   return router

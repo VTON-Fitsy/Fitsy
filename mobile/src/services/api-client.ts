@@ -1,3 +1,4 @@
+import { authenticatedImageSource } from '../../../src/shared/wardrobe/image-preview';
 import { onlineManager } from '@tanstack/react-query';
 import { fetch as expoFetch } from 'expo/fetch';
 
@@ -60,6 +61,7 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
       throw new ApiError(t('Tài khoản đã thay đổi. Mở lại Tủ đồ để tiếp tục.'), 401, 'account_changed');
     }
     const headers = new Headers(requestInit.headers);
+    if (expectedUserId) headers.set('X-Fitsy-Account', expectedUserId);
     if (data.session?.access_token) {
       headers.set('Authorization', 'Bearer ' + data.session.access_token);
     }
@@ -122,16 +124,5 @@ export async function apiRequest<T>(path: string, init: ApiRequestInit = {}): Pr
  * màn lưới, tải nhẹ hơn ảnh gốc nhiều lần; ảnh ngoài (http, file) giữ nguyên.
  */
 export function protectedImageSource(path: string | null | undefined, accessToken?: string, width?: 160 | 320 | 640) {
-  if (!path) return undefined;
-  try {
-    const url = new URL(path, apiBaseUrl + '/');
-    const privateImage = url.origin === new URL(apiBaseUrl).origin && url.pathname.startsWith('/uploads/');
-    if (width && privateImage && !url.search) url.searchParams.set('w', String(width));
-    return {
-      uri: url.toString(),
-      headers: privateImage && accessToken ? { Authorization: 'Bearer ' + accessToken } : undefined,
-    };
-  } catch {
-    return undefined;
-  }
+  return path ? authenticatedImageSource(path, apiBaseUrl + '/', accessToken, width) : undefined;
 }

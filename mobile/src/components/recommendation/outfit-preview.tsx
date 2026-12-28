@@ -1,12 +1,10 @@
-import { Image } from 'expo-image';
+import { ProtectedImage } from '@/components/protected-image';
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, View, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 
 import { AppText } from '@/components/app-text';
 import { PressableScale } from '@/components/pressable-scale';
-import { useAuth } from '@/providers/auth-provider';
-import { protectedImageSource } from '@/services/api-client';
 import { haptic } from '@/services/haptics';
 import { outfitScoreLabel, type RecommendedOutfit } from '@/services/recommendation';
 import { radius, spacing, useBrandColors, useColors } from '@/theme';
@@ -54,7 +52,6 @@ const tileStyle: ViewStyle = {
 export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingSlot = null, skipInitialAnimation = false }: OutfitPreviewProps) {
   const colors = useColors();
   const brand = useBrandColors();
-  const { session } = useAuth();
   const reduceMotion = useReducedMotion();
   // Lý do gợi ý dài dễ đẩy thẻ quá màn: mặc định chỉ hiện mức phù hợp, bấm Xem thêm mới hiện lý do.
   const [showDetail, setShowDetail] = useState(false);
@@ -94,8 +91,8 @@ export function OutfitPreview({ outfit, onSwapGarment, canSwap = true, swappingS
       // Không dùng `exiting`: khi bộ mới ít món hơn, cả ô cha bị gỡ trong lúc ảnh con đang chạy hiệu ứng
       // thoát, Reanimated để lại ảnh "ma" đè lên vị trí ô cuối ở mọi bộ sau.
       style={{ width: '100%', height: '100%', padding: 4 }}>
-      <Image
-        source={protectedImageSource(garment.frontProcessedUrl, session?.access_token, 320)}
+      <ProtectedImage
+        uri={garment.frontProcessedUrl || garment.frontOriginalUrl} thumbnailWidth={320}
         style={{ flex: 1 }}
         contentFit="contain"
         transition={160}

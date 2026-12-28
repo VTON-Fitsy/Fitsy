@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { ProtectedImage } from '@/components/protected-image';
 import { useState } from 'react';
 import { Modal, Pressable, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView, usePanGesture, usePinchGesture, useSimultaneousGestures, useTapGesture } from 'react-native-gesture-handler';
@@ -8,8 +8,6 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { AppText } from '@/components/app-text';
 import { AppIcon } from '@/components/icon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useAuth } from '@/providers/auth-provider';
-import { protectedImageSource } from '@/services/api-client';
 import { spacing, useColors } from '@/theme';
 import { t } from '@/i18n';
 
@@ -35,7 +33,6 @@ const clamp = (value: number, min: number, max: number) => {
 export function ZoomableImage({ uri, title, onClose, backgroundColor: backgroundColorProp }: { uri: string; title: string; onClose: () => void; backgroundColor?: string }) {
   const colors = useColors();
   const backgroundColor = backgroundColorProp ?? colors.background;
-  const { session } = useAuth();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   const close = () => onClose();
 
@@ -148,10 +145,10 @@ export function ZoomableImage({ uri, title, onClose, backgroundColor: background
       <GestureDetector gesture={gesture}>
         <Animated.View style={[{ flex: 1 }, backdropStyle]}>
           <Animated.View style={[{ width: frame.width, height: frame.height }, imageStyle]}>
-            <Image
+            <ProtectedImage
               accessibilityLabel={title}
               accessibilityHint={t('Chụm hoặc chạm đúp để phóng to')}
-              source={protectedImageSource(uri, session?.access_token)}
+              uri={uri}
               style={{ width: '100%', height: '100%' }}
               contentFit="contain"
               transition={200}

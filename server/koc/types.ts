@@ -62,6 +62,7 @@ export type KocItemProduct = {
   status: ShopProductStatus
   ownerId: string
   ownedByAdmin: boolean
+  details?: ShopProduct['details']
   /** Luôn là '/go/<id>'. */
   buyUrl: string
 }
@@ -129,8 +130,8 @@ export type KocQueuePost = KocPost & {
   reports: KocQueueReport[]
 }
 
-/** `expected`: tên và ảnh người duyệt đã xem; sản phẩm bị sửa sau đó thì máy chủ từ chối duyệt (409). */
-export type KocProductReview = { decision: 'approve' | 'reject'; note?: string; expected?: { title: string; imageUrl: string | null } }
+/** `expected`: tên, ảnh và thông tin sản phẩm người duyệt đã xem; sản phẩm bị sửa sau đó thì máy chủ từ chối duyệt (409). */
+export type KocProductReview = { decision: 'approve' | 'reject'; note?: string; expected?: Pick<ShopProduct, 'title' | 'imageUrl' | 'details'> }
 
 /** Một món trong bài đã đăng như người xem thấy. `product` chỉ có khi sản phẩm đang bán (mua được qua /go). */
 export type KocPublicItem = {

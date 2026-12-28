@@ -95,13 +95,16 @@ export default function DataSettingsRoute() {
   // Tài khoản có mật khẩu phải nhập lại mật khẩu; tài khoản Google phải vừa đăng nhập lại (máy chủ kiểm tra).
   const hasPassword = useHasPassword();
   const [deletePassword, setDeletePassword] = useState('');
+  const [expanded, setExpanded] = useState(false);
+  const [confirmedId, setConfirmedId] = useState<string>();
   const deleteAccount = useMutation({
     // Xoá tài khoản không bao giờ được tự chạy lại sau khi có mạng.
     networkMode: 'always',
-    mutationFn: () => apiRequest('/api/auth/account', {
+    mutationFn: (expectedUserId: string) => apiRequest('/api/auth/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation: 'DELETE', password: deletePassword }),
+      expectedUserId,
+      body: JSON.stringify({ confirmation: 'DELETE', password: deletePassword, expectedUserId }),
     }),
     onSuccess: async () => {
       // Đăng xuất như bình thường (kể cả khi vừa mất mạng) rồi báo đã xoá xong.
@@ -143,6 +146,11 @@ export default function DataSettingsRoute() {
     </SettingsCard>
 
     <SettingsCard title={t('Xóa tài khoản')}>
+      <AppButton variant="secondary" title={expanded ? t('Hủy') : t('Xóa tài khoản')} disabled={deleteAccount.isPending || destructionActive} onPress={() => {
+        setDeletePassword('');
+        setExpanded(!expanded);
+      }}/>
+      {expanded && <>
       <AppText variant="subhead">{t('Xóa hồ sơ, ảnh, tủ đồ, outfit và nội dung đã đăng. Hành động này không thể hoàn tác. Bạn nên tải dữ liệu về trước.')}</AppText>
       {hasPassword !== false
         ? <TextField label={t('Mật khẩu để xoá tài khoản')} value={deletePassword} onChangeText={setDeletePassword} maxLength={128} secureTextEntry autoCapitalize="none" autoComplete="current-password"/>
@@ -160,16 +168,17 @@ export default function DataSettingsRoute() {
         title={t('Xóa vĩnh viễn tài khoản')}
         variant="destructive"
         loading={deleteAccount.isPending}
-        disabled={!online || destructionActive || reauthenticating || (hasPassword !== false && !deletePassword)}
+        disabled={!auth.user?.id || !online || destructionActive || reauthenticating || (hasPassword !== false && !deletePassword)}
         onPress={() => showDialog(
           t('Xóa vĩnh viễn tài khoản?'),
           [auth.user?.email, t('Dữ liệu cá nhân và nội dung đã đăng sẽ bị xóa. Giao dịch bắt buộc lưu sẽ được ẩn danh.')].filter(Boolean).join('\n\n'),
           [
             { text: t('Hủy'), style: 'cancel' },
-            { text: t('Xóa tài khoản'), style: 'destructive', onPress: () => { setFeedback(null); setDestructionActive(true); } },
+            { text: t('Xóa tài khoản'), style: 'destructive', onPress: () => { setFeedback(null); setConfirmedId(auth.user?.id); setDestructionActive(true); } },
           ],
         )}
       />
+      </>}
     </SettingsCard>
 
     <FeedbackMessage feedback={feedback} onDismiss={() => setFeedback(null)}/>
@@ -187,7 +196,11 @@ export default function DataSettingsRoute() {
           setFeedback({ tone: 'error', text: offlineMessage() });
           return;
         }
-        deleteAccount.mutate();
+        if (!confirmedId || auth.user?.id !== confirmedId) {
+          setFeedback({ tone: 'error', text: t('Tài khoản đã thay đổi. Tải lại trang để tiếp tục.') });
+          return;
+        }
+        deleteAccount.mutate(confirmedId);
       }}
     />
   </SettingsScreen>;

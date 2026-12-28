@@ -13,6 +13,7 @@ config.watchFolders = [
   path.resolve(projectRoot, 'src/types'),
   // Mã dùng chung với web (wardrobe, dot-matrix-loader…).
   path.resolve(projectRoot, 'src/shared'),
+  path.resolve(projectRoot, 'server/garments/catalog'),
 ]
 
 config.resolver.extraNodeModules = {

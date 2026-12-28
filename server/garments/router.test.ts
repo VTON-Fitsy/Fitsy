@@ -39,7 +39,7 @@ describe('garment router', () => {
   const start = async (extract: ExtractStub, trackTemporaryImage = vi.fn(async () => undefined)) => {
     const garments = new SqliteGarmentRepository(':memory:')
     repository = garments
-    const images = { publicUrl: (key: string) => `/uploads/${key}` } as unknown as ImageStorage
+    const images = { save: async () => 'photo.png', publicUrl: (key: string) => `/uploads/${key}` } as unknown as ImageStorage
     const requested: ExtractTargetsOptions[] = []
     const extractor = {
       extractWithReport: async (_buffer: Buffer, _mimeType: string, _category: string, options: ExtractTargetsOptions) => {
@@ -51,6 +51,7 @@ describe('garment router', () => {
     const credits = new CreditService(new MemoryCreditRepository(), plans)
     const enqueue = vi.fn(async (_keys: Iterable<string>, _reason: string) => undefined)
     const app = express()
+    app.use(express.json())
     app.use((request, _response, next) => { request.authUser = user; next() })
     app.use('/api/garments', createGarmentRouter(garments, images, extractor, { trackTemporaryImage } as unknown as SocialService, plans, undefined, credits, { enqueue }))
     const errorHandler: ErrorRequestHandler = (error, _request, response, _next) => {
@@ -60,16 +61,100 @@ describe('garment router', () => {
     server = app.listen(0)
     await new Promise<void>(resolve => server!.once('listening', () => resolve()))
     const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/garments`
-    const send = async (path: string, fields: Record<string, string> = {}, file?: Blob) => {
+    const send = async (path: string, fields: Record<string, string> = {}, file?: Blob, key?: string) => {
       const form = new FormData()
       for (const [name, value] of Object.entries(fields)) form.set(name, value)
       const photo = await sharp({ create: { width: 40, height: 60, channels: 3, background: '#336699' } }).png().toBuffer()
       form.set('file', file ?? new Blob([new Uint8Array(photo)], { type: 'image/png' }), 'photo.png')
-      return fetch(base + path, { method: 'POST', body: form })
+      return fetch(base + path, { method: 'POST', body: form, headers: key ? { 'Idempotency-Key': key } : {} })
     }
     const remaining = async () => (await credits.status(user)).remaining
-    return { garments, send, requested, enqueue, credits, remaining, trackTemporaryImage }
+    return { base, garments, send, requested, enqueue, credits, remaining, trackTemporaryImage }
   }
+
+  it('từ chối đọc ảnh, kiểm tra ảnh trùng hoặc sửa tủ đồ từ phiên tài khoản cũ', async () => {
+    const app = await start(() => [])
+    const headers = { 'X-Fitsy-Account': 'old-user' }
+    for (const [method, path] of [
+      ['GET', '/ai-extract/jobs/job1'], ['POST', '/duplicate-check'],
+      ['POST', '/ai-extract'], ['PATCH', '/garment1'], ['DELETE', '/garment1'],
+    ] as const) {
+      expect((await fetch(app.base + path, { method, headers })).status).toBe(409)
+    }
+    expect(app.requested).toHaveLength(0)
+    expect(await app.remaining()).toBe(5)
+  })
+
+  it('giữ nhãn theo từng món, lọc nhãn không hợp lệ và bỏ kiểu đồ không khớp khi đổi nhóm', async () => {
+    const { base, garments } = await start(() => [])
+    const form = new FormData()
+    const buffer = await sharp({ create: { width: 128, height: 128, channels: 3, background: '#333333' } }).png().toBuffer()
+    const image = new Blob([new Uint8Array(buffer)], { type: 'image/png' })
+    form.set('frontOriginal', image, 'photo.png')
+    form.set('frontProcessed', image, 'photo.png')
+    form.set('category', 'tops')
+    form.set('name', 'Áo')
+    form.set('itemType', 'polo')
+    form.set('tags', JSON.stringify(['work', 'work', 'wrong', 'cotton', 'evening', 'silk', 'linen', 'sport', 'travel']))
+    form.set('attributes', JSON.stringify({ setId: 'set-1', colors: ['black'] }))
+    const created = await fetch(base, { method: 'POST', body: form })
+    expect(created.status).toBe(201)
+    const { id } = await created.json() as { id: string }
+    expect(garments.findById(user.id, id)?.attributes).toMatchObject({
+      setId: 'set-1', colors: ['black'], itemType: 'polo', tags: ['work', 'cotton', 'evening', 'silk', 'linen', 'sport'],
+    })
+    const patch = (changes: object) => fetch(base + '/' + id, {
+      method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(changes),
+    })
+    expect((await patch({ tags: ['travel'] })).status).toBe(200)
+    expect(garments.findById(user.id, id)?.attributes).toMatchObject({ itemType: 'polo', tags: ['travel'] })
+    expect((await patch({ category: 'shoes' })).status).toBe(200)
+    const updated = garments.findById(user.id, id)?.attributes
+    expect(updated).toMatchObject({ tags: ['travel'], setId: 'set-1' })
+    expect(updated?.itemType).toBeUndefined()
+    expect((await patch({ itemType: 'shirt', tags: [] })).status).toBe(200)
+    expect(garments.findById(user.id, id)?.attributes?.itemType).toBeUndefined()
+    expect(garments.findById(user.id, id)?.attributes?.tags).toBeUndefined()
+  })
+
+  it('gửi lại cùng mã ảnh không tạo món trùng hay trừ lượt lần nữa', async () => {
+    const app = await start(() => [extracted('shirt.webp'), extracted('jeans.webp')])
+    const key = 'draft-001'
+    const receipt = () => fetch(app.base + '/ai-extract/receipt', { headers: { 'Idempotency-Key': key } })
+    expect(await (await receipt()).json()).toEqual({ status: 'missing' })
+    const send = (count = '2') => app.send('/ai-extract', { persist: 'true', maxItems: count }, undefined, key)
+    const original = await send()
+    expect(original.status).toBe(200)
+    expect(await (await receipt()).json()).toEqual({ status: 'saved' })
+    const replay = await send()
+    expect(replay.headers.get('Idempotency-Replayed')).toBe('true')
+    expect(await replay.json()).toEqual(await original.json())
+    expect((await send('1')).status).toBe(409)
+    expect((await app.send('/ai-extract', { persist: 'true', maxItems: '2', output: 'crop' }, undefined, key)).status).toBe(409)
+    expect(app.garments.count(user.id)).toBe(2)
+    expect(await app.remaining()).toBe(3)
+    expect(app.requested).toHaveLength(1)
+  })
+
+  it('chỉ cắt ảnh theo yêu cầu rõ ràng và vẫn áp dụng giới hạn của gói', async () => {
+    const app = await start(() => [extracted('crop.webp')])
+    expect((await app.send('/ai-extract', { output: 'unknown' })).status).toBe(400)
+    expect((await app.send('/ai-extract', { output: 'crop', mode: 'single' })).status).toBe(400)
+    expect((await app.send('/ai-extract', { output: 'crop', maxItems: '2' })).status).toBe(200)
+    expect(app.requested).toHaveLength(1)
+    expect(app.requested[0]).toMatchObject({ output: 'crop', maxItems: 2 })
+    expect(await app.remaining()).toBe(4)
+  })
+
+  it('cho phép sửa tùy chọn ảnh chưa nhận diện được mà không làm mất lượt', async () => {
+    const app = await start(options => options.maxItems === 1 ? [] : [extracted('shirt.webp')])
+    const send = (count: string) => app.send('/ai-extract', { persist: 'true', maxItems: count }, undefined, 'draft-002')
+    expect((await send('1')).status).toBe(200)
+    expect(await app.remaining()).toBe(5)
+    expect((await send('2')).status).toBe(200)
+    expect(app.garments.count(user.id)).toBe(1)
+    expect(await app.remaining()).toBe(4)
+  })
 
   it('tách đồ xong chỉ trừ số món nhận được và ghi ảnh tạm để client lưu sau', async () => {
     const app = await start(() => [extracted('a.webp'), extracted('b.webp')])

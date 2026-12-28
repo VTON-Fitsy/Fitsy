@@ -1,3 +1,4 @@
+import type { AdminAuditEntry } from '../admin/types.js'
 import type { PoolClient } from 'pg'
 import type { PostgresPool } from '../storage/postgres.js'
 import type { BillingRepository } from './billing-repository.js'
@@ -20,9 +21,10 @@ type Row = {
   updated_at: Date | string
   paid_at: Date | string | null
   access_expires_at: Date | string | null
+  bank_transfer_details: PaymentOrder['bankTransfer']
 }
 
-const columns = 'id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,provider_transaction_id,amount_vnd,status,checkout_url,created_at,updated_at,paid_at,access_expires_at'
+const columns = 'id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,provider_transaction_id,amount_vnd,status,checkout_url,created_at,updated_at,paid_at,access_expires_at,bank_transfer_details'
 const fromRow = (row: Row): PaymentOrder => ({
   id: row.id,
   userId: row.user_id,
@@ -39,15 +41,19 @@ const fromRow = (row: Row): PaymentOrder => ({
   updatedAt: new Date(row.updated_at).toISOString(),
   paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : null,
   accessExpiresAt: row.access_expires_at ? new Date(row.access_expires_at).toISOString() : null,
+  bankTransfer: row.bank_transfer_details ?? null,
 })
 
 export class PostgresBillingRepository implements BillingRepository {
   constructor(private readonly pool: PostgresPool) {}
 
   async create(order: CreatePaymentOrder): Promise<PaymentOrder> {
+    const reuse = order.provider === 'bank_transfer'
+      ? " ON CONFLICT(user_id,plan_id) WHERE provider = 'bank_transfer' AND status = 'pending' DO UPDATE SET updated_at = payment_orders.updated_at"
+      : ''
     const result = await this.pool.query<Row>(
-      'INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING ' + columns,
-      [order.id, order.userId, order.customerEmail, order.customerName, order.planId, order.provider, order.providerOrderId, order.amountVnd],
+      'INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd,bank_transfer_details) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)' + reuse + ' RETURNING ' + columns,
+      [order.id, order.userId, order.customerEmail, order.customerName, order.planId, order.provider, order.providerOrderId, order.amountVnd, order.bankTransfer ?? null],
     )
     return fromRow(result.rows[0]!)
   }
@@ -75,16 +81,22 @@ export class PostgresBillingRepository implements BillingRepository {
     return result.rows.map(fromRow)
   }
 
-  async complete(provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number): Promise<PaymentOrder | null> {
+  async listPendingBankTransfers(userId?: string): Promise<PaymentOrder[]> {
+    const result = await this.pool.query<Row>('SELECT ' + columns
+      + " FROM payment_orders WHERE provider = 'bank_transfer' AND status = 'pending' AND user_id IS NOT NULL AND ($1::uuid IS NULL OR user_id = $1) ORDER BY created_at LIMIT 50", [userId ?? null])
+    return result.rows.map(fromRow)
+  }
+
+  async complete(provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number, audit?: AdminAuditEntry): Promise<PaymentOrder | null> {
     const client = await this.pool.connect()
     try {
-      return await this.completeTransaction(client, provider, providerOrderId, transactionId, imageCredits)
+      return await this.completeTransaction(client, provider, providerOrderId, transactionId, imageCredits, audit)
     } finally {
       client.release()
     }
   }
 
-  private async completeTransaction(client: PoolClient, provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number) {
+  private async completeTransaction(client: PoolClient, provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number, audit?: AdminAuditEntry) {
     await client.query('BEGIN')
     try {
       const found = await client.query<Row>('SELECT ' + columns + ' FROM payment_orders WHERE provider=$1 AND provider_order_id=$2 FOR UPDATE', [provider, providerOrderId])
@@ -111,6 +123,10 @@ export class PostgresBillingRepository implements BillingRepository {
       const updated = await client.query<Row>(
         "UPDATE payment_orders SET status='paid',provider_transaction_id=$3,paid_at=now(),access_expires_at=$4,updated_at=now() WHERE provider=$1 AND provider_order_id=$2 RETURNING " + columns,
         [provider, providerOrderId, transactionId, expiresAt],
+      )
+      if (audit) await client.query(
+        'INSERT INTO admin_audit_logs(id,actor_id,actor_email,action,target_id,details,created_at) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7)',
+        [audit.id, audit.actorId, audit.actorEmail, audit.action, audit.targetId, JSON.stringify(audit.details), audit.createdAt],
       )
       await client.query('COMMIT')
       return fromRow(updated.rows[0]!)

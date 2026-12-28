@@ -1,9 +1,11 @@
+import { GarmentCatalogFields } from './GarmentCatalogFields'
+import { garmentTypeFor, type GarmentTypeId, type GarmentTagId } from '../../shared/wardrobe/garment-catalog'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { FormEvent, useEffect, useState } from 'react'
 import { garmentApi } from '../../services/garment-api'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import { Garment, GarmentCategory, garmentCategoryLabels } from '../../types/fitting-room'
-import { t } from '../../i18n'
+import { appLanguage, t } from '../../i18n'
 
 type EditGarmentModalProps = {
   garment: Garment | null
@@ -14,6 +16,8 @@ type EditGarmentModalProps = {
 export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModalProps) {
   const [name, setName] = useState('')
   const [category, setCategory] = useState<GarmentCategory>('tops')
+  const [itemType, setItemType] = useState<GarmentTypeId | null>(null)
+  const [tags, setTags] = useState<GarmentTagId[]>([])
   const [viewSide, setViewSide] = useState<'front' | 'back'>('front')
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -23,6 +27,8 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
     if (garment) {
       setName(garment.name)
       setCategory(garment.category)
+      setItemType(garment.attributes?.itemType ?? null)
+      setTags(garment.attributes?.tags ?? [])
       setViewSide('front')
       setError(null)
     }
@@ -58,6 +64,8 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
       const updated = await garmentApi.update(garment.id, {
         name: trimmed,
         category,
+        itemType: garmentTypeFor(category, itemType)?.id ?? null,
+        tags,
       })
       updateGarmentInStore(updated)
       onSaved?.(updated)
@@ -171,6 +179,9 @@ export function EditGarmentModal({ garment, onClose, onSaved }: EditGarmentModal
                 ))}
               </select>
             </div>
+
+            <GarmentCatalogFields category={category} itemType={garmentTypeFor(category, itemType)?.id ?? null}
+              tags={tags} language={appLanguage()} onType={setItemType} onTags={setTags} />
 
             {error && (
               <div className="rounded-xl border border-red-100 bg-red-50 p-3 text-xs leading-5 text-red-700" role="alert">
