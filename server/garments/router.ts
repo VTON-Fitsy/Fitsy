@@ -305,7 +305,7 @@ export function createGarmentRouter(
       const hasManualOptions =
         request.body.extractOutfit !== undefined || request.body.extractAccessories !== undefined
       const extractOptions = single
-        ? { single: true }
+        ? { single: true, ...(request.body.side === 'back' ? { back: true } : {}) }
         : hasManualOptions
         ? {
             extractOutfit: request.body.extractOutfit === 'true' || request.body.extractOutfit === true,

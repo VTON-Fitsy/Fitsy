@@ -13,7 +13,7 @@ import type { Garment, GarmentAttributes, GarmentCategory } from '../../types/fi
 import { garmentCategoryLabels } from '../../types/fitting-room'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
 import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtractCredits'
-import { readPhotoDraft, writePhotoDraft, type PhotoDraft } from './upload-garment/photo-drafts'
+import { readPhotoDraft, writePhotoDraft, type PendingExtract, type PhotoDraft } from './upload-garment/photo-drafts'
 import { PhotoBox } from './upload-garment/PhotoBox'
 import { GarmentCategoryPicker } from './upload-garment/GarmentCategoryPicker'
 import type { GarmentZoomImage } from './upload-garment/types'
@@ -64,6 +64,8 @@ const fetchStudioImage = async (url: string): Promise<Blob> => {
   return blob
 }
 
+const extractKey = (job: PendingExtract) => `${job.id ?? ''}|${job.backId ?? ''}`
+
 /** Chỉ giữ món đã tốn lượt (đang tách hoặc đã tách nền); ảnh mới chọn thì đóng khung là bỏ. */
 const isWorthKeeping = (draft: PhotoDraft) => Boolean(draft.form?.frontProcessed || draft.form?.pendingJob)
 
@@ -97,10 +99,10 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
   // Cặp tên AI đặt (vi/en): máy chủ chỉ giữ khi tên lúc lưu vẫn là một trong hai.
   const [aiNames, setAiNames] = useState<{ vi: string; en: string } | null>(null)
   // Lượt tách đang chạy ở máy chủ (lưu trong bản nháp): đóng form hay tải lại trang rồi mở lại vẫn chờ tiếp.
-  const [pendingJob, setPendingJob] = useState<{ id: string; category: GarmentCategory } | null>(null)
+  const [pendingJob, setPendingJob] = useState<PendingExtract | null>(null)
   const waitingJobId = useRef<string | null>(null)
   const waitAbort = useRef<AbortController | null>(null)
-  const awaitJobRef = useRef<((job: { id: string; category: GarmentCategory }) => Promise<void>) | null>(null)
+  const awaitJobRef = useRef<((job: PendingExtract) => Promise<void>) | null>(null)
   const { credits, noCredits, refresh: refreshCredits } = useExtractCredits()
   const [zoomImage, setZoomImage] = useState<GarmentZoomImage | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -182,7 +184,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
   // Mở lại form khi bản nháp còn lượt tách đang chạy: chờ tiếp lượt đó. Đóng form thì chỉ dừng chờ,
   // lượt ở máy chủ vẫn chạy và mã lượt vẫn nằm trong bản nháp.
   useEffect(() => {
-    if (!draftLoaded || !pendingJob || waitingJobId.current === pendingJob.id) return
+    if (!draftLoaded || !pendingJob || waitingJobId.current === extractKey(pendingJob)) return
     void awaitJobRef.current?.(pendingJob)
   }, [draftLoaded, pendingJob])
   const mounted = useRef(false)
@@ -297,7 +299,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     void (untouched ? clearForm() : flushDraft()).then(() => onAddAll(photo))
   }
 
-  /** Đổi ảnh của một mặt. Mặt sau thêm sau khi đã tách mặt trước thì tách ngay trên trình duyệt, không trừ lượt. */
+  /** Đổi ảnh của một mặt. Mặt sau thêm sau khi đã tách mặt trước thì gửi AI ngay (tốn thêm 1 lượt). */
   const replacePhoto = (side: Side, file: File) => {
     if (!draftLoaded || isRemoving || isSaving || pendingJob) return
     const validationError = validateGarmentImage(file)
@@ -318,167 +320,28 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     } else {
       setBackFile(file)
       setBackProcessed(null)
-      if (frontProcessed) {
-        setIsRemoving(true)
-        void processBack(file, category)
-          .catch(() => setError(t('Không thể tách nền. Kiểm tra kết nối rồi thử lại.')))
-          .finally(() => setIsRemoving(false))
-      }
+      if (frontProcessed) void extractBack(file)
     }
   }
 
-  const processBack = async (file: File, category: GarmentCategory) => {
-    const rawBack = await removeImageBackground(file)
-    try {
-      const normBack = await normalizeBlob(rawBack, { category: normalizerCategoryMap[category] ?? 'top', scaleMode: 'fit' })
-      setBackProcessed(normBack.item)
-    } catch {
-      setBackProcessed(rawBack)
-    }
-  }
-
-  // Bấm "Thêm": giữ lượt ở máy chủ và chạy nền, lưu mã lượt vào bản nháp rồi chờ kết quả.
-  const removeBackgrounds = async () => {
-    if (!frontFile) {
-      setError(t('Tải ảnh mặt trước trước khi tách nền.'))
-      return
-    }
-    setError(null)
-    setIsRemoving(true)
-    // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
-    if (noCredits) {
-      setError(extractPhotoCopy[language].noCredits)
-      await finishExtraction(null, category)
-      return
-    }
-    let jobId: string
-    try {
-      jobId = await garmentApi.startAiExtract(frontFile, category, { single: true, expectedUserId: userId })
-    } catch (startError) {
-      setError(startError instanceof Error && startError.message ? startError.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
-      await finishExtraction(null, category)
-      return
-    }
-    const job = { id: jobId, category }
-    // Giữ mã lượt cả khi máy chủ phản hồi sau lúc đóng khung.
+  /** Giữ mã lượt trong bản nháp cả khi máy chủ phản hồi sau lúc đóng khung. */
+  const trackJob = (job: PendingExtract) => {
     const draft = latestDraft.current
     if (draft.form) {
       latestDraft.current = { ...draft, form: { ...draft.form, pendingJob: job } }
       void persistPhotos(latestDraft.current)
     }
     if (!mounted.current) return
-    waitingJobId.current = jobId
+    waitingJobId.current = extractKey(job)
     setPendingJob(job)
-    await awaitJob(job)
   }
 
-  const awaitJob = async (job: { id: string; category: GarmentCategory }) => {
-    waitingJobId.current = job.id
-    const controller = new AbortController()
-    waitAbort.current = controller
-    setError(null)
-    setIsRemoving(true)
-    let aiResponse: AiExtractResponse | null = null
+  const startBackExtract = (file: File) =>
+    garmentApi.startAiExtract(file, category, { single: true, back: true, expectedUserId: userId })
+
+  const finish = async (work: () => Promise<void>) => {
     try {
-      aiResponse = await garmentApi.waitAiExtract(job.id, { signal: controller.signal, expectedUserId: userId })
-    } catch (aiErr) {
-      // Đóng form: chỉ dừng chờ, giữ mã lượt trong bản nháp để mở lại thì chờ tiếp.
-      if (controller.signal.aborted) return
-      if (aiErr instanceof ExtractReadInterrupted) {
-        setIsRemoving(false)
-        return
-      }
-      console.warn('AI FLUX extraction failed:', aiErr)
-      // Thông báo máy chủ đã viết cho người dùng (vd. "Chưa nhận diện được ảnh lúc này…"), không gắn tên kỹ thuật.
-      setError(aiErr instanceof Error && aiErr.message ? aiErr.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
-    }
-    if (controller.signal.aborted) return
-    refreshCredits()
-    await finishExtraction(aiResponse, job.category)
-    setPendingJob(null)
-  }
-  awaitJobRef.current = awaitJob
-
-  /** Xử lý kết quả AI (null = không có: hết lượt hoặc lỗi), rồi tách nền mặt sau nếu có. */
-  const finishExtraction = async (aiResponse: AiExtractResponse | null, category: GarmentCategory) => {
-    if (!frontFile) {
-      setIsRemoving(false)
-      return
-    }
-    try {
-      // Tách nền trên trình duyệt (chậm, chạy WASM) chỉ cần khi AI không trả được ảnh sản phẩm.
-      const localForeground = async () => {
-        try {
-          return await removeImageBackground(frontFile)
-        } catch (clientRemError) {
-          console.warn('Client background removal error:', clientRemError)
-          return frontFile as Blob
-        }
-      }
-
-      const aiItems = aiResponse?.items ?? []
-      const skipped = aiResponse?.failed ?? []
-      if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
-        // Ảnh không có món đúng loại (vd. ảnh phòng, đồ của thú bông): báo rõ thay vì "chưa tạo được ảnh".
-        setError(t('AI chưa thấy món đồ thuộc loại này trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn hoặc chọn đúng loại món.'))
-      } else if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'moderated')) {
-        setError(t('Bộ lọc nội dung đã chặn ảnh này, lượt đã được hoàn lại. Thử ảnh chỉ có món đồ, không lộ người.'))
-      } else if (skipped.length > 0) {
-        setError(t('Chưa tạo được ảnh cho: {0}. Lượt của các món này đã được hoàn lại.', skipped.map((item) => item.name).join(', ')))
-      }
-
-      // Luồng từng món chỉ xin 1 món; lỡ có nhiều thì lấy món đúng loại đã chọn.
-      const single = aiItems.find((item) => item.category === category) ?? aiItems[0]
-      if (single) {
-        if (!frontProcessed) {
-          setItemType(single.attributes?.itemType ?? null)
-          setTags(single.attributes?.tags ?? [])
-        }
-        setAiAttributes(single.attributes ?? null)
-        setAiNames(single.names ?? null)
-        try {
-          const rawBlob = await fetchStudioImage(single.studioImageUrl)
-          try {
-            const norm = await normalizeBlob(rawBlob, {
-              category: normalizerCategoryMap[category] ?? 'top',
-              scaleMode: 'fit',
-            })
-            setFrontProcessed(norm.item)
-          } catch {
-            setFrontProcessed(rawBlob)
-          }
-          if (!nameRef.current.trim()) setName(single.name)
-          setIsFluxRegenerated(true)
-        } catch {
-          // Không tải được ảnh studio: dùng ảnh tách nền trên trình duyệt.
-          const baseForeground = await localForeground()
-          try {
-            const norm = await normalizeBlob(baseForeground, {
-              category: normalizerCategoryMap[category] ?? 'top',
-              scaleMode: 'fit',
-            })
-            setFrontProcessed(norm.item)
-          } catch {
-            setFrontProcessed(baseForeground)
-          }
-        }
-      } else {
-        // AI không trả món nào (hết lượt, lỗi, không nhận ra): tách nền trên trình duyệt để vẫn tự lưu được.
-        const baseForeground = await localForeground()
-        try {
-          const normFront = await normalizeBlob(baseForeground, {
-            category: normalizerCategoryMap[category] ?? 'top',
-            scaleMode: 'fit',
-          })
-          setFrontProcessed(normFront.item)
-        } catch {
-          setFrontProcessed(baseForeground)
-        }
-      }
-
-      if (backFile) {
-        await processBack(backFile, category)
-      }
+      await work()
     } catch (processingError) {
       console.error(
         'Background removal failed:',
@@ -488,6 +351,159 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
     } finally {
       setIsRemoving(false)
     }
+  }
+
+  const normalized = async (image: Blob, category: GarmentCategory): Promise<Blob> => {
+    try {
+      return (await normalizeBlob(image, { category: normalizerCategoryMap[category] ?? 'top', scaleMode: 'fit' })).item
+    } catch {
+      return image
+    }
+  }
+
+  // Bấm "Thêm": giữ lượt ở máy chủ và chạy nền, mỗi mặt một lượt, lưu mã lượt vào bản nháp rồi chờ kết quả.
+  const removeBackgrounds = async () => {
+    if (!frontFile) {
+      setError(t('Tải ảnh mặt trước trước khi tách nền.'))
+      return
+    }
+    const back = backFile && !backProcessed ? backFile : null
+    const withoutAi = () => finish(async () => {
+      await finishFront(frontFile, null, category)
+      if (back) await finishBack(back, null, category)
+    })
+    setError(null)
+    setIsRemoving(true)
+    // Hết lượt: không gọi AI (máy chủ sẽ báo 402); ảnh vẫn được tách nền trên trình duyệt để tự lưu.
+    if (noCredits) {
+      setError(extractPhotoCopy[language].noCredits)
+      await withoutAi()
+      return
+    }
+    let job: PendingExtract
+    try {
+      job = { id: await garmentApi.startAiExtract(frontFile, category, { single: true, expectedUserId: userId }), category }
+    } catch (startError) {
+      setError(startError instanceof Error && startError.message ? startError.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
+      await withoutAi()
+      return
+    }
+    trackJob(job)
+    if (back) {
+      try {
+        job = { ...job, backId: await startBackExtract(back) }
+        trackJob(job)
+      } catch (startError) {
+        // Vd. chỉ còn đúng 1 lượt cho mặt trước: mặt sau tách trên trình duyệt sau khi mặt trước xong.
+        console.warn('AI back extraction failed to start:', startError)
+      }
+    }
+    if (mounted.current) await awaitJob(job, { front: frontFile, back })
+  }
+
+  const extractBack = async (file: File) => {
+    setIsRemoving(true)
+    if (noCredits) {
+      setError(extractPhotoCopy[language].noCredits)
+      await finish(() => finishBack(file, null, category))
+      return
+    }
+    let job: PendingExtract
+    try {
+      job = { id: null, backId: await startBackExtract(file), category }
+    } catch (startError) {
+      setError(startError instanceof Error && startError.message ? startError.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
+      await finish(() => finishBack(file, null, category))
+      return
+    }
+    trackJob(job)
+    if (mounted.current) await awaitJob(job, { front: null, back: file })
+  }
+
+  const awaitJob = async (
+    job: PendingExtract,
+    files: { front: File | null; back: File | null } = { front: frontFile, back: backProcessed ? null : backFile },
+  ) => {
+    waitingJobId.current = extractKey(job)
+    const controller = new AbortController()
+    waitAbort.current = controller
+    setError(null)
+    setIsRemoving(true)
+    const read = async (id: string | null | undefined): Promise<AiExtractResponse | null> =>
+      id ? garmentApi.waitAiExtract(id, { signal: controller.signal, expectedUserId: userId }) : null
+    const [front, back] = await Promise.allSettled([read(job.id), read(job.backId)])
+    // Đóng form: chỉ dừng chờ, giữ mã lượt trong bản nháp để mở lại thì chờ tiếp.
+    if (controller.signal.aborted) return
+    if ([front, back].some((side) => side.status === 'rejected' && side.reason instanceof ExtractReadInterrupted)) {
+      setIsRemoving(false)
+      return
+    }
+    if (front.status === 'rejected') {
+      console.warn('AI FLUX extraction failed:', front.reason)
+      // Thông báo máy chủ đã viết cho người dùng (vd. "Chưa nhận diện được ảnh lúc này…"), không gắn tên kỹ thuật.
+      setError(front.reason instanceof Error && front.reason.message ? front.reason.message : t('Chưa tạo được ảnh sản phẩm lúc này. Vui lòng thử lại.'))
+    }
+    if (back.status === 'rejected') console.warn('AI back extraction failed:', back.reason)
+    refreshCredits()
+    await finish(async () => {
+      if (job.id && files.front) await finishFront(files.front, front.status === 'fulfilled' ? front.value : null, job.category)
+      if (files.back) await finishBack(files.back, back.status === 'fulfilled' ? back.value : null, job.category, true)
+    })
+    setPendingJob(null)
+  }
+  awaitJobRef.current = awaitJob
+
+  /** Xử lý kết quả AI của mặt trước (null = không có: hết lượt hoặc lỗi). */
+  const finishFront = async (file: File, aiResponse: AiExtractResponse | null, category: GarmentCategory) => {
+    // Tách nền trên trình duyệt (chậm, chạy WASM) chỉ cần khi AI không trả được ảnh sản phẩm.
+    const localForeground = async (): Promise<Blob> => {
+      try {
+        return await removeImageBackground(file)
+      } catch (clientRemError) {
+        console.warn('Client background removal error:', clientRemError)
+        return file
+      }
+    }
+
+    const aiItems = aiResponse?.items ?? []
+    const skipped = aiResponse?.failed ?? []
+    if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'not_detected')) {
+      // Ảnh không có món đúng loại (vd. ảnh phòng, đồ của thú bông): báo rõ thay vì "chưa tạo được ảnh".
+      setError(t('AI chưa thấy món đồ thuộc loại này trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn hoặc chọn đúng loại món.'))
+    } else if (aiResponse && aiItems.length === 0 && skipped.some((item) => item.reason === 'moderated')) {
+      setError(t('Bộ lọc nội dung đã chặn ảnh này, lượt đã được hoàn lại. Thử ảnh chỉ có món đồ, không lộ người.'))
+    } else if (skipped.length > 0) {
+      setError(t('Chưa tạo được ảnh cho: {0}. Lượt của các món này đã được hoàn lại.', skipped.map((item) => item.name).join(', ')))
+    }
+
+    // Luồng từng món chỉ xin 1 món; lỡ có nhiều thì lấy món đúng loại đã chọn.
+    const single = aiItems.find((item) => item.category === category) ?? aiItems[0]
+    let studio: Blob | null = null
+    if (single) {
+      if (!frontProcessed) {
+        setItemType(single.attributes?.itemType ?? null)
+        setTags(single.attributes?.tags ?? [])
+      }
+      setAiAttributes(single.attributes ?? null)
+      setAiNames(single.names ?? null)
+      studio = await fetchStudioImage(single.studioImageUrl).catch(() => null)
+    }
+    setFrontProcessed(await normalized(studio ?? await localForeground(), category))
+    if (single && studio) {
+      if (!nameRef.current.trim()) setName(single.name)
+      setIsFluxRegenerated(true)
+    }
+  }
+
+  /** Mặt sau chỉ lấy ảnh AI; tên và thuộc tính vẫn theo mặt trước. `notify`: báo khi phải tách trên trình duyệt. */
+  const finishBack = async (file: File, aiResponse: AiExtractResponse | null, category: GarmentCategory, notify = false) => {
+    const item = aiResponse?.items.find((entry) => entry.category === category) ?? aiResponse?.items[0]
+    const studio = item ? await fetchStudioImage(item.studioImageUrl).catch(() => null) : null
+    if (!studio && notify) {
+      const message = t('AI chưa tạo được ảnh mặt sau nên Fitsy tách nền ngay trên trình duyệt.')
+      setError((current) => (current ? `${current} ${message}` : message))
+    }
+    setBackProcessed(await normalized(studio ?? await removeImageBackground(file), category))
   }
 
   const saveGarment = async (event: FormEvent) => {
@@ -565,7 +581,7 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
         />
         <PhotoBox
           label={t('Mặt sau')}
-          hint={t('Không bắt buộc')}
+          hint={t('Không bắt buộc, tốn thêm 1 lượt')}
           url={backProcessedUrl ?? backOriginalUrl}
           processed={Boolean(backProcessed)}
           original={backProcessed === backFile}
@@ -623,7 +639,11 @@ export function SingleGarmentForm({ defaultCategory, requestedCategory, initialP
         <div className="space-y-2 text-sm">
           <p role="alert">{photoCopy.interrupted}</p>
           <button type="button" className={primaryClass} onClick={() => void awaitJob(pendingJob)}>{photoCopy.resume}</button>
-          <button type="button" className="min-h-11 underline" onClick={() => setPendingJob(null)}>{t('Bỏ kết quả')}</button>
+          <button type="button" className="min-h-11 underline" onClick={() => {
+            // Không có nút xoá riêng ảnh mặt sau: bỏ luôn ảnh để món vẫn lưu được với mặt trước.
+            if (frontProcessed && !backProcessed) setBackFile(null)
+            setPendingJob(null)
+          }}>{t('Bỏ kết quả')}</button>
         </div>
       ) : frontProcessed ? (
         <button

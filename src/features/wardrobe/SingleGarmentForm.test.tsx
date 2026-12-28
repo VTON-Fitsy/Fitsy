@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { removeImageBackground } from '../../services/background-removal'
 import { garmentApi } from '../../services/garment-api'
 import type { Garment } from '../../types/fitting-room'
 import { SingleGarmentForm } from './SingleGarmentForm'
@@ -81,6 +82,40 @@ describe('SingleGarmentForm', () => {
     expect(await screen.findByRole('button', { name: 'Chọn ảnh: Mặt trước' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Thêm' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent('Đã thêm “Áo thun trắng” vào tủ đồ.')
+  })
+
+  const extractBothSides = async (waitBack: () => ReturnType<typeof garmentApi.waitAiExtract>) => {
+    vi.mocked(removeImageBackground).mockClear()
+    vi.spyOn(garmentApi, 'checkDuplicate').mockResolvedValue([])
+    const start = vi.spyOn(garmentApi, 'startAiExtract').mockImplementation(async (_file, _category, options) => (options?.back ? 'job-back' : 'job-front'))
+    const result = (name: string) => ({
+      items: [{ id: name, category: 'tops', name, description: '', studioImageUrl: `/uploads/${name}.png`, isAiGenerated: true }], failed: [],
+    }) as Awaited<ReturnType<typeof garmentApi.waitAiExtract>>
+    vi.spyOn(garmentApi, 'waitAiExtract').mockImplementation(async (id) => (id === 'job-back' ? waitBack() : result('Áo thun')))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, blob: async () => new Blob(['studio'], { type: 'image/png' }) })))
+    render(<SingleGarmentForm defaultCategory="tops" onAddAll={vi.fn()} onSaved={vi.fn()} />)
+    const back = png('back.png')
+    fireEvent.change(screen.getByLabelText('Tệp ảnh: Mặt trước'), { target: { files: [png('front.png')] } })
+    fireEvent.change(screen.getByLabelText('Tệp ảnh: Mặt sau'), { target: { files: [back] } })
+    fireEvent.click(screen.getByRole('button', { name: 'Thêm' }))
+    expect(await screen.findByAltText('Mặt sau, đã tách nền')).toBeInTheDocument()
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(start).toHaveBeenLastCalledWith(back, 'tops', expect.objectContaining({ single: true, back: true }))
+    return { back }
+  }
+
+  it('gửi cả mặt sau cho AI, không tách nền trên trình duyệt và giữ tên theo mặt trước', async () => {
+    await extractBothSides(async () => ({
+      items: [{ id: 'b', category: 'tops', name: 'Lưng áo', description: '', studioImageUrl: '/uploads/b.png', isAiGenerated: true }], failed: [],
+    }))
+    expect(removeImageBackground).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Tên món đồ')).toHaveValue('Áo thun')
+  })
+
+  it('AI lỗi ở mặt sau thì tách mặt đó trên trình duyệt và báo cho người dùng', async () => {
+    const { back } = await extractBothSides(async () => { throw new Error('busy') })
+    expect(vi.mocked(removeImageBackground).mock.calls.map(([file]) => file)).toEqual([back])
+    expect(screen.getByRole('alert')).toHaveTextContent('AI chưa tạo được ảnh mặt sau')
   })
 
   it('thả hay dán ảnh chỉ giữ một ảnh mặt trước, ảnh sau thay ảnh trước, không có hàng chờ', () => {

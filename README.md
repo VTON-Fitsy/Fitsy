@@ -349,7 +349,7 @@ mobile/                   App Expo/React Native dùng chung backend
 ## Đã hoàn thành ở Giai đoạn 1
 
 - Layout ba vùng responsive, không có Three.js hoặc mô hình 3D.
-- Upload ảnh mặt trước bắt buộc và mặt sau tùy chọn.
+- Upload ảnh mặt trước bắt buộc và mặt sau tùy chọn. Mỗi mặt gửi AI là một lượt riêng; AI lỗi hoặc hết lượt thì tách nền trên trình duyệt.
 - Kiểm tra JPG/PNG/WebP và giới hạn 10MB cho ảnh món đồ.
 - Xem ảnh gốc và ảnh đã tách nền cạnh nhau; có thể chọn ảnh khác và tách lại.
 - Lưu, tải và xóa món đồ qua Express + SQLite + thư mục ảnh.

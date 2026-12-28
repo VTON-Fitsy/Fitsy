@@ -5,6 +5,9 @@ import type { ExtractedGarmentCard } from './types'
 /** Món tách được từ ảnh, lưu lại không kèm URL xem trước (URL tạo lại khi mở form). */
 export type DraftExtractedItem = Omit<ExtractedGarmentCard, 'previewUrl'>
 
+/** Lượt tách đang chạy ở máy chủ, mỗi mặt một lượt; `id` null khi chỉ tách mặt sau. */
+export type PendingExtract = { id: string | null; backId?: string; category: GarmentCategory }
+
 /** Phần đang làm dở của form thêm 1 món: giữ tới khi người dùng bấm lưu hoặc xoá. */
 export type FormDraft = {
   name: string
@@ -18,7 +21,7 @@ export type FormDraft = {
   aiNames: { vi: string; en: string } | null
   extracted: DraftExtractedItem[]
   /** Lượt tách đang chạy ở máy chủ: mở lại form (kể cả sau khi tải lại trang) thì chờ tiếp lượt này. */
-  pendingJob?: { id: string; category: GarmentCategory } | null
+  pendingJob?: PendingExtract | null
 }
 
 export type PhotoDraft = { front: File | null; back: File | null; form?: FormDraft }

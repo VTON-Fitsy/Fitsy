@@ -146,6 +146,16 @@ describe('garment router', () => {
     expect(await app.remaining()).toBe(4)
   })
 
+  it('chỉ nhận ảnh mặt sau ở luồng một món, mỗi mặt trừ một lượt', async () => {
+    const app = await start(() => [extracted('shirt.webp')])
+    expect((await app.send('/ai-extract', { mode: 'single' })).status).toBe(200)
+    expect((await app.send('/ai-extract', { mode: 'single', side: 'back' })).status).toBe(200)
+    expect(app.requested.map(options => options.back)).toEqual([undefined, true])
+    expect(await app.remaining()).toBe(3)
+    expect((await app.send('/ai-extract', { maxItems: '1', side: 'back' })).status).toBe(200)
+    expect(app.requested[2]!.back).toBeUndefined()
+  })
+
   it('cho phép sửa tùy chọn ảnh chưa nhận diện được mà không làm mất lượt', async () => {
     const app = await start(options => options.maxItems === 1 ? [] : [extracted('shirt.webp')])
     const send = (count: string) => app.send('/ai-extract', { persist: 'true', maxItems: count }, undefined, 'draft-002')
