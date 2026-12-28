@@ -74,6 +74,8 @@ export type GarmentExtractorOptions = {
 export type ExtractTargetsOptions = {
   /** Chỉ tách 1 món đúng loại `defaultCategory` (luồng "Thêm món đồ"), không tách cả bộ. */
   single?: boolean
+  /** Ảnh chụp mặt sau của món (chỉ dùng cùng `single`): ảnh sản phẩm vẽ mặt sau. */
+  back?: boolean
   /** Chỉ cắt ảnh khi người dùng chọn rõ ràng, không dùng làm phương án thay thế khi tạo ảnh lỗi. */
   output?: 'studio' | 'crop'
   extractOutfit?: boolean
@@ -401,7 +403,7 @@ const englishSubject = (item: GarmentTarget) => {
  * negative prompt, liệt kê dài "no …" dễ phản tác dụng), giữ đúng chi tiết món theo ảnh tham chiếu.
  * `textOnly`: không có ảnh tham chiếu (bị kiểm duyệt chặn) nên không nhắc tới ảnh tham chiếu.
  */
-export function buildFlatlayPrompt(item: GarmentTarget, textOnly = false): string {
+export function buildFlatlayPrompt(item: GarmentTarget, textOnly = false, back = false): string {
   const subject = englishSubject(item)
   const description = item.description.trim().replace(/\s+/g, ' ').replace(/[.\s]+$/, '')
   const paired = isPairedItem(item)
@@ -411,13 +413,18 @@ export function buildFlatlayPrompt(item: GarmentTarget, textOnly = false): strin
     : `Recreate this exact ${subject} from the reference photo: same colors and shades, pattern and print placement, text and logos, fabric texture, cut, length and construction details. Take only this ${subject}, not the person wearing it or other items, and complete any hidden, folded or cut-off part to match the visible design.`
   // Không ghi "symmetrical": món cố ý lệch hai bên (áo nửa xanh nửa vàng) sẽ bị vẽ thành đối xứng.
   const layout = paired
-    ? `The left and right pieces lie side by side as mirror images, both fully visible and not overlapping.`
-    : `The whole item is laid out front side up, neatly smoothed, in its natural shape; keep any asymmetric design as it is.`
+    ? back
+      ? `The left and right pieces are side by side with their backs facing the camera, both fully visible and not overlapping.`
+      : `The left and right pieces lie side by side as mirror images, both fully visible and not overlapping.`
+    : back
+      ? `The whole item is laid out back side up so only its back is visible, neatly smoothed, in its natural shape; keep any asymmetric design as it is, and keep areas that are plain on the back plain.`
+      : `The whole item is laid out front side up, neatly smoothed, in its natural shape; keep any asymmetric design as it is.`
+  const camera = back && item.category === 'shoes' ? 'seen straight from behind at heel level' : 'seen from directly above'
   return [
-    `Flat lay e-commerce product photo of ${what}: ${description}.`,
+    `Flat lay e-commerce product photo of ${back ? 'the back of ' : ''}${what}: ${description}.`,
     fidelity,
     layout,
-    `Centered with even margins, seen from directly above on a seamless pure white background, soft even studio lighting, sharp focus.`,
+    `Centered with even margins, ${camera} on a seamless pure white background, soft even studio lighting, sharp focus.`,
     `The photo contains only this one ${paired ? 'pair' : 'item'}, with no person, mannequin, hanger, tags, packaging, props or added text.`,
   ].join(' ')
 }
@@ -471,7 +478,7 @@ export class GarmentExtractorService {
     if (extractOptions?.single) {
       // Thêm đúng 1 món theo loại người dùng chọn: ảnh có lộ món khác (quần, giày…) cũng bỏ qua.
       // Vẫn nhận diện cả ảnh để lấy tên, mô tả và khung đúng của món thuộc loại đó.
-      const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, MAX_DETECTED_TARGETS, language, extractOptions?.paidPlan)
+      const detected = await this.detectGarmentsWithVision(imageBuffer, mimeType, defaultCategory, MAX_DETECTED_TARGETS, language, extractOptions?.paidPlan, extractOptions?.back)
       const seen = detected.filter((target) => !target.isFallback)
       // Model đã xem ảnh: chỉ nhận món đúng loại (hoặc loại gần, vd. áo ↔ áo khoác), giữ loại người dùng chọn.
       // Không thấy món nào phù hợp thì báo lại, không lấy cả ảnh để model tự vẽ ra một món không có thật.
@@ -528,13 +535,13 @@ export class GarmentExtractorService {
         }
         let generated: ExtractedGarment
         try {
-          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, false, single, extractOptions?.paidPlan))
+          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, false, single, extractOptions?.paidPlan, extractOptions?.back))
         } catch (err) {
           // Ảnh cắt (thường lẫn cả người) bị kiểm duyệt chặn: vẽ lại flat-lay chỉ từ mô tả của
           // model vision (màu, chất liệu, dáng). Giống món gốc kém hơn nhưng vẫn đúng món.
           if (!(err instanceof FluxRequestError && err.moderated)) throw err
           console.warn(`[AI Extract] Reference for "${item.name}" was moderated; regenerating from description only.`)
-          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true, single, extractOptions?.paidPlan))
+          generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, true, single, extractOptions?.paidPlan, extractOptions?.back))
         }
         return { generated }
       } catch (err) {
@@ -700,6 +707,7 @@ Return strictly one JSON object and nothing else, with exactly one entry per ima
     maxItems: number = MAX_DETECTED_TARGETS,
     language: NameLanguage = 'vi',
     paidPlan = false,
+    back = false,
   ): Promise<GarmentTarget[]> {
     const limit = Math.max(1, Math.min(MAX_DETECTED_TARGETS, maxItems))
     // Đặt đủ VILAO_API_KEY + VILAO_VISION_MODEL thì nhận diện qua Vilao; không thì OpenRouter như cũ.
@@ -747,7 +755,7 @@ FIELDS:
 Return only one JSON object:
 { "items": [ { "category": "…", "name_vi": "…", "name_en": "…", "description": "…", "box_2d": [ymin, xmin, ymax, xmax], "pair": false } ] }`
 
-    const userPrompt = `List the items in this photo. The user opened the "${defaultCategory}" section: use that only to decide which of several equally prominent items comes first, never to change a category or add an item that is not there.`
+    const userPrompt = `List the items in this photo. The user opened the "${defaultCategory}" section: use that only to decide which of several equally prominent items comes first, never to change a category or add an item that is not there.${back ? ' The photo shows the back of the item: describe the back exactly as seen, without front details.' : ''}`
 
     await this.options.spendingCeiling?.()
 
@@ -932,6 +940,7 @@ Return only one JSON object:
     /** Luồng "Thêm 1 món" (true) hay tách món từ ảnh outfit (false): mỗi luồng chọn model Vilao riêng. */
     single = false,
     paidPlan = false,
+    back = false,
   ): Promise<ExtractedGarment> {
     // Đặt VILAO_API_KEY + model Vilao của luồng này thì vẽ ảnh sản phẩm qua Vilao; không thì FLUX trên OpenRouter.
     const vilaoKey = activeVilaoKey(this.options.vilaoApiKey, paidPlan)
@@ -964,7 +973,7 @@ Return only one JSON object:
       }
     }
 
-    const fluxPrompt = buildFlatlayPrompt(item, textOnly)
+    const fluxPrompt = buildFlatlayPrompt(item, textOnly, back)
     const payload = {
       model,
       prompt: fluxPrompt,

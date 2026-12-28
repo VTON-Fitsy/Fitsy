@@ -136,15 +136,17 @@ export const garmentApi = {
   async startAiExtract(
     file: File,
     defaultCategory: GarmentCategory,
-    options?: { single?: boolean; maxItems?: number; expectedUserId?: string; crop?: boolean },
+    options?: { single?: boolean; back?: boolean; maxItems?: number; expectedUserId?: string; crop?: boolean },
   ): Promise<string> {
     const form = new FormData()
     form.set('file', await shrinkForExtract(file))
     form.set('category', defaultCategory)
     form.set('language', appLanguage())
     form.set('background', 'true')
-    if (options?.single) form.set('mode', 'single')
-    else if (options?.crop) form.set('output', 'crop')
+    if (options?.single) {
+      form.set('mode', 'single')
+      if (options.back) form.set('side', 'back')
+    } else if (options?.crop) form.set('output', 'crop')
     if (!options?.single && options?.maxItems !== undefined) form.set('maxItems', String(options.maxItems))
     const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
     const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })

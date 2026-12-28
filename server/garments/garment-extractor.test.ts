@@ -658,6 +658,15 @@ describe('buildFlatlayPrompt', () => {
     expect(prompt).not.toMatch(/\bsymmetrical\b/)
   })
 
+  it('ảnh mặt sau thì vẽ mặt sau, giày nhìn từ phía gót', async () => {
+    const { buildFlatlayPrompt } = await import('./garment-extractor.js')
+    const shirt = buildFlatlayPrompt({ category: 'tops', name: 'Black t-shirt', description: 'black t-shirt with a white back print' }, false, true)
+    expect(shirt).toContain('the back of a single Black t-shirt')
+    expect(shirt).toContain('back side up')
+    expect(shirt).not.toContain('front side up')
+    expect(buildFlatlayPrompt({ category: 'shoes', name: 'White sneakers', description: 'white sneakers' }, false, true)).toContain('seen straight from behind')
+  })
+
   it('đồ theo đôi vẽ đủ một đôi; không ảnh tham chiếu thì không nhắc tới ảnh tham chiếu', async () => {
     const { buildFlatlayPrompt } = await import('./garment-extractor.js')
     const prompt = buildFlatlayPrompt({ category: 'shoes', name: 'Giày trắng', description: 'white leather sneakers' }, true)
