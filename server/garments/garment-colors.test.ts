@@ -2,7 +2,7 @@
 import sharp from 'sharp'
 import { describe, expect, it, vi } from 'vitest'
 import type { ImageStorage } from '../storage/image-storage.js'
-import { averageColor, dominantPalette, GarmentColorCache, nameColor } from './garment-colors.js'
+import { averageColor, colorOfPalette, dominantPalette, GarmentColorCache, nameColor } from './garment-colors.js'
 
 const solid = (r: number, g: number, b: number, alpha = 1) =>
   sharp({ create: { width: 40, height: 40, channels: 4, background: { r, g, b, alpha } } }).png().toBuffer()
@@ -56,6 +56,22 @@ describe('dominantPalette (k-means)', () => {
     expect(palette).toHaveLength(2)
     expect(palette.map((color) => color.hex).sort()).toEqual(['#1e3caa', '#c81e28'])
     expect(palette[0]!.share + palette[1]!.share).toBeCloseTo(1, 1)
+  })
+
+  it('màu suy từ bảng màu đã lưu cùng tên với màu đo từ ảnh', async () => {
+    const image = await stripes()
+    const measured = await averageColor(image)
+    expect(measured).not.toBeNull()
+    expect(colorOfPalette(await dominantPalette(image))?.name).toBe(measured!.name)
+  })
+
+  it('màu suy từ bảng màu là trung bình theo tỉ lệ; không có bảng màu thì null', () => {
+    expect(colorOfPalette([{ hex: '#c81e28', share: 1 }])).toEqual({ hex: '#c81e28', name: 'Đỏ' })
+    // Cụm nhỏ bị bỏ nên tổng tỉ lệ có thể dưới 1: vẫn chia theo tổng thật.
+    expect(colorOfPalette([{ hex: '#202020', share: 0.6 }, { hex: '#e0e0e0', share: 0.2 }])).toEqual({ hex: '#505050', name: 'Xám' })
+    expect(colorOfPalette(undefined)).toBeNull()
+    expect(colorOfPalette([])).toBeNull()
+    expect(colorOfPalette([{ hex: '#c81e28', share: 0 }])).toBeNull()
   })
 
   it('món trắng trên ảnh đã tách nền vẫn có màu trắng', async () => {

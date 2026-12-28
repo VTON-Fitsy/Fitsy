@@ -42,12 +42,18 @@ export const createPostgresPool = (connectionString: string): PostgresPool => {
   const poolMax = Number.isInteger(configuredPoolMax) && configuredPoolMax > 0 && configuredPoolMax <= 20
     ? configuredPoolMax
     : defaultPoolMax
+  // Mở lại một kết nối phải bắt tay TLS và đăng nhập lại, khá chậm trên máy chủ 0,15 CPU. Ở chế độ transaction,
+  // kết nối rảnh không chiếm kết nối thật của database, nên giữ lại 5 cái cho lúc người dùng vừa mở app; phần vượt
+  // mức đó đóng sau 10 phút rảnh. Chế độ session: mỗi kết nối rảnh chiếm một chỗ trong pool_size, nên trả sớm.
+  const idle = sessionPooler
+    ? { min: 0, idleTimeoutMillis: 30_000 }
+    : { min: Math.min(5, poolMax), idleTimeoutMillis: 10 * 60_000 }
   const configuredQueryTimeout = Number(process.env.DATABASE_QUERY_TIMEOUT_MS ?? 20_000)
   const pool = new Pool({
     connectionString: url.toString(),
     ...(ca ? { ssl: { ca, rejectUnauthorized: true } } : {}),
     max: poolMax,
-    idleTimeoutMillis: 30_000,
+    ...idle,
     connectionTimeoutMillis: 10_000,
     // Client-side deadline per query: a stuck query fails the request instead of
     // holding a pooled connection (and every request queued behind it) forever.

@@ -71,6 +71,19 @@ export async function averageColor(buffer: Buffer): Promise<GarmentColor | null>
 /** Một màu chủ đạo của món: mã hex và tỉ lệ điểm ảnh thuộc cụm màu đó (0–1). */
 export type PaletteColor = { hex: string; share: number }
 
+/**
+ * Màu của món suy từ bảng màu đã lưu, không đọc ảnh. Lấy trung bình các cụm theo tỉ lệ (không lấy cụm lớn nhất)
+ * để ra cùng tên màu với `averageColor`, vì các món chưa có bảng màu vẫn tính theo cách đó.
+ */
+export function colorOfPalette(palette: readonly PaletteColor[] | null | undefined): GarmentColor | null {
+  const total = (palette ?? []).reduce((sum, color) => sum + color.share, 0)
+  if (!palette || total <= 0) return null
+  const channel = (start: number) =>
+    palette.reduce((sum, color) => sum + parseInt(color.hex.slice(start, start + 2), 16) * color.share, 0) / total
+  const [r, g, b] = [channel(1), channel(3), channel(5)]
+  return { hex: `#${toHex(r)}${toHex(g)}${toHex(b)}`, name: nameColor(r, g, b) }
+}
+
 /** Số cụm k-means và số vòng lặp: ảnh 48 px, 3 cụm là đủ cho áo một màu, kẻ sọc hai màu, hoạ tiết ba màu. */
 const PALETTE_CLUSTERS = 3
 const PALETTE_ITERATIONS = 8

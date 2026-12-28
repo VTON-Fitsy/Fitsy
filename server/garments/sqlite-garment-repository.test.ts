@@ -56,6 +56,17 @@ describe('SqliteGarmentRepository', () => {
     repository.close()
   })
 
+  it('xoá nhiều món một lượt, chỉ trong tủ của chủ', () => {
+    const repository = new SqliteGarmentRepository(':memory:')
+    for (const id of ['a', 'b', 'c']) repository.create({ ...garment, id })
+    repository.create({ ...garment, id: 'other', userId: 'user-2' })
+    expect(repository.deleteMany(garment.userId, [])).toEqual([])
+    expect(repository.deleteMany(garment.userId, ['a', 'missing', 'other', 'c', 'a']).map((item) => item.id)).toEqual(['a', 'c'])
+    expect(repository.list(garment.userId).map((item) => item.id)).toEqual(['b'])
+    expect(repository.list('user-2')).toHaveLength(1)
+    repository.close()
+  })
+
   it('lưu cặp tên vi/en, giữ khi đổi tên khác và xoá được', () => {
     const repository = new SqliteGarmentRepository(':memory:')
     const names = { vi: 'Áo sơ mi trắng', en: 'White shirt' }

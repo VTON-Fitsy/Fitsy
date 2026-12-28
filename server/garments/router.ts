@@ -21,7 +21,7 @@ import type { CreditService } from '../credits/credit-service.js'
 import type { CreditReservation } from '../credits/types.js'
 import { AuthError } from '../auth/auth-service.js'
 import { discardImages, ImmediateStorageCleanup, type StorageCleanup } from '../storage/storage-cleanup.js'
-import { dominantPalette, GarmentColorCache } from './garment-colors.js'
+import { colorOfPalette, dominantPalette, GarmentColorCache } from './garment-colors.js'
 import { differenceHash, hammingDistance, ImageFingerprintCache } from './image-fingerprint.js'
 import { withPalette } from './garment-enrichment.js'
 import type { LocalAttributeModel } from './local-attribute-model.js'
@@ -170,12 +170,16 @@ export function createGarmentRouter(
     }
   })
 
-  // Màu chủ đạo từng món (cho thống kê tủ đồ). Tính trên ảnh đã tách nền, có cache theo khoá ảnh.
+  // Màu chủ đạo từng món (cho thống kê tủ đồ). Lấy từ bảng màu đã lưu; chỉ món chưa có bảng màu mới phải
+  // đọc ảnh đã tách nền để tính (có cache theo khoá ảnh, mất khi máy chủ khởi động lại).
   router.get('/colors', async (request, response, next) => {
     try {
       const items = await repository.list(request.authUser.id, { limit: 300, offset: 0 })
-      const colors = await colorCache.colorsOf(items.map(item => item.frontProcessedKey || item.frontOriginalKey))
-      response.json({ items: items.map((item, index) => ({ id: item.id, ...(colors[index] ?? { hex: null, name: null }) })) })
+      const stored = items.map(item => colorOfPalette(item.attributes?.palette))
+      const missing = items.filter((_, index) => !stored[index])
+      const measured = await colorCache.colorsOf(missing.map(item => item.frontProcessedKey || item.frontOriginalKey))
+      const measuredById = new Map(missing.map((item, index) => [item.id, measured[index]]))
+      response.json({ items: items.map((item, index) => ({ id: item.id, ...(stored[index] ?? measuredById.get(item.id) ?? { hex: null, name: null }) })) })
     } catch (error) {
       next(error)
     }
@@ -619,20 +623,12 @@ export function createGarmentRouter(
       if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BULK_DELETE || !raw.every(id => typeof id === 'string' && id.length <= 64)) {
         throw new AuthError(400, 'Danh sách món cần xoá không hợp lệ.')
       }
-      const userId = request.authUser.id
-      const deleted: string[] = []
-      const keys = new Set<string>()
-      for (const id of new Set(raw as string[])) {
-        const garment = await repository.findById(userId, id)
-        if (!garment) continue
-        await repository.delete(userId, garment.id)
-        deleted.push(garment.id)
-        for (const key of [garment.frontOriginalKey, garment.frontProcessedKey, garment.backOriginalKey, garment.backProcessedKey]) {
-          if (key) keys.add(key)
-        }
-      }
-      await discardImages(cleanup, [...keys], 'garment_deleted')
-      response.json({ deleted })
+      const ids = [...new Set(raw as string[])]
+      const removed = await repository.deleteMany(request.authUser.id, ids)
+      await discardImages(cleanup, removed.flatMap(garment => [garment.frontOriginalKey, garment.frontProcessedKey, garment.backOriginalKey, garment.backProcessedKey]), 'garment_deleted')
+      // Trả theo thứ tự client gửi; món không còn hoặc của người khác thì vắng mặt.
+      const removedIds = new Set(removed.map(garment => garment.id))
+      response.json({ deleted: ids.filter(id => removedIds.has(id)) })
     } catch (error) {
       next(error)
     }

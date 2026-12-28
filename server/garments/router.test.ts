@@ -14,6 +14,7 @@ import type { SocialService } from '../social/social-service.js'
 import { MemoryGenerationRequestStore } from '../services/generation-requests.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { ExtractedGarment, ExtractTargetsOptions, GarmentExtractorService } from './garment-extractor.js'
+import type { GarmentRecord } from './garment.js'
 import { sanitizeGarmentAttributes } from './garment-attributes.js'
 import { createGarmentRouter } from './router.js'
 import { SqliteGarmentRepository } from './sqlite-garment-repository.js'
@@ -70,7 +71,7 @@ describe('garment router', () => {
       return fetch(base + path, { method: 'POST', body: form, headers: key ? { 'Idempotency-Key': key } : {} })
     }
     const remaining = async () => (await credits.status(user)).remaining
-    return { base, garments, send, requested, enqueue, credits, remaining, trackTemporaryImage }
+    return { base, garments, images, send, requested, enqueue, credits, remaining, trackTemporaryImage }
   }
 
   it('từ chối đọc ảnh, kiểm tra ảnh trùng hoặc sửa tủ đồ từ phiên tài khoản cũ', async () => {
@@ -116,6 +117,48 @@ describe('garment router', () => {
     expect((await patch({ itemType: 'shirt', tags: [] })).status).toBe(200)
     expect(garments.findById(user.id, id)?.attributes?.itemType).toBeUndefined()
     expect(garments.findById(user.id, id)?.attributes?.tags).toBeUndefined()
+  })
+
+  const stored = (id: string, changes: Partial<GarmentRecord> = {}): GarmentRecord => ({
+    id, userId: user.id, name: id, category: 'tops', frontOriginalKey: `${id}-goc.jpg`, frontProcessedKey: `${id}.png`,
+    backOriginalKey: null, backProcessedKey: null, createdAt: '2026-01-01T00:00:00.000Z', ...changes,
+  })
+
+  it('lấy màu từ bảng màu đã lưu, chỉ đọc ảnh của món chưa có bảng màu', async () => {
+    const app = await start(() => [])
+    const red = await sharp({ create: { width: 40, height: 40, channels: 3, background: '#c81e28' } }).png().toBuffer()
+    const read = vi.fn(async (_key: string) => ({ buffer: red, mimeType: 'image/png' }))
+    Object.assign(app.images, { read })
+    app.garments.create(stored('co-mau', { attributes: { ...sanitizeGarmentAttributes(null, 'tops', 'inferred'), palette: [{ hex: '#1e3caa', share: 1 }] } }))
+    app.garments.create(stored('chua-co'))
+
+    const response = await fetch(app.base + '/colors')
+    expect(response.status).toBe(200)
+    const { items } = await response.json() as { items: Array<{ id: string; hex: string; name: string }> }
+    expect(items.find((item) => item.id === 'co-mau')).toEqual({ id: 'co-mau', hex: '#1e3caa', name: 'Xanh dương' })
+    expect(items.find((item) => item.id === 'chua-co')?.name).toBe('Đỏ')
+    expect(read).toHaveBeenCalled()
+    expect(read.mock.calls.every(([key]) => key.includes('chua-co'))).toBe(true)
+  })
+
+  it('xoá nhiều món: bỏ qua món của người khác, trả theo thứ tự gửi và dọn ảnh một lần', async () => {
+    const app = await start(() => [])
+    app.garments.create(stored('a', { backOriginalKey: 'a-sau-goc.jpg', backProcessedKey: 'a-sau.png' }))
+    app.garments.create(stored('b', { frontOriginalKey: 'b.png' }))
+    app.garments.create(stored('giu-lai'))
+    app.garments.create(stored('cua-nguoi-khac', { userId: 'user-2' }))
+
+    const response = await fetch(app.base + '/delete-many', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: ['b', 'khong-co', 'cua-nguoi-khac', 'a', 'b'] }),
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ deleted: ['b', 'a'] })
+    expect(app.garments.list(user.id).map((item) => item.id)).toEqual(['giu-lai'])
+    expect(app.garments.list('user-2')).toHaveLength(1)
+    expect(app.enqueue).toHaveBeenCalledTimes(1)
+    const [keys, reason] = app.enqueue.mock.calls[0]!
+    expect([...keys].sort()).toEqual(['a-goc.jpg', 'a-sau-goc.jpg', 'a-sau.png', 'a.png', 'b.png'])
+    expect(reason).toBe('garment_deleted')
   })
 
   it('gửi lại cùng mã ảnh không tạo món trùng hay trừ lượt lần nữa', async () => {

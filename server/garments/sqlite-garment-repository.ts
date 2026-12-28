@@ -231,6 +231,14 @@ export class SqliteGarmentRepository implements GarmentRepository {
     return this.database.prepare('DELETE FROM garments WHERE user_id = ? AND id = ?').run(userId, id).changes > 0
   }
 
+  deleteMany(userId: string, ids: string[]): GarmentRecord[] {
+    const deleteAll = this.database.transaction(() => ids.flatMap((id) => {
+      const garment = this.findById(userId, id)
+      return garment && this.delete(userId, id) ? [garment] : []
+    }))
+    return deleteAll()
+  }
+
   close(): void {
     this.database.close()
   }

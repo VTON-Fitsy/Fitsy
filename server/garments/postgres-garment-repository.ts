@@ -168,5 +168,11 @@ export class PostgresGarmentRepository implements GarmentRepository {
     return (result.rowCount ?? 0) > 0
   }
 
+  async deleteMany(userId: string, ids: string[]): Promise<GarmentRecord[]> {
+    if (!ids.length) return []
+    const result = await this.pool.query<GarmentRow>('DELETE FROM garments WHERE user_id = $1 AND id::text = ANY($2::text[]) RETURNING *', [userId, ids])
+    return result.rows.map(fromRow)
+  }
+
   async close(): Promise<void> {}
 }

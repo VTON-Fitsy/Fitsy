@@ -24,5 +24,7 @@ export interface GarmentRepository {
   /** Thuộc tính model đã chấm cho một ảnh giống hệt (theo SHA-256), ở bất kỳ tài khoản nào. */
   findAttributesByImageHash?(imageHash: string): MaybePromise<unknown | null>
   delete(userId: string, id: string): MaybePromise<boolean>
+  /** Xoá nhiều món trong một lượt, trả về các món đã xoá (để dọn ảnh). Món không còn hoặc của người khác bị bỏ qua. */
+  deleteMany(userId: string, ids: string[]): MaybePromise<GarmentRecord[]>
   close(): MaybePromise<void>
 }
