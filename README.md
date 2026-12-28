@@ -126,7 +126,8 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | `FEATURE_KOC` | trống (tắt) | Giá trị mặc định của cờ KOC phía server khi admin chưa đổi; web dùng `VITE_FEATURE_KOC` |
 | `KOC_SAMPLE_RATE` | `0.25` | Tỉ lệ bài tự đăng của KOC tin cậy vào hàng "Duyệt mẫu" (0 đến 1) |
 | `KOC_REPORT_HIDE_THRESHOLD` | `3` | Số người báo sai sản phẩm thì bài KOC tạm ẩn chờ duyệt lại |
-| `FEEDBACK_TO_EMAIL`, `SMTP_USER`, `SMTP_PASS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | trống, `smtp.gmail.com`, `465` | Gửi phản hồi từ app thành email; thiếu `SMTP_USER`/`SMTP_PASS` thì tính năng báo chưa bật |
+| `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` | trống, `fitsy.support@gmail.com` | Gửi phản hồi qua API web của Brevo (Render gói Free chặn cổng SMTP); có key thì không dùng `SMTP_*`. Địa chỉ gửi phải được xác minh trong Brevo |
+| `FEEDBACK_TO_EMAIL`, `SMTP_USER`, `SMTP_PASS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` | trống, `smtp.gmail.com`, `465` | Gửi phản hồi từ app thành email; thiếu cả `BREVO_API_KEY` lẫn `SMTP_USER`/`SMTP_PASS` thì tính năng báo chưa bật |
 | `SHOPEE_AFFILIATE_APP_ID`, `SHOPEE_AFFILIATE_SECRET`, `SHOPEE_AFFILIATE_ENDPOINT` | trống | Shopee Affiliate Open API cho cửa hàng |
 | `OPEN_METEO_API_KEY` | trống | Tuỳ chọn, cho thời tiết trong gợi ý outfit |
 | `THUMBNAIL_WAIT_MS` | `1500` | Thời gian chờ tạo ảnh thu nhỏ lần đầu trước khi trả ảnh gốc |

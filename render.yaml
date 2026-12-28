@@ -168,6 +168,9 @@ services:
         sync: false
       - key: VITE_SENTRY_DSN
         sync: false
+      # Gửi phản hồi của khách qua API web của Brevo: Render gói Free chặn cổng SMTP.
+      - key: BREVO_API_KEY
+        sync: false
       - key: SHOPEE_AFFILIATE_APP_ID
         sync: false
       - key: SHOPEE_AFFILIATE_SECRET
