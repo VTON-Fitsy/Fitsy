@@ -13,6 +13,7 @@ import { PostgresOAuthStore } from './auth/oauth-store.js'
 import { LocalImageStorage } from './storage/local-image-storage.js'
 import type { ImageStorage } from './storage/image-storage.js'
 import type { GarmentRepository } from './garments/garment-repository.js'
+import { drainExtractJobs, EXTRACT_JOB_KEY_PREFIX } from './garments/extract-jobs.js'
 import type { UserDataRepository } from './user-data/user-data-repository.js'
 import { SqliteGarmentRepository } from './garments/sqlite-garment-repository.js'
 import { SqliteUserDataRepository } from './user-data/sqlite-user-data-repository.js'
@@ -248,7 +249,7 @@ const sweepStaleGenerations = async () => {
   })
   for (const { userId, key } of failed) {
     // Lượt tách đồ được đối soát riêng trong sweepStaleExtractions.
-    if (key.startsWith('photo:')) continue
+    if (key.startsWith('photo:') || key.startsWith(EXTRACT_JOB_KEY_PREFIX)) continue
     await creditService.refundByKey(userId, 1, generationCreditKey(userId, key))
       .catch((error: unknown) => console.error('[generation.sweep] Không hoàn được credit:', error instanceof Error ? error.message : error))
   }
@@ -430,19 +431,32 @@ server.listen(port, host, () => {
   console.log(`Fitting Room listening on ${host}:${port}`)
 })
 
-// Render sends SIGTERM and kills the process about 30 seconds later. Stop taking
-// new connections, let in-flight requests finish, and exit before that deadline.
-const SHUTDOWN_GRACE_MS = 25_000
-const EXTRACTION_DRAIN_MS = 18_000
+// Render sends SIGTERM and kills the process after the service's shutdown delay (30 seconds by default).
+// Stop taking new connections, let in-flight requests finish, and exit before that deadline.
+// SHUTDOWN_DELAY_SECONDS phải bằng maxShutdownDelaySeconds của service trên Render (tối đa 300): đặt lớn hơn
+// thì Render tắt máy chủ trước khi các lượt tách còn dở kịp đóng lại.
+const DEFAULT_SHUTDOWN_DELAY_SECONDS = 30
+const configuredShutdownDelay = Number(process.env.SHUTDOWN_DELAY_SECONDS)
+const deployDelaySeconds = Number.isInteger(configuredShutdownDelay) && configuredShutdownDelay >= DEFAULT_SHUTDOWN_DELAY_SECONDS
+  ? Math.min(configuredShutdownDelay, 300)
+  : DEFAULT_SHUTDOWN_DELAY_SECONDS
 let isShuttingDown = false
 const shutdown = async (signal: string) => {
   if (isShuttingDown) return
   isShuttingDown = true
   console.log(`[shutdown] ${signal} received; draining connections.`)
-  creditService.startDraining()
+  // Chỉ khi deploy mới có máy chủ mới nhận khách thay. Crash thì phải khởi động lại sớm, không chờ lâu.
+  const delayMs = (signal === 'SIGTERM' ? deployDelaySeconds : DEFAULT_SHUTDOWN_DELAY_SECONDS) * 1000
+  const drainMs = delayMs - 12_000
+  const drainDeadline = Date.now() + drainMs
+  const drainLeft = () => Math.max(0, drainDeadline - Date.now())
+  // Đếm giờ ngay, không đợi server.close: một kết nối treo không được làm lượt còn dở bị bỏ ở trạng thái đang chạy.
+  const extractJobsClosed = drainExtractJobs(drainMs)
   const releaseResources = async () => {
-    // Lượt tách đồ chạy nền không giữ kết nối nào nên server.close không chờ; SHUTDOWN_GRACE_MS vẫn là hạn chót.
-    await creditService.waitForExtractions(EXTRACTION_DRAIN_MS)
+    // Lượt tách đồ chạy nền không giữ kết nối nào nên server.close không chờ; forceExit vẫn là hạn chót.
+    await extractJobsClosed
+    // Lượt vừa được nhận trong lúc các kết nối cuối đang đóng.
+    await Promise.all([creditService.waitForExtractions(drainLeft()), drainExtractJobs(drainLeft())])
     storageCleanup.stop?.()
     clearInterval(generationSweepTimer)
     kocService.stop()
@@ -468,7 +482,7 @@ const shutdown = async (signal: string) => {
   const forceExit = setTimeout(() => {
     console.error('[shutdown] Grace period elapsed; exiting with requests still open.')
     process.exit(1)
-  }, SHUTDOWN_GRACE_MS)
+  }, delayMs - 5_000)
   forceExit.unref()
   try { await closeVite?.() } catch { /* dev server already closed */ }
   server.close(() => {

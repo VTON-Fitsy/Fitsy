@@ -6,6 +6,8 @@ services:
     buildCommand: npm ci --include=dev && npm run build && npm prune --omit=dev
     startCommand: npm start
     healthCheckPath: /api/health
+    # Khi deploy, máy chủ cũ có tối đa 300 giây để làm xong các lượt AI đang chạy. Giữ bằng SHUTDOWN_DELAY_SECONDS.
+    maxShutdownDelaySeconds: 300
     buildFilter:
       ignoredPaths:
         - .env.example
@@ -23,6 +25,8 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: SHUTDOWN_DELAY_SECONDS
+        value: "300"
       # Domain https công khai của web (ví dụ https://fitsy.vn, không có / ở cuối). Dùng để tạo link
       # đặt lại mật khẩu, Google OAuth callback (<APP_BASE_URL>/api/auth/oauth/callback) và trang quay
       # về sau thanh toán. Bỏ trống thì máy chủ dùng RENDER_EXTERNAL_URL (*.onrender.com).
