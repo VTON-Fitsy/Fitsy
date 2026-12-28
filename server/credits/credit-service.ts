@@ -10,7 +10,6 @@ const outOfCredits = () => new AuthError(402, 'Bạn đã dùng hết lượt t�
 export class CreditService {
   /** Khoá các lượt tách đồ đang chạy trong tiến trình này. */
   private readonly runningHolds = new Set<string>()
-  private isDraining = false
 
   constructor(private readonly repository: CreditRepository, private readonly plans?: PlanService) {}
 
@@ -79,15 +78,6 @@ export class CreditService {
     } finally {
       this.runningHolds.delete(reservation.key)
     }
-  }
-
-  /** Máy chủ đang tắt: kết quả chỉ nằm trong bộ nhớ sẽ mất, không ai nhận được nữa. */
-  get draining(): boolean {
-    return this.isDraining
-  }
-
-  startDraining(): void {
-    this.isDraining = true
   }
 
   /** Chờ các lượt tách đồ của tiến trình này kết thúc, tối đa `maxWaitMs` (dùng khi tắt máy chủ). */

@@ -11,6 +11,7 @@ import { CreditService } from '../credits/credit-service.js'
 import { MemoryCreditRepository } from '../credits/memory-credit-repository.js'
 import { PlanService } from '../plans/plan-service.js'
 import type { SocialService } from '../social/social-service.js'
+import { MemoryGenerationRequestStore } from '../services/generation-requests.js'
 import type { ImageStorage } from '../storage/image-storage.js'
 import type { ExtractedGarment, ExtractTargetsOptions, GarmentExtractorService } from './garment-extractor.js'
 import { sanitizeGarmentAttributes } from './garment-attributes.js'
@@ -175,15 +176,26 @@ describe('garment router', () => {
     expect(app.enqueue).not.toHaveBeenCalled()
   })
 
-  it('máy chủ đang tắt: lượt chạy nền chưa lưu vào tủ được hoàn đủ, lượt đã lưu vào tủ vẫn tính', async () => {
+  it('lượt chạy nền trả kết quả qua mã lượt và chỉ trừ số món nhận được', async () => {
     const app = await start(() => [extracted('a.webp'), extracted('b.webp')])
-    app.credits.startDraining()
-    expect((await app.send('/ai-extract', { background: 'true' })).status).toBe(202)
+    const response = await app.send('/ai-extract', { background: 'true' })
+    expect(response.status).toBe(202)
+    const { jobId } = await response.json() as { jobId: string }
     await app.credits.waitForExtractions(5_000)
-    expect(await app.remaining()).toBe(5)
-    expect((await app.send('/ai-extract', { background: 'true', persist: 'true' })).status).toBe(202)
-    await app.credits.waitForExtractions(5_000)
+    await vi.waitFor(async () => {
+      const job = await (await fetch(`${app.base}/ai-extract/jobs/${jobId}`)).json() as { status: string; result: { items: unknown[] } }
+      expect(job.status).toBe('done')
+      expect(job.result.items).toHaveLength(2)
+    })
     expect(await app.remaining()).toBe(3)
+  })
+
+  it('không ghi được lượt chạy nền thì không gọi AI và hoàn credit', async () => {
+    const app = await start(() => [extracted('a.webp')])
+    vi.spyOn(MemoryGenerationRequestStore.prototype, 'claim').mockRejectedValueOnce(new Error('database down'))
+    expect((await app.send('/ai-extract', { background: 'true' })).status).toBe(500)
+    expect(app.requested).toHaveLength(0)
+    expect(await app.remaining()).toBe(5)
   })
 
   it('không ghi được món vào tủ thì xoá ảnh chưa ai dùng và hoàn credit', async () => {

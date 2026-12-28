@@ -14,6 +14,8 @@ export interface GenerationRequestStore {
   find(userId: string, key: string): Promise<GenerationRequest | null>
   complete(userId: string, key: string, status: number, body: unknown): Promise<void>
   abandon(userId: string, key: string, fingerprint: string): Promise<void>
+  /** Xoá yêu cầu đã kết thúc bằng lỗi để nhận lại từ đầu. Không đụng tới yêu cầu còn chạy hay đã thành công. */
+  clearFailed(userId: string, key: string): Promise<void>
   deleteUser(userId: string): Promise<void>
   /**
    * Đánh dấu thất bại các yêu cầu còn chờ quá `olderThanMs` (tiến trình bị deploy/crash cắt ngang),
@@ -42,7 +44,7 @@ export class MemoryGenerationRequestStore implements GenerationRequestStore {
   }
   async complete(userId: string, key: string, status: number, body: unknown) {
     const entry = this.entries.get(JSON.stringify([userId, key]))
-    if (entry) Object.assign(entry, { status, body })
+    if (entry?.status === null) Object.assign(entry, { status, body })
   }
   async find(userId: string, key: string) {
     const entry = this.entries.get(JSON.stringify([userId, key]))
@@ -52,6 +54,11 @@ export class MemoryGenerationRequestStore implements GenerationRequestStore {
     const id = JSON.stringify([userId, key])
     const entry = this.entries.get(id)
     if (entry?.status === null && entry.fingerprint === fingerprint) this.entries.delete(id)
+  }
+  async clearFailed(userId: string, key: string) {
+    const id = JSON.stringify([userId, key])
+    const status = this.entries.get(id)?.status ?? null
+    if (status !== null && status !== 200) this.entries.delete(id)
   }
   async deleteUser(userId: string) {
     for (const key of this.entries.keys()) if (JSON.parse(key)[0] === userId) this.entries.delete(key)
@@ -100,6 +107,9 @@ export class SqliteGenerationRequestStore implements GenerationRequestStore {
   async abandon(userId: string, key: string, fingerprint: string) {
     this.db.prepare('DELETE FROM generation_requests WHERE user_id = ? AND request_key = ? AND fingerprint = ? AND status IS NULL').run(userId, key, fingerprint)
   }
+  async clearFailed(userId: string, key: string) {
+    this.db.prepare('DELETE FROM generation_requests WHERE user_id = ? AND request_key = ? AND status <> 200').run(userId, key)
+  }
   async deleteUser(userId: string) { this.db.prepare('DELETE FROM generation_requests WHERE user_id = ?').run(userId) }
   async failStale(olderThanMs: number, status: number, body: unknown) {
     // Bảng SQLite không có created_at: expires_at = lúc nhận + RETENTION_MS.
@@ -141,6 +151,10 @@ export class PostgresGenerationRequestStore implements GenerationRequestStore {
   }
   async abandon(userId: string, key: string, fingerprint: string) {
     await this.pool.query('DELETE FROM public.generation_requests WHERE user_id = $1 AND request_key = $2 AND fingerprint = $3 AND status IS NULL', [userId, key, fingerprint])
+  }
+  async clearFailed(userId: string, key: string) {
+    // status NULL (còn chạy) không thoả "<> 200" nên hai lần thử lại sát nhau không xoá nhầm lượt của nhau.
+    await this.pool.query('DELETE FROM public.generation_requests WHERE user_id = $1 AND request_key = $2 AND status <> 200', [userId, key])
   }
   async deleteUser(userId: string) { await this.pool.query('DELETE FROM public.generation_requests WHERE user_id = $1', [userId]) }
   async failStale(olderThanMs: number, status: number, body: unknown) {

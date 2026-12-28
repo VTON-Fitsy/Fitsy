@@ -503,6 +503,7 @@ export const en: Record<string, string> = {
   "Tủ đồ chỉ còn chỗ cho {0} món. Bỏ chọn bớt rồi thêm lại.": "Your wardrobe only has room for {0} more items. Deselect some and try again.",
   "Lượt tách đồ đã hết hạn. Vui lòng tách lại.": "This extraction has expired. Please extract again.",
   "Tách đồ quá lâu. Vui lòng thử lại.": "Extraction took too long. Please try again.",
+  "Máy chủ vừa khởi động lại khi đang tách đồ. Lượt sẽ được hoàn sau ít phút. Vui lòng tách lại.": "The server restarted during extraction. Your credit will be refunded in a few minutes. Please extract again.",
   "Có điểm nhấn": "Statement",
   "Công khai": "Public",
   "Công sở": "Office",

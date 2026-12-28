@@ -48,6 +48,7 @@ Test của các repository PostgreSQL (credit ledger, social, moderation, dọn 
 | Biến | Mặc định | Mô tả |
 | --- | --- | --- |
 | `HOST` | local `127.0.0.1`, production `0.0.0.0` | Interface Express lắng nghe |
+| `SHUTDOWN_DELAY_SECONDS` | `30` | Khi deploy, thời gian máy chủ cũ được chờ các lượt AI đang chạy (30 đến 300). Phải bằng `maxShutdownDelaySeconds` của service trên Render; đổi bên Render trước |
 | `PORT` | `8787` | Cổng Express; Render tự cấp, không đặt tay |
 | `DATA_DIR` | `./data` | Vị trí SQLite và thư mục ảnh khi chạy local |
 | `PERSISTENCE_BACKEND` | `sqlite` | `sqlite` ở local; production `postgres` |
@@ -296,7 +297,7 @@ Người dùng gói trả phí bật camera và thấy món đồ được "mặ
 - **Nén phản hồi**: middleware `compression` (brotli/gzip) cho JSON, HTML, JS/CSS từ 1KB; bỏ qua `/uploads`.
 - **Hàng đợi AI**: Render đặt 8 ảnh song song, 24 chờ, chờ tối đa 75 giây (tổng vẫn dưới timeout 150 giây của app). Server chủ yếu chờ OpenRouter nên tăng số song song không tốn CPU.
 - **Mất mạng khi đang tạo ảnh**: web và mobile giữ trạng thái "đang tạo" rồi kiểm tra lại kết quả sau 8/20/40/70 giây, vì máy chủ vẫn tạo xong và lưu ảnh.
-- **Nhiều instance**: khi `PERSISTENCE_BACKEND=postgres`, trạng thái đăng nhập Google và mã chuyển phiên mobile lưu ở bảng `oauth_states` (migration `013`, chỉ lưu hash của khoá) nên callback về instance nào cũng được. Hàng đợi AI và cache quyền xem ảnh là riêng từng instance, không ảnh hưởng đúng/sai.
+- **Nhiều instance**: khi `PERSISTENCE_BACKEND=postgres`, trạng thái đăng nhập Google và mã chuyển phiên mobile lưu ở bảng `oauth_states` (migration `013`, chỉ lưu hash của khoá) nên callback về instance nào cũng được. Lượt tách đồ chạy nền của web lưu ở `generation_requests` (khoá `extract:…`) nên hỏi kết quả ở instance nào cũng được, và kết quả đã xong không mất khi deploy. Hàng đợi AI và cache quyền xem ảnh là riêng từng instance, không ảnh hưởng đúng/sai.
 - **Database**: `DATABASE_POOL_MAX=10` trên Render; `DATABASE_URL` nên là transaction pooler của Supabase (cổng 6543).
 
 ## Cấu trúc

@@ -116,7 +116,7 @@ export function createGarmentRouter(
   }), undefined, rateLimits)
   const colorCache = new GarmentColorCache(images)
   const fingerprints = new ImageFingerprintCache(images)
-  const extractJobs = new ExtractJobRegistry<object>()
+  const extractJobs = new ExtractJobRegistry<object>(photoRequests)
   const singleUpload = upload.single('file')
   const aiRateLimit = createFixedWindowRateLimit({
     max: runtimeConfig.aiRequestsPerWindow,
@@ -208,15 +208,19 @@ export function createGarmentRouter(
     }
   })
 
-  // Trạng thái lượt tách chạy nền; 404 khi lượt lạ, của người khác hoặc đã hết hạn (máy chủ khởi động lại).
-  router.get('/ai-extract/jobs/:jobId', requireUploadAccount, (request, response) => {
-    const job = extractJobs.get(request.authUser.id, String(request.params.jobId))
-    response.setHeader('Cache-Control', 'private, no-store')
-    if (!job) {
-      response.status(404).json({ message: 'Lượt tách đồ đã hết hạn. Vui lòng tách lại.' })
-      return
+  // Trạng thái lượt tách chạy nền; 404 khi lượt lạ, của người khác hoặc đã hết hạn.
+  router.get('/ai-extract/jobs/:jobId', requireUploadAccount, async (request, response, next) => {
+    try {
+      const job = await extractJobs.get(request.authUser.id, String(request.params.jobId))
+      response.setHeader('Cache-Control', 'private, no-store')
+      if (!job) {
+        response.status(404).json({ message: 'Lượt tách đồ đã hết hạn. Vui lòng tách lại.' })
+        return
+      }
+      response.json(job)
+    } catch (error) {
+      next(error)
     }
-    response.json(job)
   })
 
   // Khi mất kết nối, ứng dụng kiểm tra đúng ảnh đã gửi mà không cần tải lên lần nữa.
@@ -398,8 +402,7 @@ export function createGarmentRouter(
           }
           // Client chưa lưu món: ảnh là ảnh tạm có hạn, job dọn kho tự xoá khi hết hạn.
           for (const key of unownedKeys) await social?.trackTemporaryImage(user.id, key)
-          // Máy chủ đang tắt thì client không còn lấy được kết quả chạy nền: không tính lượt.
-          usedCredits = background && credits?.draining ? 0 : items.length
+          usedCredits = items.length
           return { items, failed }
         } catch (error) {
           // Client không nhận được kết quả (vd. tài khoản vừa bị xoá) nên các ảnh này không ai dùng nữa.
@@ -410,15 +413,16 @@ export function createGarmentRouter(
           if (credits && reservation) await credits.finishExtraction(user, reservation, usedCredits)
         }
       }
-      unclaimed = null
-
       // background: trả mã lượt ngay (202), AI chạy tiếp ở máy chủ. Client lưu mã lượt nên đóng cửa sổ hay
       // tải lại trang vẫn lấy được kết quả qua GET /ai-extract/jobs/:id.
       if (background) {
-        const jobId = extractJobs.start(user.id, runExtraction)
+        // Không ghi được lượt thì AI chưa chạy: để khối catch hoàn lượt giữ credit.
+        const jobId = await extractJobs.start(user.id, runExtraction)
+        unclaimed = null
         response.status(202).json({ jobId })
         return
       }
+      unclaimed = null
       const result = await runExtraction()
       if (photoClaim) {
         if (result.garments?.length) await photoClaim.complete(result)

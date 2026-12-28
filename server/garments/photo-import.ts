@@ -17,7 +17,13 @@ export async function claimPhotoImport(store: GenerationRequestStore, request: R
   const fingerprint = createHash('sha256')
     .update(JSON.stringify({ mode, category, language, maxItems, extractOutfit, extractAccessories, output }))
     .update('\0').update(image).digest('hex')
-  const claim = await store.claim(userId, key, fingerprint)
+  let claim = await store.claim(userId, key, fingerprint)
+  // Lượt trước bị ngắt giữa chừng và đã đóng thành lỗi: app gửi lại đúng mã của ảnh đó nên phải nhận lượt mới,
+  // nếu không ảnh này sẽ báo lỗi cũ mãi. Lượt thành công vẫn trả lại kết quả đã lưu.
+  if (!claim.claimed && claim.previous.status !== null && claim.previous.status !== 200) {
+    await store.clearFailed(userId, key)
+    claim = await store.claim(userId, key, fingerprint)
+  }
   if (!claim.claimed) {
     const previous = claim.previous
     if (previous.fingerprint !== fingerprint) {

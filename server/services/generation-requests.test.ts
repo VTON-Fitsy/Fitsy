@@ -20,6 +20,14 @@ describe('durable generation receipts', () => {
       store = new SqliteGenerationRequestStore(path.join(dir, 'test.sqlite'))
       expect(await store.claim('user-a', 'request-0001', 'hash-a')).toMatchObject({ claimed: false, previous: { status: 200, body: { imageUrl: '/uploads/private.webp' } } })
       expect(await store.claim('user-b', 'request-0001', 'hash-a')).toEqual({ claimed: true })
+      await store.claim('user-a', 'request-0002', 'hash-a')
+      for (const key of ['request-0001', 'request-0002']) {
+        await store.clearFailed('user-a', key)
+        expect(await store.claim('user-a', key, 'hash-a')).toMatchObject({ claimed: false })
+      }
+      await store.complete('user-a', 'request-0002', 503, { message: 'interrupted' })
+      await store.clearFailed('user-a', 'request-0002')
+      expect(await store.claim('user-a', 'request-0002', 'hash-a')).toEqual({ claimed: true })
       await store.deleteUser('user-a')
       expect(await store.claim('user-a', 'request-0001', 'hash-a')).toEqual({ claimed: true })
     } finally {
@@ -44,6 +52,13 @@ describe('durable generation receipts', () => {
       await second.abandon(userId, 'request-0002', 'other')
       expect(await first.find(userId, 'request-0002')).toMatchObject({ status: null })
       await first.abandon(userId, 'request-0002', 'retry')
+      expect(await second.claim(userId, 'request-0002', 'retry')).toEqual({ claimed: true })
+      await second.clearFailed(userId, 'request-0001')
+      await second.clearFailed(userId, 'request-0002')
+      expect(await first.find(userId, 'request-0001')).toMatchObject({ status: 200 })
+      expect(await first.find(userId, 'request-0002')).toMatchObject({ status: null })
+      await first.complete(userId, 'request-0002', 503, { message: 'interrupted' })
+      await second.clearFailed(userId, 'request-0002')
       expect(await second.claim(userId, 'request-0002', 'retry')).toEqual({ claimed: true })
       await db.pool.query('delete from auth.users where id = $1', [userId])
       const rows = await db.pool.query('select * from public.generation_requests')
