@@ -199,11 +199,11 @@ export const authApi = {
   },
 
   /** Xoá tài khoản; tài khoản có mật khẩu phải gửi kèm mật khẩu (T4). */
-  async deleteAccount(password = ''): Promise<void> {
+  async deleteAccount(password = '', expectedUserId?: string): Promise<void> {
     const response = await apiFetch('/api/auth/account', {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirmation: 'DELETE', password }),
+      body: JSON.stringify({ confirmation: 'DELETE', password, expectedUserId }),
     })
     if (!response.ok) throw new Error(await parseError(response))
   },

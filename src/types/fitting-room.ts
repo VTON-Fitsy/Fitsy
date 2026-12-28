@@ -1,3 +1,4 @@
+import type { GarmentTypeId, GarmentTagId } from '../shared/wardrobe/garment-catalog'
 import type { KocFeedItem, KocFeedProduct, OutfitInspiration, OutfitKocItem } from '../../server/koc/types'
 import { t } from '../i18n'
 
@@ -10,6 +11,8 @@ export type GarmentLayer = 'base' | 'mid' | 'outer'
 
 /** Thuộc tính AI đọc từ ảnh lúc tách đồ (khớp server/garments/garment-attributes.ts). */
 export type GarmentAttributes = {
+  itemType?: GarmentTypeId
+  tags?: GarmentTagId[]
   styles: GarmentStyle[]
   formality: 1 | 2 | 3 | 4 | 5
   warmth: 1 | 2 | 3 | 4 | 5

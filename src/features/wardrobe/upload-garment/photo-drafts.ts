@@ -13,6 +13,8 @@ export type FormDraft = {
   backProcessed: Blob | null
   isFluxRegenerated: boolean
   aiAttributes: GarmentAttributes | null
+  itemType?: GarmentAttributes['itemType'] | null
+  tags?: GarmentAttributes['tags']
   aiNames: { vi: string; en: string } | null
   extracted: DraftExtractedItem[]
   /** Lượt tách đang chạy ở máy chủ: mở lại form (kể cả sau khi tải lại trang) thì chờ tiếp lượt này. */
@@ -89,8 +91,8 @@ export const outfitExtractDraftKey = (userId: string) => JSON.stringify([userId,
 
 /** Còn lượt "Thêm tất cả" đang tách hoặc kết quả chưa thêm vào tủ. */
 export const hasOutfitExtractDraft = async (userId: string): Promise<boolean> => {
-  const draft = await readDraft<{ jobId: string | null; items: unknown[] | null }>(outfitExtractDraftKey(userId))
-  return Boolean(draft && (draft.jobId || draft.items))
+  const draft = await readDraft<{ file?: File | null; jobId: string | null; items: unknown[] | null }>(outfitExtractDraftKey(userId))
+  return Boolean(draft && (draft.file || draft.jobId || draft.items))
 }
 
 /** Xoá bản nháp của một tài khoản; bỏ trống `userId` thì xoá của mọi tài khoản đã dùng trình duyệt này. */

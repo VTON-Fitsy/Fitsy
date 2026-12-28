@@ -1,3 +1,4 @@
+import { ProtectedImage } from '../../shared/components/ProtectedImage'
 import { Camera, Download, Eye, Maximize2, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
@@ -56,7 +57,7 @@ export function ResultStage({ states, onRegenerate, onSelectImage, blockedReason
             {state.status === 'success' && state.result ? (
               <>
                 <div className="absolute inset-0">
-                  <img
+                  <ProtectedImage
                     src={showOriginal === angle.key && personImage ? personImage.imageUrl : state.result.imageUrl}
                     alt={showOriginal === angle.key ? t('Ảnh gốc của bạn') : t('Kết quả {0}', angle.label.toLowerCase())}
                     onClick={() => setLightboxImage({ src: state.result!.imageUrl, alt: t('Kết quả {0}', angle.label) })}

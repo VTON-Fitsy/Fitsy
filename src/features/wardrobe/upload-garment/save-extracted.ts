@@ -33,6 +33,8 @@ export async function saveExtractedItems(items: DraftExtractedItem[], expectedUs
     return garmentApi.create({
       name: item.name.trim().slice(0, 80) || garmentCategoryLabels[item.category],
       category: item.category,
+      itemType: item.itemType,
+      tags: item.tags,
       frontOriginal: image,
       frontProcessed: image,
       backOriginal: null,

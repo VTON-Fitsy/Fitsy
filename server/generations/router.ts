@@ -112,9 +112,14 @@ export function createGenerationRouter(
 ) {
   const router = Router()
 
-  const toResponse = (item: { angle: TryOnAngle; imageUrl: string; createdAt: string }) => ({
+  // Dùng khóa lưu trữ hiện tại khi URL đã lưu trong lịch sử hết hạn.
+  function currentImage<T extends string | null>(key: string | null, saved: T) {
+    if (!key) return saved
+    try { return images.publicUrl(key) } catch { return saved }
+  }
+  const toResponse = (item: { angle: TryOnAngle; imageUrl: string; imageKey: string | null; createdAt: string }) => ({
     angle: item.angle,
-    imageUrl: item.imageUrl,
+    imageUrl: currentImage(item.imageKey, item.imageUrl),
     createdAt: item.createdAt,
   })
   const outfitLimit = async (user: Express.Request['authUser']) =>
@@ -180,8 +185,8 @@ export function createGenerationRouter(
       response.json({
         items: outfits.map((outfit) => ({
           id: outfit.id,
-          frontImageUrl: outfit.frontImageUrl,
-          backImageUrl: outfit.backImageUrl,
+          frontImageUrl: currentImage(outfit.frontImageKey, outfit.frontImageUrl),
+          backImageUrl: currentImage(outfit.backImageKey, outfit.backImageUrl),
           garmentIds: outfit.garmentIds,
           createdAt: outfit.createdAt,
           title: outfit.title,

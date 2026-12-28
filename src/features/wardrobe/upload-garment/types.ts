@@ -9,6 +9,8 @@ export type ExtractedGarmentCard = {
   previewUrl: string
   selected: boolean
   attributes?: GarmentAttributes
+  itemType?: GarmentAttributes['itemType'] | null
+  tags?: GarmentAttributes['tags']
   /** Tên AI đặt bằng cả tiếng Việt và tiếng Anh. */
   names?: { vi: string; en: string }
 }

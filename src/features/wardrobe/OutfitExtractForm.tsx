@@ -1,10 +1,14 @@
 import { Check, CheckCircle2, Loader2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { garmentApi, type AiExtractResponse } from '../../services/garment-api'
+import { ExtractReadInterrupted, garmentApi, type AiExtractResponse } from '../../services/garment-api'
 import { useObjectUrl } from '../../shared/hooks/useObjectUrl'
 import { garmentCategoryLabels, type Garment, type GarmentCategory } from '../../types/fitting-room'
-import { t } from '../../i18n'
+import { appLanguage, t } from '../../i18n'
+import { intakeCopy, extractPhotoCopy } from '../../shared/wardrobe/intake-copy'
+import { collectWardrobePhotos, wardrobePhotoBatchLimit } from '../../shared/wardrobe/photo-intake'
+import { validateGarmentImage } from '../../services/background-removal'
+import { GarmentCatalogFields } from './GarmentCatalogFields'
 import { GarmentPreviewLightbox } from './upload-garment/GarmentPreviewLightbox'
 import { PhotoBox } from './upload-garment/PhotoBox'
 import { ExtractCreditsLine, useExtractCredits } from './upload-garment/useExtractCredits'
@@ -29,11 +33,13 @@ type OutfitExtractFormProps = {
   userId?: string
 }
 
-type FailedItem = { name: string; reason: 'moderated' | 'failed' | 'not_detected' }
+type FailedItem = { name: string; reason: 'moderated' | 'failed' | 'not_detected' | 'download' }
 
 /** Trạng thái giữ lại khi đóng cửa sổ hay tải lại trang, tới khi người dùng thêm vào tủ hoặc bỏ. */
 type OutfitDraft = {
   file: File | null
+  pending?: File[]
+  crop?: boolean
   count: number | null
   jobId: string | null
   /** null = chưa có kết quả; mảng (kể cả rỗng) = đã tách xong, chờ xác nhận. */
@@ -43,7 +49,6 @@ type OutfitDraft = {
 
 type ResultCard = DraftExtractedItem & { previewUrl: string }
 
-const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const EMPTY_DRAFT: OutfitDraft = { file: null, count: null, jobId: null, items: null, failed: [] }
 
 const fetchStudioImage = async (url: string): Promise<Blob> => {
@@ -63,6 +68,10 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
   const draftKey = userId && typeof indexedDB !== 'undefined' ? outfitExtractDraftKey(userId) : null
   const [draftLoaded, setDraftLoaded] = useState(!draftKey)
   const [file, setFile] = useState<File | null>(null)
+  const [pending, setPending] = useState<File[]>([])
+  const [storageFailed, setStorageFailed] = useState(false)
+  const photoCopy = intakeCopy[appLanguage()]
+  const extractCopy = extractPhotoCopy[appLanguage()]
   const [jobId, setJobId] = useState<string | null>(null)
   const [cards, setCards] = useState<ResultCard[] | null>(null)
   const [failed, setFailed] = useState<FailedItem[]>([])
@@ -77,23 +86,26 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
   }, [zoomId])
   const [error, setError] = useState<string | null>(null)
   const previewUrl = useObjectUrl(file)
-  const maxItems = Math.max(0, Math.min(planLimit, remainingSlots))
+  const { credits, noCredits, refresh: refreshCredits } = useExtractCredits()
+  const maxItems = Math.max(0, Math.min(planLimit, remainingSlots, credits && !credits.unlimited ? credits.remaining ?? 0 : planLimit))
   const notInPlan = planLimit <= 0
   // Số món muốn tách; null = mặc định lấy hết hạn mức. AI chỉ nhận diện và tạo chừng ấy món nổi bật nhất.
   const [chosenCount, setChosenCount] = useState<number | null>(null)
   // Chữ đang gõ trong ô số (cho phép xoá trống tạm thời); rời ô thì về số hợp lệ.
   const [countDraft, setCountDraft] = useState<string | null>(null)
   const count = Math.max(1, Math.min(chosenCount ?? maxItems, maxItems))
+  const [crop, setCrop] = useState(false)
+  const [interrupted, setInterrupted] = useState(false)
   const isExtracting = isStarting || Boolean(jobId)
   const result = cards !== null
   const selected = cards?.filter((card) => card.selected) ?? []
-
-  const { credits, noCredits, refresh: refreshCredits } = useExtractCredits()
 
   // Ghi bản nháp: ảnh/lượt/kết quả ghi ngay, sửa tên thì gộp lại ghi sau 300ms.
   const latest = useRef<OutfitDraft>(EMPTY_DRAFT)
   latest.current = {
     file,
+    pending,
+    crop,
     count: chosenCount,
     jobId,
     items: cards?.map(({ previewUrl: _previewUrl, ...item }) => item) ?? null,
@@ -104,7 +116,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
     if (!draftKey) return writeChain.current
     const draft = latest.current
     const empty = !draft.file && !draft.jobId && draft.items === null
-    writeChain.current = writeChain.current.then(() => writeDraft(draftKey, empty ? null : draft)).catch(() => undefined)
+    writeChain.current = writeChain.current.then(() => writeDraft(draftKey, empty ? null : draft)).catch(() => setStorageFailed(true))
     return writeChain.current
   }, [draftKey])
   const persistTimer = useRef<number | null>(null)
@@ -124,15 +136,16 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
   // Chờ lượt tách ở máy chủ; đóng cửa sổ thì chỉ dừng chờ (mã lượt vẫn trong bản nháp).
   const waitAbort = useRef<AbortController | null>(null)
   const waitingFor = useRef<string | null>(null)
+  const previews = useRef(new Set<string>())
   const replaceCards = useCallback((next: ResultCard[] | null) => {
-    setCards((current) => {
-      const kept = new Set(next?.map((card) => card.previewUrl))
-      current?.forEach((card) => { if (!kept.has(card.previewUrl)) URL.revokeObjectURL(card.previewUrl) })
-      return next
-    })
+    const kept = new Set(next?.map(card => card.previewUrl))
+    for (const url of previews.current) if (!kept.has(url)) URL.revokeObjectURL(url)
+    previews.current = kept
+    setCards(next)
   }, [])
 
   const awaitJob = useCallback(async (id: string) => {
+    setInterrupted(false)
     waitingFor.current = id
     const controller = new AbortController()
     waitAbort.current = controller
@@ -141,6 +154,10 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
       response = await garmentApi.waitAiExtract(id, { signal: controller.signal, expectedUserId: userId })
     } catch (waitError) {
       if (controller.signal.aborted) return
+      if (waitError instanceof ExtractReadInterrupted) {
+        setInterrupted(true)
+        return
+      }
       setJobId(null)
       setError(waitError instanceof Error ? waitError.message : t('Không thể tách đồ từ ảnh này.'))
       return
@@ -155,10 +172,11 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
         const { item, blob } = outcome.value
         next.push({
           id: item.id, category: item.category, name: item.name, description: item.description,
+          itemType: item.attributes?.itemType ?? null, tags: item.attributes?.tags ?? [],
           attributes: item.attributes, names: item.names, blob, selected: true, previewUrl: URL.createObjectURL(blob),
         })
       } else {
-        lost.push({ name: response.items[index]!.name, reason: 'failed' })
+        lost.push({ name: response.items[index]!.name, reason: 'download' })
       }
     })
     replaceCards(next)
@@ -173,11 +191,13 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
     void readDraft<OutfitDraft>(draftKey).then((draft) => {
       if (!active || !draft) return
       setFile(draft.file)
+      setPending(draft.pending ?? [])
+      setCrop(Boolean(draft.crop))
       setChosenCount(draft.count)
       setFailed(draft.failed ?? [])
       if (draft.items) replaceCards(draft.items.map((item) => ({ ...item, previewUrl: URL.createObjectURL(item.blob) })))
       setJobId(draft.jobId)
-    }).catch(() => undefined).finally(() => { if (active) setDraftLoaded(true) })
+    }).catch(() => { if (active) setStorageFailed(true) }).finally(() => { if (active) setDraftLoaded(true) })
     return () => { active = false }
   }, [draftKey, replaceCards])
 
@@ -189,26 +209,23 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
 
   // Đổi ảnh, lượt hay danh sách món thì ghi ngay; sửa tên/loại/chọn món ghi trễ qua persistSoon.
   const cardIds = cards?.map((card) => card.id).join('|') ?? null
-  useEffect(() => { if (draftLoaded) void persist() }, [draftLoaded, persist, file, jobId, cardIds, failed])
+  useEffect(() => { if (draftLoaded) void persist() }, [draftLoaded, persist, file, pending, crop, jobId, cardIds, failed, chosenCount])
 
   useEffect(() => () => {
     waitAbort.current?.abort()
+    waitingFor.current = null
+    for (const url of previews.current) URL.revokeObjectURL(url)
+    previews.current.clear()
     void flush()
   }, [flush])
 
-  const acceptFile = (next: File) => {
-    if (!ACCEPTED_TYPES.includes(next.type)) {
-      setError(t('Chỉ nhận ảnh JPG, PNG hoặc WebP.'))
-      return
-    }
-    if (next.size > 10 * 1024 * 1024) {
-      setError(t('Ảnh phải nhỏ hơn hoặc bằng 10MB.'))
-      return
-    }
-    setError(null)
-    replaceCards(null)
-    setFailed([])
-    setFile(next)
+  const acceptFiles = (files: File[]) => {
+    const occupied = pending.length + (file ? 1 : 0)
+    const { accepted, rejected, overflow } = collectWardrobePhotos(files, occupied, photo => !validateGarmentImage(photo))
+    setError([rejected ? photoCopy.rejected(rejected) : '', overflow ? photoCopy.limit(wardrobePhotoBatchLimit) : ''].filter(Boolean).join(' ') || null)
+    if (!accepted.length) return
+    if (!file) setFile(accepted.shift()!)
+    if (accepted.length) setPending(current => [...current, ...accepted])
   }
 
   // Ảnh mang từ cột "Thêm món": không đè lên lượt đang tách hay kết quả chưa lưu.
@@ -218,7 +235,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
     initialHandled.current = true
     if (!initialPhoto) return
     if (jobId || cards) setError(t('Lượt tách trước chưa xong. Thêm vào tủ hoặc bỏ kết quả rồi chọn lại ảnh mới.'))
-    else acceptFile(initialPhoto)
+    else acceptFiles([initialPhoto])
   // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nhận ảnh một lần, ngay sau khi đọc xong bản nháp
   }, [draftLoaded])
 
@@ -234,29 +251,35 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
     void discardDraft().then(() => onPickCategory(category, file))
   }
 
-  // Ctrl+V ở bất kỳ đâu khi khung đang mở (trừ khi đang có hộp thoại khác): chỉ lấy 1 ảnh.
+  // Chỉ nhận ảnh dán khi đã đọc xong bản nháp và người dùng đang chọn ảnh.
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {
-      if (isExtracting || result || document.querySelector('[aria-modal="true"]')) return
-      const image = Array.from(event.clipboardData?.files ?? []).find((item) => item.type.startsWith('image/'))
-        ?? Array.from(event.clipboardData?.items ?? []).find((item) => item.kind === 'file' && item.type.startsWith('image/'))?.getAsFile()
-      if (!image) return
+      if (!draftLoaded || !maxItems || isExtracting || result || document.querySelector('[aria-modal="true"]')) return
+      const images = Array.from(event.clipboardData?.files ?? []).filter(item => item.type.startsWith('image/'))
+      if (!images.length) {
+        for (const item of Array.from(event.clipboardData?.items ?? [])) {
+          const photo = item.kind === 'file' && item.type.startsWith('image/') ? item.getAsFile() : null
+          if (photo) images.push(photo)
+        }
+      }
+      if (!images.length) return
       event.preventDefault()
-      acceptFile(image)
+      acceptFiles(images)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
   })
 
   const extract = async () => {
-    if (!file || isExtracting) return
+    if (!file || isExtracting || maxItems === 0 || noCredits) return
     setIsStarting(true)
     setError(null)
     try {
-      const id = await garmentApi.startAiExtract(file, 'tops', { maxItems: count, expectedUserId: userId })
-      waitingFor.current = id
+      const id = await garmentApi.startAiExtract(file, 'tops', { maxItems: count, expectedUserId: userId, crop })
+      // Lưu cả hàng chờ nếu khung bị đóng trong lúc tải ảnh lên.
+      latest.current = { ...latest.current, jobId: id }
+      void persist()
       setJobId(id)
-      void awaitJob(id)
     } catch (extractError) {
       setError(extractError instanceof Error ? extractError.message : t('Không thể tách đồ từ ảnh này.'))
     } finally {
@@ -291,14 +314,24 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
       setError(firstError instanceof Error ? firstError.message : t('Không thể lưu các món đồ.'))
       return
     }
+    if (pending.length) {
+      nextPhoto()
+      return
+    }
     discardDraft().then(() => onDone(added.length)).catch(() => undefined)
   }
 
-  const startOver = () => {
+  const nextPhoto = () => {
     waitAbort.current?.abort()
     waitingFor.current = null
+    setInterrupted(false)
     setJobId(null)
-    setFile(null)
+    setFile(pending[0] ?? null)
+    setPending(pending.slice(1))
+    setChosenCount(null)
+    setCrop(false)
+    setCountDraft(null)
+    setZoomId(null)
     replaceCards(null)
     setFailed([])
     setError(null)
@@ -308,6 +341,9 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
     <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">{t('AI chưa nhận ra món đồ nào trong ảnh, lượt đã được hoàn lại. Thử ảnh rõ hơn, thấy hết bộ đồ, hoặc chọn từng loại đồ.')}</p>
   ) : failed.length > 0 && (
     <>
+      {failed.some(item => item.reason === 'download') && (
+        <p className="text-xs text-red-700">{appLanguage() === 'en' ? 'Could not download previews for ' : 'Không tải được ảnh xem trước của '}{failed.filter(item => item.reason === 'download').map(item => item.name).join(', ')}</p>
+      )}
       {failed.some((item) => item.reason === 'moderated') && (
         <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">{t('Bộ lọc nội dung đã chặn ảnh của:')}{' '}{failed.filter((item) => item.reason === 'moderated').map((item) => item.name).join(', ')}{t('. Lượt của các món này đã được hoàn lại. Thử ảnh chỉ có món đồ, không lộ người.')}</p>
       )}
@@ -323,21 +359,38 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
 
   return (
     <div className="space-y-3.5">
+      {storageFailed && <p role="alert" className="text-xs text-ink/75">{photoCopy.cacheFailed}</p>}
+      {pending.length > 0 && <p className="break-words text-xs text-ink/75" aria-live="polite">{photoCopy.pending(pending.length, pending[0]!.name)}</p>}
       {!result && (
         <>
-          <GarmentCategoryPicker narrow value="all" onChange={(value) => { if (value !== 'all') pickCategory(value) }} disabled={!draftLoaded || isExtracting} />
+          <GarmentCategoryPicker narrow value="all" onChange={(value) => { if (value !== 'all') pickCategory(value) }} disabled={!draftLoaded || isExtracting || pending.length > 0} />
           {notInPlan && (
             <p className="rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">{t('Gói Free chưa có Thêm tất cả. Chọn một loại đồ ở trên để thêm từng món, hoặc nâng lên gói Plus.')}</p>
           )}
           <PhotoBox
-            wide
+            wide multiple
             label={file ? t('Ảnh đã chọn') : t('Chọn ảnh')}
-            hint={t('Ảnh có nhiều món: bộ đang mặc, đồ trải phẳng hay cả tủ đồ')}
+            hint={extractCopy.chooseUpTo(wardrobePhotoBatchLimit)}
             url={previewUrl}
             busy={isExtracting}
             disabled={!draftLoaded || isExtracting || maxItems === 0}
-            onFiles={(files) => acceptFile(files[0]!)}
+            onFiles={acceptFiles}
           />
+          {file && !isExtracting && (
+            <div className="space-y-1 text-xs text-ink/75">
+              <p>{photoCopy.webHint}</p>
+              <button type="button" className="min-h-11 font-semibold underline" onClick={nextPhoto}>{photoCopy.skip}</button>
+            </div>
+          )}
+          {file && maxItems > 0 && !isExtracting && (
+            <div className="text-sm">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={crop} onChange={event => setCrop(event.target.checked)} />
+                {extractCopy.crop}
+              </label>
+              {crop && <p className="text-xs text-ink/75">{extractCopy.cropHint}</p>}
+            </div>
+          )}
           {file && maxItems > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/[0.06] bg-[#faf9f6] px-4 py-3">
               <p className="min-w-0 text-sm font-bold text-ink">{t('Số món muốn tách')}</p>
@@ -382,7 +435,13 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
               </div>
             </div>
           )}
-          {isExtracting
+          {interrupted && jobId
+            ? <div className="space-y-2 text-sm">
+                <p role="alert">{photoCopy.interrupted}</p>
+                <button type="button" className={primaryClass} onClick={() => void awaitJob(jobId)}>{photoCopy.resume}</button>
+                <button type="button" className="min-h-11 underline" onClick={nextPhoto}>{photoCopy.skip}</button>
+              </div>
+            : isExtracting
             ? <p role="status" className="text-xs leading-5 text-ink/75">{t('Đang tách đồ, có thể mất 1–2 phút. Đóng khung thì lượt này vẫn chạy tiếp.')}</p>
             : !notInPlan && <ExtractCreditsLine credits={credits} />}
         </>
@@ -421,7 +480,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
                       />
                       <select
                         value={card.category}
-                        onChange={(event) => updateCard(card.id, { category: event.target.value as GarmentCategory })}
+                        onChange={(event) => updateCard(card.id, { category: event.target.value as GarmentCategory, itemType: null })}
                         aria-label={t('Phân loại tủ đồ')}
                         className="mt-1 w-full rounded-lg border border-black/10 bg-white px-1.5 py-1 text-xs text-ink/70 outline-none focus:border-sage-500"
                       >
@@ -429,6 +488,11 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
                           <option key={value} value={value}>{garmentCategoryLabels[value]}</option>
                         ))}
                       </select>
+                      <details className="mt-2 text-xs">
+                        <summary className="cursor-pointer py-2 font-semibold text-ink">{appLanguage() === 'en' ? 'Type and tags' : 'Kiểu đồ và nhãn'}</summary>
+                        <GarmentCatalogFields category={card.category} itemType={card.itemType ?? null} tags={card.tags ?? []} language={appLanguage()}
+                          onType={itemType => updateCard(card.id, { itemType })} onTags={tags => updateCard(card.id, { tags })} />
+                      </details>
                     </li>
                   ))}
                 </ul>
@@ -440,7 +504,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
       {error && <p className="rounded-2xl border border-red-200 bg-red-50 px-3 py-2 text-xs leading-5 text-red-700" role="alert">{error}</p>}
 
       <div className="add-garment-submit">
-      {!result ? (
+      {interrupted ? null : !result ? (
         <button type="button" onClick={() => void extract()} disabled={!draftLoaded || !file || isExtracting || maxItems === 0 || noCredits} className={primaryClass}>
           {isExtracting && <Loader2 size={15} className="animate-spin" aria-hidden="true" />}
           {isExtracting ? t('Đang tách…') : t('Thêm')}
@@ -453,7 +517,7 @@ export function OutfitExtractForm({ onSaved, onDone, initialPhoto = null, onPick
               {t('Thêm {0} món vào tủ', selected.length)}
             </button>
           )}
-          <button type="button" onClick={startOver} disabled={isSaving} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-ink/75 underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 disabled:opacity-40">{t('Bỏ kết quả')}</button>
+          <button type="button" onClick={nextPhoto} disabled={isSaving} className="min-h-9 rounded-lg px-2 text-xs font-semibold text-ink/75 underline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 disabled:opacity-40">{t('Bỏ kết quả')}{pending.length > 0 && ' · ' + photoCopy.review}</button>
         </div>
       )}
       </div>

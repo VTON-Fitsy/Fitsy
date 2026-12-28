@@ -47,7 +47,7 @@ import { SqliteCreditRepository } from './credits/sqlite-credit-repository.js'
 import { PlanService } from './plans/plan-service.js'
 import { PostgresPlanRepository } from './plans/postgres-plan-repository.js'
 import { SqlitePlanRepository } from './plans/sqlite-plan-repository.js'
-import { BillingService } from './billing/billing-service.js'
+import { BillingService, readBankTransferDetails } from './billing/billing-service.js'
 import { PostgresBillingRepository } from './billing/postgres-billing-repository.js'
 import { SqliteBillingRepository } from './billing/sqlite-billing-repository.js'
 import { LivePreviewService } from './live-preview/service.js'
@@ -247,6 +247,8 @@ const sweepStaleGenerations = async () => {
     message: 'Lượt tạo ảnh bị gián đoạn và đã được hoàn lượt. Bạn thử lại nhé.',
   })
   for (const { userId, key } of failed) {
+    // Lượt tách đồ được đối soát riêng trong sweepStaleExtractions.
+    if (key.startsWith('photo:')) continue
     await creditService.refundByKey(userId, 1, generationCreditKey(userId, key))
       .catch((error: unknown) => console.error('[generation.sweep] Không hoàn được credit:', error instanceof Error ? error.message : error))
   }
@@ -293,6 +295,7 @@ const billingService = new BillingService(
   paymentGateways,
   appBaseUrl,
   paymentLedger,
+  readBankTransferDetails(process.env),
 )
 const livePreviewService = new LivePreviewService(
   persistenceBackend === 'postgres'

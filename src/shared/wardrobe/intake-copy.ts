@@ -2,6 +2,8 @@ import type { WardrobeLanguage } from './ui-language'
 
 const vi = {
   group: 'Thêm nhiều ảnh', files: 'Tệp ảnh chờ', choose: 'Chọn nhiều ảnh', paste: 'Dán ảnh',
+  interrupted: 'Chưa đọc được kết quả. Kiểm tra lại mà không cần gửi ảnh hay dùng thêm lượt.',
+  resume: 'Kiểm tra lại kết quả', original: 'Dùng ảnh gốc, không tốn lượt',
   webHint: 'Kéo thả hoặc dán ảnh vào đây. Xem lại từng ảnh trước khi lưu.',
   deviceHint: 'Ảnh chờ có thể mở lại trên thiết bị này trong 24 giờ.',
   sessionHint: 'Ảnh chờ được giữ trong phiên này.',
@@ -24,6 +26,8 @@ export const intakeCopy = {
   vi,
   en: {
     group: 'Add multiple photos', files: 'Pending photo files', choose: 'Choose multiple photos', paste: 'Paste a photo',
+    interrupted: 'The result is temporarily unavailable. Check again without uploading or spending another credit.',
+    resume: 'Check results again', original: 'Use original photo without spending credits',
     webHint: 'Drop or paste photos here. Review each photo before saving.',
     deviceHint: 'You can reopen pending photos on this device for 24 hours.',
     sessionHint: 'Pending photos stay available during this session.',
@@ -42,7 +46,7 @@ export const intakeCopy = {
 } satisfies Record<WardrobeLanguage, IntakeCopy>
 
 const viExtract = {
-  heading: 'Thêm nhiều món từ 1 ảnh',
+  heading: 'Tách nhiều món trên mỗi ảnh',
   camera: 'Chụp ảnh', cameraPermission: 'Cho phép Fitsy dùng máy ảnh để chụp ảnh.',
   choosePhoto: 'Chọn ảnh',
   chooseUpTo: (max: number) => `Chọn tối đa ${max} ảnh`,
@@ -60,6 +64,8 @@ const viExtract = {
   notInPlan: 'Gói Free chưa có thêm nhiều món từ 1 ảnh. Dùng “Thêm một món mỗi ảnh” hoặc nâng lên gói Plus.',
   checking: 'Đang kiểm tra lượt còn lại…', unlimited: 'Gói của bạn không giới hạn lượt.',
   credits: (count: number) => `Bạn còn ${count} lượt.`, noCredits: 'Bạn đã hết lượt tạo ảnh.',
+  crop: 'Cắt từng món từ ảnh gốc',
+  cropHint: 'Giữ nguyên nền trong vùng cắt. Mỗi món tách được vẫn dùng một lượt.',
   confirmSingle: 'Thêm món này', confirmOutfit: 'Tách', cancel: 'Hủy',
   categories: { tops: 'Áo', outerwear: 'Áo khoác', bottoms: 'Quần hoặc váy', onepiece: 'Đồ một mảnh', shoes: 'Giày', accessories: 'Phụ kiện' },
 }
@@ -67,7 +73,7 @@ const viExtract = {
 export const extractPhotoCopy = {
   vi: viExtract,
   en: {
-    heading: 'Add many items from one photo',
+    heading: 'Extract multiple items per photo',
     camera: 'Take a photo', cameraPermission: 'Allow Fitsy to use your camera to take a photo.',
     choosePhoto: 'Choose a photo',
     chooseUpTo: max => `Choose up to ${max} photos`,
@@ -84,6 +90,8 @@ export const extractPhotoCopy = {
     notInPlan: 'The Free plan does not include adding many items from one photo. Use “Add one item per photo” or upgrade to Plus.',
     checking: 'Checking remaining credits…', unlimited: 'Your plan has unlimited credits.',
     credits: count => `You have ${count} ${count === 1 ? 'credit' : 'credits'} left.`, noCredits: 'You have no image credits left.',
+    crop: 'Crop items from the original photo',
+    cropHint: 'The background inside each crop is kept. Each extracted item still uses one credit.',
     confirmSingle: 'Add this item', confirmOutfit: 'Extract', cancel: 'Cancel',
     categories: { tops: 'Tops', outerwear: 'Outerwear', bottoms: 'Trousers or skirts', onepiece: 'One-piece clothing', shoes: 'Shoes', accessories: 'Accessories' },
   },

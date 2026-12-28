@@ -17,10 +17,11 @@ type Row = {
   reviewed_at: Date | string | null
   created_at: Date | string
   updated_at: Date | string
+  shopping_details: ShopProduct['details']
   click_count?: number | string
 }
 
-const columns = 'id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,review_note,reviewed_by,reviewed_at,created_at,updated_at'
+const columns = 'id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,review_note,reviewed_by,reviewed_at,created_at,updated_at,shopping_details'
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const uuids = (ids: string[]) => [...new Set(ids.filter(id => UUID.test(id)))]
 const toIso = (value: Date | string) => (value instanceof Date ? value : new Date(value)).toISOString()
@@ -39,6 +40,7 @@ const fromRow = (row: Row): ShopProduct => ({
   reviewedAt: row.reviewed_at === null ? null : toIso(row.reviewed_at),
   createdAt: toIso(row.created_at),
   updatedAt: toIso(row.updated_at),
+  ...(row.shopping_details ? { details: row.shopping_details } : {}),
 })
 
 export class PostgresShopProductRepository implements ShopProductRepository {
@@ -69,9 +71,9 @@ export class PostgresShopProductRepository implements ShopProductRepository {
 
   async create(product: NewShopProduct): Promise<ShopProduct | null> {
     const result = await this.pool.query<Row>(
-      `INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (owner_id, affiliate_url) DO NOTHING RETURNING ${columns}`,
-      [product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, product.status ?? 'active'],
+      `INSERT INTO shop_products(id,owner_id,platform,title,price_vnd,image_url,affiliate_url,sub_id,status,shopping_details)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb) ON CONFLICT (owner_id, affiliate_url) DO NOTHING RETURNING ${columns}`,
+      [product.id, product.ownerId, product.platform, product.title, product.priceVnd, product.imageUrl, product.affiliateUrl, product.subId, product.status ?? 'active', product.details ?? null],
     )
     return result.rows[0] ? fromRow(result.rows[0]) : null
   }
@@ -85,15 +87,17 @@ export class PostgresShopProductRepository implements ShopProductRepository {
   }
 
   async update(id: string, edit: ShopProductEdit, options: { requireReviewOnImageChange?: boolean } = {}): Promise<ShopProduct | null> {
-    // Biểu thức trong SET đọc giá trị cũ của dòng, nên "ảnh có đổi không" được so ngay lúc ghi.
+    // So sánh ngay trong câu UPDATE để giữ đúng trạng thái khi có hai lần sửa đồng thời.
+    const reset = '$5::boolean AND (image_url IS DISTINCT FROM $4 OR ($6::boolean AND shopping_details IS DISTINCT FROM $7::jsonb))'
     const result = await this.pool.query<Row>(
       `UPDATE shop_products SET title=$2, price_vnd=$3, image_url=$4, updated_at=now(),
-         status=CASE WHEN $5::boolean AND image_url IS DISTINCT FROM $4 THEN 'pending' ELSE status END,
-         review_note=CASE WHEN $5::boolean AND image_url IS DISTINCT FROM $4 THEN NULL ELSE review_note END,
-         reviewed_by=CASE WHEN $5::boolean AND image_url IS DISTINCT FROM $4 THEN NULL ELSE reviewed_by END,
-         reviewed_at=CASE WHEN $5::boolean AND image_url IS DISTINCT FROM $4 THEN NULL ELSE reviewed_at END
+         shopping_details=CASE WHEN $6::boolean THEN $7::jsonb ELSE shopping_details END,
+         status=CASE WHEN ${reset} THEN 'pending' ELSE status END,
+         review_note=CASE WHEN ${reset} THEN NULL ELSE review_note END,
+         reviewed_by=CASE WHEN ${reset} THEN NULL ELSE reviewed_by END,
+         reviewed_at=CASE WHEN ${reset} THEN NULL ELSE reviewed_at END
        WHERE id=$1 RETURNING ${columns}`,
-      [id, edit.title, edit.priceVnd, edit.imageUrl, options.requireReviewOnImageChange === true],
+      [id, edit.title, edit.priceVnd, edit.imageUrl, options.requireReviewOnImageChange === true, edit.details !== undefined, edit.details ?? null],
     )
     return result.rows[0] ? fromRow(result.rows[0]) : null
   }
@@ -114,8 +118,9 @@ export class PostgresShopProductRepository implements ShopProductRepository {
     const result = await this.pool.query<Row>(
       `UPDATE shop_products SET status=$2, review_note=$3, reviewed_by=$4, reviewed_at=now(), updated_at=now()
        WHERE id=$1 AND status='pending' AND (NOT $5::boolean OR (title=$6::text AND image_url IS NOT DISTINCT FROM $7::text))
+         AND shopping_details IS NOT DISTINCT FROM $8::jsonb
        RETURNING ${columns}`,
-      [id, decision, note, UUID.test(reviewerId) ? reviewerId : null, Boolean(expected), expected?.title ?? null, expected?.imageUrl ?? null],
+      [id, decision, note, UUID.test(reviewerId) ? reviewerId : null, Boolean(expected), expected?.title ?? null, expected?.imageUrl ?? null, expected?.details ?? null],
     )
     return result.rows[0] ? fromRow(result.rows[0]) : null
   }

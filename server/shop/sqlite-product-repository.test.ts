@@ -32,6 +32,15 @@ describe('SqliteShopProductRepository', () => {
       // Không có bảng users: chỉ trả sản phẩm của chính KOC.
       expect(repository.listTaggable('koc', 10).map(item => item.id)).toEqual(['old'])
       expect(repository.ownerRoles(['koc'])).toEqual({})
+      const edit = { title: 'Áo', priceVnd: null, imageUrl: null }
+      const options = { requireReviewOnImageChange: true }
+      const details = { origin: 'Huế', maker: 'Xưởng Mẫu' }
+      expect(repository.update('old', { ...edit, details }, options)).toMatchObject({ status: 'pending', details })
+      expect(repository.review('old', 'active', 'admin', null, edit)).toBeNull()
+      expect(repository.review('old', 'active', 'admin', null, { ...edit, details })).toMatchObject({ status: 'active' })
+      expect(repository.update('old', edit, options)).toMatchObject({ status: 'active', details })
+      expect(repository.update('old', { ...edit, details: null }, options)).toMatchObject({ status: 'pending' })
+      expect(repository.findById('old')).not.toHaveProperty('details')
     } finally {
       repository.close()
     }

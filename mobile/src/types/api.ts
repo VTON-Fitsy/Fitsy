@@ -1,9 +1,12 @@
+import type { GarmentTypeId, GarmentTagId } from '../../../src/shared/wardrobe/garment-catalog';
 import { t } from '@/i18n';
 // onepiece: đồ một mảnh che cả thân trên lẫn thân dưới (váy liền, jumpsuit, kimono, áo dài…).
 export type GarmentCategory = 'tops' | 'outerwear' | 'bottoms' | 'onepiece' | 'shoes' | 'accessories';
 
 /** Thuộc tính AI đọc từ ảnh lúc tách đồ (khớp server/garments/garment-attributes.ts). */
 export type GarmentAttributes = {
+  itemType?: GarmentTypeId;
+  tags?: GarmentTagId[];
   styles: ('casual' | 'street' | 'sport' | 'office' | 'formal' | 'party' | 'traditional' | 'cosplay' | 'loungewear')[];
   formality: 1 | 2 | 3 | 4 | 5;
   warmth: 1 | 2 | 3 | 4 | 5;

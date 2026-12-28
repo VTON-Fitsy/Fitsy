@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import sharp from 'sharp'
+import { suggestLabels } from './catalog/suggest-labels.js'
 import { GARMENT_CATEGORIES, parseGarmentNames, type GarmentCategory, type GarmentNames } from './garment.js'
 import { ALL_ATTRIBUTE_FIELDS, SUBTYPES_BY_CATEGORY, sanitizeGarmentAttributes, type AttributeField, type GarmentAttributes } from './garment-attributes.js'
 import type { ImageStorage } from '../storage/image-storage.js'
@@ -73,6 +74,8 @@ export type GarmentExtractorOptions = {
 export type ExtractTargetsOptions = {
   /** Chỉ tách 1 món đúng loại `defaultCategory` (luồng "Thêm món đồ"), không tách cả bộ. */
   single?: boolean
+  /** Chỉ cắt ảnh khi người dùng chọn rõ ràng, không dùng làm phương án thay thế khi tạo ảnh lỗi. */
+  output?: 'studio' | 'crop'
   extractOutfit?: boolean
   extractAccessories?: boolean
   maxItems?: number
@@ -275,68 +278,40 @@ export const normalizeGarmentCategory = (raw: string | undefined): GarmentCatego
 export async function cropGarmentBox(
   imageBuffer: Buffer,
   box: [number, number, number, number],
+  forStudio = true,
 ): Promise<Buffer> {
   const image = sharp(imageBuffer)
-  const meta = await image.metadata()
-  const width = meta.width ?? 1000
-  const height = meta.height ?? 1000
+  const { width, height } = await image.metadata()
+  if (!width || !height || !box.every(Number.isFinite)) throw new Error('Invalid crop bounds')
 
-  const rawTop = Math.floor((box[0] / 1000) * height)
-  const rawLeft = Math.floor((box[1] / 1000) * width)
-  const rawBottom = Math.ceil((box[2] / 1000) * height)
-  const rawRight = Math.ceil((box[3] / 1000) * width)
-
-  const rawW = Math.max(30, rawRight - rawLeft)
-  const rawH = Math.max(30, rawBottom - rawTop)
-
-  // Thêm 15% padding để không bị chém lẹm vào viền món đồ
-  const padX = Math.round(rawW * 0.15)
-  const padY = Math.round(rawH * 0.15)
-
-  let left = Math.max(0, rawLeft - padX)
-  let top = Math.max(0, rawTop - padY)
-  let right = Math.min(width, rawRight + padX)
-  let bottom = Math.min(height, rawBottom + padY)
-
-  let cropW = Math.max(30, right - left)
-  let cropH = Math.max(30, bottom - top)
-
-  // Tối thiểu 256px để model vẽ ảnh không từ chối vì ảnh tham chiếu quá nhỏ
-  const MIN_DIM = 256
-  if (cropW < MIN_DIM && width >= MIN_DIM) {
-    const diff = MIN_DIM - cropW
-    left = Math.max(0, left - Math.floor(diff / 2))
-    right = Math.min(width, left + MIN_DIM)
-    if (right - left < MIN_DIM) left = Math.max(0, right - MIN_DIM)
-    cropW = right - left
+  const bounds = (min: number, max: number, size: number) => {
+    const start = Math.max(0, Math.floor(min * size / 1000))
+    const end = Math.min(size, Math.ceil(max * size / 1000))
+    if (end <= start) throw new Error('Empty crop')
+    const margin = forStudio ? Math.round((end - start) * 0.15) : 0
+    const offset = Math.max(0, start - margin)
+    const length = Math.min(size, end + margin) - offset
+    // Đệm trắng thay vì mở rộng vùng chọn sang món bên cạnh để đủ 256 px cho model.
+    const extra = forStudio ? Math.max(0, 256 - length) : 0
+    return { offset, length, before: Math.floor(extra / 2), after: Math.ceil(extra / 2) }
   }
-  if (cropH < MIN_DIM && height >= MIN_DIM) {
-    const diff = MIN_DIM - cropH
-    top = Math.max(0, top - Math.floor(diff / 2))
-    bottom = Math.min(height, top + MIN_DIM)
-    if (bottom - top < MIN_DIM) top = Math.max(0, bottom - MIN_DIM)
-    cropH = bottom - top
+  const x = bounds(box[1], box[3], width)
+  const y = bounds(box[0], box[2], height)
+  const crop = image.extract({ left: x.offset, top: y.offset, width: x.length, height: y.length })
+  if (x.after || y.after) {
+    crop.extend({ left: x.before, right: x.after, top: y.before, bottom: y.after, background: '#fff' })
   }
-
-  return image
-    .extract({ left, top, width: cropW, height: cropH })
-    .png()
-    .toBuffer()
+  return crop.png().toBuffer()
 }
 
 function parseBox2d(val: unknown): [number, number, number, number] | undefined {
   if (!Array.isArray(val) || val.length !== 4) return undefined
-  const y1 = Number(val[0])
-  const x1 = Number(val[1])
-  const y2 = Number(val[2])
-  const x2 = Number(val[3])
-  if (isNaN(y1) || isNaN(x1) || isNaN(y2) || isNaN(x2)) return undefined
-  if (y2 <= y1 || x2 <= x1) return undefined
-  // Nếu tọa độ ở thang 0..1 (float), đổi sang 0..1000
-  if (y2 <= 1.0 && x2 <= 1.0 && (y2 > 0 || x2 > 0)) {
-    return [Math.round(y1 * 1000), Math.round(x1 * 1000), Math.round(y2 * 1000), Math.round(x2 * 1000)]
-  }
-  return [Math.round(y1), Math.round(x1), Math.round(y2), Math.round(x2)]
+  if (val.some(part => typeof part !== 'number' && (typeof part !== 'string' || !part.trim()))) return undefined
+  const box = val.map(Number)
+  if (!box.every(Number.isFinite)) return undefined
+  const scale = box.every(value => value >= 0 && value <= 1) ? 1000 : 1
+  const [top, left, bottom, right] = box.map(value => Math.min(1000, Math.max(0, Math.round(value * scale)))) as [number, number, number, number]
+  return top < bottom && left < right ? [top, left, bottom, right] : undefined
 }
 
 /**
@@ -479,6 +454,9 @@ export class GarmentExtractorService {
     extractOptions?: ExtractTargetsOptions,
   ): Promise<ExtractionReport> {
     if (this.options.isMock) {
+      if (extractOptions?.output === 'crop') {
+        return { items: [], failed: [{ category: defaultCategory, name: 'Món đồ trong ảnh', reason: 'not_detected' }] }
+      }
       return { items: await this.generateMockExtraction(imageBuffer, mimeType, defaultCategory, extractOptions?.language), failed: [] }
     }
 
@@ -532,6 +510,22 @@ export class GarmentExtractorService {
 
     const generateOne = async (item: GarmentTarget): Promise<{ generated?: ExtractedGarment; failure?: FailedExtraction }> => {
       try {
+        if (extractOptions?.output === 'crop') {
+          const box = item.box_2d
+          if (!box || item.isFallback) return { failure: { category: item.category, name: item.name, reason: 'failed' } }
+          const generated = await imageQueue.run(async () => {
+            const cropped = await cropGarmentBox(imageBuffer, box, false)
+            const webp = await sharp(cropped).webp({ quality: 92 }).toBuffer()
+            const key = await this.images.save(webp, 'image/webp')
+            return {
+              id: randomUUID(), category: item.category, name: item.name, description: item.description,
+              ...(item.names ? { names: item.names } : {}),
+              studioImageUrl: this.images.publicUrl(key), isAiGenerated: false,
+              attributes: sanitizeGarmentAttributes(null, item.category, 'inferred'),
+            }
+          })
+          return { generated }
+        }
         let generated: ExtractedGarment
         try {
           generated = await imageQueue.run(() => this.generateWithFlux(item, imageBuffer, mimeType, false, single, extractOptions?.paidPlan))
@@ -588,8 +582,12 @@ export class GarmentExtractorService {
     const results: ExtractedGarment[] = []
     const failed: FailedExtraction[] = []
     for (const outcome of outcomes) {
-      if (outcome?.generated) results.push(outcome.generated)
-      else if (outcome?.failure) failed.push(outcome.failure)
+      if (outcome?.generated) {
+        const item = outcome.generated
+        const labels = suggestLabels(item.category, item.names ? [item.names.vi, item.names.en] : [item.name])
+        item.attributes = { ...item.attributes, ...labels }
+        results.push(item)
+      } else if (outcome?.failure) failed.push(outcome.failure)
     }
 
     // Nhiều món từ cùng một ảnh outfit: gắn chung một mã bộ để bộ máy gợi ý ưu tiên mặc lại nguyên bộ.

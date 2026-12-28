@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { ProtectedImage } from '@/components/protected-image';
 import { useRef, useState, type ReactNode } from 'react';
 import {
   Animated,
@@ -105,8 +105,8 @@ export function OutfitAngles({
 
   const renderSingleImage = (imageUri: string, currentAngle: Angle) => {
     const imageEl = (
-      <Image
-        source={protectedImageSource(imageUri, session?.access_token, compact ? 320 : undefined)}
+      <ProtectedImage
+        uri={imageUri} thumbnailWidth={compact ? 320 : undefined}
         style={{
           width: '100%',
           aspectRatio: ratio,

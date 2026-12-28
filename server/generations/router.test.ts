@@ -111,6 +111,15 @@ describe('generation router', () => {
     return { repository, provider, calls, resolveRemixItems, recordRemix, fetchImage, request, generate, remaining, requests, images, base, getPlan }
   }
 
+  it('refreshes expired URLs for both history and the last fitting', async () => {
+    const app = await start()
+    const createdAt = new Date().toISOString()
+    app.repository.upsertTryOnResult(user.id, { angle: 'front', imageUrl: '/expired', imageKey: 'front.webp', createdAt })
+    app.repository.saveOutfitIfBelowLimit(user.id, { id: '12345678-1234-4123-8123-123456789abc', frontImageUrl: '/expired', frontImageKey: 'front.webp', backImageUrl: '/expired-back', backImageKey: 'back.webp', garmentIds: [], createdAt }, 10)
+    expect((await app.request('GET', '/results')).body.items).toMatchObject([{ imageUrl: '/uploads/front.webp' }])
+    expect((await app.request('GET', '/outfits')).body.items).toMatchObject([{ frontImageUrl: '/uploads/front.webp', backImageUrl: '/uploads/back.webp' }])
+  })
+
   it('làm sạch tên món KOC trước khi đưa vào prompt', () => {
     expect(sanitizeKocLabel('Áo "croptop"\n\tđỏ `x` “y”')).toBe('Áo croptop đỏ x y')
     expect(sanitizeKocLabel('a'.repeat(120))).toHaveLength(80)

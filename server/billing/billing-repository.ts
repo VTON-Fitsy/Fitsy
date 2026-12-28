@@ -1,3 +1,4 @@
+import type { AdminAuditEntry } from '../admin/types.js'
 import type { MaybePromise } from '../storage/maybe-promise.js'
 import type { CreatePaymentOrder, PaymentOrder, PaymentProvider, PaymentStatus } from './types.js'
 
@@ -7,7 +8,8 @@ export interface BillingRepository {
   getOwned(id: string, userId: string): MaybePromise<PaymentOrder | null>
   getByProviderOrder(provider: PaymentProvider, providerOrderId: string): MaybePromise<PaymentOrder | null>
   listAll(): MaybePromise<PaymentOrder[]>
-  complete(provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number): MaybePromise<PaymentOrder | null>
+  listPendingBankTransfers(userId?: string): MaybePromise<PaymentOrder[]>
+  complete(provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number, audit?: AdminAuditEntry): MaybePromise<PaymentOrder | null>
   setStatus(provider: PaymentProvider, providerOrderId: string, status: Exclude<PaymentStatus, 'paid'>): MaybePromise<void>
   close(): MaybePromise<void>
 }

@@ -1,3 +1,5 @@
+import { catalogTerms } from '../garments/catalog/garment-catalog.js'
+
 /**
  * Từ khoá tìm kiếm sinh từ thuộc tính AI đọc được của món đồ (màu, phong cách, mùa, kiểu món…),
  * gồm cả tiếng Việt lẫn mã tiếng Anh, để gõ "áo trắng", "đi làm", "mùa đông", "white" đều ra.
@@ -5,6 +7,8 @@
  */
 
 type SearchableAttributes = {
+  itemType?: string
+  tags?: readonly string[]
   styles?: readonly string[]
   formality?: number
   warmth?: number
@@ -78,7 +82,7 @@ const withCode = (code: string | undefined, dictionary: Record<string, string>) 
 
 export function garmentAttributeTerms(attributes: SearchableAttributes | null | undefined): string[] {
   if (!attributes) return []
-  const terms: string[] = []
+  const terms = catalogTerms(attributes.itemType, attributes.tags)
   const colors = attributes.colors ?? []
   if (colors.length) terms.push('màu color')
   for (const color of colors) {

@@ -1,4 +1,5 @@
 // Test doubles for the KOC module: product source, social sink, admin hooks and storage cleanup.
+import { isDeepStrictEqual } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import type { AdminAuditEntry } from '../../admin/types.js'
 import type { PublicUser } from '../../auth/auth-store.js'
@@ -49,10 +50,11 @@ export class FakeProducts implements KocProductSource {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).slice(0, limit)
   }
 
-  review(id: string, decision: 'active' | 'rejected', reviewerId: string, note: string | null, expected?: { title: string; imageUrl: string | null }): ShopProduct | null {
+  review(id: string, decision: 'active' | 'rejected', reviewerId: string, note: string | null, expected?: Pick<ShopProduct, 'title' | 'imageUrl' | 'details'>): ShopProduct | null {
     const product = this.products.get(id)
     // Giống câu UPDATE thật: chỉ ghi khi còn 'pending' và (nếu có) đúng bản người duyệt đã xem.
     if (!product || product.status !== 'pending') return null
+    if (!isDeepStrictEqual(product.details ?? null, expected?.details ?? null)) return null
     if (expected && (product.title !== expected.title || product.imageUrl !== expected.imageUrl)) return null
     Object.assign(product, { status: decision, reviewNote: note, reviewedBy: reviewerId, reviewedAt: new Date().toISOString() })
     return { ...product }

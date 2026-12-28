@@ -21,7 +21,9 @@ const rememberGarments = (items: Garment[]) => {
 
 type GarmentListResponse = { items: Garment[] }
 
-export type CreateGarmentInput = {
+type CatalogInput = { itemType?: GarmentAttributes['itemType'] | null; tags?: GarmentAttributes['tags'] }
+
+export type CreateGarmentInput = CatalogInput & {
   name: string
   category: GarmentCategory
   frontOriginal: File
@@ -36,6 +38,9 @@ export type CreateGarmentInput = {
 }
 
 export type GarmentNames = { vi: string; en: string }
+
+/** Mã lượt vẫn còn hiệu lực. Chỉ đọc lại kết quả, không gửi lại ảnh. */
+export class ExtractReadInterrupted extends Error {}
 
 const abortableDelay = (ms: number, signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
   if (signal?.aborted) { reject(signal.reason); return }
@@ -131,7 +136,7 @@ export const garmentApi = {
   async startAiExtract(
     file: File,
     defaultCategory: GarmentCategory,
-    options?: { single?: boolean; maxItems?: number; expectedUserId?: string },
+    options?: { single?: boolean; maxItems?: number; expectedUserId?: string; crop?: boolean },
   ): Promise<string> {
     const form = new FormData()
     form.set('file', await shrinkForExtract(file))
@@ -139,6 +144,7 @@ export const garmentApi = {
     form.set('language', appLanguage())
     form.set('background', 'true')
     if (options?.single) form.set('mode', 'single')
+    else if (options?.crop) form.set('output', 'crop')
     if (!options?.single && options?.maxItems !== undefined) form.set('maxItems', String(options.maxItems))
     const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
     const response = await apiFetch('/api/garments/ai-extract', { method: 'POST', body: form, headers })
@@ -149,15 +155,28 @@ export const garmentApi = {
   /** Chờ lượt tách chạy nền xong. `signal` huỷ việc chờ (đóng cửa sổ), lượt ở máy chủ vẫn chạy tiếp. */
   async waitAiExtract(jobId: string, options?: { signal?: AbortSignal; expectedUserId?: string }): Promise<AiExtractResponse> {
     const headers = options?.expectedUserId ? { 'X-Fitsy-Account': options.expectedUserId } : undefined
+    let failures = 0
     for (let attempt = 0; ; attempt += 1) {
       // Hỏi dồn lúc đầu (món đơn giản xong nhanh), sau đó thưa dần.
       if (attempt > 0) await abortableDelay(attempt < 5 ? 1_500 : 3_000, options?.signal)
-      const response = await apiFetch(`/api/garments/ai-extract/jobs/${encodeURIComponent(jobId)}`, { headers, signal: options?.signal })
-      if (!response.ok) throw new Error(await parseError(response))
-      const job = await response.json() as
+      type Job =
         | { status: 'running' }
         | { status: 'done'; result: AiExtractResponse }
         | { status: 'failed'; message: string }
+      let response: Response | undefined
+      let job: Job
+      try {
+        response = await apiFetch(`/api/garments/ai-extract/jobs/${encodeURIComponent(jobId)}`, { headers, signal: options?.signal })
+        if (!response.ok) throw new Error(await parseError(response))
+        job = await response.json() as Job
+        if (!job || !['running', 'done', 'failed'].includes(job.status)) throw new Error()
+      } catch (error) {
+        if (options?.signal?.aborted) throw options.signal.reason
+        if (response && !response.ok && ![408, 429, 500, 502, 503, 504].includes(response.status)) throw error
+        if (++failures >= 3) throw new ExtractReadInterrupted()
+        continue
+      }
+      failures = 0
       if (job.status === 'done') return job.result
       if (job.status === 'failed') throw new Error(tServer(job.message) ?? t('Yêu cầu không thành công.'))
     }
@@ -179,11 +198,14 @@ export const garmentApi = {
     form.set('category', input.category)
     form.set('frontOriginal', frontOriginal)
     form.set('frontProcessed', input.frontProcessed === input.frontOriginal ? frontOriginal : input.frontProcessed, 'front-removed.webp')
+    if (input.itemType !== undefined) form.set('itemType', input.itemType ?? '')
+    if (input.tags) form.set('tags', JSON.stringify(input.tags))
     if (input.attributes) form.set('attributes', JSON.stringify(input.attributes))
     if (input.names) form.set('names', JSON.stringify(input.names))
     if (input.backOriginal && input.backProcessed) {
-      form.set('backOriginal', await shrinkPhoto(input.backOriginal))
-      form.set('backProcessed', input.backProcessed, 'back-removed.webp')
+      const backOriginal = await shrinkPhoto(input.backOriginal)
+      form.set('backOriginal', backOriginal)
+      form.set('backProcessed', input.backProcessed === input.backOriginal ? backOriginal : input.backProcessed, 'back-removed.webp')
     }
 
     const headers = input.expectedUserId ? { 'X-Fitsy-Account': input.expectedUserId } : undefined
@@ -198,7 +220,7 @@ export const garmentApi = {
     return garment
   },
 
-  async update(id: string, input: { name?: string; category?: GarmentCategory }): Promise<Garment> {
+  async update(id: string, input: CatalogInput & { name?: string; category?: GarmentCategory }): Promise<Garment> {
     const epoch = garmentsEpoch
     const response = await apiFetch(`/api/garments/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -229,10 +251,11 @@ export const garmentApi = {
   },
 
   /** Món đã có trong tủ mà ảnh gốc trông giống ảnh sắp thêm (rỗng khi không trùng hoặc máy chủ lỗi). */
-  async checkDuplicate(file: File, signal?: AbortSignal): Promise<Array<{ id: string; name: string }>> {
+  async checkDuplicate(file: File, signal?: AbortSignal, expectedUserId?: string): Promise<Array<{ id: string; name: string }>> {
     const form = new FormData()
     form.set('file', await shrinkForExtract(file, DUPLICATE_CHECK_EDGE))
-    const response = await apiFetch('/api/garments/duplicate-check', { method: 'POST', body: form, signal })
+    const headers = expectedUserId ? { 'X-Fitsy-Account': expectedUserId } : undefined
+    const response = await apiFetch('/api/garments/duplicate-check', { method: 'POST', body: form, signal, headers })
     if (!response.ok) return []
     const { matches } = await response.json() as { matches?: Array<{ id: string; name: string }> }
     return Array.isArray(matches) ? matches : []

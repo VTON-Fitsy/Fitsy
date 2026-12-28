@@ -1,8 +1,9 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { MaybePromise } from '../storage/maybe-promise.js'
 import type { ManagedShopProduct, NewShopProduct, ShopProduct, ShopProductEdit, ShopProductStatus } from './types.js'
 
-/** Tên và ảnh người duyệt đã thấy; khác bản đang lưu thì không duyệt. */
-export type ShopProductReviewExpectation = { title: string; imageUrl: string | null }
+/** Tên, ảnh và thông tin sản phẩm người duyệt đã thấy; khác bản đang lưu thì không duyệt. */
+export type ShopProductReviewExpectation = Pick<ShopProduct, 'title' | 'imageUrl' | 'details'>
 
 export interface ShopProductRepository {
   /** Sản phẩm đang hiện, mới nhất trước. */
@@ -20,7 +21,7 @@ export interface ShopProductRepository {
   setStatus(id: string, status: 'active' | 'hidden'): MaybePromise<ShopProduct | null>
   /**
    * Sửa tên, giá, ảnh; trả null nếu sản phẩm không còn.
-   * `requireReviewOnImageChange`: nếu ảnh mới khác ảnh đang lưu (so trong cùng câu UPDATE) thì đưa sản phẩm về
+   * `requireReviewOnImageChange`: nếu ảnh hoặc chi tiết thay đổi (so trong cùng câu UPDATE) thì đưa sản phẩm về
    * 'pending' và xoá reviewNote/reviewedBy/reviewedAt. Router bật cho KOC; admin sửa thì giữ trạng thái.
    */
   update(id: string, edit: ShopProductEdit, options?: { requireReviewOnImageChange?: boolean }): MaybePromise<ShopProduct | null>
@@ -28,7 +29,7 @@ export interface ShopProductRepository {
   recordClick(productId: string, userId: string | null): MaybePromise<void>
   /**
    * Kết quả duyệt: đặt status, reviewNote, reviewedBy, reviewedAt=now. Chỉ áp dụng khi sản phẩm còn 'pending'
-   * và (nếu có `expected`) tên + ảnh vẫn đúng như người duyệt đã xem. Trả null nếu không còn, đã được xử lý
+   * và (nếu có `expected`) tên, ảnh và chi tiết vẫn đúng như người duyệt đã xem. Trả null nếu không còn, đã được xử lý
    * hoặc vừa bị sửa.
    */
   review(id: string, decision: 'active' | 'rejected', reviewerId: string, note: string | null, expected?: ShopProductReviewExpectation): MaybePromise<ShopProduct | null>
@@ -101,9 +102,10 @@ export class MemoryShopProductRepository implements ShopProductRepository {
   update(id: string, edit: ShopProductEdit, options: { requireReviewOnImageChange?: boolean } = {}): ShopProduct | null {
     const item = this.products.get(id)
     if (!item) return null
-    const imageChanged = edit.imageUrl !== item.imageUrl
+    const needsReview = edit.imageUrl !== item.imageUrl
+      || (edit.details !== undefined && !isDeepStrictEqual(item.details ?? null, edit.details))
     Object.assign(item, edit, { updatedAt: new Date().toISOString() })
-    if (options.requireReviewOnImageChange && imageChanged) Object.assign(item, { status: 'pending', reviewNote: null, reviewedBy: null, reviewedAt: null })
+    if (options.requireReviewOnImageChange && needsReview) Object.assign(item, { status: 'pending', reviewNote: null, reviewedBy: null, reviewedAt: null })
     return { ...item }
   }
 
@@ -119,6 +121,7 @@ export class MemoryShopProductRepository implements ShopProductRepository {
   review(id: string, decision: 'active' | 'rejected', reviewerId: string, note: string | null, expected?: ShopProductReviewExpectation): ShopProduct | null {
     const item = this.products.get(id)
     if (!item || item.status !== 'pending') return null
+    if (!isDeepStrictEqual(item.details ?? null, expected?.details ?? null)) return null
     if (expected && (item.title !== expected.title || item.imageUrl !== expected.imageUrl)) return null
     const now = new Date().toISOString()
     Object.assign(item, { status: decision, reviewNote: note, reviewedBy: reviewerId, reviewedAt: now, updatedAt: now })

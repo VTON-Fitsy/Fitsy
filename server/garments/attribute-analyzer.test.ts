@@ -58,9 +58,13 @@ describe('GarmentAttributeAnalyzer', () => {
     const { repository, analyzer, calls } = setup()
     repository.create(record('a', 'red', { createdAt: '2026-01-02T00:00:00.000Z' }))
     await analyzer.analyzePending('user-1')
+    const original = repository.findById('user-1', 'a')!.attributes!
+    repository.update('user-1', 'a', { attributes: { ...original, itemType: 'polo', tags: ['work'] } })
     repository.create(record('copy', 'red2', { userId: 'user-2' }))
     await analyzer.analyzePending('user-2')
     expect(calls).toHaveLength(1)
+    expect(repository.findById('user-2', 'copy')?.attributes?.tags).toBeUndefined()
+    expect(repository.findById('user-2', 'copy')?.attributes?.itemType).toBeUndefined()
     expect(repository.findById('user-2', 'copy')?.attributes).toMatchObject({ styles: ['sport'], source: 'vision', setId: null })
     repository.close()
   })

@@ -3,7 +3,8 @@ import { useState } from 'react'
 import type { KocProductReview, KocQueueProduct } from '../../../server/koc/types'
 import { formatVnd } from '../../services/shop-api'
 import { formatDateTime, QueueState, ReasonForm, ReviewImage } from './review-ui'
-import { t } from '../../i18n'
+import { appLanguage, t } from '../../i18n'
+import { ProductFacts } from '../shop/ProductFacts'
 import { safeExternalHref } from '../../lib/safe-url'
 
 /** Hàng chờ sản phẩm KOC đề xuất. Chỉ sản phẩm được duyệt mới hiện trong cửa hàng và gắn được vào bài. */
@@ -40,8 +41,8 @@ function ProductCard({ product, onReview }: { product: KocQueueProduct; onReview
     setBusy(true)
     setError('')
     try {
-      // Gửi kèm tên/ảnh đang thấy: nếu KOC vừa sửa sản phẩm, máy chủ không xử lý bản mình chưa xem.
-      await onReview(product, { ...value, expected: { title: product.title, imageUrl: product.imageUrl } })
+      // Gửi kèm tên, ảnh và chi tiết đang thấy: nếu KOC vừa sửa sản phẩm, máy chủ không xử lý bản mình chưa xem.
+      await onReview(product, { ...value, expected: { title: product.title, imageUrl: product.imageUrl, ...(product.details ? { details: product.details } : {}) } })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t('Không thể duyệt sản phẩm.'))
       setBusy(false)
@@ -54,6 +55,7 @@ function ProductCard({ product, onReview }: { product: KocQueueProduct; onReview
         <ReviewImage src={product.imageUrl} alt={product.title} className="size-24 shrink-0 rounded-2xl" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-ink">{product.title}</p>
+          {product.details && <ProductFacts details={product.details} language={appLanguage()} />}
           {price && <p className="mt-1 text-sm font-bold text-[#ee4d2d]">{price}</p>}
           <p className="mt-2 text-xs text-ink/65">{t('Đề xuất bởi')}{' '}{product.ownerName || 'KOC'}{product.ownerEmail ? ` · ${product.ownerEmail}` : ''}</p>
           <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-ink/65">

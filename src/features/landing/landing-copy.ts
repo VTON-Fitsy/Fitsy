@@ -18,7 +18,7 @@ export type LandingCopy = {
   tryOn: { title: string[]; scene: string; steps: { title: string; detail: string }[]; choose: string; looks: string[] }
   friends: { title: string[]; points: string[]; hint: string; picked: string; outfits: { name: string; photo: string }[] }
   closing: { print: string; scene: string; title: string }
-  footer: { language: string; theme: string; lightMode: string; darkMode: string; privacy: string; terms: string; contact: string; login: string }
+  footer: { language: string; theme: string; lightMode: string; darkMode: string; privacy: string; terms: string; policies: string; partners: string; contact: string; login: string }
 }
 
 const vi: LandingCopy = {
@@ -103,7 +103,7 @@ const vi: LandingCopy = {
   closing: { print: 'đến lượt bạn', scene: 'Tấm rèm khép lại, trên vải in dòng chữ Đến lượt bạn', title: 'Thử bộ đầu tiên của bạn' },
   footer: {
     language: 'Ngôn ngữ', theme: 'Giao diện tối', lightMode: 'Chuyển sang giao diện sáng', darkMode: 'Chuyển sang giao diện tối',
-    privacy: 'Quyền riêng tư', terms: 'Điều khoản', contact: 'Liên hệ', login: 'Đăng nhập',
+    privacy: 'Quyền riêng tư', terms: 'Điều khoản', policies: 'Chính sách', partners: 'Đối tác', contact: 'Liên hệ', login: 'Đăng nhập',
   },
 }
 
@@ -189,7 +189,7 @@ const en: LandingCopy = {
   closing: { print: 'your turn', scene: 'The curtain closes, printed with the words Your turn', title: 'Try on your first outfit' },
   footer: {
     language: 'Language', theme: 'Dark theme', lightMode: 'Switch to light mode', darkMode: 'Switch to dark mode',
-    privacy: 'Privacy', terms: 'Terms', contact: 'Contact', login: 'Sign in',
+    privacy: 'Privacy', terms: 'Terms', policies: 'Policies', partners: 'Partners', contact: 'Contact', login: 'Sign in',
   },
 }
 

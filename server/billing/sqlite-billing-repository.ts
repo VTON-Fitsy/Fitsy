@@ -1,3 +1,4 @@
+import type { AdminAuditEntry } from '../admin/types.js'
 import Database from 'better-sqlite3'
 import type { BillingRepository } from './billing-repository.js'
 import { nextExpiry } from './plan-time.js'
@@ -9,6 +10,7 @@ type Row = {
   provider_order_id: string; provider_transaction_id: string | null; amount_vnd: number
   status: PaymentStatus; checkout_url: string | null; created_at: string; updated_at: string
   paid_at: string | null; access_expires_at: string | null
+  bank_transfer_details: string | null
 }
 
 const fromRow = (row: Row): PaymentOrder => ({
@@ -18,6 +20,7 @@ const fromRow = (row: Row): PaymentOrder => ({
   amountVnd: row.amount_vnd, status: row.status, checkoutUrl: row.checkout_url,
   createdAt: row.created_at, updatedAt: row.updated_at, paidAt: row.paid_at,
   accessExpiresAt: row.access_expires_at,
+  bankTransfer: row.bank_transfer_details ? JSON.parse(row.bank_transfer_details) as PaymentOrder['bankTransfer'] : null,
 })
 
 export class SqliteBillingRepository implements BillingRepository {
@@ -42,13 +45,31 @@ export class SqliteBillingRepository implements BillingRepository {
     if (!paymentColumns.some((column) => column.name === 'customer_name')) {
       this.database.exec("ALTER TABLE payment_orders ADD COLUMN customer_name TEXT NOT NULL DEFAULT ''")
     }
+    if (!paymentColumns.some((column) => column.name === 'bank_transfer_details')) {
+      this.database.exec('ALTER TABLE payment_orders ADD COLUMN bank_transfer_details TEXT')
+    }
+    this.database.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS payment_orders_pending_transfer
+        ON payment_orders(user_id, plan_id) WHERE provider = 'bank_transfer' AND status = 'pending';
+      CREATE UNIQUE INDEX IF NOT EXISTS payment_orders_bank_transaction
+        ON payment_orders(provider_transaction_id)
+        WHERE provider = 'bank_transfer' AND provider_transaction_id IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS payment_orders_transfer_review
+        ON payment_orders(created_at) WHERE provider = 'bank_transfer' AND status = 'pending' AND user_id IS NOT NULL;
+    `)
   }
 
   create(order: CreatePaymentOrder): PaymentOrder {
     const now = new Date().toISOString()
-    this.database.prepare('INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(order.id, order.userId, order.customerEmail, order.customerName, order.planId, order.provider, order.providerOrderId, order.amountVnd, now, now)
-    return this.get(order.id)!
+    const reuse = order.provider === 'bank_transfer'
+      ? " ON CONFLICT(user_id,plan_id) WHERE provider = 'bank_transfer' AND status = 'pending' DO UPDATE SET updated_at = payment_orders.updated_at"
+      : ''
+    const row = this.database.prepare(
+      'INSERT INTO payment_orders(id,user_id,customer_email,customer_name,plan_id,provider,provider_order_id,amount_vnd,created_at,updated_at,bank_transfer_details) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+      + reuse + ' RETURNING *',
+    ).get(order.id, order.userId, order.customerEmail, order.customerName, order.planId, order.provider,
+      order.providerOrderId, order.amountVnd, now, now, order.bankTransfer ? JSON.stringify(order.bankTransfer) : null) as Row
+    return fromRow(row)
   }
 
   setCheckoutUrl(id: string, checkoutUrl: string): PaymentOrder | null {
@@ -71,7 +92,14 @@ export class SqliteBillingRepository implements BillingRepository {
     return rows.map(fromRow)
   }
 
-  complete(provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number): PaymentOrder | null {
+  listPendingBankTransfers(userId?: string): PaymentOrder[] {
+    const rows = this.database.prepare(
+      "SELECT * FROM payment_orders WHERE provider = 'bank_transfer' AND status = 'pending' AND user_id IS NOT NULL AND (? IS NULL OR user_id = ?) ORDER BY created_at LIMIT 50",
+    ).all(userId ?? null, userId ?? null) as Row[]
+    return rows.map(fromRow)
+  }
+
+  complete(provider: PaymentProvider, providerOrderId: string, transactionId: string, imageCredits: number, audit?: AdminAuditEntry): PaymentOrder | null {
     return this.database.transaction(() => {
       const order = this.getByProviderOrder(provider, providerOrderId)
       if (!order || order.status !== 'pending') return order
@@ -85,6 +113,9 @@ export class SqliteBillingRepository implements BillingRepository {
         .run(order.userId, imageCredits, balance, order.id, new Date().toISOString())
       const now = new Date().toISOString()
       this.database.prepare("UPDATE payment_orders SET status='paid',provider_transaction_id=?,paid_at=?,access_expires_at=?,updated_at=? WHERE id=?").run(transactionId, now, expiresAt, now, order.id)
+      if (audit) this.database.prepare(
+        'INSERT INTO admin_audit_logs(id,actor_id,actor_email,action,target_id,details,created_at) VALUES(?,?,?,?,?,?,?)',
+      ).run(audit.id, audit.actorId, audit.actorEmail, audit.action, audit.targetId, JSON.stringify(audit.details), audit.createdAt)
       return this.get(order.id)
     })()
   }

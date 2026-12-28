@@ -1,3 +1,4 @@
+import { ProtectedImage } from '../../../shared/components/ProtectedImage'
 import {
   ArrowRight,
   ChevronDown,
@@ -10,7 +11,6 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { featureEnabled } from '../../../lib/features'
-import { thumbnailProps } from '../../../services/image-url'
 import { sendOutfitFeedback } from '../../../services/outfit-feedback-api'
 import { fetchRecommendations, readCachedRecommendations, swapRecommendation, writeCachedRecommendations } from '../../../services/recommendation-api'
 import { migrateLegacyStylePreferences } from '../../../services/style-profile-api'
@@ -500,10 +500,8 @@ export function OutfitRecommendationModal({
                               </button>
                             </div>
                             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white dark:bg-stone-850">
-                              <img
-                                {...thumbnailProps(
-                                  outfitList[0].slots.onepiece.frontProcessedUrl || outfitList[0].slots.onepiece.frontOriginalUrl
-                                )}
+                              <ProtectedImage
+                                thumbnail src={outfitList[0].slots.onepiece.frontProcessedUrl || outfitList[0].slots.onepiece.frontOriginalUrl}
                                 alt={outfitList[0].slots.onepiece.name}
                                 className="h-full w-full object-contain p-1"
                               />
@@ -530,10 +528,8 @@ export function OutfitRecommendationModal({
                               </button>
                             </div>
                             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white dark:bg-stone-850">
-                              <img
-                                {...thumbnailProps(
-                                  outfitList[0].slots.tops.frontProcessedUrl || outfitList[0].slots.tops.frontOriginalUrl
-                                )}
+                              <ProtectedImage
+                                thumbnail src={outfitList[0].slots.tops.frontProcessedUrl || outfitList[0].slots.tops.frontOriginalUrl}
                                 alt={outfitList[0].slots.tops.name}
                                 className="h-full w-full object-contain p-1"
                               />
@@ -560,10 +556,8 @@ export function OutfitRecommendationModal({
                               </button>
                             </div>
                             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white dark:bg-stone-850">
-                              <img
-                                {...thumbnailProps(
-                                  outfitList[0].slots.outerwear.frontProcessedUrl || outfitList[0].slots.outerwear.frontOriginalUrl
-                                )}
+                              <ProtectedImage
+                                thumbnail src={outfitList[0].slots.outerwear.frontProcessedUrl || outfitList[0].slots.outerwear.frontOriginalUrl}
                                 alt={outfitList[0].slots.outerwear.name}
                                 className="h-full w-full object-contain p-1"
                               />
@@ -590,10 +584,8 @@ export function OutfitRecommendationModal({
                               </button>
                             </div>
                             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white dark:bg-stone-850">
-                              <img
-                                {...thumbnailProps(
-                                  outfitList[0].slots.bottoms.frontProcessedUrl || outfitList[0].slots.bottoms.frontOriginalUrl
-                                )}
+                              <ProtectedImage
+                                thumbnail src={outfitList[0].slots.bottoms.frontProcessedUrl || outfitList[0].slots.bottoms.frontOriginalUrl}
                                 alt={outfitList[0].slots.bottoms.name}
                                 className="h-full w-full object-contain p-1"
                               />
@@ -620,10 +612,8 @@ export function OutfitRecommendationModal({
                               </button>
                             </div>
                             <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-white dark:bg-stone-850">
-                              <img
-                                {...thumbnailProps(
-                                  outfitList[0].slots.shoes.frontProcessedUrl || outfitList[0].slots.shoes.frontOriginalUrl
-                                )}
+                              <ProtectedImage
+                                thumbnail src={outfitList[0].slots.shoes.frontProcessedUrl || outfitList[0].slots.shoes.frontOriginalUrl}
                                 alt={outfitList[0].slots.shoes.name}
                                 className="h-full w-full object-contain p-1"
                               />
@@ -709,8 +699,8 @@ export function OutfitRecommendationModal({
                                       .filter(Boolean)
                                       .map((slot, sIdx) => (
                                         <div key={sIdx} className="size-12 rounded-lg border border-black/[0.06] bg-stone-50 overflow-hidden shrink-0">
-                                          <img
-                                            {...thumbnailProps(slot!.frontProcessedUrl || slot!.frontOriginalUrl)}
+                                          <ProtectedImage
+                                            thumbnail src={slot!.frontProcessedUrl || slot!.frontOriginalUrl}
                                             alt={slot!.name}
                                             className="size-full object-contain p-0.5"
                                           />

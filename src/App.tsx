@@ -38,10 +38,13 @@ import { useAutoOpenGuide } from './features/guide/use-auto-open-guide'
 import { visibleTasks, type GuideTaskId } from './features/guide/guide-tasks'
 import { readAuthLinkNotice, VERIFY_EMAIL_PATH, type AuthLinkNotice } from './features/auth/auth-link'
 import { LegalPage, NotFoundPage } from './features/legal/LegalPage'
+import { partnerPath, policyPath } from './shared/account/public-paths'
 import { resolveLegalPage, type LegalPageKind } from './lib/legal-paths'
 
 const AuthPage = lazy(() => import('./features/auth/AuthPage').then((module) => ({ default: module.AuthPage })))
 const VerifyEmailPage = lazy(() => import('./features/auth/VerifyEmailPage').then((module) => ({ default: module.VerifyEmailPage })))
+const PublicPoliciesPage = lazy(() => import('./features/settings/PublicPoliciesPage').then(module => ({ default: module.PublicPoliciesPage })))
+const PartnerPage = lazy(() => import('./features/partners/PartnerPage').then(module => ({ default: module.PartnerPage })))
 const LandingPage = lazy(() => import('./features/landing/LandingPage').then((module) => ({ default: module.LandingPage })))
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((module) => ({ default: module.AdminPage })))
 const KocStudioPage = lazy(() => import('./features/koc/KocStudioPage').then((module) => ({ default: module.KocStudioPage })))
@@ -656,7 +659,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
 }
 
 type GuestRoute = {
-  view: 'landing' | 'auth' | 'verify-email' | 'legal' | 'not-found'
+  view: 'landing' | 'auth' | 'verify-email' | 'legal' | 'policies' | 'partners' | 'not-found'
   mode?: 'login' | 'register' | 'forgot'
   /** Đặt lại mật khẩu từ link email: vẫn mở form dù trình duyệt đang đăng nhập. */
   evenSignedIn?: boolean
@@ -692,6 +695,9 @@ const resolveGuestRoute = (): GuestRoute => {
     return { view: 'auth', mode: 'login' }
   }
 
+  const normalized = path.replace(/\/+$/, '')
+  if (normalized === policyPath) return { view: 'policies' }
+  if (normalized === partnerPath) return { view: 'partners' }
   const legal = resolveLegalPage(path)
   if (legal) return { view: 'legal', legal }
 
@@ -806,6 +812,11 @@ function AccountApp() {
   // Chính sách/điều khoản mở được cả khi đã đăng nhập; trang 404 cho đường dẫn lạ (T9, T10, L19).
   if (guestRoute.view === 'legal' && guestRoute.legal) {
     return <LegalPage kind={guestRoute.legal} onBack={handleBackToLanding} />
+  }
+  if (guestRoute.view === 'policies' || guestRoute.view === 'partners') {
+    return <Suspense fallback={<PageFallback />}>
+      {guestRoute.view === 'policies' ? <PublicPoliciesPage /> : <PartnerPage />}
+    </Suspense>
   }
   if (guestRoute.view === 'not-found') {
     return user

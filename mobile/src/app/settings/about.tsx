@@ -11,7 +11,8 @@ import { errorMessage, type Feedback, FeedbackMessage, SettingsCard, SettingsGro
 import { TextField } from '@/components/text-field';
 import { apiRequest } from '@/services/api-client';
 import { spacing, useBrandColors, useColors } from '@/theme';
-import { appLocale, t } from '@/i18n';
+import { appLanguage, appLocale, t } from '@/i18n';
+import { policyCopy, policyTopics, type PolicyTopic } from '../../../../src/shared/account/policy-catalog';
 
 const FEEDBACK_CATEGORIES = [
   { id: 'bug', label: () => t('Báo lỗi') },
@@ -25,6 +26,8 @@ const termsUrl = process.env.EXPO_PUBLIC_TERMS_URL?.trim() || null;
 const supportEmail = process.env.EXPO_PUBLIC_SUPPORT_EMAIL?.trim() || null;
 
 export default function AboutSettingsRoute() {
+  const policies = policyCopy[appLanguage()];
+  const [topic, setTopic] = useState<PolicyTopic | null>(null);
   const colors = useColors();
   const brand = useBrandColors();
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -127,6 +130,16 @@ export default function AboutSettingsRoute() {
         checkUpdate.mutate();
       }}/>}
       <FeedbackMessage feedback={feedback} onDismiss={() => setFeedback(null)}/>
+    </SettingsCard>
+
+    <SettingsCard title={policies.title}>
+      {policyTopics.map(key => <View key={key} style={{ gap: spacing.sm }}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: topic === key }}
+          style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setTopic(current => current === key ? null : key)}>
+          <AppText variant="body" style={{ fontWeight: '600' }}>{topic === key ? '▾' : '▸'} {policies.topics[key].title}</AppText>
+        </Pressable>
+        {topic === key && policies.topics[key].points.map(point => <AppText key={point} variant="subhead" selectable>{point}</AppText>)}
+      </View>)}
     </SettingsCard>
 
     {links.length > 0 && <SettingsGroup title={t('Hỗ trợ và pháp lý')}>

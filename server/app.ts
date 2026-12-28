@@ -448,7 +448,11 @@ export function createApp(
   }
   if (admin) app.use('/api/admin', requireAuth, createAdminRouter(admin, social))
   // Tắt "Thanh toán" chỉ chặn tạo đơn mới; webhook và tra cứu đơn cũ vẫn chạy.
-  app.post('/api/billing/checkout', requireAuth, feature('billing'))
+  app.post(['/api/billing/checkout', '/api/billing/bank-transfers'], requireAuth, feature('billing'))
+  app.get('/api/billing/providers', requireAuth, async (_request, response, next) => {
+    if (await featureFlags.isEnabled('billing')) next()
+    else response.json({ providers: [] })
+  })
   if (billingService) app.use('/api/billing', requireAuth, createBillingRouter(billingService, sharedRateLimits, admin ? user => admin.recordAudit(user, 'billing.ledger_exported', user.id, {}) : undefined))
   app.use('/api/plans', requireAuth, createPlanRouter(plans))
   // Một router, hai cổng: trong app (đã đăng nhập) và ở trang chủ (khách, phải nhập email liên hệ).
@@ -466,7 +470,7 @@ export function createApp(
     appOrigin: new URL(runtimeConfig.appBaseUrl).origin,
   }))
   app.use('/api/outfit-recommendations', requireAuth, feature('recommendations'), createRecommendationRouter(repository, userDataRepository, images, { analyzer: attributeAnalyzer, plans, localAttributes }))
-  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer, localAttributes))
+  app.use('/api/garments', requireAuth, createGarmentRouter(repository, images, extractor, social, plans, sharedRateLimits, credits, cleanup, attributeAnalyzer, localAttributes, generationRequests))
   app.use('/api', requireAuth, createUserDataRouter(userDataRepository, images, cleanup, photoCheck))
   // Phối lại từ bài KOC: món tạm lấy từ bài đã đăng, ảnh sản phẩm tải qua bộ tải có giới hạn và bộ nhớ đệm.
   const remix = kocService ? { koc: kocService, productImages: new ProductImageFetcher({ maxEdge: 1024 }), isEnabled: kocEnabled } : undefined

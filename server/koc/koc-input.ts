@@ -1,3 +1,4 @@
+import { parseShopProductDetails, ShopInputError } from '../shop/product-input.js'
 import { AuthError } from '../auth/auth-service.js'
 import { GARMENT_CATEGORIES, type GarmentCategory } from '../garments/garment.js'
 import {
@@ -95,10 +96,18 @@ export const parsePostReview = (raw: unknown): KocPostReview => {
 
 export const parseProductReview = (raw: unknown): KocProductReview => {
   if (!isRecord(raw) || (raw.decision !== 'approve' && raw.decision !== 'reject')) throw invalid('Hãy chọn duyệt hoặc từ chối.')
-  const expected = isRecord(raw.expected) && typeof raw.expected.title === 'string'
+  const expected: KocProductReview['expected'] = isRecord(raw.expected) && typeof raw.expected.title === 'string'
     && (typeof raw.expected.imageUrl === 'string' || raw.expected.imageUrl === null)
     ? { title: raw.expected.title, imageUrl: raw.expected.imageUrl }
     : undefined
+  if (expected && isRecord(raw.expected) && raw.expected.details !== undefined) {
+    try {
+      expected.details = parseShopProductDetails(raw.expected.details)
+    } catch (cause) {
+      if (cause instanceof ShopInputError) throw invalid(cause.message)
+      throw cause
+    }
+  }
   return { decision: raw.decision, note: typeof raw.note === 'string' ? raw.note : undefined, ...(expected ? { expected } : {}) }
 }
 
