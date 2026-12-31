@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, CanvasTexture, Color, CustomBlending, DirectionalLight, DoubleSide, Group, LoadingManager, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping, OneFactor,
-  PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, RepeatWrapping, Scene, ShaderChunk, ShadowMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3, WebGLRenderer, ZeroFactor, type Material,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DirectionalLight, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, NeutralToneMapping,
+  PCFShadowMap, PerspectiveCamera, PlaneGeometry, PMREMGenerator, Raycaster, RepeatWrapping, Scene, ShadowMaterial, SRGBColorSpace, Texture, TextureLoader, Vector2, Vector3, WebGLRenderer, type Material,
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -29,45 +29,12 @@ function weave() {
   return map
 }
 
-/** Lỗ chân lông và nếp da li ti cho phần thân, lặp lại theo ô. */
-function pores() {
-  const size = 256
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const pen = canvas.getContext('2d')!
-  pen.fillStyle = '#909090'
-  pen.fillRect(0, 0, size, size)
-  let seed = 7
-  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
-  for (let i = 0; i < 2600; i += 1) {
-    const [x, y, r] = [random() * size, random() * size, 0.7 + random() * 1.5]
-    pen.fillStyle = random() < 0.6 ? 'rgba(40,40,40,0.22)' : 'rgba(255,255,255,0.14)'
-    for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) { pen.beginPath(); pen.arc(x + dx, y + dy, r, 0, Math.PI * 2); pen.fill() }
-  }
-  const map = new CanvasTexture(canvas)
-  map.wrapS = map.wrapT = RepeatWrapping
-  map.repeat.set(34, 34)
-  return map
-}
-
-const DIFFUSE = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );'
-/** Da người: ánh sáng ngấm qua lớp da nên ranh giới sáng tối mềm và ửng đỏ, không gắt như nhựa. */
-const SKIN_LIGHT = ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE, `
-  vec3 soak = vec3( 0.34, 0.14, 0.08 ) * smoothstep( 0.02, 0.16, material.diffuseColor.r );
-  vec3 softNL = saturate( ( dot( geometryNormal, directLight.direction ) + soak ) / ( 1.0 + soak ) );
-  reflectedLight.directDiffuse += softNL * directLight.color * diffuseBRDF * ( 1.0 - F );`)
-/** Tóc: vệt sáng chạy ngang sợi (hai lớp, lớp dưới lệch và ngả nâu). */
-const HAIR_LIGHT = ShaderChunk.lights_physical_pars_fragment.replace(DIFFUSE, `
-  vec3 strand = normalize( cross( geometryNormal, normalize( cross( hairDirection, geometryNormal ) ) ) );
-  vec3 between = normalize( directLight.direction + geometryViewDir );
-  float lit = saturate( dot( geometryNormal, directLight.direction ) * 0.7 + 0.3 );
-  float first = pow( max( 0.0, 1.0 - pow2( dot( normalize( strand + geometryNormal * 0.10 ), between ) ) ), 90.0 );
-  float second = pow( max( 0.0, 1.0 - pow2( dot( normalize( strand - geometryNormal * 0.14 ), between ) ) ), 22.0 );
-  reflectedLight.directSpecular += lit * hairGloss * directLight.color * ( first * 0.05 + second * material.diffuseColor * 0.6 );
-  reflectedLight.directDiffuse += lit * directLight.color * diffuseBRDF;`)
-
-/** Sợi tóc, lông mi: mép sợi mờ dần theo độ phủ điểm ảnh, không cần sắp thứ tự vẽ. Kênh trong suốt cộng dồn để nền trang không lọt qua tóc. */
-const STRANDS = { side: DoubleSide, alphaToCoverage: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: ZeroFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor } as const
+/** Người trong suốt: giữa thân nhìn xuyên được, càng ra viền càng đặc để vẫn thấy rõ dáng. */
+const GLASS_EDGE = `
+  float edge = 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) );
+  outgoingLight *= mix( vec3( 1.0 ), vec3( 0.28, 0.5, 0.78 ), pow( edge, 1.3 ) );
+  diffuseColor.a = max( mix( 0.22, 0.96, pow( edge, 1.5 ) ), touched * 0.75 );
+  #include <opaque_fragment>`
 
 /** Vùng đang chạm, để trang hiện nhãn cạnh con trỏ. */
 export type Touch = { key: Handle['key']; value: number; x: number; y: number; dragging: boolean }
@@ -87,11 +54,9 @@ export class BodyScene {
   private readonly person = new Group()
   private readonly clothes = new Group()
   private readonly lights = new Group()
-  /** Chờ đủ ảnh da, tóc rồi mới hiện người, để không thấy mặt trắng hay lọn tóc vuông trong lúc tải. */
-  private readonly loader = new TextureLoader(new LoadingManager(() => this.reveal(true)))
+  private readonly loader = new TextureLoader()
+  private glass = false
   private readonly fabric = weave()
-  private readonly pores = pores()
-  private readonly hair: Texture
   private readonly resizing: ResizeObserver
   private readonly materials = new Map<string, Material>()
   private shoes: Mesh | null = null
@@ -113,7 +78,6 @@ export class BodyScene {
     this.renderer.shadowMap.type = PCFShadowMap
     this.renderer.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none'
     host.append(this.renderer.domElement)
-    this.hair = this.texture('hair')
 
     const studio = new PMREMGenerator(this.renderer)
     this.scene.environment = studio.fromScene(new RoomEnvironment(), 0.04).texture
@@ -265,31 +229,17 @@ export class BodyScene {
     if (event.pointerType !== 'touch') this.tell(event, drag.handle.key, drag.value)
   }
 
-  private reveal(ready: boolean) {
-    this.person.visible = this.clothes.visible = ready
-  }
-
-  /** Thêm quầng sáng quanh chỗ chạm (và chỗ đối xứng bên kia) vào vật liệu có sẵn; `light` thay cách vật liệu bắt sáng. */
-  private touchable<T extends Material>(material: T, light?: string) {
+  /** Thêm quầng sáng quanh chỗ chạm (và chỗ đối xứng bên kia) vào vật liệu có sẵn. */
+  private touchable<T extends Material>(material: T, glass = false) {
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.glow)
       shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTouch;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTouch = position;')
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vTouch;\nuniform vec3 uTouch;\nuniform float uGlow;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat touchAt = min(distance(vTouch, uTouch), distance(vTouch, vec3(-uTouch.x, uTouch.yz)));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.3, 0.05), uGlow * 0.7 * (1.0 - smoothstep(0.01, 0.09, touchAt)));')
-      if (!light) return
-      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', () => light)
-        // Chân tóc vẽ trong ảnh da thì không bóng như da.
-        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= smoothstep( 0.01, 0.16, material.diffuseColor.r );\nmaterial.specularF90 *= smoothstep( 0.01, 0.16, material.diffuseColor.r );\n#ifdef USE_SHEEN\nmaterial.sheenColor *= smoothstep( 0.02, 0.16, material.diffuseColor.r );\n#endif')
-      if (light !== HAIR_LIGHT) return
-      // Hướng sợi tóc lấy từ ảnh: trục dọc của ảnh sợi chạy từ chân tới ngọn.
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvec3 hairDirection;\nfloat hairGloss;')
-        // Vệt sáng tắt dần ở hai đầu lọn tóc và đậm nhạt theo từng sợi.
-        .replace('#include <map_fragment>', '#include <map_fragment>\nhairGloss = smoothstep( 0.0, 0.3, vMapUv.y ) * ( 1.0 - smoothstep( 0.6, 1.0, vMapUv.y ) ) * smoothstep( 0.15, 0.85, sampledDiffuseColor.r ) * 1.6;')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nhairDirection = normalize( dFdx( vViewPosition ) * dFdy( vMapUv.x ) - dFdy( vViewPosition ) * dFdx( vMapUv.x ) + vec3( 1e-6 ) );')
+        .replace('#include <map_fragment>', '#include <map_fragment>\nfloat touchAt = min(distance(vTouch, uTouch), distance(vTouch, vec3(-uTouch.x, uTouch.yz)));\nfloat touched = uGlow * (1.0 - smoothstep(0.01, 0.09, touchAt));\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.3, 0.05), touched * 0.7);')
+      if (glass) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', GLASS_EDGE)
     }
-    material.customProgramCacheKey = () => (light === SKIN_LIGHT ? 'skin' : light === HAIR_LIGHT ? 'hair' : 'plain')
+    material.customProgramCacheKey = () => (glass ? 'glass' : 'plain')
     return material
   }
 
@@ -309,27 +259,18 @@ export class BodyScene {
     this.camera.position.set(this.controls.target.x + Math.sin(angle) * distance, this.controls.target.y + distance * 0.05, this.controls.target.z + Math.cos(angle) * distance)
   }
 
-  private texture(name: string, color = true) {
-    this.reveal(false)
-    const map = this.loader.load(`${this.assets}/${name}.webp`)
-    if (color) map.colorSpace = SRGBColorSpace
-    map.anisotropy = 8
-    return map
-  }
-
   private make(gender: Gender, part: string): Material {
-    const skin = { roughness: 0.5, specularIntensity: 0.6, sheen: 0.25, sheenRoughness: 0.5, sheenColor: new Color('#c98a72') }
-    switch (part) {
-      case 'body': return this.touchable(new MeshPhysicalMaterial({ map: this.texture(`${gender}-skin`), bumpMap: this.pores, bumpScale: 0.5, ...skin }), SKIN_LIGHT)
-      // Đầu phủ lên cổ của thân một đoạn nên được vẽ đè ở chỗ chồng nhau.
-      case 'face': return this.touchable(new MeshPhysicalMaterial({ map: this.texture(`${gender}-face`), normalMap: this.texture(`${gender}-face-n`, false), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, ...skin }), SKIN_LIGHT)
-      case 'eyes': return new MeshPhysicalMaterial({ map: this.texture(`${gender}-eye`), roughness: 0.35, specularIntensity: 0.4 })
-      // Giác mạc trong suốt: chỉ cộng thêm ánh phản chiếu.
-      case 'cornea': return new MeshPhysicalMaterial({ color: '#000000', roughness: 0.04, transparent: true, blending: AdditiveBlending, depthWrite: false })
-      case 'lashes': return new MeshBasicMaterial({ map: this.hair, color: '#120c09', ...STRANDS })
-      case 'shoes': return this.touchable(new MeshStandardMaterial({ map: this.texture(`${gender}-shoes`), roughness: 0.6 }))
-      default: return this.touchable(new MeshPhysicalMaterial({ map: this.hair, color: gender === 'female' ? '#30231d' : '#1d1714', roughness: 0.8, specularIntensity: 0.08, ...STRANDS }), HAIR_LIGHT)
+    // Đầu phủ lên cổ của thân một đoạn nên được vẽ đè ở chỗ chồng nhau.
+    const over = part.endsWith('face') ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {}
+    if (part === 'shoes') {
+      const map = this.loader.load(`${this.assets}/${gender}-shoes.webp`)
+      map.colorSpace = SRGBColorSpace
+      map.anisotropy = 8
+      return this.touchable(new MeshStandardMaterial({ map, roughness: 0.6 }))
     }
+    if (part.startsWith('depth')) return new MeshBasicMaterial({ colorWrite: false, transparent: true, ...over })
+    if (part.startsWith('glass')) return this.touchable(new MeshPhysicalMaterial({ color: '#dbe8f6', roughness: 0.16, transparent: true, ...over }), true)
+    return this.touchable(new MeshPhysicalMaterial({ color: '#a9abae', roughness: 0.55, specularIntensity: 0.5, ...over }))
   }
 
   private material(gender: Gender, part: string) {
@@ -343,19 +284,32 @@ export class BodyScene {
     this.drag = null
     this.person.children.forEach(child => (child as Mesh).geometry.dispose())
     this.person.clear()
+    let skin: Float32Array | undefined
     for (const part of body.parts) {
       const positions = new Float32Array(part.verts.length * 3)
       // Pháp tuyến tính trên lưới gốc để đường nối ảnh da không lộ vệt.
       const normals = vertexNormals(posed, Uint32Array.from(part.index, i => part.verts[i]))
+      if (part.name === 'body') skin = normals
       const spread = new Float32Array(positions.length)
       part.verts.forEach((v, i) => { for (let k = 0; k < 3; k += 1) { positions[i * 3 + k] = posed[v * 3 + k]; spread[i * 3 + k] = normals[v * 3 + k] } })
       const index = part.name === 'body' ? part.index.filter((_, i) => !head.hidden.has(Math.floor(i / 3))) : part.index
       const mesh = this.addPart(gender, part.name, positions, spread, part.uvs, index)
       if (part.name === 'shoes') { this.shoes = mesh; mesh.visible = false }
     }
-    for (const { part, positions, normals } of fitHead(body, head, posed)) {
-      const mesh = this.addPart(gender, part.name, positions, normals, part.uvs, part.index)
-      if (part.name === 'cornea' || part.name === 'lashes') mesh.castShadow = false
+    for (const { part, positions, normals } of fitHead(body, head, posed, skin)) this.addPart(gender, part.name, positions, normals, part.uvs, part.index)
+    this.setGlass(this.glass)
+  }
+
+  /** Đổi giữa trơn một màu và trong suốt. */
+  setGlass(glass: boolean) {
+    this.glass = glass
+    for (const mesh of this.person.children as Mesh[]) {
+      const { gender, part, depth } = mesh.userData as { gender: Gender; part: string; depth?: boolean }
+      if (depth) mesh.visible = glass
+      else if (part !== 'shoes') {
+        mesh.material = this.material(gender, `${glass ? 'glass' : 'plain'}-${part}`)
+        mesh.renderOrder = glass ? 2 : 0
+      }
     }
   }
 
@@ -366,9 +320,17 @@ export class BodyScene {
     geometry.setAttribute('normal', new BufferAttribute(normals, 3))
     geometry.setAttribute('uv', new BufferAttribute(uvs, 2, true))
     geometry.setIndex(new BufferAttribute(index, 1))
-    const mesh = new Mesh(geometry, this.material(gender, name))
+    const mesh = new Mesh(geometry, this.material(gender, name === 'shoes' ? name : `plain-${name}`))
     mesh.castShadow = mesh.receiveShadow = true
+    mesh.userData = { gender, part: name }
     this.person.add(mesh)
+    if (name !== 'shoes') {
+      // Kiểu trong suốt ghi độ sâu trước rồi mới tô, để chỉ thấy lớp ngoài cùng chứ không lộ tay chân chồng nhau.
+      const depth = new Mesh(geometry, this.material(gender, `depth-${name}`))
+      depth.userData = { gender, part: name, depth: true }
+      depth.renderOrder = 1
+      this.person.add(depth)
+    }
     return mesh
   }
 
@@ -421,7 +383,7 @@ export class BodyScene {
     this.clearClothes()
     this.person.children.forEach(child => (child as Mesh).geometry.dispose())
     this.materials.forEach(material => { (material as MeshStandardMaterial).map?.dispose(); material.dispose() })
-    for (const map of [this.fabric, this.pores, this.hair]) map.dispose()
+    this.fabric.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()
   }

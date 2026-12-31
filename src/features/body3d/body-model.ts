@@ -62,7 +62,7 @@ export function parseBody(buffer: ArrayBuffer): BodyData {
 }
 
 /** Đầu, mắt, tóc: lưới riêng, mịn hơn thân, bám theo các đỉnh của thân nên đổi số đo vẫn khớp. Không tham gia đo hay mặc đồ. */
-export type HeadPart = { name: string; rest: Float32Array; normals: Float32Array; uvs: Uint16Array; index: Uint16Array; bind: Uint16Array; weights: Uint8Array }
+export type HeadPart = { name: string; rest: Float32Array; normals: Float32Array; uvs: Uint16Array; index: Uint16Array; bind: Uint16Array; weights: Uint8Array; join?: Uint8Array }
 export type HeadData = { parts: HeadPart[]; hidden: Set<number> }
 type HeadHeader = { parts: string[]; center: number[]; unit: number; arrays: ArrayInfo[] }
 
@@ -79,6 +79,7 @@ export function parseHead(buffer: ArrayBuffer): HeadData {
       index: arrays.get(name + ':i') as Uint16Array,
       bind: arrays.get(name + ':b') as Uint16Array,
       weights: arrays.get(name + ':w') as Uint8Array,
+      join: arrays.get(name + ':s') as Uint8Array | undefined,
     })),
   }
 }
@@ -393,9 +394,9 @@ export function poseBody(body: BodyData, rest: Float32Array, spread: number): Fl
 
 /**
  * Đưa đầu và tóc theo thân đã khớp số đo: một phép biến đổi chung cho cả đầu (cao thấp, béo gầy),
- * cộng phần lệch riêng của bốn đỉnh thân gần nhất.
+ * cộng phần lệch riêng của bốn đỉnh thân gần nhất. `shading` là pháp tuyến của thân: chỗ nối ở cổ bắt sáng theo thân cho liền mạch.
  */
-export function fitHead(body: BodyData, head: HeadData, posed: Float32Array) {
+export function fitHead(body: BodyData, head: HeadData, posed: Float32Array, shading?: Float32Array) {
   const anchors = [...new Set(head.parts.flatMap(part => [...part.bind]))]
   const from = (v: number) => [body.base[v * 3] * UNIT, body.base[v * 3 + 1] * UNIT, body.base[v * 3 + 2] * UNIT, 1]
   const normal = [0, 1, 2, 3].map(() => [0, 0, 0, 0])
@@ -421,13 +422,17 @@ export function fitHead(body: BodyData, head: HeadData, posed: Float32Array) {
     const normals = new Float32Array(part.rest.length)
     for (let i = 0; i < part.rest.length; i += 3) {
       const at = (i / 3) * 4
-      const n = cofactor.map(row => row[0] * part.normals[i] + row[1] * part.normals[i + 1] + row[2] * part.normals[i + 2])
-      const length = Math.hypot(...n) || 1
+      let n = unit(cofactor.map(row => row[0] * part.normals[i] + row[1] * part.normals[i + 1] + row[2] * part.normals[i + 2]) as Vec)
+      const join = shading && part.join ? part.join[i / 3] / 255 : 0
+      if (join) {
+        const skin = unit([0, 1, 2].map(k => [0, 1, 2, 3].reduce((sum, j) => sum + shading![part.bind[at + j] * 3 + k] * part.weights[at + j], 0)) as Vec)
+        n = unit(n.map((value, k) => value * (1 - join) + skin[k] * join) as Vec)
+      }
       for (let k = 0; k < 3; k += 1) {
         let value = apply(k, part.rest[i], part.rest[i + 1], part.rest[i + 2])
         for (let j = 0; j < 4; j += 1) value += (rest.get(part.bind[at + j])![k] * part.weights[at + j]) / 255
         positions[i + k] = value
-        normals[i + k] = n[k] / length
+        normals[i + k] = n[k]
       }
     }
     return { part, positions, normals }

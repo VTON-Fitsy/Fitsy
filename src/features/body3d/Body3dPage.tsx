@@ -1,4 +1,4 @@
-import { Check, LoaderCircle, Plus, Rotate3d, Undo2 } from 'lucide-react'
+import { Check, Layers2, LoaderCircle, Plus, Rotate3d, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { readStoredValue, storageKeys, writeStoredValue } from '../../services/local-storage-keys'
@@ -78,10 +78,8 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
   const garments = useFittingRoomStore((state) => state.garments)
   const isLoading = useFittingRoomStore((state) => state.isLoadingGarments)
   // Bộ đang mặc trên mô hình tách khỏi bộ ở Phòng thử: mặc ở đây không gọi AI nên không theo giới hạn món của gói.
-  const [outfit, setOutfit] = useState<Outfit>(() => {
-    const { tops, outerwear, bottoms, onepiece, shoes } = useFittingRoomStore.getState().outfit
-    return { tops, outerwear, bottoms, onepiece, shoes }
-  })
+  // Lúc mở trang người mẫu chưa mặc gì.
+  const [outfit, setOutfit] = useState<Outfit>({ tops: null, outerwear: null, bottoms: null, onepiece: null, shoes: null })
   const wear = (category: keyof Outfit, id: string) => setOutfit((now) => {
     if (now[category] === id) return { ...now, [category]: null }
     if (category === 'onepiece') return { ...now, onepiece: id, tops: null, bottoms: null }
@@ -94,6 +92,7 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
   const [error, setError] = useState<string | null>(null)
   const [failed, setFailed] = useState<string[]>([])
   const [fromBack, setFromBack] = useState(false)
+  const [glass, setGlass] = useState(false)
   const [touch, setTouch] = useState<Touch | null>(null)
   // Các bộ số đo trước mỗi lần kéo trên mô hình, để hoàn tác.
   const [past, setPast] = useState<Form[]>([])
@@ -285,6 +284,14 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
           )}
           <button
             type="button"
+            aria-pressed={glass}
+            onClick={() => { scene.current?.setGlass(!glass); setGlass(!glass) }}
+            className={'absolute bottom-[68px] right-4 inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 text-xs font-bold shadow-md transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500 ' + (glass ? 'bg-ink text-canvas' : 'bg-panel/90 text-ink hover:bg-panel')}
+          >
+            <Layers2 size={16} aria-hidden="true" />{t('Trong suốt')}
+          </button>
+          <button
+            type="button"
             onClick={() => { scene.current?.look(fromBack ? 0 : Math.PI); setFromBack(!fromBack) }}
             className="absolute bottom-4 right-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-panel/90 px-4 text-xs font-bold text-ink shadow-md transition hover:bg-panel focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sage-500"
           >
@@ -309,7 +316,7 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
             </div>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">{MAIN_FIELDS.map(renderField)}</div>
-          <details className="mt-3">
+          <details open className="mt-3">
             <summary className="cursor-pointer py-2 text-xs font-bold text-ink/75 hover:text-ink">{t('Thêm số đo')}</summary>
             <div className="mt-1 grid grid-cols-2 gap-3 sm:grid-cols-3">{MORE_FIELDS.map(renderField)}</div>
           </details>

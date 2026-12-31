@@ -2995,6 +2995,7 @@ export const en: Record<string, string> = {
   "Người mẫu 3D theo số đo của bạn": "3D model with your measurements",
   "Kéo trên người để chỉnh số đo, kéo ra ngoài nền để xoay.": "Drag on the body to change a measurement, drag the background to rotate.",
   "Đang dựng mô hình…": "Building the model…",
+  "Trong suốt": "See-through",
   "Số đo của bạn": "Your measurements",
   "Dáng người": "Body type",
   "Thêm số đo": "More measurements",
