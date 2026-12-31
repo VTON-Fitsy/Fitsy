@@ -1,6 +1,6 @@
 import { featureEnabled, livePreviewConfigured } from './lib/features'
 import { applyDarkMode, initialDarkMode, saveDarkMode } from './lib/theme'
-import { Camera, LoaderCircle } from 'lucide-react'
+import { Camera, LoaderCircle, Rotate3d } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Header } from './shared/layout/Header'
 import { BrandMark } from './shared/components/BrandMark'
@@ -61,6 +61,7 @@ const SettingsPage = lazy(() => import('./features/settings/SettingsPage').then(
 const SocialPage = lazy(() => import('./features/social/SocialPage').then((module) => ({ default: module.SocialPage })))
 const UserProfilePage = lazy(() => import('./features/social/UserProfilePage').then((module) => ({ default: module.UserProfilePage })))
 const ResultStage = lazy(() => import('./features/fitting-room/ResultStage').then((module) => ({ default: module.ResultStage })))
+const Body3dPage = lazy(() => import('./features/body3d/Body3dPage').then((module) => ({ default: module.Body3dPage })))
 const KocRemixTray = lazy(() => import('./features/fitting-room/KocRemixTray').then((module) => ({ default: module.KocRemixTray })))
 const WardrobePanel = lazy(() => import('./features/wardrobe/WardrobePanel').then((module) => ({ default: module.WardrobePanel })))
 const OutfitRecommendationModal = lazy(() =>
@@ -373,9 +374,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
       tabItem('wardrobe', 'samples', t('Tủ đồ mẫu'), 'samples'),
     ],
     // Thử bằng ảnh và Gợi ý là hai tab ngay trong trang; camera thì trên màn rộng chỉ mở được từ đây.
-    fitting: livePreviewEnabled && featureEnabled('live_preview')
-      ? [{ id: 'live', label: t('Thử trực tiếp bằng camera'), onSelect: () => { navigate('fitting'); setIsLivePreviewOpen(true) } }]
-      : [],
+    fitting: [
+      { id: 'photo', label: t('Thử bằng ảnh'), current: activeView === 'fitting', onSelect: () => navigate('fitting') },
+      { id: 'body3d', label: t('Mô hình 3D'), current: activeView === 'body3d', onSelect: () => navigate('body3d') },
+      ...(livePreviewEnabled && featureEnabled('live_preview')
+        ? [{ id: 'live', label: t('Thử trực tiếp bằng camera'), onSelect: () => { navigate('fitting'); setIsLivePreviewOpen(true) } }]
+        : []),
+    ],
     friends: [
       tabItem('friends', 'list', t('Danh sách bạn bè'), undefined, ['requests', 'groups']),
       tabItem('friends', 'requests', t('Lời mời'), 'requests'),
@@ -386,7 +391,7 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
   }
 
   useEffect(() => {
-    const shouldLoadWorkspace = showOnboarding || guideVisible || activeView === 'wardrobe' || activeView === 'fitting' || activeView === 'outfits'
+    const shouldLoadWorkspace = showOnboarding || guideVisible || activeView === 'wardrobe' || activeView === 'fitting' || activeView === 'body3d' || activeView === 'outfits'
     if (!shouldLoadWorkspace || workspaceLoadedRef.current) return
     workspaceLoadedRef.current = true
     const loadWardrobe = async () => {
@@ -455,6 +460,13 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
           <main className="mx-auto w-full max-w-[1500px] px-3 py-4 sm:px-6 lg:px-8 lg:py-5">
             <h2 className="sr-only">{t('Tạo ảnh thử đồ')}</h2>
             {/* Từ lg trở lên mở từ thanh bên (SideNavigation). */}
+            <button
+              type="button"
+              onClick={() => navigate('body3d')}
+              className="mb-3 mr-2 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-black/[0.13] bg-panel px-4 text-xs font-semibold text-ink transition hover:border-black/30 dark:border-white/15 lg:hidden"
+            >
+              <Rotate3d size={15} aria-hidden="true" />{t('Mô hình 3D')}
+            </button>
             {livePreviewEnabled && featureEnabled('live_preview') && (
               <button
                 type="button"
@@ -525,6 +537,8 @@ function FittingRoomApp({ user, onLoggedOut, onUserUpdate, onGoToLanding }: Fitt
             </div>
           </main>
         )}
+
+        {activeView === 'body3d' && <Body3dPage userId={user.id} onChooseGarments={() => navigate('wardrobe')} />}
 
         {activeView === 'outfits' && (
           <OutfitHistory

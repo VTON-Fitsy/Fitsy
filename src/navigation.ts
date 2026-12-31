@@ -2,12 +2,13 @@ import { featureEnabled } from './lib/features'
 import type { FeatureKey } from '../server/features/types'
 import { t } from './i18n'
 
-export type AppView = 'wardrobe' | 'fitting' | 'outfits' | 'profile' | 'settings' | 'plans' | 'feed' | 'friends' | 'koc' | 'shop' | 'admin' | 'user-profile'
+export type AppView = 'wardrobe' | 'fitting' | 'outfits' | 'profile' | 'settings' | 'plans' | 'feed' | 'friends' | 'koc' | 'shop' | 'admin' | 'user-profile' | 'body3d'
 
 /** Tên trang hiện ở tiêu đề tab trình duyệt, theo ngôn ngữ đang dùng. */
 export const appViewTitle = (view: AppView): string => ({
   wardrobe: t('Tủ đồ'),
   fitting: t('Phòng thử'),
+  body3d: t('Mô hình 3D'),
   outfits: t('Bộ sưu tập'),
   profile: t('Hồ sơ'),
   settings: t('Cài đặt'),
@@ -23,6 +24,7 @@ export const appViewTitle = (view: AppView): string => ({
 export const appViewPaths: Record<AppView, string> = {
   wardrobe: '/tu-do',
   fitting: '/phong-thu',
+  body3d: '/mo-hinh-3d',
   outfits: '/bo-do-cua-toi',
   profile: '/tai-khoan',
   settings: '/cai-dat',

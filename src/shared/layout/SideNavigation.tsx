@@ -60,7 +60,7 @@ export function SideNavigation({ activeView, historyCount, selectedCount, onView
   // Mục của tính năng đang tắt (trang admin → Tính năng) không hiện trên menu.
   const navigationItems = allNavigationItems.filter((item) => viewAvailable(item.view))
   const itemCount = navigationItems.length
-  const navigationView = activeView === 'settings' || activeView === 'plans' ? 'profile' : activeView
+  const navigationView = activeView === 'settings' || activeView === 'plans' ? 'profile' : activeView === 'body3d' ? 'fitting' : activeView
   const targetIndex = Math.max(0, navigationItems.findIndex((item) => item.view === navigationView))
 
   const navRef = useRef<HTMLElement>(null)

@@ -10,6 +10,7 @@ export const storageKeys = {
   notificationPrefs: `${PREFIX}notification-prefs:v1`,
   fittingSelection: (userId: string) => `${PREFIX}fitting-selection:${userId}:v1`,
   pendingGeneration: (userId: string) => `${PREFIX}pending-generation:${userId}:v1`,
+  bodyMeasurements: (userId: string) => `${PREFIX}body-measurements:${userId}:v1`,
   guide: (userId: string) => `${PREFIX}guide:${userId}:v1`,
 }
 

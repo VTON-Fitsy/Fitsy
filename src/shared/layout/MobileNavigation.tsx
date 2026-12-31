@@ -23,7 +23,7 @@ export function MobileNavigation({ activeView, selectedCount = 0, onNavigate, on
       <div className="mx-auto grid max-w-md grid-cols-5 items-end">
         {items.slice(0, 2).map(item => <NavItem key={item.view} {...item} active={activeView === item.view} onClick={() => onNavigate(item.view)} />)}
         <button onClick={onQuickAction} className="-mt-7 mx-auto grid size-16 touch-manipulation place-items-center rounded-full border-4 border-canvas bg-ink text-white shadow-lg transition active:scale-95" aria-label={t('Tạo mới')}><Plus size={25} /></button>
-        {items.slice(2).map(item => <NavItem key={item.view} {...item} guideId={item.view === 'fitting' && activeView === 'wardrobe' && selectedCount > 0 ? 'try-go' : undefined} active={activeView === item.view} onClick={() => onNavigate(item.view)} />)}
+        {items.slice(2).map(item => <NavItem key={item.view} {...item} guideId={item.view === 'fitting' && activeView === 'wardrobe' && selectedCount > 0 ? 'try-go' : undefined} active={activeView === item.view || (item.view === 'fitting' && activeView === 'body3d')} onClick={() => onNavigate(item.view)} />)}
       </div>
     </nav>
   )
