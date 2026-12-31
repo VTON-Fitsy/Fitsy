@@ -5,7 +5,7 @@ import { readStoredValue, storageKeys, writeStoredValue } from '../../services/l
 import { thumbnailUrl } from '../../services/image-url'
 import { useFittingRoomStore } from '../../store/useFittingRoomStore'
 import type { Garment, GarmentCategory } from '../../types/fitting-room'
-import { loadBody, type BodyData, type Gender, type MeasureKey, type Measurements } from './body-model'
+import { loadBody, loadHead, type BodyData, type Gender, type HeadData, type MeasureKey, type Measurements } from './body-model'
 import { BodyScene, type Touch } from './body-scene'
 import type { BodyReply, BodyRequest } from './body-worker'
 import type { ClothMesh, DressItem } from './dress'
@@ -104,7 +104,7 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
   const submit = useRef<(request: BodyRequest) => Promise<BodyReply>>(null!)
   const job = useRef(0)
   const photos = useRef(new Map<string, Promise<Photo>>())
-  const bodies = useRef(new Map<Gender, Promise<BodyData>>())
+  const bodies = useRef(new Map<Gender, Promise<[BodyData, HeadData]>>())
 
   const wearable = useMemo(() => garments.filter((garment): garment is Garment & { category: keyof Outfit } => garment.category !== 'accessories'), [garments])
   const wornIds = [outfit.bottoms, outfit.onepiece, outfit.tops, outfit.outerwear, outfit.shoes].filter((id): id is string => id !== null)
@@ -175,8 +175,8 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
     setError(null)
 
     const run = async () => {
-      if (!bodies.current.has(settled.gender)) bodies.current.set(settled.gender, loadBody(`${ASSETS}/${settled.gender}.bin`))
-      const body = await bodies.current.get(settled.gender)!
+      if (!bodies.current.has(settled.gender)) bodies.current.set(settled.gender, Promise.all([loadBody(`${ASSETS}/${settled.gender}.bin`), loadHead(`${ASSETS}/${settled.gender}-head.bin`)]))
+      const [body, head] = await bodies.current.get(settled.gender)!
       const unread: string[] = []
       const loaded = new Map<string, Photo>()
       await Promise.all(worn.map(async (garment) => {
@@ -197,14 +197,14 @@ export function Body3dPage({ userId, onChooseGarments }: { userId: string; onCho
       const reply = await submit.current({ job: id, assets: ASSETS, measurements, items })
       if (!current()) return
       if (!reply.ok) throw new Error(reply.message)
-      show(body, settled.gender, reply, worn, loaded)
+      show(body, head, settled.gender, reply, worn, loaded)
       setMeasured(reply.measured)
       setFailed([...unread, ...reply.failed])
       setBusy(false)
     }
-    const show = (body: BodyData, gender: Gender, look: Look, items: Garment[], loaded: Map<string, Photo>) => {
+    const show = (body: BodyData, head: HeadData, gender: Gender, look: Look, items: Garment[], loaded: Map<string, Photo>) => {
       const view = scene.current!
-      view.setPerson(body, gender, look.posed, look.measured.height)
+      view.setPerson(body, head, gender, look.posed)
       view.setHandles(bodyHandles(body, look.posed, look.measured))
       view.frameHeight(look.measured.height)
       view.clearClothes()

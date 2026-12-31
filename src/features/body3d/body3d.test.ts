@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
-import { fitBody, parseBody, type Gender, type Measurements } from './body-model'
+import { fitBody, fitHead, parseBody, parseHead, type Gender, type Measurements } from './body-model'
 import { bodyHandles, handleAt, pull } from './sculpt'
 import { buildPattern, type PixelImage } from './garment-pattern'
 
-const load = (gender: Gender) => parseBody(new Uint8Array(gunzipSync(readFileSync(`public/body3d/${gender}.bin`))).buffer)
+const unzip = (name: string) => new Uint8Array(gunzipSync(readFileSync(`public/body3d/${name}.bin`))).buffer
+const load = (gender: Gender) => parseBody(unzip(gender))
 
 describe('khớp cơ thể theo số đo', () => {
   it.each<Measurements>([
@@ -24,6 +25,34 @@ describe('khớp cơ thể theo số đo', () => {
     const heavy = fitBody(body, { gender: 'female', height: 160, weight: 80, chest: 84, waist: 67, hips: 91 }).measured
     for (const key of ['thigh', 'calf', 'upperArm'] as const) expect(heavy[key] / usual[key]).toBeLessThan(1.25)
     expect(Math.abs(heavy.waist - 67)).toBeLessThan(1)
+  })
+})
+
+describe('đầu và tóc theo thân', () => {
+  it.each<Measurements>([
+    { gender: 'female', height: 150, weight: 44, chest: 80 },
+    { gender: 'female', height: 172, weight: 85, chest: 112, waist: 98, hips: 116 },
+    { gender: 'male', height: 160, weight: 52, chest: 86 },
+    { gender: 'male', height: 188, weight: 100, chest: 118, waist: 106, neck: 42 },
+  ])('$gender $height cm: đỉnh đầu đúng chiều cao, cổ dính vào thân', (input) => {
+    const body = load(input.gender)
+    const { positions } = fitBody(body, input)
+    const head = parseHead(unzip(`${input.gender}-head`))
+    const parts = fitHead(body, head, positions)
+    const face = parts.find(({ part }) => part.name === 'face')!
+    let top = 0
+    let bottom = Infinity
+    for (let i = 1; i < face.positions.length; i += 3) { top = Math.max(top, face.positions[i]); bottom = Math.min(bottom, face.positions[i]) }
+    expect(Math.abs(top - input.height!)).toBeLessThan(input.height! * 0.02)
+    // Mép dưới của đầu mới nằm sát mặt da của thân, không hở và không lòi ra.
+    const { verts } = body.parts[0]
+    for (let i = 0; i < face.positions.length; i += 3) {
+      if (face.positions[i + 1] > bottom + 2) continue
+      let near = Infinity
+      for (const v of verts) near = Math.min(near, Math.hypot(positions[v * 3] - face.positions[i], positions[v * 3 + 1] - face.positions[i + 1], positions[v * 3 + 2] - face.positions[i + 2]))
+      expect(near).toBeLessThan(2.5)
+    }
+    for (const { positions: p, normals } of parts) expect([...p, ...normals].every(Number.isFinite)).toBe(true)
   })
 })
 

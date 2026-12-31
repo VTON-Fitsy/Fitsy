@@ -14,7 +14,7 @@ type Header = {
   shoulders: [number, number]
   vertexCount: number
   parts: string[]
-  arrays: Array<{ name: string; type: 'i2' | 'u2' | 'u1'; offset: number; length: number }>
+  arrays: Array<{ name: string; type: 'i2' | 'u2' | 'u1' | 'i1'; offset: number; length: number }>
 }
 
 export type BodyPart = { name: string; verts: Uint16Array; uvs: Uint16Array; index: Uint16Array }
@@ -23,19 +23,28 @@ export type BodyData = { header: Header; base: Int16Array; shapes: Map<string, I
 /** Tệp lưu theo 0,1 mm. */
 const UNIT = 0.01 // → cm
 
-export async function loadBody(url: string): Promise<BodyData> {
+async function inflate(url: string) {
   const response = await fetch(url)
   if (!response.ok || !response.body) throw new Error(`Không tải được mô hình (${response.status}).`)
-  return parseBody(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+export const loadBody = async (url: string) => parseBody(await inflate(url))
+export const loadHead = async (url: string) => parseHead(await inflate(url))
+
+type ArrayInfo = Header['arrays'][number]
+const TYPES = { i2: Int16Array, u2: Uint16Array, u1: Uint8Array, i1: Int8Array }
+
+/** Tệp gồm 4 byte tên, độ dài đầu đề, đầu đề JSON rồi tới các mảng số. */
+function unpack<H extends { arrays: ArrayInfo[] }>(buffer: ArrayBuffer) {
+  const size = new DataView(buffer).getUint32(4, true)
+  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size))) as H
+  const arrays = new Map(header.arrays.map(({ name, type, offset, length }) => [name, new TYPES[type](buffer, 8 + size + offset, length)]))
+  return { header, arrays }
 }
 
 export function parseBody(buffer: ArrayBuffer): BodyData {
-  const size = new DataView(buffer).getUint32(4, true)
-  const header = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size))) as Header
-  const arrays = new Map(header.arrays.map(({ name, type, offset, length }) => {
-    const Type = type === 'i2' ? Int16Array : type === 'u2' ? Uint16Array : Uint8Array
-    return [name, new Type(buffer, 8 + size + offset, length)]
-  }))
+  const { header, arrays } = unpack<Header>(buffer)
   const body: BodyData = {
     header,
     base: arrays.get('positions') as Int16Array,
@@ -52,8 +61,30 @@ export function parseBody(buffer: ArrayBuffer): BodyData {
   return body
 }
 
+/** Đầu, mắt, tóc: lưới riêng, mịn hơn thân, bám theo các đỉnh của thân nên đổi số đo vẫn khớp. Không tham gia đo hay mặc đồ. */
+export type HeadPart = { name: string; rest: Float32Array; normals: Float32Array; uvs: Uint16Array; index: Uint16Array; bind: Uint16Array; weights: Uint8Array }
+export type HeadData = { parts: HeadPart[]; hidden: Set<number> }
+type HeadHeader = { parts: string[]; center: number[]; unit: number; arrays: ArrayInfo[] }
+
+export function parseHead(buffer: ArrayBuffer): HeadData {
+  const { header: { parts, center, unit }, arrays } = unpack<HeadHeader>(buffer)
+  return {
+    // Các tam giác của thân nằm dưới đầu mới: vẫn giữ để đo, chỉ không vẽ.
+    hidden: new Set(arrays.get('hidden')),
+    parts: parts.map(name => ({
+      name,
+      rest: Float32Array.from(arrays.get(name + ':p')!, (value, i) => value * unit + center[i % 3]),
+      normals: Float32Array.from(arrays.get(name + ':n')!, value => value / 127),
+      uvs: arrays.get(name + ':uv') as Uint16Array,
+      index: arrays.get(name + ':i') as Uint16Array,
+      bind: arrays.get(name + ':b') as Uint16Array,
+      weights: arrays.get(name + ':w') as Uint8Array,
+    })),
+  }
+}
+
 /** Chuyển mượt từ 0 sang 1. */
-export const ease = (value: number) => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t) }
+const ease = (value: number) => { const t = Math.max(0, Math.min(1, value)); return t * t * (3 - 2 * t) }
 
 /**
  * Đùi, bắp chân, bắp tay to nhỏ: phồng đều quanh trục xương và thuôn dần về hai đầu.
@@ -358,4 +389,47 @@ export function poseBody(body: BodyData, rest: Float32Array, spread: number): Fl
     for (let a = 0; a < 3; a += 1) out[i * 3 + a] = sum[a] / total
   }
   return out
+}
+
+/**
+ * Đưa đầu và tóc theo thân đã khớp số đo: một phép biến đổi chung cho cả đầu (cao thấp, béo gầy),
+ * cộng phần lệch riêng của bốn đỉnh thân gần nhất.
+ */
+export function fitHead(body: BodyData, head: HeadData, posed: Float32Array) {
+  const anchors = [...new Set(head.parts.flatMap(part => [...part.bind]))]
+  const from = (v: number) => [body.base[v * 3] * UNIT, body.base[v * 3 + 1] * UNIT, body.base[v * 3 + 2] * UNIT, 1]
+  const normal = [0, 1, 2, 3].map(() => [0, 0, 0, 0])
+  const right = [0, 1, 2].map(() => [0, 0, 0, 0])
+  for (const v of anchors) {
+    const p = from(v)
+    for (let i = 0; i < 4; i += 1) {
+      for (let j = 0; j < 4; j += 1) normal[i][j] += p[i] * p[j]
+      for (let k = 0; k < 3; k += 1) right[k][i] += p[i] * posed[v * 3 + k]
+    }
+  }
+  const map = right.map(b => solveLinear(normal.map(row => [...row]), b))
+  const apply = (k: number, x: number, y: number, z: number) => map[k][0] * x + map[k][1] * y + map[k][2] * z + map[k][3]
+  const rest = new Map(anchors.map((v) => {
+    const [x, y, z] = from(v)
+    return [v, [0, 1, 2].map(k => posed[v * 3 + k] - apply(k, x, y, z))]
+  }))
+  // Pháp tuyến đi theo ma trận phụ hợp của phép biến đổi.
+  const [a, b, c] = map
+  const cofactor = [[b, c], [c, a], [a, b]].map(([m, n]) => [m[1] * n[2] - m[2] * n[1], m[2] * n[0] - m[0] * n[2], m[0] * n[1] - m[1] * n[0]])
+  return head.parts.map((part) => {
+    const positions = new Float32Array(part.rest.length)
+    const normals = new Float32Array(part.rest.length)
+    for (let i = 0; i < part.rest.length; i += 3) {
+      const at = (i / 3) * 4
+      const n = cofactor.map(row => row[0] * part.normals[i] + row[1] * part.normals[i + 1] + row[2] * part.normals[i + 2])
+      const length = Math.hypot(...n) || 1
+      for (let k = 0; k < 3; k += 1) {
+        let value = apply(k, part.rest[i], part.rest[i + 1], part.rest[i + 2])
+        for (let j = 0; j < 4; j += 1) value += (rest.get(part.bind[at + j])![k] * part.weights[at + j]) / 255
+        positions[i + k] = value
+        normals[i + k] = n[k] / length
+      }
+    }
+    return { part, positions, normals }
+  })
 }
